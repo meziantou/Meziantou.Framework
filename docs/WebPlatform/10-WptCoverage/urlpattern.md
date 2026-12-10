@@ -19,12 +19,12 @@ description: "The results of the web-platform-tests of urlpattern, and why the t
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`urlpattern-constructor.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-constructor.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`urlpattern-detached-frame-regexp.html`](https://wpt.fyi/results/urlpattern/urlpattern-detached-frame-regexp.html) | Pass | 4 / 4 | C F S |  |  |
-| [`urlpattern-empty-regexp-group.html`](https://wpt.fyi/results/urlpattern/urlpattern-empty-regexp-group.html) | Pass | 2 / 2 | C F S |  |  |
-| [`urlpattern-hasregexpgroups.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-hasregexpgroups.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`urlpattern.any.js`](https://wpt.fyi/results/urlpattern/urlpattern.any.js) | Pass | 1,110 / 1,110 | C F S |  |  |
-| [`urlpattern.https.any.js`](https://wpt.fyi/results/urlpattern/urlpattern.https.any.js) | Pass | 1,110 / 1,110 | C F S |  |  |
+| [`urlpattern-constructor.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-constructor.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`urlpattern-detached-frame-regexp.html`](https://wpt.fyi/results/urlpattern/urlpattern-detached-frame-regexp.html) | Pass | 4 / 4 | CFS |  |  |
+| [`urlpattern-empty-regexp-group.html`](https://wpt.fyi/results/urlpattern/urlpattern-empty-regexp-group.html) | Pass | 2 / 2 | CFS |  |  |
+| [`urlpattern-hasregexpgroups.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-hasregexpgroups.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`urlpattern.any.js`](https://wpt.fyi/results/urlpattern/urlpattern.any.js) | Pass | 1,110 / 1,110 | CFS |  |  |
+| [`urlpattern.https.any.js`](https://wpt.fyi/results/urlpattern/urlpattern.https.any.js) | Pass | 1,110 / 1,110 | CFS |  |  |
 
 ## Tentative tests
 

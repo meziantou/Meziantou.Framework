@@ -25,25 +25,25 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`compression-bad-chunks.any.js`](https://wpt.fyi/results/compression/compression-bad-chunks.any.js) | Pass | 84 / 84 | F S |  |  |
-| [`compression-constructor-error.any.js`](https://wpt.fyi/results/compression/compression-constructor-error.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`compression-including-empty-chunk.any.js`](https://wpt.fyi/results/compression/compression-including-empty-chunk.any.js) | Pass | 36 / 36 | F S |  |  |
-| [`compression-large-flush-output.any.js`](https://wpt.fyi/results/compression/compression-large-flush-output.any.js) | Pass | 12 / 12 | F S |  |  |
-| [`compression-multiple-chunks.any.js`](https://wpt.fyi/results/compression/compression-multiple-chunks.any.js) | Pass | 180 / 180 | F S |  |  |
-| [`compression-output-length.any.js`](https://wpt.fyi/results/compression/compression-output-length.any.js) | Pass | 12 / 12 | F S |  |  |
-| [`compression-stream.any.js`](https://wpt.fyi/results/compression/compression-stream.any.js) | Pass | 39 / 39 | F S |  |  |
-| [`compression-with-detach.any.js`](https://wpt.fyi/results/compression/compression-with-detach.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`decompression-bad-chunks.any.js`](https://wpt.fyi/results/compression/decompression-bad-chunks.any.js) | Pass | 108 / 108 | F S |  |  |
-| [`decompression-buffersource.any.js`](https://wpt.fyi/results/compression/decompression-buffersource.any.js) | Pass | 144 / 144 | F S |  |  |
-| [`decompression-constructor-error.any.js`](https://wpt.fyi/results/compression/decompression-constructor-error.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`decompression-correct-input.any.js`](https://wpt.fyi/results/compression/decompression-correct-input.any.js) | Pass | 12 / 12 | F S |  |  |
-| [`decompression-corrupt-input.any.js`](https://wpt.fyi/results/compression/decompression-corrupt-input.any.js) | Pass | 87 / 87 | F S |  |  |
-| [`decompression-empty-input.any.js`](https://wpt.fyi/results/compression/decompression-empty-input.any.js) | Pass | 12 / 12 | F S |  |  |
-| [`decompression-extra-input.any.js`](https://wpt.fyi/results/compression/decompression-extra-input.any.js) | Pass | 12 / 12 | F S |  |  |
-| [`decompression-split-chunk.any.js`](https://wpt.fyi/results/compression/decompression-split-chunk.any.js) | Pass | 180 / 180 | F S |  |  |
-| [`decompression-uint8array-output.any.js`](https://wpt.fyi/results/compression/decompression-uint8array-output.any.js) | Pass | 12 / 12 | F S |  |  |
-| [`decompression-with-detach.any.js`](https://wpt.fyi/results/compression/decompression-with-detach.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/compression/idlharness.https.any.js) | Pass | 40 / 40 | C F S |  |  |
+| [`compression-bad-chunks.any.js`](https://wpt.fyi/results/compression/compression-bad-chunks.any.js) | Pass | 84 / 84 | FS |  |  |
+| [`compression-constructor-error.any.js`](https://wpt.fyi/results/compression/compression-constructor-error.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`compression-including-empty-chunk.any.js`](https://wpt.fyi/results/compression/compression-including-empty-chunk.any.js) | Pass | 36 / 36 | FS |  |  |
+| [`compression-large-flush-output.any.js`](https://wpt.fyi/results/compression/compression-large-flush-output.any.js) | Pass | 12 / 12 | FS |  |  |
+| [`compression-multiple-chunks.any.js`](https://wpt.fyi/results/compression/compression-multiple-chunks.any.js) | Pass | 180 / 180 | FS |  |  |
+| [`compression-output-length.any.js`](https://wpt.fyi/results/compression/compression-output-length.any.js) | Pass | 12 / 12 | FS |  |  |
+| [`compression-stream.any.js`](https://wpt.fyi/results/compression/compression-stream.any.js) | Pass | 39 / 39 | FS |  |  |
+| [`compression-with-detach.any.js`](https://wpt.fyi/results/compression/compression-with-detach.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`decompression-bad-chunks.any.js`](https://wpt.fyi/results/compression/decompression-bad-chunks.any.js) | Pass | 108 / 108 | FS |  |  |
+| [`decompression-buffersource.any.js`](https://wpt.fyi/results/compression/decompression-buffersource.any.js) | Pass | 144 / 144 | FS |  |  |
+| [`decompression-constructor-error.any.js`](https://wpt.fyi/results/compression/decompression-constructor-error.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`decompression-correct-input.any.js`](https://wpt.fyi/results/compression/decompression-correct-input.any.js) | Pass | 12 / 12 | FS |  |  |
+| [`decompression-corrupt-input.any.js`](https://wpt.fyi/results/compression/decompression-corrupt-input.any.js) | Pass | 87 / 87 | FS |  |  |
+| [`decompression-empty-input.any.js`](https://wpt.fyi/results/compression/decompression-empty-input.any.js) | Pass | 12 / 12 | FS |  |  |
+| [`decompression-extra-input.any.js`](https://wpt.fyi/results/compression/decompression-extra-input.any.js) | Pass | 12 / 12 | FS |  |  |
+| [`decompression-split-chunk.any.js`](https://wpt.fyi/results/compression/decompression-split-chunk.any.js) | Pass | 180 / 180 | FS |  |  |
+| [`decompression-uint8array-output.any.js`](https://wpt.fyi/results/compression/decompression-uint8array-output.any.js) | Pass | 12 / 12 | FS |  |  |
+| [`decompression-with-detach.any.js`](https://wpt.fyi/results/compression/decompression-with-detach.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/compression/idlharness.https.any.js) | Pass | 40 / 40 | CFS |  |  |
 
 ## Tentative tests
 

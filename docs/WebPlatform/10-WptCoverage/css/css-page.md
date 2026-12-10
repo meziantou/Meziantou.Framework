@@ -29,23 +29,23 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`cssom/margin-001.html`](https://wpt.fyi/results/css/css-page/cssom/margin-001.html) | Pass | 4 / 4 | C |  |  |
 | [`cssom/margin-002.html`](https://wpt.fyi/results/css/css-page/cssom/margin-002.html) | Pass | 2 / 2 | C |  |  |
 | [`cssom/margin-003.html`](https://wpt.fyi/results/css/css-page/cssom/margin-003.html) | Pass | 2 / 2 | C |  |  |
-| [`cssom/page-001.html`](https://wpt.fyi/results/css/css-page/cssom/page-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`cssom/page-002.html`](https://wpt.fyi/results/css/css-page/cssom/page-002.html) | Pass | 2 / 2 | C F S |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/css-page/inheritance.html) | Pass | 2 / 2 | C F |  |  |
-| [`page-rule-declarations-000.html`](https://wpt.fyi/results/css/css-page/page-rule-declarations-000.html) | Pass | 21 / 21 | C S |  |  |
-| [`page-rule-declarations-001.html`](https://wpt.fyi/results/css/css-page/page-rule-declarations-001.html) | Pass | 5 / 5 | C S |  |  |
-| [`page-rule-declarations-002.html`](https://wpt.fyi/results/css/css-page/page-rule-declarations-002.html) | Pass | 7 / 7 | C F S |  |  |
+| [`cssom/page-001.html`](https://wpt.fyi/results/css/css-page/cssom/page-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`cssom/page-002.html`](https://wpt.fyi/results/css/css-page/cssom/page-002.html) | Pass | 2 / 2 | CFS |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-page/inheritance.html) | Pass | 2 / 2 | CF |  |  |
+| [`page-rule-declarations-000.html`](https://wpt.fyi/results/css/css-page/page-rule-declarations-000.html) | Pass | 21 / 21 | CS |  |  |
+| [`page-rule-declarations-001.html`](https://wpt.fyi/results/css/css-page/page-rule-declarations-001.html) | Pass | 5 / 5 | CS |  |  |
+| [`page-rule-declarations-002.html`](https://wpt.fyi/results/css/css-page/page-rule-declarations-002.html) | Pass | 7 / 7 | CFS |  |  |
 | [`page-rule-declarations-003.html`](https://wpt.fyi/results/css/css-page/page-rule-declarations-003.html) | Pass | 11 / 11 | F |  |  |
 | [`page-rule-declarations-004.html`](https://wpt.fyi/results/css/css-page/page-rule-declarations-004.html) | Fail | 6 / 8 | none | TEST BUG | a dashed ident (`--a`) is accepted as an `@page` selector, as in Chrome, Firefox and Safari: it is an `<ident-token>`, which the grammar of the page selectors (`<page-selector> = [ <ident-token>? <pseudo-page>* ]!`) accepts |
 | [`parsing/margin-rules-001.html`](https://wpt.fyi/results/css/css-page/parsing/margin-rules-001.html) | Pass | 33 / 33 | C |  |  |
 | [`parsing/margin-rules-002.html`](https://wpt.fyi/results/css/css-page/parsing/margin-rules-002.html) | Fail | 1 / 4 | C | TEST BUG | the last three subtests read `pagerule.style.paddingLeft`: `CSSPageRule.style` is a `CSSPageDescriptors` (https://drafts.csswg.org/cssom/#csspagedescriptors), a `CSSStyleDeclaration` whose only attributes are the page descriptors (`margin*`, `size`, `pageOrientation`, `marks`, `bleed`), so `paddingLeft` is undefined (the declaration is kept: `getPropertyValue("padding-left")` returns `10px`); Chrome passes because its `CSSPageRule.style` exposes the camel-cased attributes of every property (Firefox and Safari fail the whole test: they do not expose the margin rules in `cssRules`) |
-| [`parsing/nested-rules-001.html`](https://wpt.fyi/results/css/css-page/parsing/nested-rules-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`parsing/page-computed.html`](https://wpt.fyi/results/css/css-page/parsing/page-computed.html) | Pass | 6 / 6 | C F |  |  |
-| [`parsing/page-invalid.html`](https://wpt.fyi/results/css/css-page/parsing/page-invalid.html) | Pass | 5 / 5 | C F S |  |  |
+| [`parsing/nested-rules-001.html`](https://wpt.fyi/results/css/css-page/parsing/nested-rules-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`parsing/page-computed.html`](https://wpt.fyi/results/css/css-page/parsing/page-computed.html) | Pass | 6 / 6 | CF |  |  |
+| [`parsing/page-invalid.html`](https://wpt.fyi/results/css/css-page/parsing/page-invalid.html) | Pass | 5 / 5 | CFS |  |  |
 | [`parsing/page-rules-001.html`](https://wpt.fyi/results/css/css-page/parsing/page-rules-001.html) | Pass | 9 / 9 | F |  |  |
-| [`parsing/page-valid.html`](https://wpt.fyi/results/css/css-page/parsing/page-valid.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/size-invalid.html`](https://wpt.fyi/results/css/css-page/parsing/size-invalid.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/size-valid.html`](https://wpt.fyi/results/css/css-page/parsing/size-valid.html) | Pass | 15 / 15 | C F S |  |  |
+| [`parsing/page-valid.html`](https://wpt.fyi/results/css/css-page/parsing/page-valid.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/size-invalid.html`](https://wpt.fyi/results/css/css-page/parsing/size-invalid.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/size-valid.html`](https://wpt.fyi/results/css/css-page/parsing/size-valid.html) | Pass | 15 / 15 | CFS |  |  |
 
 ## Tentative tests
 
@@ -53,243 +53,243 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`page-orientation.tentative.html`](https://wpt.fyi/results/css/css-page/page-orientation.tentative.html) | Pass | 11 / 11 | none |  |  |
 | [`parsing/page-orientation-computed.tentative.html`](https://wpt.fyi/results/css/css-page/parsing/page-orientation-computed.tentative.html) | Fail | 0 / 1 | C | TEST BUG | the test expects `getComputedStyle(elm).pageOrientation` to be the empty string, but `page-orientation` is only a descriptor of `@page` (https://drafts.csswg.org/css-page-3/#page-orientation-prop), and a `CSSStyleProperties` only has the camel-cased attributes of the supported CSS properties (https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute): the attribute is undefined, as in Gecko (Blink implements the descriptor as an internal property) |
-| [`parsing/page-orientation-invalid.tentative.html`](https://wpt.fyi/results/css/css-page/parsing/page-orientation-invalid.tentative.html) | Pass | 4 / 4 | F S |  |  |
+| [`parsing/page-orientation-invalid.tentative.html`](https://wpt.fyi/results/css/css-page/parsing/page-orientation-invalid.tentative.html) | Pass | 4 / 4 | FS |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`background-image-only-for-print.html`](https://wpt.fyi/results/css/css-page/background-image-only-for-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`basic-pagination-001-print.html`](https://wpt.fyi/results/css/css-page/basic-pagination-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`basic-pagination-002-print.html`](https://wpt.fyi/results/css/css-page/basic-pagination-002-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`basic-pagination-003-print.html`](https://wpt.fyi/results/css/css-page/basic-pagination-003-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`basic-pagination-004-print.html`](https://wpt.fyi/results/css/css-page/basic-pagination-004-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`basic-pagination-005-print.html`](https://wpt.fyi/results/css/css-page/basic-pagination-005-print.html) | Pass | 1 / 1 | C F S? |  |  |
+| [`background-image-only-for-print.html`](https://wpt.fyi/results/css/css-page/background-image-only-for-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`basic-pagination-001-print.html`](https://wpt.fyi/results/css/css-page/basic-pagination-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`basic-pagination-002-print.html`](https://wpt.fyi/results/css/css-page/basic-pagination-002-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`basic-pagination-003-print.html`](https://wpt.fyi/results/css/css-page/basic-pagination-003-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`basic-pagination-004-print.html`](https://wpt.fyi/results/css/css-page/basic-pagination-004-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`basic-pagination-005-print.html`](https://wpt.fyi/results/css/css-page/basic-pagination-005-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`body-background-slr-print.html`](https://wpt.fyi/results/css/css-page/body-background-slr-print.html) | Pass | 1 / 1 | S? |  |  |
 | [`body-background-srl-print.html`](https://wpt.fyi/results/css/css-page/body-background-srl-print.html) | Fail | 0 / 1 | S? | TEST BUG | the canvas background of a `sideways-rl` root element stitched across two pages: the first page shows the right half of the gradient (lightgray), as the text of the test says, but the reference shows a white first page (Chrome and Firefox fail the test) |
 | [`body-background-vlr-print.html`](https://wpt.fyi/results/css/css-page/body-background-vlr-print.html) | Pass | 1 / 1 | S? |  |  |
 | [`body-background-vrl-print.html`](https://wpt.fyi/results/css/css-page/body-background-vrl-print.html) | Fail | 0 / 1 | S? | TEST BUG | the background of the body (propagated to the canvas) is positioned in the root element stitched across the pages (`box-decoration-break: slice`, "as though the element were rendered with no breaks present, and then sliced by the breaks afterward", https://drafts.csswg.org/css-break-3/#valdef-box-decoration-break-slice): in `vertical-rl` the block-start side, which the first page contains, is the right side of the stitched box, the white half of the gradient (`90deg`: lightgray on the left, white on the right), but the reference expects the lightgray half on the first page and the white half on the second one (the layout of the boxes and of the absolutely positioned paragraph is as expected; the `vertical-lr` variant passes); fails in Chrome and Firefox (as the `sideways-*` variants) |
-| [`cssom/dynamic-001-print.html`](https://wpt.fyi/results/css/css-page/cssom/dynamic-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`fixedpos-001-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`fixedpos-002-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`fixedpos-003-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-003-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`fixedpos-004-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-004-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`fixedpos-005-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-005-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`fixedpos-006-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-006-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`fixedpos-007-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-007-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`fixedpos-008-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-008-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`fixedpos-009-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-009-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`fixedpos-010-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-010-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`fixedpos-011-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-011-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`fixedpos-with-abspos-with-link-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-with-abspos-with-link-print.html) | Pass | 1 / 1 | F S? |  |  |
-| [`fixedpos-with-iframe-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-with-iframe-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`fixedpos-with-link-with-inline-child-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-with-link-with-inline-child-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`layers-001-print.html`](https://wpt.fyi/results/css/css-page/layers-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`layers-002-print.html`](https://wpt.fyi/results/css/css-page/layers-002-print.html) | Pass | 1 / 1 | C S? |  |  |
+| [`cssom/dynamic-001-print.html`](https://wpt.fyi/results/css/css-page/cssom/dynamic-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`fixedpos-001-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`fixedpos-002-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`fixedpos-003-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-003-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`fixedpos-004-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-004-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`fixedpos-005-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-005-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`fixedpos-006-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-006-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`fixedpos-007-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-007-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`fixedpos-008-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-008-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`fixedpos-009-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-009-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`fixedpos-010-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-010-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`fixedpos-011-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-011-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`fixedpos-with-abspos-with-link-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-with-abspos-with-link-print.html) | Pass | 1 / 1 | FS? |  |  |
+| [`fixedpos-with-iframe-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-with-iframe-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`fixedpos-with-link-with-inline-child-print.html`](https://wpt.fyi/results/css/css-page/fixedpos-with-link-with-inline-child-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`layers-001-print.html`](https://wpt.fyi/results/css/css-page/layers-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`layers-002-print.html`](https://wpt.fyi/results/css/css-page/layers-002-print.html) | Pass | 1 / 1 | CS? |  |  |
 | [`layers-003-print.html`](https://wpt.fyi/results/css/css-page/layers-003-print.html) | Pass | 1 / 1 | S? |  |  |
-| [`layers-004-print.html`](https://wpt.fyi/results/css/css-page/layers-004-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/alignment-001-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/alignment-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/auto-margins-001-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/auto-margins-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/auto-margins-002-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/auto-margins-002-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/auto-margins-003-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/auto-margins-003-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/background-001-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/background-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/content-001-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/content-002-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-002-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/content-003-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-003-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/content-004-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-004-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/content-005-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-005-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/content-006-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-006-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/content-007-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-007-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/content-008-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-008-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/content-009-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-009-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/content-010-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-010-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/content-011-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-011-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/content-012-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-012-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/content-013-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-013-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/dimensions-001-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/dimensions-002-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-002-print.html) | Pass | 1 / 1 | C S? |  |  |
+| [`layers-004-print.html`](https://wpt.fyi/results/css/css-page/layers-004-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/alignment-001-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/alignment-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/auto-margins-001-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/auto-margins-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/auto-margins-002-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/auto-margins-002-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/auto-margins-003-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/auto-margins-003-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/background-001-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/background-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/content-001-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/content-002-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-002-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/content-003-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-003-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/content-004-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-004-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/content-005-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-005-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/content-006-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-006-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/content-007-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-007-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/content-008-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-008-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/content-009-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-009-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/content-010-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-010-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/content-011-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-011-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/content-012-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-012-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/content-013-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/content-013-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/dimensions-001-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/dimensions-002-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-002-print.html) | Pass | 1 / 1 | CS? |  |  |
 | [`margin-boxes/dimensions-003-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-003-print.html) | Pass | 1 / 1 | S? |  |  |
-| [`margin-boxes/dimensions-004-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-004-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/dimensions-005-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-005-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/dimensions-006-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-006-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/dimensions-007-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-007-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/dimensions-008-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-008-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/dimensions-009-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-009-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/dimensions-010-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-010-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/dimensions-011-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-011-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/dimensions-012-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-012-print.html) | Pass | 1 / 1 | C S? |  |  |
+| [`margin-boxes/dimensions-004-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-004-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/dimensions-005-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-005-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/dimensions-006-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-006-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/dimensions-007-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-007-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/dimensions-008-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-008-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/dimensions-009-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-009-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/dimensions-010-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-010-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/dimensions-011-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-011-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/dimensions-012-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-012-print.html) | Pass | 1 / 1 | CS? |  |  |
 | [`margin-boxes/dimensions-013-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-013-print.html) | Pass | 1 / 1 | S? |  |  |
 | [`margin-boxes/dimensions-014-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-014-print.html) | Pass | 1 / 1 | S? |  |  |
-| [`margin-boxes/dimensions-015-print.tentative.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-015-print.tentative.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/inapplicable-properties-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/inapplicable-properties-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/overconstrained-001-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/overconstrained-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/paint-order-001-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/paint-order-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/paint-order-002-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/paint-order-002-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`margin-boxes/paint-order-003-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/paint-order-003-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`media-queries-001-print.html`](https://wpt.fyi/results/css/css-page/media-queries-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`media-queries-002-print.html`](https://wpt.fyi/results/css/css-page/media-queries-002-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`media-queries-003-print.html`](https://wpt.fyi/results/css/css-page/media-queries-003-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-001-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-002-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-003-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-003-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-004-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-004-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-005-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-005-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-006-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-006-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-007-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-007-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-008-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-008-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-009-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-009-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-010-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-010-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-011-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-011-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-012-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-012-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-013-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-013-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`monolithic-overflow-014-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-014-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-015-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-015-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-016-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-016-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`monolithic-overflow-017-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-017-print.html) | Fail | 0 / 1 | C S? | TEST BUG | the pagination is as expected (the monolithic content overflows the first three pages, a repeated footer at the bottom of each page, `PASS` on the fourth page above the last footer), but the reference expects the hotpink background of the repeated footer (and its text) painted over the black monolithic content that overflows the row of the body of the table: that is the painting order of Blink (each table section paints its backgrounds in its own turn, in tree order), whereas CSS 2 paints all the backgrounds of the table, its row groups included, before the in-flow content of its cells (https://drafts.csswg.org/css2/#painting-order, E.2 step 4: "Otherwise, for table: [...] row group backgrounds [...]", then the block-level descendants in tree order), so the black box covers the footer; Firefox fails it too |
-| [`monolithic-overflow-018-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-018-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`monolithic-overflow-019-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-019-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-020-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-020-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`monolithic-overflow-021-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-021-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`monolithic-overflow-022-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-022-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-023-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-023-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`monolithic-overflow-024-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-024-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`monolithic-overflow-025-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-025-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-026-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-026-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-027-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-027-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-028-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-028-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-029-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-029-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-030-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-030-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-031-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-031-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`monolithic-overflow-032-print.tentative.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-032-print.tentative.html) | Fail | 0 / 1 | F S? | BUG | the monolithic content that does not fit in an empty page is sliced, and a box with `box-decoration-break: clone` does not repeat its edges at the slices, but Blink and Gecko (as the comment of the test says; Gecko passes, Blink fails) also end the fragment of the box right after the monolithic content (with its block-end edges) and start a new fragment of the box after it in the same page (with its block-start edges): the content after the monolithic content is placed after the end of the monolithic content without these edges (the third and next pages differ). The fragmentation places one fragment of a box per page (FragmentSlicer, keyed by the fragmentainer index): two fragments of the same box in a page is not supported (it needs a fragmentainer that starts inside a page, after the end of the monolithic content, as Blink does by growing the page over it) |
-| [`page-background-001-print.html`](https://wpt.fyi/results/css/css-page/page-background-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-background-002-print.html`](https://wpt.fyi/results/css/css-page/page-background-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
+| [`margin-boxes/dimensions-015-print.tentative.html`](https://wpt.fyi/results/css/css-page/margin-boxes/dimensions-015-print.tentative.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/inapplicable-properties-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/inapplicable-properties-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/overconstrained-001-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/overconstrained-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/paint-order-001-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/paint-order-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/paint-order-002-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/paint-order-002-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`margin-boxes/paint-order-003-print.html`](https://wpt.fyi/results/css/css-page/margin-boxes/paint-order-003-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`media-queries-001-print.html`](https://wpt.fyi/results/css/css-page/media-queries-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`media-queries-002-print.html`](https://wpt.fyi/results/css/css-page/media-queries-002-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`media-queries-003-print.html`](https://wpt.fyi/results/css/css-page/media-queries-003-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-001-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-002-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-003-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-003-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-004-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-004-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-005-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-005-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-006-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-006-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-007-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-007-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-008-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-008-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-009-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-009-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-010-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-010-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-011-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-011-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-012-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-012-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-013-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-013-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`monolithic-overflow-014-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-014-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-015-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-015-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-016-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-016-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`monolithic-overflow-017-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-017-print.html) | Fail | 0 / 1 | CS? | TEST BUG | the pagination is as expected (the monolithic content overflows the first three pages, a repeated footer at the bottom of each page, `PASS` on the fourth page above the last footer), but the reference expects the hotpink background of the repeated footer (and its text) painted over the black monolithic content that overflows the row of the body of the table: that is the painting order of Blink (each table section paints its backgrounds in its own turn, in tree order), whereas CSS 2 paints all the backgrounds of the table, its row groups included, before the in-flow content of its cells (https://drafts.csswg.org/css2/#painting-order, E.2 step 4: "Otherwise, for table: [...] row group backgrounds [...]", then the block-level descendants in tree order), so the black box covers the footer; Firefox fails it too |
+| [`monolithic-overflow-018-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-018-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`monolithic-overflow-019-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-019-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-020-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-020-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`monolithic-overflow-021-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-021-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`monolithic-overflow-022-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-022-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-023-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-023-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`monolithic-overflow-024-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-024-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`monolithic-overflow-025-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-025-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-026-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-026-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-027-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-027-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-028-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-028-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-029-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-029-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-030-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-030-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-031-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-031-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`monolithic-overflow-032-print.tentative.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-032-print.tentative.html) | Fail | 0 / 1 | FS? | BUG | the monolithic content that does not fit in an empty page is sliced, and a box with `box-decoration-break: clone` does not repeat its edges at the slices, but Blink and Gecko (as the comment of the test says; Gecko passes, Blink fails) also end the fragment of the box right after the monolithic content (with its block-end edges) and start a new fragment of the box after it in the same page (with its block-start edges): the content after the monolithic content is placed after the end of the monolithic content without these edges (the third and next pages differ). The fragmentation places one fragment of a box per page (FragmentSlicer, keyed by the fragmentainer index): two fragments of the same box in a page is not supported (it needs a fragmentainer that starts inside a page, after the end of the monolithic content, as Blink does by growing the page over it) |
+| [`page-background-001-print.html`](https://wpt.fyi/results/css/css-page/page-background-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-background-002-print.html`](https://wpt.fyi/results/css/css-page/page-background-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`page-background-003-print.html`](https://wpt.fyi/results/css/css-page/page-background-003-print.html) | Pass | 1 / 1 | S? |  |  |
-| [`page-background-004-print.html`](https://wpt.fyi/results/css/css-page/page-background-004-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-background-005-print.html`](https://wpt.fyi/results/css/css-page/page-background-005-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-background-image-print.html`](https://wpt.fyi/results/css/css-page/page-background-image-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-box-000-print.html`](https://wpt.fyi/results/css/css-page/page-box-000-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-box-001-print.html`](https://wpt.fyi/results/css/css-page/page-box-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-box-002-print.html`](https://wpt.fyi/results/css/css-page/page-box-002-print.html) | Pass | 1 / 1 | C S? |  |  |
+| [`page-background-004-print.html`](https://wpt.fyi/results/css/css-page/page-background-004-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-background-005-print.html`](https://wpt.fyi/results/css/css-page/page-background-005-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-background-image-print.html`](https://wpt.fyi/results/css/css-page/page-background-image-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-box-000-print.html`](https://wpt.fyi/results/css/css-page/page-box-000-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-box-001-print.html`](https://wpt.fyi/results/css/css-page/page-box-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-box-002-print.html`](https://wpt.fyi/results/css/css-page/page-box-002-print.html) | Pass | 1 / 1 | CS? |  |  |
 | [`page-box-003-print.html`](https://wpt.fyi/results/css/css-page/page-box-003-print.html) | Pass | 1 / 1 | S? |  |  |
-| [`page-box-004-print.html`](https://wpt.fyi/results/css/css-page/page-box-004-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-box-005-print.html`](https://wpt.fyi/results/css/css-page/page-box-005-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-box-006-print.html`](https://wpt.fyi/results/css/css-page/page-box-006-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-box-007-print.html`](https://wpt.fyi/results/css/css-page/page-box-007-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-box-008-print.html`](https://wpt.fyi/results/css/css-page/page-box-008-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-box-009-print.html`](https://wpt.fyi/results/css/css-page/page-box-009-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-box-010-print.html`](https://wpt.fyi/results/css/css-page/page-box-010-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-box-011-print.html`](https://wpt.fyi/results/css/css-page/page-box-011-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-context-inherits-from-root-custom-property-print.html`](https://wpt.fyi/results/css/css-page/page-context-inherits-from-root-custom-property-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-context-inherits-from-root-em-rem-print.html`](https://wpt.fyi/results/css/css-page/page-context-inherits-from-root-em-rem-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-context-inherits-from-root-font-size-001-print.html`](https://wpt.fyi/results/css/css-page/page-context-inherits-from-root-font-size-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-context-inherits-from-root-font-size-002-print.html`](https://wpt.fyi/results/css/css-page/page-context-inherits-from-root-font-size-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-context-inherits-from-root-rem-print.html`](https://wpt.fyi/results/css/css-page/page-context-inherits-from-root-rem-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-left-right-001-print.html`](https://wpt.fyi/results/css/css-page/page-left-right-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-left-right-002-print.html`](https://wpt.fyi/results/css/css-page/page-left-right-002-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-margin-001-print.html`](https://wpt.fyi/results/css/css-page/page-margin-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-margin-002-print.html`](https://wpt.fyi/results/css/css-page/page-margin-002-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-margin-003-print.html`](https://wpt.fyi/results/css/css-page/page-margin-003-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-margin-004-print.html`](https://wpt.fyi/results/css/css-page/page-margin-004-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-margin-005-print.html`](https://wpt.fyi/results/css/css-page/page-margin-005-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-margin-006-print.html`](https://wpt.fyi/results/css/css-page/page-margin-006-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-margin-007-print.html`](https://wpt.fyi/results/css/css-page/page-margin-007-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-margin-auto-and-non-zero-print.html`](https://wpt.fyi/results/css/css-page/page-margin-auto-and-non-zero-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-margin-auto-negative-print.tentative.html`](https://wpt.fyi/results/css/css-page/page-margin-auto-negative-print.tentative.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-margin-auto-print.html`](https://wpt.fyi/results/css/css-page/page-margin-auto-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-margin-negative-print.tentative.html`](https://wpt.fyi/results/css/css-page/page-margin-negative-print.tentative.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-name-000-print.html`](https://wpt.fyi/results/css/css-page/page-name-000-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-name-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-003-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-name-abspos-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-abspos-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-abspos-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-abspos-002-print.html) | Pass | 1 / 1 | F S? |  |  |
-| [`page-name-abspos-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-abspos-003-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-and-break-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-and-break-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-and-break-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-and-break-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-and-break-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-and-break-003-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-and-break-004-print.html`](https://wpt.fyi/results/css/css-page/page-name-and-break-004-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-name-canvas-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-canvas-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-canvas-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-canvas-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-canvas-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-canvas-003-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-canvas-004-print.html`](https://wpt.fyi/results/css/css-page/page-name-canvas-004-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-display-none-child-print.html`](https://wpt.fyi/results/css/css-page/page-name-display-none-child-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-fixed-pos-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-fixed-pos-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-flex-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-flex-001-print.html) | Pass | 1 / 1 | F S? |  |  |
-| [`page-name-flex-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-flex-002-print.html) | Pass | 1 / 1 | F S? |  |  |
-| [`page-name-flex-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-flex-003-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-flex-004-print.html`](https://wpt.fyi/results/css/css-page/page-name-flex-004-print.html) | Pass | 1 / 1 | F S? |  |  |
-| [`page-name-float-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-float-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-float-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-float-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-img-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-img-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-img-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-img-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-img-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-img-003-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-img-004-print.html`](https://wpt.fyi/results/css/css-page/page-name-img-004-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-inline-block-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-inline-block-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-inline-block-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-inline-block-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-inline-block-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-inline-block-003-print.html) | Pass | 1 / 1 | C F S? |  |  |
+| [`page-box-004-print.html`](https://wpt.fyi/results/css/css-page/page-box-004-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-box-005-print.html`](https://wpt.fyi/results/css/css-page/page-box-005-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-box-006-print.html`](https://wpt.fyi/results/css/css-page/page-box-006-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-box-007-print.html`](https://wpt.fyi/results/css/css-page/page-box-007-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-box-008-print.html`](https://wpt.fyi/results/css/css-page/page-box-008-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-box-009-print.html`](https://wpt.fyi/results/css/css-page/page-box-009-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-box-010-print.html`](https://wpt.fyi/results/css/css-page/page-box-010-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-box-011-print.html`](https://wpt.fyi/results/css/css-page/page-box-011-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-context-inherits-from-root-custom-property-print.html`](https://wpt.fyi/results/css/css-page/page-context-inherits-from-root-custom-property-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-context-inherits-from-root-em-rem-print.html`](https://wpt.fyi/results/css/css-page/page-context-inherits-from-root-em-rem-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-context-inherits-from-root-font-size-001-print.html`](https://wpt.fyi/results/css/css-page/page-context-inherits-from-root-font-size-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-context-inherits-from-root-font-size-002-print.html`](https://wpt.fyi/results/css/css-page/page-context-inherits-from-root-font-size-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-context-inherits-from-root-rem-print.html`](https://wpt.fyi/results/css/css-page/page-context-inherits-from-root-rem-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-left-right-001-print.html`](https://wpt.fyi/results/css/css-page/page-left-right-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-left-right-002-print.html`](https://wpt.fyi/results/css/css-page/page-left-right-002-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-margin-001-print.html`](https://wpt.fyi/results/css/css-page/page-margin-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-margin-002-print.html`](https://wpt.fyi/results/css/css-page/page-margin-002-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-margin-003-print.html`](https://wpt.fyi/results/css/css-page/page-margin-003-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-margin-004-print.html`](https://wpt.fyi/results/css/css-page/page-margin-004-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-margin-005-print.html`](https://wpt.fyi/results/css/css-page/page-margin-005-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-margin-006-print.html`](https://wpt.fyi/results/css/css-page/page-margin-006-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-margin-007-print.html`](https://wpt.fyi/results/css/css-page/page-margin-007-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-margin-auto-and-non-zero-print.html`](https://wpt.fyi/results/css/css-page/page-margin-auto-and-non-zero-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-margin-auto-negative-print.tentative.html`](https://wpt.fyi/results/css/css-page/page-margin-auto-negative-print.tentative.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-margin-auto-print.html`](https://wpt.fyi/results/css/css-page/page-margin-auto-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-margin-negative-print.tentative.html`](https://wpt.fyi/results/css/css-page/page-margin-negative-print.tentative.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-name-000-print.html`](https://wpt.fyi/results/css/css-page/page-name-000-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-name-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-003-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-name-abspos-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-abspos-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-abspos-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-abspos-002-print.html) | Pass | 1 / 1 | FS? |  |  |
+| [`page-name-abspos-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-abspos-003-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-and-break-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-and-break-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-and-break-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-and-break-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-and-break-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-and-break-003-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-and-break-004-print.html`](https://wpt.fyi/results/css/css-page/page-name-and-break-004-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-name-canvas-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-canvas-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-canvas-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-canvas-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-canvas-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-canvas-003-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-canvas-004-print.html`](https://wpt.fyi/results/css/css-page/page-name-canvas-004-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-display-none-child-print.html`](https://wpt.fyi/results/css/css-page/page-name-display-none-child-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-fixed-pos-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-fixed-pos-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-flex-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-flex-001-print.html) | Pass | 1 / 1 | FS? |  |  |
+| [`page-name-flex-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-flex-002-print.html) | Pass | 1 / 1 | FS? |  |  |
+| [`page-name-flex-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-flex-003-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-flex-004-print.html`](https://wpt.fyi/results/css/css-page/page-name-flex-004-print.html) | Pass | 1 / 1 | FS? |  |  |
+| [`page-name-float-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-float-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-float-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-float-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-img-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-img-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-img-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-img-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-img-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-img-003-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-img-004-print.html`](https://wpt.fyi/results/css/css-page/page-name-img-004-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-inline-block-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-inline-block-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-inline-block-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-inline-block-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-inline-block-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-inline-block-003-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`page-name-margin-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-margin-001-print.html) | Pass | 1 / 1 | S? |  |  |
-| [`page-name-margin-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-margin-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
+| [`page-name-margin-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-margin-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`page-name-multicol-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-multicol-001-print.html) | Pass | 1 / 1 | S? |  |  |
-| [`page-name-multicol-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-multicol-002-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-name-orthogonal-writing-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-orthogonal-writing-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-orthogonal-writing-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-orthogonal-writing-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-orthogonal-writing-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-orthogonal-writing-003-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-orthogonal-writing-004-print.html`](https://wpt.fyi/results/css/css-page/page-name-orthogonal-writing-004-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-propagated-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-propagated-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-propagated-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-003-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-propagated-004-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-004-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-propagated-005-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-005-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-propagated-006-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-006-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-propagated-007-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-007-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-propagated-008-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-008-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-propagated-009-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-009-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-siblings-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-siblings-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-siblings-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-siblings-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-siblings-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-siblings-003-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-siblings-004-print.html`](https://wpt.fyi/results/css/css-page/page-name-siblings-004-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-siblings-005-print.html`](https://wpt.fyi/results/css/css-page/page-name-siblings-005-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-table-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-table-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-name-unnamed-trailing-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-unnamed-trailing-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-name-zero-height-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-zero-height-001-print.html) | Pass | 1 / 1 | F S? |  |  |
-| [`page-orientation-on-landscape-001-print.html`](https://wpt.fyi/results/css/css-page/page-orientation-on-landscape-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-orientation-on-portrait-001-print.html`](https://wpt.fyi/results/css/css-page/page-orientation-on-portrait-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-orientation-on-portrait-002-print.html`](https://wpt.fyi/results/css/css-page/page-orientation-on-portrait-002-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-orientation-on-portrait-003-print.html`](https://wpt.fyi/results/css/css-page/page-orientation-on-portrait-003-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-orientation-on-square-001-print.html`](https://wpt.fyi/results/css/css-page/page-orientation-on-square-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-rule-specificity-001-print.html`](https://wpt.fyi/results/css/css-page/page-rule-specificity-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-rule-specificity-002-print.html`](https://wpt.fyi/results/css/css-page/page-rule-specificity-002-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-rule-specificity-003-print.html`](https://wpt.fyi/results/css/css-page/page-rule-specificity-003-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-size-001-print.html`](https://wpt.fyi/results/css/css-page/page-size-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-size-002-print.html`](https://wpt.fyi/results/css/css-page/page-size-002-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-size-003-print.html`](https://wpt.fyi/results/css/css-page/page-size-003-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-size-004-print.html`](https://wpt.fyi/results/css/css-page/page-size-004-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-size-005-print.html`](https://wpt.fyi/results/css/css-page/page-size-005-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-size-006-print.html`](https://wpt.fyi/results/css/css-page/page-size-006-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-size-007-print.html`](https://wpt.fyi/results/css/css-page/page-size-007-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-size-008-print.html`](https://wpt.fyi/results/css/css-page/page-size-008-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-size-009-print.html`](https://wpt.fyi/results/css/css-page/page-size-009-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-size-010-print.html`](https://wpt.fyi/results/css/css-page/page-size-010-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`page-size-011-print.html`](https://wpt.fyi/results/css/css-page/page-size-011-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-size-012-print.html`](https://wpt.fyi/results/css/css-page/page-size-012-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-size-013-print.html`](https://wpt.fyi/results/css/css-page/page-size-013-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-size-014-print.html`](https://wpt.fyi/results/css/css-page/page-size-014-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-size-015-print.tentative.html`](https://wpt.fyi/results/css/css-page/page-size-015-print.tentative.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-size-016-print.tentative.html`](https://wpt.fyi/results/css/css-page/page-size-016-print.tentative.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-size-017-print.tentative.html`](https://wpt.fyi/results/css/css-page/page-size-017-print.tentative.html) | Pass | 1 / 1 | C S? |  |  |
-| [`page-visibility-hidden-001-print.html`](https://wpt.fyi/results/css/css-page/page-visibility-hidden-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`pseudo-first-margin-001-print.html`](https://wpt.fyi/results/css/css-page/pseudo-first-margin-001-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`pseudo-first-margin-002-print.html`](https://wpt.fyi/results/css/css-page/pseudo-first-margin-002-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`pseudo-first-margin-003-print.html`](https://wpt.fyi/results/css/css-page/pseudo-first-margin-003-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`pseudo-first-margin-004-print.html`](https://wpt.fyi/results/css/css-page/pseudo-first-margin-004-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`remote-origin-iframe-print.html`](https://wpt.fyi/results/css/css-page/remote-origin-iframe-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`root-element-display-none-print.html`](https://wpt.fyi/results/css/css-page/root-element-display-none-print.html) | Pass | 1 / 1 | F S? |  |  |
-| [`subpixel-page-size-001-print.html`](https://wpt.fyi/results/css/css-page/subpixel-page-size-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`subpixel-page-size-002-print.html`](https://wpt.fyi/results/css/css-page/subpixel-page-size-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
+| [`page-name-multicol-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-multicol-002-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-name-orthogonal-writing-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-orthogonal-writing-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-orthogonal-writing-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-orthogonal-writing-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-orthogonal-writing-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-orthogonal-writing-003-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-orthogonal-writing-004-print.html`](https://wpt.fyi/results/css/css-page/page-name-orthogonal-writing-004-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-propagated-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-propagated-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-propagated-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-003-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-propagated-004-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-004-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-propagated-005-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-005-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-propagated-006-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-006-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-propagated-007-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-007-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-propagated-008-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-008-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-propagated-009-print.html`](https://wpt.fyi/results/css/css-page/page-name-propagated-009-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-siblings-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-siblings-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-siblings-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-siblings-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-siblings-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-siblings-003-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-siblings-004-print.html`](https://wpt.fyi/results/css/css-page/page-name-siblings-004-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-siblings-005-print.html`](https://wpt.fyi/results/css/css-page/page-name-siblings-005-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-table-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-table-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-name-unnamed-trailing-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-unnamed-trailing-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-name-zero-height-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-zero-height-001-print.html) | Pass | 1 / 1 | FS? |  |  |
+| [`page-orientation-on-landscape-001-print.html`](https://wpt.fyi/results/css/css-page/page-orientation-on-landscape-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-orientation-on-portrait-001-print.html`](https://wpt.fyi/results/css/css-page/page-orientation-on-portrait-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-orientation-on-portrait-002-print.html`](https://wpt.fyi/results/css/css-page/page-orientation-on-portrait-002-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-orientation-on-portrait-003-print.html`](https://wpt.fyi/results/css/css-page/page-orientation-on-portrait-003-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-orientation-on-square-001-print.html`](https://wpt.fyi/results/css/css-page/page-orientation-on-square-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-rule-specificity-001-print.html`](https://wpt.fyi/results/css/css-page/page-rule-specificity-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-rule-specificity-002-print.html`](https://wpt.fyi/results/css/css-page/page-rule-specificity-002-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-rule-specificity-003-print.html`](https://wpt.fyi/results/css/css-page/page-rule-specificity-003-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-size-001-print.html`](https://wpt.fyi/results/css/css-page/page-size-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-size-002-print.html`](https://wpt.fyi/results/css/css-page/page-size-002-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-size-003-print.html`](https://wpt.fyi/results/css/css-page/page-size-003-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-size-004-print.html`](https://wpt.fyi/results/css/css-page/page-size-004-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-size-005-print.html`](https://wpt.fyi/results/css/css-page/page-size-005-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-size-006-print.html`](https://wpt.fyi/results/css/css-page/page-size-006-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-size-007-print.html`](https://wpt.fyi/results/css/css-page/page-size-007-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-size-008-print.html`](https://wpt.fyi/results/css/css-page/page-size-008-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-size-009-print.html`](https://wpt.fyi/results/css/css-page/page-size-009-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-size-010-print.html`](https://wpt.fyi/results/css/css-page/page-size-010-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-size-011-print.html`](https://wpt.fyi/results/css/css-page/page-size-011-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-size-012-print.html`](https://wpt.fyi/results/css/css-page/page-size-012-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-size-013-print.html`](https://wpt.fyi/results/css/css-page/page-size-013-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-size-014-print.html`](https://wpt.fyi/results/css/css-page/page-size-014-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-size-015-print.tentative.html`](https://wpt.fyi/results/css/css-page/page-size-015-print.tentative.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-size-016-print.tentative.html`](https://wpt.fyi/results/css/css-page/page-size-016-print.tentative.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-size-017-print.tentative.html`](https://wpt.fyi/results/css/css-page/page-size-017-print.tentative.html) | Pass | 1 / 1 | CS? |  |  |
+| [`page-visibility-hidden-001-print.html`](https://wpt.fyi/results/css/css-page/page-visibility-hidden-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`pseudo-first-margin-001-print.html`](https://wpt.fyi/results/css/css-page/pseudo-first-margin-001-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`pseudo-first-margin-002-print.html`](https://wpt.fyi/results/css/css-page/pseudo-first-margin-002-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`pseudo-first-margin-003-print.html`](https://wpt.fyi/results/css/css-page/pseudo-first-margin-003-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`pseudo-first-margin-004-print.html`](https://wpt.fyi/results/css/css-page/pseudo-first-margin-004-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`remote-origin-iframe-print.html`](https://wpt.fyi/results/css/css-page/remote-origin-iframe-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`root-element-display-none-print.html`](https://wpt.fyi/results/css/css-page/root-element-display-none-print.html) | Pass | 1 / 1 | FS? |  |  |
+| [`subpixel-page-size-001-print.html`](https://wpt.fyi/results/css/css-page/subpixel-page-size-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`subpixel-page-size-002-print.html`](https://wpt.fyi/results/css/css-page/subpixel-page-size-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`tentative/safe-printable-inset-001-print.html`](https://wpt.fyi/results/css/css-page/tentative/safe-printable-inset-001-print.html) | Pass | 1 / 1 | S? |  |  |
 | [`tentative/safe-printable-inset-002-print.html`](https://wpt.fyi/results/css/css-page/tentative/safe-printable-inset-002-print.html) | Pass | 1 / 1 | S? |  |  |
 | [`tentative/safe-printable-inset-003-print.html`](https://wpt.fyi/results/css/css-page/tentative/safe-printable-inset-003-print.html) | Pass | 1 / 1 | S? |  |  |
-| [`tentative/safe-printable-inset-large-crash-print.html`](https://wpt.fyi/results/css/css-page/tentative/safe-printable-inset-large-crash-print.html) | Pass | 1 / 1 | C F S? |  |  |
+| [`tentative/safe-printable-inset-large-crash-print.html`](https://wpt.fyi/results/css/css-page/tentative/safe-printable-inset-large-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
 
 ## Crash tests
 
@@ -297,12 +297,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`crashtests/counter-containment-001.html`](https://wpt.fyi/results/css/css-page/crashtests/counter-containment-001.html) | Pass | 1 / 1 | S |  |  |
 | [`crashtests/counter-containment-002.html`](https://wpt.fyi/results/css/css-page/crashtests/counter-containment-002.html) | Pass | 1 / 1 | S |  |  |
-| [`crashtests/match-media-listener-relayout-contained-inline-subtree-print.html`](https://wpt.fyi/results/css/css-page/crashtests/match-media-listener-relayout-contained-inline-subtree-print.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/match-media-listener-relayout-contained-subtree-print.html`](https://wpt.fyi/results/css/css-page/crashtests/match-media-listener-relayout-contained-subtree-print.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/match-media-listener-relayout-inside-fixed-size-overflow-hidden-print.html`](https://wpt.fyi/results/css/css-page/crashtests/match-media-listener-relayout-inside-fixed-size-overflow-hidden-print.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/match-media-listener-shrink-content-print.html`](https://wpt.fyi/results/css/css-page/crashtests/match-media-listener-shrink-content-print.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/negative-margin-print.html`](https://wpt.fyi/results/css/css-page/crashtests/negative-margin-print.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/percentage-padding-print.html`](https://wpt.fyi/results/css/css-page/crashtests/percentage-padding-print.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/root-element-remove-print.html`](https://wpt.fyi/results/css/css-page/crashtests/root-element-remove-print.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/tall-inline-block-in-float-in-table-cell-print.html`](https://wpt.fyi/results/css/css-page/crashtests/tall-inline-block-in-float-in-table-cell-print.html) | Pass | 1 / 1 | C F S |  |  |
-| [`trailing-declaration-crash.html`](https://wpt.fyi/results/css/css-page/trailing-declaration-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/match-media-listener-relayout-contained-inline-subtree-print.html`](https://wpt.fyi/results/css/css-page/crashtests/match-media-listener-relayout-contained-inline-subtree-print.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/match-media-listener-relayout-contained-subtree-print.html`](https://wpt.fyi/results/css/css-page/crashtests/match-media-listener-relayout-contained-subtree-print.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/match-media-listener-relayout-inside-fixed-size-overflow-hidden-print.html`](https://wpt.fyi/results/css/css-page/crashtests/match-media-listener-relayout-inside-fixed-size-overflow-hidden-print.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/match-media-listener-shrink-content-print.html`](https://wpt.fyi/results/css/css-page/crashtests/match-media-listener-shrink-content-print.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/negative-margin-print.html`](https://wpt.fyi/results/css/css-page/crashtests/negative-margin-print.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/percentage-padding-print.html`](https://wpt.fyi/results/css/css-page/crashtests/percentage-padding-print.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/root-element-remove-print.html`](https://wpt.fyi/results/css/css-page/crashtests/root-element-remove-print.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/tall-inline-block-in-float-in-table-cell-print.html`](https://wpt.fyi/results/css/css-page/crashtests/tall-inline-block-in-float-in-table-cell-print.html) | Pass | 1 / 1 | CFS |  |  |
+| [`trailing-declaration-crash.html`](https://wpt.fyi/results/css/css-page/trailing-declaration-crash.html) | Pass | 1 / 1 | CFS |  |  |

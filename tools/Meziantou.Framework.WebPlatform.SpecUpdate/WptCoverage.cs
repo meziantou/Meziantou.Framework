@@ -637,7 +637,7 @@ internal static partial class WptCoverage
             : -1;
 
         /// <summary>
-        /// The browsers that pass a test (<c>C F</c>), <c>none</c>, or empty when the browsers have no result for it (or do not run
+        /// The browsers that pass a test (<c>CF</c>), <c>none</c>, or empty when the browsers have no result for it (or do not run
         /// it). The letter of a browser that does not run every variant of the test is followed by <see cref="WptBrowsers.Unknown"/>.
         /// </summary>
         private string FormatBrowsers(string path)
@@ -658,7 +658,7 @@ internal static partial class WptCoverage
                 }
             }
 
-            return tokens.Count == 0 ? "none" : string.Join(' ', tokens);
+            return tokens.Count == 0 ? "none" : string.Concat(tokens);
         }
 
         /// <summary>

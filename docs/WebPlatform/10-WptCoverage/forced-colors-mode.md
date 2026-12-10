@@ -34,13 +34,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forced-colors-mode-20.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-20.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-21.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-21.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-27.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-27.html) | Pass | 1 / 1 | none |  |  |
-| [`forced-colors-mode-40.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-40.html) | Fail | 15 / 17 | C S | NOT IMPLEMENTED | the non-standard `-webkit-tap-highlight-color` property and the `-webkit-text-emphasis-color` alias of `text-emphasis-color` (`computedStyleMap().get()` throws for an unknown property); the computed values of the 15 other properties are not forced, as expected |
+| [`forced-colors-mode-40.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-40.html) | Fail | 15 / 17 | CS | NOT IMPLEMENTED | the non-standard `-webkit-tap-highlight-color` property and the `-webkit-text-emphasis-color` alias of `text-emphasis-color` (`computedStyleMap().get()` throws for an unknown property); the computed values of the 15 other properties are not forced, as expected |
 | [`forced-colors-mode-41.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-41.html) | Pass | 9 / 9 | none |  |  |
 | [`forced-colors-mode-50.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-50.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-51.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-51.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-54.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-54.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-60.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-60.html) | Pass | 1 / 1 | none |  |  |
-| [`forced-colors-mode-61.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-61.html) | Pass | 1 / 1 | C F S |  |  |
+| [`forced-colors-mode-61.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-61.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Reftests
 
@@ -55,7 +55,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`backplate/forced-colors-mode-backplate-08.html`](https://wpt.fyi/results/forced-colors-mode/backplate/forced-colors-mode-backplate-08.html) | Pass | 1 / 1 | none |  |  |
 | [`backplate/forced-colors-mode-backplate-09.html`](https://wpt.fyi/results/forced-colors-mode/backplate/forced-colors-mode-backplate-09.html) | Pass | 1 / 1 | none |  |  |
 | [`backplate/forced-colors-mode-backplate-10.html`](https://wpt.fyi/results/forced-colors-mode/backplate/forced-colors-mode-backplate-10.html) | Pass | 1 / 1 | none |  |  |
-| [`backplate/forced-colors-mode-backplate-11.html`](https://wpt.fyi/results/forced-colors-mode/backplate/forced-colors-mode-backplate-11.html) | Pass | 1 / 1 | C F S |  |  |
+| [`backplate/forced-colors-mode-backplate-11.html`](https://wpt.fyi/results/forced-colors-mode/backplate/forced-colors-mode-backplate-11.html) | Pass | 1 / 1 | CFS |  |  |
 | [`forced-colors-mode-01.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-01.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-02.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-02.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-05.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-05.html) | Pass | 1 / 1 | none |  |  |
@@ -67,31 +67,31 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forced-colors-mode-18.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-18.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-19.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-19.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-23.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-23.html) | Pass | 1 / 1 | none |  |  |
-| [`forced-colors-mode-25.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-25.html) | Pass | 1 / 1 | C F S |  |  |
+| [`forced-colors-mode-25.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-25.html) | Pass | 1 / 1 | CFS |  |  |
 | [`forced-colors-mode-26.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-26.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-28.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-28.html) | Pass | 1 / 1 | none |  |  |
-| [`forced-colors-mode-29.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-29.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forced-colors-mode-30.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-30.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forced-colors-mode-31.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-31.html) | Pass | 1 / 1 | C F S |  |  |
+| [`forced-colors-mode-29.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-29.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forced-colors-mode-30.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-30.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forced-colors-mode-31.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-31.html) | Pass | 1 / 1 | CFS |  |  |
 | [`forced-colors-mode-33.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-33.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-34.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-34.html) | Pass | 1 / 1 | C |  |  |
 | [`forced-colors-mode-35.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-35.html) | Pass | 1 / 1 | none |  |  |
-| [`forced-colors-mode-36.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-36.html) | Pass | 1 / 1 | C S |  |  |
+| [`forced-colors-mode-36.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-36.html) | Pass | 1 / 1 | CS |  |  |
 | [`forced-colors-mode-37.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-37.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-38.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-38.html) | Pass | 1 / 1 | C |  |  |
 | [`forced-colors-mode-39.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-39.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-42.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-42.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-43.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-43.html) | Pass | 1 / 1 | none |  |  |
-| [`forced-colors-mode-44.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-44.html) | Pass | 1 / 1 | C S |  |  |
-| [`forced-colors-mode-45.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-45.html) | Pass | 1 / 1 | C F S |  |  |
+| [`forced-colors-mode-44.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-44.html) | Pass | 1 / 1 | CS |  |  |
+| [`forced-colors-mode-45.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-45.html) | Pass | 1 / 1 | CFS |  |  |
 | [`forced-colors-mode-46.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-46.html) | Pass | 1 / 1 | none |  |  |
-| [`forced-colors-mode-47.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-47.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forced-colors-mode-48.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-48.html) | Pass | 1 / 1 | C F S |  |  |
+| [`forced-colors-mode-47.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-47.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forced-colors-mode-48.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-48.html) | Pass | 1 / 1 | CFS |  |  |
 | [`forced-colors-mode-49.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-49.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-52.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-52.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-53.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-53.html) | Pass | 1 / 1 | none |  |  |
-| [`forced-colors-mode-55.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-55.html) | Pass | 1 / 1 | F S |  |  |
-| [`forced-colors-mode-56.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-56.html) | Pass | 1 / 1 | C F S |  |  |
+| [`forced-colors-mode-55.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-55.html) | Pass | 1 / 1 | FS |  |  |
+| [`forced-colors-mode-56.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-56.html) | Pass | 1 / 1 | CFS |  |  |
 | [`forced-colors-mode-57.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-57.html) | Pass | 1 / 1 | none |  |  |
-| [`forced-colors-mode-58.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-58.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forced-colors-mode-59.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-59.html) | Pass | 1 / 1 | C F |  |  |
+| [`forced-colors-mode-58.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-58.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forced-colors-mode-59.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-59.html) | Pass | 1 / 1 | CF |  |  |

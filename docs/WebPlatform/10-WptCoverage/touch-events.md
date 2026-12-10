@@ -25,15 +25,15 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`expose-legacy-touch-event-apis.html`](https://wpt.fyi/results/touch-events/expose-legacy-touch-event-apis.html) | Pass | 16 / 16 | C F S |  |  |
+| [`expose-legacy-touch-event-apis.html`](https://wpt.fyi/results/touch-events/expose-legacy-touch-event-apis.html) | Pass | 16 / 16 | CFS |  |  |
 | [`historical.html`](https://wpt.fyi/results/touch-events/historical.html) | Pass | 8 / 8 | C |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/touch-events/idlharness.window.js) | Fail | 100 / 128 | none | NOT IMPLEMENTED | the `ontouchstart`, `ontouchend`, `ontouchmove` and `ontouchcancel` event handlers of `GlobalEventHandlers` are not exposed: "expose legacy touch event APIs" is false, as in the desktop browsers (Chrome, Firefox and Safari fail these subtests too) |
 | [`multi-touch-interactions.html`](https://wpt.fyi/results/touch-events/multi-touch-interactions.html) | Pass | 73 / 73 | C |  |  |
-| [`multi-touch-interfaces.html`](https://wpt.fyi/results/touch-events/multi-touch-interfaces.html) | Pass | 511 / 511 | C F |  |  |
-| [`multi-touch-touchmove.html`](https://wpt.fyi/results/touch-events/multi-touch-touchmove.html) | Pass | 1 / 1 | C F |  |  |
+| [`multi-touch-interfaces.html`](https://wpt.fyi/results/touch-events/multi-touch-interfaces.html) | Pass | 511 / 511 | CF |  |  |
+| [`multi-touch-touchmove.html`](https://wpt.fyi/results/touch-events/multi-touch-touchmove.html) | Pass | 1 / 1 | CF |  |  |
 | [`pinch-zoom-change.html`](https://wpt.fyi/results/touch-events/pinch-zoom-change.html) | Pass | 1 / 1 | none |  |  |
-| [`single-tap-when-touchend-listener-use-sync-xhr.html`](https://wpt.fyi/results/touch-events/single-tap-when-touchend-listener-use-sync-xhr.html) | Pass | 1 / 1 | C F |  |  |
-| [`single-touch-vertical-rl.html`](https://wpt.fyi/results/touch-events/single-touch-vertical-rl.html) | Pass | 1 / 1 | C F |  |  |
+| [`single-tap-when-touchend-listener-use-sync-xhr.html`](https://wpt.fyi/results/touch-events/single-tap-when-touchend-listener-use-sync-xhr.html) | Pass | 1 / 1 | CF |  |  |
+| [`single-touch-vertical-rl.html`](https://wpt.fyi/results/touch-events/single-touch-vertical-rl.html) | Pass | 1 / 1 | CF |  |  |
 | [`single-touch.html`](https://wpt.fyi/results/touch-events/single-touch.html) | Pass | 227 / 227 | F |  |  |
 | [`touch-globaleventhandler-interface.html`](https://wpt.fyi/results/touch-events/touch-globaleventhandler-interface.html) | Fail | 1 / 3 | none | NOT IMPLEMENTED | the `ontouchstart`, `ontouchend`, `ontouchmove` and `ontouchcancel` event handlers of `GlobalEventHandlers` are not exposed: "expose legacy touch event APIs" is false, as in the desktop browsers (the precondition of the test) |
 | [`touch-touchevent-constructor.html`](https://wpt.fyi/results/touch-events/touch-touchevent-constructor.html) | Pass | 5 / 5 | C |  |  |
@@ -49,4 +49,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`touch-action-document-crash.html`](https://wpt.fyi/results/touch-events/touch-action-document-crash.html) | Pass | 1 / 1 | C S |  |  |
+| [`touch-action-document-crash.html`](https://wpt.fyi/results/touch-events/touch-action-document-crash.html) | Pass | 1 / 1 | CS |  |  |

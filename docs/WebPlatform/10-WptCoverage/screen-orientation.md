@@ -29,8 +29,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`event-before-promise.html`](https://wpt.fyi/results/screen-orientation/event-before-promise.html) | Pass | 1 / 1 | none |  |  |
 | [`fullscreen-interactions.html`](https://wpt.fyi/results/screen-orientation/fullscreen-interactions.html) | Fail | 1 / 2 | none | TEST BUG | the second subtest expects the lock request of an iframe to be rejected with a `SecurityError` when the page exits fullscreen (the error of Chromium, whose lock requires fullscreen): exiting fullscreen runs the fully unlock the screen orientation steps (https://w3c.github.io/screen-orientation/#interaction-with-fullscreen-api), which reject the pending lock requests of the documents of the tab with an `AbortError` |
 | [`hidden_document.html`](https://wpt.fyi/results/screen-orientation/hidden_document.html) | Error | 3 / 4 | none | TEST BUG | the cleanup of the third subtest calls `screen.orientation.unlock()` while the document is still hidden (the cleanup that restores the window is asynchronous and runs concurrently): the common safety checks throw a `SecurityError` for a hidden document (https://w3c.github.io/screen-orientation/#dfn-common-safety-checks), so the harness reports an error and the last subtest does not run |
-| [`idlharness.window.js`](https://wpt.fyi/results/screen-orientation/idlharness.window.js) | Pass | 25 / 25 | C F |  |  |
-| [`lock-bad-argument.html`](https://wpt.fyi/results/screen-orientation/lock-bad-argument.html) | Pass | 2 / 2 | C F |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/screen-orientation/idlharness.window.js) | Pass | 25 / 25 | CF |  |  |
+| [`lock-bad-argument.html`](https://wpt.fyi/results/screen-orientation/lock-bad-argument.html) | Pass | 2 / 2 | CF |  |  |
 | [`lock-basic.html`](https://wpt.fyi/results/screen-orientation/lock-basic.html) | Pass | 3 / 3 | none |  |  |
 | [`lock-sandboxed-iframe.html`](https://wpt.fyi/results/screen-orientation/lock-sandboxed-iframe.html) | Pass | 2 / 2 | none |  |  |
 | [`lock-unlock-check.html`](https://wpt.fyi/results/screen-orientation/lock-unlock-check.html) | Pass | 2 / 2 | none |  |  |

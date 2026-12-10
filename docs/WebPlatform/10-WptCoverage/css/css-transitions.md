@@ -27,168 +27,168 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`after-change-style-inherited-try-fallback.html`](https://wpt.fyi/results/css/css-transitions/after-change-style-inherited-try-fallback.html) | Pass | 1 / 1 | C |  |  |
-| [`after-change-style-inherited.html`](https://wpt.fyi/results/css/css-transitions/after-change-style-inherited.html) | Pass | 6 / 6 | C F |  |  |
-| [`all-interpolates-same-as-explicit-property.html`](https://wpt.fyi/results/css/css-transitions/all-interpolates-same-as-explicit-property.html) | Pass | 32 / 32 | C F S |  |  |
-| [`animations/animate-with-color-mix-variadic.html`](https://wpt.fyi/results/css/css-transitions/animations/animate-with-color-mix-variadic.html) | Pass | 6 / 6 | C S |  |  |
-| [`animations/animate-with-color-mix.html`](https://wpt.fyi/results/css/css-transitions/animations/animate-with-color-mix.html) | Pass | 6 / 6 | C S |  |  |
-| [`animations/change-duration-during-transition.html`](https://wpt.fyi/results/css/css-transitions/animations/change-duration-during-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/color-transition-premultiplied.html`](https://wpt.fyi/results/css/css-transitions/animations/color-transition-premultiplied.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/move-after-transition.html`](https://wpt.fyi/results/css/css-transitions/animations/move-after-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/text-shadow-composition.html`](https://wpt.fyi/results/css/css-transitions/animations/text-shadow-composition.html) | Pass | 60 / 60 | C F S |  |  |
-| [`animations/text-shadow-interpolation.html`](https://wpt.fyi/results/css/css-transitions/animations/text-shadow-interpolation.html) | Pass | 168 / 168 | C F S |  |  |
-| [`animations/transition-end-event-shorthands.html`](https://wpt.fyi/results/css/css-transitions/animations/transition-end-event-shorthands.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/transition-timing-function.html`](https://wpt.fyi/results/css/css-transitions/animations/transition-timing-function.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/vertical-align-composition.html`](https://wpt.fyi/results/css/css-transitions/animations/vertical-align-composition.html) | Pass | 40 / 40 | C F S |  |  |
+| [`after-change-style-inherited.html`](https://wpt.fyi/results/css/css-transitions/after-change-style-inherited.html) | Pass | 6 / 6 | CF |  |  |
+| [`all-interpolates-same-as-explicit-property.html`](https://wpt.fyi/results/css/css-transitions/all-interpolates-same-as-explicit-property.html) | Pass | 32 / 32 | CFS |  |  |
+| [`animations/animate-with-color-mix-variadic.html`](https://wpt.fyi/results/css/css-transitions/animations/animate-with-color-mix-variadic.html) | Pass | 6 / 6 | CS |  |  |
+| [`animations/animate-with-color-mix.html`](https://wpt.fyi/results/css/css-transitions/animations/animate-with-color-mix.html) | Pass | 6 / 6 | CS |  |  |
+| [`animations/change-duration-during-transition.html`](https://wpt.fyi/results/css/css-transitions/animations/change-duration-during-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/color-transition-premultiplied.html`](https://wpt.fyi/results/css/css-transitions/animations/color-transition-premultiplied.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/move-after-transition.html`](https://wpt.fyi/results/css/css-transitions/animations/move-after-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/text-shadow-composition.html`](https://wpt.fyi/results/css/css-transitions/animations/text-shadow-composition.html) | Pass | 60 / 60 | CFS |  |  |
+| [`animations/text-shadow-interpolation.html`](https://wpt.fyi/results/css/css-transitions/animations/text-shadow-interpolation.html) | Pass | 168 / 168 | CFS |  |  |
+| [`animations/transition-end-event-shorthands.html`](https://wpt.fyi/results/css/css-transitions/animations/transition-end-event-shorthands.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/transition-timing-function.html`](https://wpt.fyi/results/css/css-transitions/animations/transition-timing-function.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/vertical-align-composition.html`](https://wpt.fyi/results/css/css-transitions/animations/vertical-align-composition.html) | Pass | 40 / 40 | CFS |  |  |
 | [`animations/vertical-align-interpolation.html`](https://wpt.fyi/results/css/css-transitions/animations/vertical-align-interpolation.html) | Pass | 182 / 182 | F |  |  |
-| [`animations/z-index-interpolation.html`](https://wpt.fyi/results/css/css-transitions/animations/z-index-interpolation.html) | Pass | 250 / 250 | C F S |  |  |
-| [`before-load-001.html`](https://wpt.fyi/results/css/css-transitions/before-load-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`changing-while-transition-001.html`](https://wpt.fyi/results/css/css-transitions/changing-while-transition-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`changing-while-transition-002.html`](https://wpt.fyi/results/css/css-transitions/changing-while-transition-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`changing-while-transition-003.html`](https://wpt.fyi/results/css/css-transitions/changing-while-transition-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`changing-while-transition-004.html`](https://wpt.fyi/results/css/css-transitions/changing-while-transition-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`currentcolor-animation-001.html`](https://wpt.fyi/results/css/css-transitions/currentcolor-animation-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/z-index-interpolation.html`](https://wpt.fyi/results/css/css-transitions/animations/z-index-interpolation.html) | Pass | 250 / 250 | CFS |  |  |
+| [`before-load-001.html`](https://wpt.fyi/results/css/css-transitions/before-load-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`changing-while-transition-001.html`](https://wpt.fyi/results/css/css-transitions/changing-while-transition-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`changing-while-transition-002.html`](https://wpt.fyi/results/css/css-transitions/changing-while-transition-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`changing-while-transition-003.html`](https://wpt.fyi/results/css/css-transitions/changing-while-transition-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`changing-while-transition-004.html`](https://wpt.fyi/results/css/css-transitions/changing-while-transition-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`currentcolor-animation-001.html`](https://wpt.fyi/results/css/css-transitions/currentcolor-animation-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`currentcolor-interrupted-transition.html`](https://wpt.fyi/results/css/css-transitions/currentcolor-interrupted-transition.html) | Pass | 4 / 4 | F |  |  |
-| [`custom-property-and-allow-discrete.html`](https://wpt.fyi/results/css/css-transitions/custom-property-and-allow-discrete.html) | Pass | 2 / 2 | C F S |  |  |
-| [`disconnected-element-001.html`](https://wpt.fyi/results/css/css-transitions/disconnected-element-001.html) | Pass | 6 / 6 | C F S |  |  |
-| [`display-none-no-animations.html`](https://wpt.fyi/results/css/css-transitions/display-none-no-animations.html) | Pass | 1 / 1 | C F S |  |  |
+| [`custom-property-and-allow-discrete.html`](https://wpt.fyi/results/css/css-transitions/custom-property-and-allow-discrete.html) | Pass | 2 / 2 | CFS |  |  |
+| [`disconnected-element-001.html`](https://wpt.fyi/results/css/css-transitions/disconnected-element-001.html) | Pass | 6 / 6 | CFS |  |  |
+| [`display-none-no-animations.html`](https://wpt.fyi/results/css/css-transitions/display-none-no-animations.html) | Pass | 1 / 1 | CFS |  |  |
 | [`display-none-transition-finished.html`](https://wpt.fyi/results/css/css-transitions/display-none-transition-finished.html) | Pass | 7 / 7 | C |  |  |
-| [`dynamic-root-element.html`](https://wpt.fyi/results/css/css-transitions/dynamic-root-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`events-001.html`](https://wpt.fyi/results/css/css-transitions/events-001.html) | Pass | 9 / 9 | C F S |  |  |
-| [`events-002.html`](https://wpt.fyi/results/css/css-transitions/events-002.html) | Pass | 2 / 2 | C F S |  |  |
-| [`events-003.html`](https://wpt.fyi/results/css/css-transitions/events-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`events-004.html`](https://wpt.fyi/results/css/css-transitions/events-004.html) | Pass | 2 / 2 | C F S |  |  |
-| [`events-005.html`](https://wpt.fyi/results/css/css-transitions/events-005.html) | Pass | 3 / 3 | C F S |  |  |
-| [`events-006.html`](https://wpt.fyi/results/css/css-transitions/events-006.html) | Pass | 2 / 2 | C F S |  |  |
-| [`events-007.html`](https://wpt.fyi/results/css/css-transitions/events-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`events-008.html`](https://wpt.fyi/results/css/css-transitions/events-008.html) | Pass | 3 / 3 | C F S |  |  |
-| [`historical.html`](https://wpt.fyi/results/css/css-transitions/historical.html) | Pass | 1 / 1 | C F S |  |  |
+| [`dynamic-root-element.html`](https://wpt.fyi/results/css/css-transitions/dynamic-root-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`events-001.html`](https://wpt.fyi/results/css/css-transitions/events-001.html) | Pass | 9 / 9 | CFS |  |  |
+| [`events-002.html`](https://wpt.fyi/results/css/css-transitions/events-002.html) | Pass | 2 / 2 | CFS |  |  |
+| [`events-003.html`](https://wpt.fyi/results/css/css-transitions/events-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`events-004.html`](https://wpt.fyi/results/css/css-transitions/events-004.html) | Pass | 2 / 2 | CFS |  |  |
+| [`events-005.html`](https://wpt.fyi/results/css/css-transitions/events-005.html) | Pass | 3 / 3 | CFS |  |  |
+| [`events-006.html`](https://wpt.fyi/results/css/css-transitions/events-006.html) | Pass | 2 / 2 | CFS |  |  |
+| [`events-007.html`](https://wpt.fyi/results/css/css-transitions/events-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`events-008.html`](https://wpt.fyi/results/css/css-transitions/events-008.html) | Pass | 3 / 3 | CFS |  |  |
+| [`historical.html`](https://wpt.fyi/results/css/css-transitions/historical.html) | Pass | 1 / 1 | CFS |  |  |
 | [`idlharness-2.html`](https://wpt.fyi/results/css/css-transitions/idlharness-2.html) | Fail | 17 / 19 | none | TEST BUG | the dependencies of the test do not include `css-transitions`, where `TransitionEvent` is defined |
-| [`idlharness.html`](https://wpt.fyi/results/css/css-transitions/idlharness.html) | Pass | 64 / 64 | C F S |  |  |
-| [`inert-while-transitioning-to-display-none.html`](https://wpt.fyi/results/css/css-transitions/inert-while-transitioning-to-display-none.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inherit-height-transition.html`](https://wpt.fyi/results/css/css-transitions/inherit-height-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/css-transitions/inheritance.html) | Pass | 8 / 8 | C F S |  |  |
-| [`no-transition-for-unchanged-pointer-valued-properties.html`](https://wpt.fyi/results/css/css-transitions/no-transition-for-unchanged-pointer-valued-properties.html) | Pass | 1 / 1 | C F S |  |  |
-| [`non-rendered-element-001.html`](https://wpt.fyi/results/css/css-transitions/non-rendered-element-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`non-rendered-element-002.html`](https://wpt.fyi/results/css/css-transitions/non-rendered-element-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`parsing/starting-style-parsing.html`](https://wpt.fyi/results/css/css-transitions/parsing/starting-style-parsing.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/transition-behavior.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-behavior.html) | Pass | 28 / 28 | C F S |  |  |
-| [`parsing/transition-computed.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-computed.html) | Pass | 10 / 10 | C F S |  |  |
-| [`parsing/transition-delay-computed.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-delay-computed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`parsing/transition-delay-invalid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-delay-invalid.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/transition-delay-valid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-delay-valid.html) | Pass | 4 / 4 | C F S |  |  |
-| [`parsing/transition-duration-computed.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-duration-computed.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/transition-duration-invalid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-duration-invalid.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/transition-duration-valid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-duration-valid.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/transition-invalid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-invalid.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/transition-property-computed.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-property-computed.html) | Pass | 10 / 10 | C F S |  |  |
-| [`parsing/transition-property-invalid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-property-invalid.html) | Pass | 66 / 66 | C F S |  |  |
-| [`parsing/transition-property-valid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-property-valid.html) | Pass | 10 / 10 | C F S |  |  |
-| [`parsing/transition-shorthand.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-shorthand.html) | Pass | 18 / 18 | C F S |  |  |
-| [`parsing/transition-timing-function-computed.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-timing-function-computed.html) | Pass | 22 / 22 | C S |  |  |
-| [`parsing/transition-timing-function-invalid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-timing-function-invalid.html) | Pass | 25 / 25 | C F S |  |  |
+| [`idlharness.html`](https://wpt.fyi/results/css/css-transitions/idlharness.html) | Pass | 64 / 64 | CFS |  |  |
+| [`inert-while-transitioning-to-display-none.html`](https://wpt.fyi/results/css/css-transitions/inert-while-transitioning-to-display-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inherit-height-transition.html`](https://wpt.fyi/results/css/css-transitions/inherit-height-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-transitions/inheritance.html) | Pass | 8 / 8 | CFS |  |  |
+| [`no-transition-for-unchanged-pointer-valued-properties.html`](https://wpt.fyi/results/css/css-transitions/no-transition-for-unchanged-pointer-valued-properties.html) | Pass | 1 / 1 | CFS |  |  |
+| [`non-rendered-element-001.html`](https://wpt.fyi/results/css/css-transitions/non-rendered-element-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`non-rendered-element-002.html`](https://wpt.fyi/results/css/css-transitions/non-rendered-element-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`parsing/starting-style-parsing.html`](https://wpt.fyi/results/css/css-transitions/parsing/starting-style-parsing.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/transition-behavior.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-behavior.html) | Pass | 28 / 28 | CFS |  |  |
+| [`parsing/transition-computed.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-computed.html) | Pass | 10 / 10 | CFS |  |  |
+| [`parsing/transition-delay-computed.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-delay-computed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`parsing/transition-delay-invalid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-delay-invalid.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/transition-delay-valid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-delay-valid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/transition-duration-computed.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-duration-computed.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/transition-duration-invalid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-duration-invalid.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/transition-duration-valid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-duration-valid.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/transition-invalid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-invalid.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/transition-property-computed.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-property-computed.html) | Pass | 10 / 10 | CFS |  |  |
+| [`parsing/transition-property-invalid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-property-invalid.html) | Pass | 66 / 66 | CFS |  |  |
+| [`parsing/transition-property-valid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-property-valid.html) | Pass | 10 / 10 | CFS |  |  |
+| [`parsing/transition-shorthand.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-shorthand.html) | Pass | 18 / 18 | CFS |  |  |
+| [`parsing/transition-timing-function-computed.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-timing-function-computed.html) | Pass | 22 / 22 | CS |  |  |
+| [`parsing/transition-timing-function-invalid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-timing-function-invalid.html) | Pass | 25 / 25 | CFS |  |  |
 | [`parsing/transition-timing-function-valid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-timing-function-valid.html) | Pass | 22 / 22 | S |  |  |
-| [`parsing/transition-valid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-valid.html) | Pass | 10 / 10 | C F S |  |  |
+| [`parsing/transition-valid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-valid.html) | Pass | 10 / 10 | CFS |  |  |
 | [`properties-value-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-001.html) | Fail | 571 / 580 | C | TEST BUG | `vertical-align` is a shorthand of `alignment-baseline`, `baseline-shift` and `baseline-source` (https://drafts.csswg.org/css-inline-3/#propdef-vertical-align), and transitions run on longhands (https://drafts.csswg.org/css-transitions-1/#starting), so the `transitionend` event of a length or percentage `vertical-align` names `baseline-shift`; the test expects `vertical-align`; Chrome passes (Safari passes these subtests too) because Blink and WebKit still implement `vertical-align` as a longhand; Firefox, which implements the shorthand, fails them with `baseline-shift` |
 | [`properties-value-002.html`](https://wpt.fyi/results/css/css-transitions/properties-value-002.html) | Fail | 16 / 18 | none | TEST BUG | `vertical-align` is a shorthand of `baseline-shift` and `alignment-baseline` in css-inline-3, so the transition events name `baseline-shift` and its keywords transition discretely; the test expects a longhand |
 | [`properties-value-003.html`](https://wpt.fyi/results/css/css-transitions/properties-value-003.html) | Fail | 103 / 122 | none | TEST BUG, NOT IMPLEMENTED | the `background-image` subtests expect a transition without `transition-behavior: allow-discrete`, but the animation type of the property is discrete (`css/css-backgrounds/animations/background-image-interpolation.html` expects no transition); they fail in Firefox and Safari too; the transitions of the `background-size` keywords |
-| [`properties-value-implicit-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-implicit-001.html) | Fail | 61 / 62 | C S | TEST BUG | `vertical-align` is a shorthand of `baseline-source`, `alignment-baseline` and `baseline-shift` in css-inline-3 (https://drafts.csswg.org/css-inline-3/#propdef-vertical-align), so the transition events name `baseline-shift`; the test expects a longhand. Chromium and WebKit still implement `vertical-align` as a longhand; Firefox fails the same subtest |
+| [`properties-value-implicit-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-implicit-001.html) | Fail | 61 / 62 | CS | TEST BUG | `vertical-align` is a shorthand of `baseline-source`, `alignment-baseline` and `baseline-shift` in css-inline-3 (https://drafts.csswg.org/css-inline-3/#propdef-vertical-align), so the transition events name `baseline-shift`; the test expects a longhand. Chromium and WebKit still implement `vertical-align` as a longhand; Firefox fails the same subtest |
 | [`properties-value-inherit-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-inherit-001.html) | Fail | 571 / 580 | none | TEST BUG | `vertical-align` is a shorthand of `baseline-shift` and `alignment-baseline` in css-inline-3, so the transition events name `baseline-shift` and its keywords transition discretely; the test expects a longhand |
 | [`properties-value-inherit-002.html`](https://wpt.fyi/results/css/css-transitions/properties-value-inherit-002.html) | Fail | 571 / 580 | C | TEST BUG | `vertical-align` is a shorthand of `alignment-baseline`, `baseline-shift` and `baseline-source` (https://drafts.csswg.org/css-inline-3/#propdef-vertical-align), and transitions run on longhands (https://drafts.csswg.org/css-transitions-1/#starting), so the `transitionend` event of a length or percentage `vertical-align` names `baseline-shift`; the test expects `vertical-align`; Chrome passes (Safari passes these subtests too) because Blink and WebKit still implement `vertical-align` as a longhand; Firefox, which implements the shorthand, fails them with `baseline-shift` |
-| [`properties-value-inherit-003.html`](https://wpt.fyi/results/css/css-transitions/properties-value-inherit-003.html) | Pass | 62 / 62 | C S |  |  |
-| [`pseudo-elements-001.html`](https://wpt.fyi/results/css/css-transitions/pseudo-elements-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`pseudo-elements-002.html`](https://wpt.fyi/results/css/css-transitions/pseudo-elements-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`retargetted-transition-with-box-sizing.html`](https://wpt.fyi/results/css/css-transitions/retargetted-transition-with-box-sizing.html) | Pass | 1 / 1 | C F S |  |  |
-| [`shadow-root-insertion.html`](https://wpt.fyi/results/css/css-transitions/shadow-root-insertion.html) | Pass | 1 / 1 | C F S |  |  |
-| [`starting-of-transitions-001.html`](https://wpt.fyi/results/css/css-transitions/starting-of-transitions-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`starting-style-adjustment.html`](https://wpt.fyi/results/css/css-transitions/starting-style-adjustment.html) | Fail | 0 / 1 | C F S | TEST BUG | the `<legend>` is not in a `fieldset`: only the rendered legend of a fieldset is "expected to behave as if its computed value was blockified", and "this does not change the computed value" (https://html.spec.whatwg.org/multipage/rendering.html#the-fieldset-and-legend-elements), so the `display: inline` of `@starting-style` is the before-change style and the discrete transition to `block` (`allow-discrete`) starts (`html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display.html` expects the computed `inline` of a legend outside a fieldset); Chrome and Safari pass because they blockify the computed display of every legend, a deviation documented in Blink's `StyleAdjuster` ("according to the spec, this shouldn't affect computed style") and also done by WebKit's `Style::Adjuster`; Firefox passes too (not investigated) |
-| [`starting-style-cascade.html`](https://wpt.fyi/results/css/css-transitions/starting-style-cascade.html) | Pass | 6 / 6 | C F S |  |  |
-| [`starting-style-name-defining-rules.html`](https://wpt.fyi/results/css/css-transitions/starting-style-name-defining-rules.html) | Pass | 2 / 2 | C F S |  |  |
-| [`starting-style-revert-layer-cascade.html`](https://wpt.fyi/results/css/css-transitions/starting-style-revert-layer-cascade.html) | Pass | 2 / 2 | C F S |  |  |
-| [`starting-style-rule-basic.html`](https://wpt.fyi/results/css/css-transitions/starting-style-rule-basic.html) | Pass | 3 / 3 | C F S |  |  |
-| [`starting-style-rule-none.html`](https://wpt.fyi/results/css/css-transitions/starting-style-rule-none.html) | Pass | 1 / 1 | C F S |  |  |
-| [`starting-style-rule-pseudo-elements.html`](https://wpt.fyi/results/css/css-transitions/starting-style-rule-pseudo-elements.html) | Pass | 3 / 3 | C F S |  |  |
-| [`starting-style-size-container.html`](https://wpt.fyi/results/css/css-transitions/starting-style-size-container.html) | Pass | 2 / 2 | C S |  |  |
-| [`transition-001.html`](https://wpt.fyi/results/css/css-transitions/transition-001.html) | Pass | 13 / 13 | C F S |  |  |
-| [`transition-after-animation-001.html`](https://wpt.fyi/results/css/css-transitions/transition-after-animation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-background-position-with-edge-offset.html`](https://wpt.fyi/results/css/css-transitions/transition-background-position-with-edge-offset.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-base-response-001.html`](https://wpt.fyi/results/css/css-transitions/transition-base-response-001.html) | Pass | 3 / 3 | C F S |  |  |
-| [`transition-base-response-002.html`](https://wpt.fyi/results/css/css-transitions/transition-base-response-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-base-response-003.html`](https://wpt.fyi/results/css/css-transitions/transition-base-response-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-behavior-events.html`](https://wpt.fyi/results/css/css-transitions/transition-behavior-events.html) | Pass | 2 / 2 | C F S |  |  |
-| [`transition-behavior.html`](https://wpt.fyi/results/css/css-transitions/transition-behavior.html) | Pass | 6 / 6 | C F S |  |  |
-| [`transition-cancel-elapsed-time-on-removal.html`](https://wpt.fyi/results/css/css-transitions/transition-cancel-elapsed-time-on-removal.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-delay-001.html`](https://wpt.fyi/results/css/css-transitions/transition-delay-001.html) | Pass | 21 / 21 | C F S |  |  |
-| [`transition-duration-001.html`](https://wpt.fyi/results/css/css-transitions/transition-duration-001.html) | Pass | 21 / 21 | C F S |  |  |
-| [`transition-duration-infinite-cancelation.html`](https://wpt.fyi/results/css/css-transitions/transition-duration-infinite-cancelation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-duration-shorthand.html`](https://wpt.fyi/results/css/css-transitions/transition-duration-shorthand.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-events-with-document-change.html`](https://wpt.fyi/results/css/css-transitions/transition-events-with-document-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-important.html`](https://wpt.fyi/results/css/css-transitions/transition-important.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-in-iframe-001.html`](https://wpt.fyi/results/css/css-transitions/transition-in-iframe-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-property-001.html`](https://wpt.fyi/results/css/css-transitions/transition-property-001.html) | Pass | 5 / 5 | C F S |  |  |
-| [`transition-property-002.html`](https://wpt.fyi/results/css/css-transitions/transition-property-002.html) | Pass | 7 / 7 | C F S |  |  |
-| [`transition-remove-and-change-immediate.html`](https://wpt.fyi/results/css/css-transitions/transition-remove-and-change-immediate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-reparented.html`](https://wpt.fyi/results/css/css-transitions/transition-reparented.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-zero-duration-with-delay.html`](https://wpt.fyi/results/css/css-transitions/transition-zero-duration-with-delay.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transitioncancel-001.html`](https://wpt.fyi/results/css/css-transitions/transitioncancel-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transitioncancel-002.html`](https://wpt.fyi/results/css/css-transitions/transitioncancel-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transitioncancel-003.html`](https://wpt.fyi/results/css/css-transitions/transitioncancel-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transitionevent-interface.html`](https://wpt.fyi/results/css/css-transitions/transitionevent-interface.html) | Pass | 42 / 42 | C F S |  |  |
-| [`transitions-retarget.html`](https://wpt.fyi/results/css/css-transitions/transitions-retarget.html) | Pass | 1 / 1 | C F S |  |  |
-| [`unregistered-custom-property-transition.html`](https://wpt.fyi/results/css/css-transitions/unregistered-custom-property-transition.html) | Pass | 3 / 3 | C S |  |  |
-| [`zero-duration-multiple-transition.html`](https://wpt.fyi/results/css/css-transitions/zero-duration-multiple-transition.html) | Pass | 1 / 1 | C F S |  |  |
+| [`properties-value-inherit-003.html`](https://wpt.fyi/results/css/css-transitions/properties-value-inherit-003.html) | Pass | 62 / 62 | CS |  |  |
+| [`pseudo-elements-001.html`](https://wpt.fyi/results/css/css-transitions/pseudo-elements-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`pseudo-elements-002.html`](https://wpt.fyi/results/css/css-transitions/pseudo-elements-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`retargetted-transition-with-box-sizing.html`](https://wpt.fyi/results/css/css-transitions/retargetted-transition-with-box-sizing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`shadow-root-insertion.html`](https://wpt.fyi/results/css/css-transitions/shadow-root-insertion.html) | Pass | 1 / 1 | CFS |  |  |
+| [`starting-of-transitions-001.html`](https://wpt.fyi/results/css/css-transitions/starting-of-transitions-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`starting-style-adjustment.html`](https://wpt.fyi/results/css/css-transitions/starting-style-adjustment.html) | Fail | 0 / 1 | CFS | TEST BUG | the `<legend>` is not in a `fieldset`: only the rendered legend of a fieldset is "expected to behave as if its computed value was blockified", and "this does not change the computed value" (https://html.spec.whatwg.org/multipage/rendering.html#the-fieldset-and-legend-elements), so the `display: inline` of `@starting-style` is the before-change style and the discrete transition to `block` (`allow-discrete`) starts (`html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display.html` expects the computed `inline` of a legend outside a fieldset); Chrome and Safari pass because they blockify the computed display of every legend, a deviation documented in Blink's `StyleAdjuster` ("according to the spec, this shouldn't affect computed style") and also done by WebKit's `Style::Adjuster`; Firefox passes too (not investigated) |
+| [`starting-style-cascade.html`](https://wpt.fyi/results/css/css-transitions/starting-style-cascade.html) | Pass | 6 / 6 | CFS |  |  |
+| [`starting-style-name-defining-rules.html`](https://wpt.fyi/results/css/css-transitions/starting-style-name-defining-rules.html) | Pass | 2 / 2 | CFS |  |  |
+| [`starting-style-revert-layer-cascade.html`](https://wpt.fyi/results/css/css-transitions/starting-style-revert-layer-cascade.html) | Pass | 2 / 2 | CFS |  |  |
+| [`starting-style-rule-basic.html`](https://wpt.fyi/results/css/css-transitions/starting-style-rule-basic.html) | Pass | 3 / 3 | CFS |  |  |
+| [`starting-style-rule-none.html`](https://wpt.fyi/results/css/css-transitions/starting-style-rule-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`starting-style-rule-pseudo-elements.html`](https://wpt.fyi/results/css/css-transitions/starting-style-rule-pseudo-elements.html) | Pass | 3 / 3 | CFS |  |  |
+| [`starting-style-size-container.html`](https://wpt.fyi/results/css/css-transitions/starting-style-size-container.html) | Pass | 2 / 2 | CS |  |  |
+| [`transition-001.html`](https://wpt.fyi/results/css/css-transitions/transition-001.html) | Pass | 13 / 13 | CFS |  |  |
+| [`transition-after-animation-001.html`](https://wpt.fyi/results/css/css-transitions/transition-after-animation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-background-position-with-edge-offset.html`](https://wpt.fyi/results/css/css-transitions/transition-background-position-with-edge-offset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-base-response-001.html`](https://wpt.fyi/results/css/css-transitions/transition-base-response-001.html) | Pass | 3 / 3 | CFS |  |  |
+| [`transition-base-response-002.html`](https://wpt.fyi/results/css/css-transitions/transition-base-response-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-base-response-003.html`](https://wpt.fyi/results/css/css-transitions/transition-base-response-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-behavior-events.html`](https://wpt.fyi/results/css/css-transitions/transition-behavior-events.html) | Pass | 2 / 2 | CFS |  |  |
+| [`transition-behavior.html`](https://wpt.fyi/results/css/css-transitions/transition-behavior.html) | Pass | 6 / 6 | CFS |  |  |
+| [`transition-cancel-elapsed-time-on-removal.html`](https://wpt.fyi/results/css/css-transitions/transition-cancel-elapsed-time-on-removal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-delay-001.html`](https://wpt.fyi/results/css/css-transitions/transition-delay-001.html) | Pass | 21 / 21 | CFS |  |  |
+| [`transition-duration-001.html`](https://wpt.fyi/results/css/css-transitions/transition-duration-001.html) | Pass | 21 / 21 | CFS |  |  |
+| [`transition-duration-infinite-cancelation.html`](https://wpt.fyi/results/css/css-transitions/transition-duration-infinite-cancelation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-duration-shorthand.html`](https://wpt.fyi/results/css/css-transitions/transition-duration-shorthand.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-events-with-document-change.html`](https://wpt.fyi/results/css/css-transitions/transition-events-with-document-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-important.html`](https://wpt.fyi/results/css/css-transitions/transition-important.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-in-iframe-001.html`](https://wpt.fyi/results/css/css-transitions/transition-in-iframe-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-property-001.html`](https://wpt.fyi/results/css/css-transitions/transition-property-001.html) | Pass | 5 / 5 | CFS |  |  |
+| [`transition-property-002.html`](https://wpt.fyi/results/css/css-transitions/transition-property-002.html) | Pass | 7 / 7 | CFS |  |  |
+| [`transition-remove-and-change-immediate.html`](https://wpt.fyi/results/css/css-transitions/transition-remove-and-change-immediate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-reparented.html`](https://wpt.fyi/results/css/css-transitions/transition-reparented.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-zero-duration-with-delay.html`](https://wpt.fyi/results/css/css-transitions/transition-zero-duration-with-delay.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transitioncancel-001.html`](https://wpt.fyi/results/css/css-transitions/transitioncancel-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transitioncancel-002.html`](https://wpt.fyi/results/css/css-transitions/transitioncancel-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transitioncancel-003.html`](https://wpt.fyi/results/css/css-transitions/transitioncancel-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transitionevent-interface.html`](https://wpt.fyi/results/css/css-transitions/transitionevent-interface.html) | Pass | 42 / 42 | CFS |  |  |
+| [`transitions-retarget.html`](https://wpt.fyi/results/css/css-transitions/transitions-retarget.html) | Pass | 1 / 1 | CFS |  |  |
+| [`unregistered-custom-property-transition.html`](https://wpt.fyi/results/css/css-transitions/unregistered-custom-property-transition.html) | Pass | 3 / 3 | CS |  |  |
+| [`zero-duration-multiple-transition.html`](https://wpt.fyi/results/css/css-transitions/zero-duration-multiple-transition.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`AnimationEffect-getComputedTiming.tentative.html`](https://wpt.fyi/results/css/css-transitions/AnimationEffect-getComputedTiming.tentative.html) | Pass | 22 / 22 | C F S |  |  |
-| [`CSSTransition-canceling.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-canceling.tentative.html) | Pass | 11 / 11 | C F S |  |  |
-| [`CSSTransition-currentTime.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-currentTime.tentative.html) | Pass | 5 / 5 | C F S |  |  |
-| [`CSSTransition-effect.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-effect.tentative.html) | Pass | 10 / 10 | C F S |  |  |
-| [`CSSTransition-finished.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-finished.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`CSSTransition-not-canceling.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-not-canceling.tentative.html) | Pass | 2 / 2 | C S |  |  |
-| [`CSSTransition-ready.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-ready.tentative.html) | Pass | 2 / 2 | C F S |  |  |
-| [`CSSTransition-startTime.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-startTime.tentative.html) | Pass | 5 / 5 | C F S |  |  |
-| [`CSSTransition-transitionProperty.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-transitionProperty.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`Document-getAnimations.tentative.html`](https://wpt.fyi/results/css/css-transitions/Document-getAnimations.tentative.html) | Pass | 7 / 7 | C F S |  |  |
-| [`Element-getAnimations.tentative.html`](https://wpt.fyi/results/css/css-transitions/Element-getAnimations.tentative.html) | Pass | 7 / 7 | C F S |  |  |
-| [`KeyframeEffect-getKeyframes-width-and-height-transition.tentative.html`](https://wpt.fyi/results/css/css-transitions/KeyframeEffect-getKeyframes-width-and-height-transition.tentative.html) | Pass | 2 / 2 | C F S |  |  |
-| [`KeyframeEffect-getKeyframes.tentative.html`](https://wpt.fyi/results/css/css-transitions/KeyframeEffect-getKeyframes.tentative.html) | Pass | 5 / 5 | F S |  |  |
-| [`KeyframeEffect-setKeyframes.tentative.html`](https://wpt.fyi/results/css/css-transitions/KeyframeEffect-setKeyframes.tentative.html) | Pass | 8 / 8 | C F S |  |  |
-| [`KeyframeEffect-target.tentative.html`](https://wpt.fyi/results/css/css-transitions/KeyframeEffect-target.tentative.html) | Pass | 3 / 3 | C F S |  |  |
-| [`event-dispatch.tentative.html`](https://wpt.fyi/results/css/css-transitions/event-dispatch.tentative.html) | Fail | 29 / 30 | F S | TEST BUG | `Active -> Idle, with negative delay (Animation.timeline = null)`: the elapsed time of `transitioncancel` is "the active time of the animation at the moment it was canceled calculated using a fill mode of both" (https://drafts.csswg.org/css-transitions-2/#event-dispatch); the transition (`100s`, delay `-50s`) is seeked to `50s` before its timeline is removed, so its active time is `100s`, not the `0` the test expects (the css-animations twin test, `Active -> Idle, setting Animation.timeline = null`, expects the active time before the timeline is removed) |
-| [`non-rendered-element-004.tentative.html`](https://wpt.fyi/results/css/css-transitions/non-rendered-element-004.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ua-important-001.tentative.html`](https://wpt.fyi/results/css/css-transitions/ua-important-001.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ua-important-002.tentative.html`](https://wpt.fyi/results/css/css-transitions/ua-important-002.tentative.html) | Pass | 1 / 1 | F S |  |  |
-| [`ua-important-003.tentative.html`](https://wpt.fyi/results/css/css-transitions/ua-important-003.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`AnimationEffect-getComputedTiming.tentative.html`](https://wpt.fyi/results/css/css-transitions/AnimationEffect-getComputedTiming.tentative.html) | Pass | 22 / 22 | CFS |  |  |
+| [`CSSTransition-canceling.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-canceling.tentative.html) | Pass | 11 / 11 | CFS |  |  |
+| [`CSSTransition-currentTime.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-currentTime.tentative.html) | Pass | 5 / 5 | CFS |  |  |
+| [`CSSTransition-effect.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-effect.tentative.html) | Pass | 10 / 10 | CFS |  |  |
+| [`CSSTransition-finished.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-finished.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`CSSTransition-not-canceling.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-not-canceling.tentative.html) | Pass | 2 / 2 | CS |  |  |
+| [`CSSTransition-ready.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-ready.tentative.html) | Pass | 2 / 2 | CFS |  |  |
+| [`CSSTransition-startTime.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-startTime.tentative.html) | Pass | 5 / 5 | CFS |  |  |
+| [`CSSTransition-transitionProperty.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-transitionProperty.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Document-getAnimations.tentative.html`](https://wpt.fyi/results/css/css-transitions/Document-getAnimations.tentative.html) | Pass | 7 / 7 | CFS |  |  |
+| [`Element-getAnimations.tentative.html`](https://wpt.fyi/results/css/css-transitions/Element-getAnimations.tentative.html) | Pass | 7 / 7 | CFS |  |  |
+| [`KeyframeEffect-getKeyframes-width-and-height-transition.tentative.html`](https://wpt.fyi/results/css/css-transitions/KeyframeEffect-getKeyframes-width-and-height-transition.tentative.html) | Pass | 2 / 2 | CFS |  |  |
+| [`KeyframeEffect-getKeyframes.tentative.html`](https://wpt.fyi/results/css/css-transitions/KeyframeEffect-getKeyframes.tentative.html) | Pass | 5 / 5 | FS |  |  |
+| [`KeyframeEffect-setKeyframes.tentative.html`](https://wpt.fyi/results/css/css-transitions/KeyframeEffect-setKeyframes.tentative.html) | Pass | 8 / 8 | CFS |  |  |
+| [`KeyframeEffect-target.tentative.html`](https://wpt.fyi/results/css/css-transitions/KeyframeEffect-target.tentative.html) | Pass | 3 / 3 | CFS |  |  |
+| [`event-dispatch.tentative.html`](https://wpt.fyi/results/css/css-transitions/event-dispatch.tentative.html) | Fail | 29 / 30 | FS | TEST BUG | `Active -> Idle, with negative delay (Animation.timeline = null)`: the elapsed time of `transitioncancel` is "the active time of the animation at the moment it was canceled calculated using a fill mode of both" (https://drafts.csswg.org/css-transitions-2/#event-dispatch); the transition (`100s`, delay `-50s`) is seeked to `50s` before its timeline is removed, so its active time is `100s`, not the `0` the test expects (the css-animations twin test, `Active -> Idle, setting Animation.timeline = null`, expects the active time before the timeline is removed) |
+| [`non-rendered-element-004.tentative.html`](https://wpt.fyi/results/css/css-transitions/non-rendered-element-004.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ua-important-001.tentative.html`](https://wpt.fyi/results/css/css-transitions/ua-important-001.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ua-important-002.tentative.html`](https://wpt.fyi/results/css/css-transitions/ua-important-002.tentative.html) | Pass | 1 / 1 | FS |  |  |
+| [`ua-important-003.tentative.html`](https://wpt.fyi/results/css/css-transitions/ua-important-003.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`allow-discrete-auto-inset.html`](https://wpt.fyi/results/css/css-transitions/allow-discrete-auto-inset.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inherit-background-color-transition.html`](https://wpt.fyi/results/css/css-transitions/inherit-background-color-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-element-transform.html`](https://wpt.fyi/results/css/css-transitions/pseudo-element-transform.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render-blocking/no-transition-from-ua-to-blocking-stylesheet.html`](https://wpt.fyi/results/css/css-transitions/render-blocking/no-transition-from-ua-to-blocking-stylesheet.html) | Pass | 1 / 1 | C F S |  |  |
-| [`root-color-transition.html`](https://wpt.fyi/results/css/css-transitions/root-color-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-test.html`](https://wpt.fyi/results/css/css-transitions/transition-test.html) | Pass | 1 / 1 | C F S |  |  |
+| [`allow-discrete-auto-inset.html`](https://wpt.fyi/results/css/css-transitions/allow-discrete-auto-inset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inherit-background-color-transition.html`](https://wpt.fyi/results/css/css-transitions/inherit-background-color-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-element-transform.html`](https://wpt.fyi/results/css/css-transitions/pseudo-element-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/no-transition-from-ua-to-blocking-stylesheet.html`](https://wpt.fyi/results/css/css-transitions/render-blocking/no-transition-from-ua-to-blocking-stylesheet.html) | Pass | 1 / 1 | CFS |  |  |
+| [`root-color-transition.html`](https://wpt.fyi/results/css/css-transitions/root-color-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-test.html`](https://wpt.fyi/results/css/css-transitions/transition-test.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/clear-duration-in-transitionend.html`](https://wpt.fyi/results/css/css-transitions/crashtests/clear-duration-in-transitionend.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/delete-image-set.html`](https://wpt.fyi/results/css/css-transitions/crashtests/delete-image-set.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/firefox-bug-1941855.html`](https://wpt.fyi/results/css/css-transitions/crashtests/firefox-bug-1941855.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/interrupted-currentcolor-transition.html`](https://wpt.fyi/results/css/css-transitions/crashtests/interrupted-currentcolor-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/retarget-overlay-anchor-reattach-crash.html`](https://wpt.fyi/results/css/css-transitions/crashtests/retarget-overlay-anchor-reattach-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/size-container-transition-crash.html`](https://wpt.fyi/results/css/css-transitions/crashtests/size-container-transition-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/transition-asan.html`](https://wpt.fyi/results/css/css-transitions/crashtests/transition-asan.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/transition-during-style-attr-mutation.html`](https://wpt.fyi/results/css/css-transitions/crashtests/transition-during-style-attr-mutation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/transition-large-word-spacing-001.html`](https://wpt.fyi/results/css/css-transitions/crashtests/transition-large-word-spacing-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/transition-shape-outside-crash.html`](https://wpt.fyi/results/css/css-transitions/crashtests/transition-shape-outside-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/transition-transform-translate-calculated-length-crash.html`](https://wpt.fyi/results/css/css-transitions/crashtests/transition-transform-translate-calculated-length-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/transition-var-gradient-crash.html`](https://wpt.fyi/results/css/css-transitions/crashtests/transition-var-gradient-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`infinite-duration-crash.html`](https://wpt.fyi/results/css/css-transitions/infinite-duration-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`starting-style-first-letter-crash.html`](https://wpt.fyi/results/css/css-transitions/starting-style-first-letter-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`top-layer-image-transition-crash.html`](https://wpt.fyi/results/css/css-transitions/top-layer-image-transition-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/clear-duration-in-transitionend.html`](https://wpt.fyi/results/css/css-transitions/crashtests/clear-duration-in-transitionend.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/delete-image-set.html`](https://wpt.fyi/results/css/css-transitions/crashtests/delete-image-set.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/firefox-bug-1941855.html`](https://wpt.fyi/results/css/css-transitions/crashtests/firefox-bug-1941855.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/interrupted-currentcolor-transition.html`](https://wpt.fyi/results/css/css-transitions/crashtests/interrupted-currentcolor-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/retarget-overlay-anchor-reattach-crash.html`](https://wpt.fyi/results/css/css-transitions/crashtests/retarget-overlay-anchor-reattach-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/size-container-transition-crash.html`](https://wpt.fyi/results/css/css-transitions/crashtests/size-container-transition-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/transition-asan.html`](https://wpt.fyi/results/css/css-transitions/crashtests/transition-asan.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/transition-during-style-attr-mutation.html`](https://wpt.fyi/results/css/css-transitions/crashtests/transition-during-style-attr-mutation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/transition-large-word-spacing-001.html`](https://wpt.fyi/results/css/css-transitions/crashtests/transition-large-word-spacing-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/transition-shape-outside-crash.html`](https://wpt.fyi/results/css/css-transitions/crashtests/transition-shape-outside-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/transition-transform-translate-calculated-length-crash.html`](https://wpt.fyi/results/css/css-transitions/crashtests/transition-transform-translate-calculated-length-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/transition-var-gradient-crash.html`](https://wpt.fyi/results/css/css-transitions/crashtests/transition-var-gradient-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`infinite-duration-crash.html`](https://wpt.fyi/results/css/css-transitions/infinite-duration-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`starting-style-first-letter-crash.html`](https://wpt.fyi/results/css/css-transitions/starting-style-first-letter-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`top-layer-image-transition-crash.html`](https://wpt.fyi/results/css/css-transitions/top-layer-image-transition-crash.html) | Pass | 1 / 1 | CFS |  |  |

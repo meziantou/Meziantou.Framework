@@ -19,54 +19,54 @@ description: "The results of the web-platform-tests of cookiestore, and why the 
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`change_eventhandler_for_already_expired.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_already_expired.https.window.js) | Pass | 2 / 2 | C F S |  |  |
-| [`change_eventhandler_for_attribute_change.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_attribute_change.https.window.js) | Pass | 5 / 5 | C F S |  |  |
-| [`change_eventhandler_for_document_cookie.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_document_cookie.https.window.js) | Pass | 6 / 6 | C F S |  |  |
-| [`change_eventhandler_for_http_cookie_and_set_cookie_headers.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_http_cookie_and_set_cookie_headers.https.window.js) | Pass | 7 / 7 | C F |  |  |
-| [`change_eventhandler_for_no_change.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_no_change.https.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`change_eventhandler_for_already_expired.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_already_expired.https.window.js) | Pass | 2 / 2 | CFS |  |  |
+| [`change_eventhandler_for_attribute_change.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_attribute_change.https.window.js) | Pass | 5 / 5 | CFS |  |  |
+| [`change_eventhandler_for_document_cookie.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_document_cookie.https.window.js) | Pass | 6 / 6 | CFS |  |  |
+| [`change_eventhandler_for_http_cookie_and_set_cookie_headers.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_http_cookie_and_set_cookie_headers.https.window.js) | Pass | 7 / 7 | CF |  |  |
+| [`change_eventhandler_for_no_change.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_no_change.https.window.js) | Pass | 2 / 2 | CFS |  |  |
 | [`change_eventhandler_for_no_name_and_no_value.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_no_name_and_no_value.https.window.js) | Pass | 1 / 1 | C |  |  |
 | [`change_eventhandler_for_no_name_equals_in_value.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_no_name_equals_in_value.https.window.js) | Pass | 1 / 1 | C |  |  |
 | [`change_eventhandler_for_no_name_multiple_values.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_no_name_multiple_values.https.window.js) | Pass | 1 / 1 | C |  |  |
 | [`cookieListItem_attributes.https.any.js`](https://wpt.fyi/results/cookiestore/cookieListItem_attributes.https.any.js) | Pass | 10 / 10 |  |  |  |
 | [`cookieListItem_attributes.https.window.js`](https://wpt.fyi/results/cookiestore/cookieListItem_attributes.https.window.js) | Pass | 11 / 11 | none |  |  |
-| [`cookieStoreManager_getSubscriptions_empty.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStoreManager_getSubscriptions_empty.https.any.js) | Pass | 2 / 2 | C F |  |  |
-| [`cookieStoreManager_getSubscriptions_multiple.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStoreManager_getSubscriptions_multiple.https.any.js) | Pass | 2 / 2 | C F |  |  |
-| [`cookieStoreManager_getSubscriptions_single.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStoreManager_getSubscriptions_single.https.any.js) | Pass | 2 / 2 | C F |  |  |
-| [`cookieStore_delete.sub.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_delete.sub.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`cookieStoreManager_getSubscriptions_empty.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStoreManager_getSubscriptions_empty.https.any.js) | Pass | 2 / 2 | CF |  |  |
+| [`cookieStoreManager_getSubscriptions_multiple.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStoreManager_getSubscriptions_multiple.https.any.js) | Pass | 2 / 2 | CF |  |  |
+| [`cookieStoreManager_getSubscriptions_single.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStoreManager_getSubscriptions_single.https.any.js) | Pass | 2 / 2 | CF |  |  |
+| [`cookieStore_delete.sub.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_delete.sub.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`cookieStore_delete_arguments.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_delete_arguments.https.any.js) | Pass | 36 / 36 | C |  |  |
-| [`cookieStore_delete_basic.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_delete_basic.https.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`cookieStore_delete_domain.sub.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_delete_domain.sub.https.html) | Pass | 2 / 2 | C F S |  |  |
-| [`cookieStore_event_arguments.https.window.js`](https://wpt.fyi/results/cookiestore/cookieStore_event_arguments.https.window.js) | Pass | 4 / 4 | C F S |  |  |
-| [`cookieStore_event_basic.https.window.js`](https://wpt.fyi/results/cookiestore/cookieStore_event_basic.https.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`cookieStore_event_delete.https.window.js`](https://wpt.fyi/results/cookiestore/cookieStore_event_delete.https.window.js) | Pass | 2 / 2 | C F S |  |  |
-| [`cookieStore_event_overwrite.https.window.js`](https://wpt.fyi/results/cookiestore/cookieStore_event_overwrite.https.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`cookieStore_getAll_arguments.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_getAll_arguments.https.any.js) | Pass | 24 / 24 | C F |  |  |
-| [`cookieStore_getAll_multiple.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_getAll_multiple.https.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`cookieStore_getAll_set_basic.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_getAll_set_basic.https.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`cookieStore_getAll_set_creation_url.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_getAll_set_creation_url.https.any.js) | Pass | 1 / 1 | C F S |  |  |
-| [`cookieStore_get_arguments.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_get_arguments.https.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`cookieStore_get_delete_basic.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_get_delete_basic.https.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`cookieStore_get_set_across_frames.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_get_set_across_frames.https.html) | Pass | 2 / 2 | C F S |  |  |
-| [`cookieStore_get_set_across_origins.sub.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_get_set_across_origins.sub.https.html) | Pass | 4 / 4 | C F |  |  |
-| [`cookieStore_get_set_basic.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_get_set_basic.https.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`cookieStore_get_set_creation_url.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_get_set_creation_url.https.any.js) | Pass | 1 / 1 | C F S |  |  |
-| [`cookieStore_get_set_creation_url.sub.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_get_set_creation_url.sub.https.html) | Pass | 2 / 2 | C F S |  |  |
-| [`cookieStore_get_set_ordering.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_get_set_ordering.https.any.js) | Pass | 4 / 4 | C F S |  |  |
-| [`cookieStore_in_detached_frame.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_in_detached_frame.https.html) | Pass | 1 / 1 | F S |  |  |
-| [`cookieStore_opaque_origin.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_opaque_origin.https.html) | Pass | 3 / 3 | C F S |  |  |
-| [`cookieStore_set_arguments.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_set_arguments.https.any.js) | Pass | 108 / 108 | C F S |  |  |
-| [`cookieStore_set_domain_parsing.sub.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_set_domain_parsing.sub.https.html) | Pass | 5 / 5 | C F S |  |  |
+| [`cookieStore_delete_basic.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_delete_basic.https.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`cookieStore_delete_domain.sub.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_delete_domain.sub.https.html) | Pass | 2 / 2 | CFS |  |  |
+| [`cookieStore_event_arguments.https.window.js`](https://wpt.fyi/results/cookiestore/cookieStore_event_arguments.https.window.js) | Pass | 4 / 4 | CFS |  |  |
+| [`cookieStore_event_basic.https.window.js`](https://wpt.fyi/results/cookiestore/cookieStore_event_basic.https.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`cookieStore_event_delete.https.window.js`](https://wpt.fyi/results/cookiestore/cookieStore_event_delete.https.window.js) | Pass | 2 / 2 | CFS |  |  |
+| [`cookieStore_event_overwrite.https.window.js`](https://wpt.fyi/results/cookiestore/cookieStore_event_overwrite.https.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`cookieStore_getAll_arguments.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_getAll_arguments.https.any.js) | Pass | 24 / 24 | CF |  |  |
+| [`cookieStore_getAll_multiple.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_getAll_multiple.https.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`cookieStore_getAll_set_basic.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_getAll_set_basic.https.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`cookieStore_getAll_set_creation_url.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_getAll_set_creation_url.https.any.js) | Pass | 1 / 1 | CFS |  |  |
+| [`cookieStore_get_arguments.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_get_arguments.https.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`cookieStore_get_delete_basic.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_get_delete_basic.https.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`cookieStore_get_set_across_frames.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_get_set_across_frames.https.html) | Pass | 2 / 2 | CFS |  |  |
+| [`cookieStore_get_set_across_origins.sub.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_get_set_across_origins.sub.https.html) | Pass | 4 / 4 | CF |  |  |
+| [`cookieStore_get_set_basic.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_get_set_basic.https.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`cookieStore_get_set_creation_url.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_get_set_creation_url.https.any.js) | Pass | 1 / 1 | CFS |  |  |
+| [`cookieStore_get_set_creation_url.sub.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_get_set_creation_url.sub.https.html) | Pass | 2 / 2 | CFS |  |  |
+| [`cookieStore_get_set_ordering.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_get_set_ordering.https.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`cookieStore_in_detached_frame.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_in_detached_frame.https.html) | Pass | 1 / 1 | FS |  |  |
+| [`cookieStore_opaque_origin.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_opaque_origin.https.html) | Pass | 3 / 3 | CFS |  |  |
+| [`cookieStore_set_arguments.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_set_arguments.https.any.js) | Pass | 108 / 108 | CFS |  |  |
+| [`cookieStore_set_domain_parsing.sub.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_set_domain_parsing.sub.https.html) | Pass | 5 / 5 | CFS |  |  |
 | [`cookieStore_set_limit.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_set_limit.https.any.js) | Pass | 20 / 20 | C |  |  |
-| [`cookieStore_set_maxAge.https.window.js`](https://wpt.fyi/results/cookiestore/cookieStore_set_maxAge.https.window.js) | Pass | 4 / 4 | C F S |  |  |
-| [`cookieStore_set_path.https.window.js`](https://wpt.fyi/results/cookiestore/cookieStore_set_path.https.window.js) | Pass | 3 / 3 | C F S |  |  |
-| [`cookieStore_special_names.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_special_names.https.any.js) | Pass | 74 / 74 | C F |  |  |
-| [`cookieStore_subscribe_arguments.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_subscribe_arguments.https.any.js) | Pass | 10 / 10 | C F |  |  |
-| [`cookieStore_subscriptions_empty.https.window.js`](https://wpt.fyi/results/cookiestore/cookieStore_subscriptions_empty.https.window.js) | Pass | 1 / 1 | C F |  |  |
-| [`encoding.https.any.js`](https://wpt.fyi/results/cookiestore/encoding.https.any.js) | Pass | 4 / 4 | C F S |  |  |
-| [`httponly_cookies.https.window.js`](https://wpt.fyi/results/cookiestore/httponly_cookies.https.window.js) | Pass | 4 / 4 | C F S |  |  |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/cookiestore/idlharness.https.any.js) | Pass | 214 / 214 | C F |  |  |
-| [`serviceworker_cookieStore_cross_origin.https.sub.html`](https://wpt.fyi/results/cookiestore/serviceworker_cookieStore_cross_origin.https.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`serviceworker_cookieStore_subscriptions_reset.https.html`](https://wpt.fyi/results/cookiestore/serviceworker_cookieStore_subscriptions_reset.https.html) | Pass | 2 / 2 | C F |  |  |
+| [`cookieStore_set_maxAge.https.window.js`](https://wpt.fyi/results/cookiestore/cookieStore_set_maxAge.https.window.js) | Pass | 4 / 4 | CFS |  |  |
+| [`cookieStore_set_path.https.window.js`](https://wpt.fyi/results/cookiestore/cookieStore_set_path.https.window.js) | Pass | 3 / 3 | CFS |  |  |
+| [`cookieStore_special_names.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_special_names.https.any.js) | Pass | 74 / 74 | CF |  |  |
+| [`cookieStore_subscribe_arguments.https.any.js`](https://wpt.fyi/results/cookiestore/cookieStore_subscribe_arguments.https.any.js) | Pass | 10 / 10 | CF |  |  |
+| [`cookieStore_subscriptions_empty.https.window.js`](https://wpt.fyi/results/cookiestore/cookieStore_subscriptions_empty.https.window.js) | Pass | 1 / 1 | CF |  |  |
+| [`encoding.https.any.js`](https://wpt.fyi/results/cookiestore/encoding.https.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`httponly_cookies.https.window.js`](https://wpt.fyi/results/cookiestore/httponly_cookies.https.window.js) | Pass | 4 / 4 | CFS |  |  |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/cookiestore/idlharness.https.any.js) | Pass | 214 / 214 | CF |  |  |
+| [`serviceworker_cookieStore_cross_origin.https.sub.html`](https://wpt.fyi/results/cookiestore/serviceworker_cookieStore_cross_origin.https.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`serviceworker_cookieStore_subscriptions_reset.https.html`](https://wpt.fyi/results/cookiestore/serviceworker_cookieStore_subscriptions_reset.https.html) | Pass | 2 / 2 | CF |  |  |
 | [`serviceworker_cookiechange_eventhandler_already_expired.https.any.js`](https://wpt.fyi/results/cookiestore/serviceworker_cookiechange_eventhandler_already_expired.https.any.js) | Pass | 2 / 2 |  |  |  |
 | [`serviceworker_cookiechange_eventhandler_mismatched_subscription.https.any.js`](https://wpt.fyi/results/cookiestore/serviceworker_cookiechange_eventhandler_mismatched_subscription.https.any.js) | Pass | 1 / 1 |  |  |  |
 | [`serviceworker_cookiechange_eventhandler_multiple_subscriptions.https.any.js`](https://wpt.fyi/results/cookiestore/serviceworker_cookiechange_eventhandler_multiple_subscriptions.https.any.js) | Pass | 1 / 1 |  |  |  |

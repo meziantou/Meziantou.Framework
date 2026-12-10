@@ -52,7 +52,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`dropped-entries.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/dropped-entries.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`first-interaction-not-softnav.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/first-interaction-not-softnav.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`hash.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/hash.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`history/tentative/navigation-api-prevent-default.window.js`](https://wpt.fyi/results/soft-navigation-heuristics/history/tentative/navigation-api-prevent-default.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`history/tentative/navigation-api-prevent-default.window.js`](https://wpt.fyi/results/soft-navigation-heuristics/history/tentative/navigation-api-prevent-default.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`icp/tentative/character-data-append.html`](https://wpt.fyi/results/soft-navigation-heuristics/icp/tentative/character-data-append.html) | Pass | 1 / 1 | C |  |  |
 | [`icp/tentative/character-data-delete.html`](https://wpt.fyi/results/soft-navigation-heuristics/icp/tentative/character-data-delete.html) | Pass | 1 / 1 | C |  |  |
 | [`icp/tentative/character-data-insert.html`](https://wpt.fyi/results/soft-navigation-heuristics/icp/tentative/character-data-insert.html) | Pass | 1 / 1 | C |  |  |
@@ -78,10 +78,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`lcp/tentative/broken-image-icon.html`](https://wpt.fyi/results/soft-navigation-heuristics/lcp/tentative/broken-image-icon.html) | Pass | 1 / 1 | none |  |  |
 | [`lcp/tentative/contracted-image.html`](https://wpt.fyi/results/soft-navigation-heuristics/lcp/tentative/contracted-image.html) | Pass | 1 / 1 | C |  |  |
 | [`lcp/tentative/cross-origin-image.sub.html`](https://wpt.fyi/results/soft-navigation-heuristics/lcp/tentative/cross-origin-image.sub.html) | Pass | 1 / 1 | C |  |  |
-| [`lcp/tentative/element-only-when-fully-active.html`](https://wpt.fyi/results/soft-navigation-heuristics/lcp/tentative/element-only-when-fully-active.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lcp/tentative/element-only-when-fully-active.html`](https://wpt.fyi/results/soft-navigation-heuristics/lcp/tentative/element-only-when-fully-active.html) | Pass | 1 / 1 | CFS |  |  |
 | [`lcp/tentative/expanded-image.html`](https://wpt.fyi/results/soft-navigation-heuristics/lcp/tentative/expanded-image.html) | Pass | 1 / 1 | C |  |  |
 | [`lcp/tentative/first-paint-equals-lcp-text.html`](https://wpt.fyi/results/soft-navigation-heuristics/lcp/tentative/first-paint-equals-lcp-text.html) | Pass | 1 / 1 | C |  |  |
-| [`lcp/tentative/iframe-content-not-observed.html`](https://wpt.fyi/results/soft-navigation-heuristics/lcp/tentative/iframe-content-not-observed.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lcp/tentative/iframe-content-not-observed.html`](https://wpt.fyi/results/soft-navigation-heuristics/lcp/tentative/iframe-content-not-observed.html) | Pass | 1 / 1 | CFS |  |  |
 | [`lcp/tentative/raf-loop.html`](https://wpt.fyi/results/soft-navigation-heuristics/lcp/tentative/raf-loop.html) | Pass | 1 / 1 | C |  |  |
 | [`load-classic-script-history-push.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/load-classic-script-history-push.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`load-module-script-history-push.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/load-module-script-history-push.tentative.html) | Pass | 1 / 1 | C |  |  |
@@ -115,7 +115,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`smoke/tentative/task-attribution-link-load.html`](https://wpt.fyi/results/soft-navigation-heuristics/smoke/tentative/task-attribution-link-load.html) | Pass | 1 / 1 | C |  |  |
 | [`smoke/tentative/task-attribution.html`](https://wpt.fyi/results/soft-navigation-heuristics/smoke/tentative/task-attribution.html) | Pass | 8 / 8 | C |  |  |
 | [`smoke/tentative/video-src-change.html`](https://wpt.fyi/results/soft-navigation-heuristics/smoke/tentative/video-src-change.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the frames of a video are not candidates of the largest contentful paint (only Chromium reports them): the test waits for the largest contentful paint of the video |
-| [`smoke/tentative/window-open-cross-scheduling.html`](https://wpt.fyi/results/soft-navigation-heuristics/smoke/tentative/window-open-cross-scheduling.html) | Pass | 1 / 1 | C F S |  |  |
+| [`smoke/tentative/window-open-cross-scheduling.html`](https://wpt.fyi/results/soft-navigation-heuristics/smoke/tentative/window-open-cross-scheduling.html) | Pass | 1 / 1 | CFS |  |  |
 | [`soft-navigation-detection-main-descendent.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/soft-navigation-detection-main-descendent.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`soft-navigation-detection-web-component-lifecycle.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/soft-navigation-detection-web-component-lifecycle.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`soft-navigation-detection.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/soft-navigation-detection.tentative.html) | Pass | 1 / 1 | C |  |  |

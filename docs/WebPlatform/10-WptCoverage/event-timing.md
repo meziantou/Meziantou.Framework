@@ -27,81 +27,81 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`TapToStopFling.html`](https://wpt.fyi/results/event-timing/TapToStopFling.html) | Fail | 0 / 1 | S | NOT IMPLEMENTED | there is no fling: a touch pan scrolls instantly and ends when the touch is released, so the second tap stops nothing and is an interaction (its `pointerdown` has an `interactionId`, the test expects 0; the first `pointerdown`, canceled by the pan, has 0). Chrome fails the same assertion on wpt.fyi |
-| [`auxclick.html`](https://wpt.fyi/results/event-timing/auxclick.html) | Pass | 1 / 1 | C F S |  |  |
-| [`buffered-and-duration-threshold.html`](https://wpt.fyi/results/event-timing/buffered-and-duration-threshold.html) | Pass | 1 / 1 | C F S |  |  |
-| [`buffered-flag.html`](https://wpt.fyi/results/event-timing/buffered-flag.html) | Pass | 1 / 1 | C F S |  |  |
-| [`click-timing.html`](https://wpt.fyi/results/event-timing/click-timing.html) | Pass | 1 / 1 | C F S |  |  |
-| [`click.html`](https://wpt.fyi/results/event-timing/click.html) | Pass | 1 / 1 | C F S |  |  |
-| [`contextmenu.html`](https://wpt.fyi/results/event-timing/contextmenu.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crossiframe.html`](https://wpt.fyi/results/event-timing/crossiframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`dblclick.html`](https://wpt.fyi/results/event-timing/dblclick.html) | Pass | 1 / 1 | C F S |  |  |
-| [`disconnect-target.html`](https://wpt.fyi/results/event-timing/disconnect-target.html) | Pass | 1 / 1 | C F S |  |  |
-| [`duration-with-target-low.html`](https://wpt.fyi/results/event-timing/duration-with-target-low.html) | Pass | 1 / 1 | C F S |  |  |
-| [`event-click-counts.html`](https://wpt.fyi/results/event-timing/event-click-counts.html) | Pass | 1 / 1 | C F S |  |  |
-| [`event-click-visibilitychange.html`](https://wpt.fyi/results/event-timing/event-click-visibilitychange.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the pending event timing entries are not dispatched when the document becomes hidden (the specification only dispatches them in the rendering updates; the browsers end the duration of the events when the page is hidden): the duration of `pointerup` ends at the rendering update that follows, after `minimize()` has resolved, so `startTime + duration` is later than the time the test reads after the visibility change (the runner hides the window in about 1 ms, less than the 8 ms granularity of the duration) |
-| [`event-counts-maplike-iterators-always-updated.html`](https://wpt.fyi/results/event-timing/event-counts-maplike-iterators-always-updated.html) | Pass | 1 / 1 | C F |  |  |
-| [`event-counts-maplike-validate-iterators.html`](https://wpt.fyi/results/event-timing/event-counts-maplike-validate-iterators.html) | Pass | 1 / 1 | C F S |  |  |
-| [`event-counts-zero.html`](https://wpt.fyi/results/event-timing/event-counts-zero.html) | Pass | 1 / 1 | C F S |  |  |
-| [`event-retarget.html`](https://wpt.fyi/results/event-timing/event-retarget.html) | Pass | 1 / 1 | C F S |  |  |
-| [`first-input-interactionid-click.html`](https://wpt.fyi/results/event-timing/first-input-interactionid-click.html) | Pass | 1 / 1 | C F S |  |  |
-| [`first-input-interactionid-key.html`](https://wpt.fyi/results/event-timing/first-input-interactionid-key.html) | Pass | 1 / 1 | C F S |  |  |
-| [`first-input-interactionid-tap.html`](https://wpt.fyi/results/event-timing/first-input-interactionid-tap.html) | Pass | 1 / 1 | C F S |  |  |
-| [`first-input-retrievable-from-timeline.html`](https://wpt.fyi/results/event-timing/first-input-retrievable-from-timeline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`first-input-shadow-dom.html`](https://wpt.fyi/results/event-timing/first-input-shadow-dom.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gap-keydown-keyup.html`](https://wpt.fyi/results/event-timing/gap-keydown-keyup.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gap-pointerdown-pointerup.html`](https://wpt.fyi/results/event-timing/gap-pointerdown-pointerup.html) | Pass | 1 / 1 | C F S |  |  |
+| [`auxclick.html`](https://wpt.fyi/results/event-timing/auxclick.html) | Pass | 1 / 1 | CFS |  |  |
+| [`buffered-and-duration-threshold.html`](https://wpt.fyi/results/event-timing/buffered-and-duration-threshold.html) | Pass | 1 / 1 | CFS |  |  |
+| [`buffered-flag.html`](https://wpt.fyi/results/event-timing/buffered-flag.html) | Pass | 1 / 1 | CFS |  |  |
+| [`click-timing.html`](https://wpt.fyi/results/event-timing/click-timing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`click.html`](https://wpt.fyi/results/event-timing/click.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contextmenu.html`](https://wpt.fyi/results/event-timing/contextmenu.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crossiframe.html`](https://wpt.fyi/results/event-timing/crossiframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dblclick.html`](https://wpt.fyi/results/event-timing/dblclick.html) | Pass | 1 / 1 | CFS |  |  |
+| [`disconnect-target.html`](https://wpt.fyi/results/event-timing/disconnect-target.html) | Pass | 1 / 1 | CFS |  |  |
+| [`duration-with-target-low.html`](https://wpt.fyi/results/event-timing/duration-with-target-low.html) | Pass | 1 / 1 | CFS |  |  |
+| [`event-click-counts.html`](https://wpt.fyi/results/event-timing/event-click-counts.html) | Pass | 1 / 1 | CFS |  |  |
+| [`event-click-visibilitychange.html`](https://wpt.fyi/results/event-timing/event-click-visibilitychange.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the pending event timing entries are not dispatched when the document becomes hidden (the specification only dispatches them in the rendering updates; the browsers end the duration of the events when the page is hidden): the duration of `pointerup` ends at the rendering update that follows, after `minimize()` has resolved, so `startTime + duration` is later than the time the test reads after the visibility change (the runner hides the window in about 1 ms, less than the 8 ms granularity of the duration) |
+| [`event-counts-maplike-iterators-always-updated.html`](https://wpt.fyi/results/event-timing/event-counts-maplike-iterators-always-updated.html) | Pass | 1 / 1 | CF |  |  |
+| [`event-counts-maplike-validate-iterators.html`](https://wpt.fyi/results/event-timing/event-counts-maplike-validate-iterators.html) | Pass | 1 / 1 | CFS |  |  |
+| [`event-counts-zero.html`](https://wpt.fyi/results/event-timing/event-counts-zero.html) | Pass | 1 / 1 | CFS |  |  |
+| [`event-retarget.html`](https://wpt.fyi/results/event-timing/event-retarget.html) | Pass | 1 / 1 | CFS |  |  |
+| [`first-input-interactionid-click.html`](https://wpt.fyi/results/event-timing/first-input-interactionid-click.html) | Pass | 1 / 1 | CFS |  |  |
+| [`first-input-interactionid-key.html`](https://wpt.fyi/results/event-timing/first-input-interactionid-key.html) | Pass | 1 / 1 | CFS |  |  |
+| [`first-input-interactionid-tap.html`](https://wpt.fyi/results/event-timing/first-input-interactionid-tap.html) | Pass | 1 / 1 | CFS |  |  |
+| [`first-input-retrievable-from-timeline.html`](https://wpt.fyi/results/event-timing/first-input-retrievable-from-timeline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`first-input-shadow-dom.html`](https://wpt.fyi/results/event-timing/first-input-shadow-dom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gap-keydown-keyup.html`](https://wpt.fyi/results/event-timing/gap-keydown-keyup.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gap-pointerdown-pointerup.html`](https://wpt.fyi/results/event-timing/gap-pointerdown-pointerup.html) | Pass | 1 / 1 | CFS |  |  |
 | [`idlharness.any.js`](https://wpt.fyi/results/event-timing/idlharness.any.js) | Pass | 60 / 60 | C |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/event-timing/idlharness.window.js) | Pass | 34 / 34 | C |  |  |
-| [`interaction-count-click.html`](https://wpt.fyi/results/event-timing/interaction-count-click.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interaction-count-press-key.html`](https://wpt.fyi/results/event-timing/interaction-count-press-key.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interaction-count-tap.html`](https://wpt.fyi/results/event-timing/interaction-count-tap.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interactionid-aux-pointerdown-and-pointerdown.html`](https://wpt.fyi/results/event-timing/interactionid-aux-pointerdown-and-pointerdown.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interactionid-aux-pointerdown.html`](https://wpt.fyi/results/event-timing/interactionid-aux-pointerdown.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interactionid-auxclick.html`](https://wpt.fyi/results/event-timing/interactionid-auxclick.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interactionid-click.html`](https://wpt.fyi/results/event-timing/interactionid-click.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interactionid-keyboard-event-simulated-click-button-space.html`](https://wpt.fyi/results/event-timing/interactionid-keyboard-event-simulated-click-button-space.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interactionid-keyboard-event-simulated-click-checkbox-space.html`](https://wpt.fyi/results/event-timing/interactionid-keyboard-event-simulated-click-checkbox-space.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interactionid-keyboard-event-simulated-click-link-enter.html`](https://wpt.fyi/results/event-timing/interactionid-keyboard-event-simulated-click-link-enter.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interactionid-keypress.html`](https://wpt.fyi/results/event-timing/interactionid-keypress.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interactionid-label-click.html`](https://wpt.fyi/results/event-timing/interactionid-label-click.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interactionid-orphan-pointerup.html`](https://wpt.fyi/results/event-timing/interactionid-orphan-pointerup.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interactionid-press-key-as-input.html`](https://wpt.fyi/results/event-timing/interactionid-press-key-as-input.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interactionid-press-key-no-effect.html`](https://wpt.fyi/results/event-timing/interactionid-press-key-no-effect.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interactionid-tap.html`](https://wpt.fyi/results/event-timing/interactionid-tap.html) | Pass | 1 / 1 | C F S |  |  |
-| [`keydown.html`](https://wpt.fyi/results/event-timing/keydown.html) | Pass | 1 / 1 | C F S |  |  |
-| [`keyup.html`](https://wpt.fyi/results/event-timing/keyup.html) | Pass | 1 / 1 | C F S |  |  |
-| [`large-duration-threshold.html`](https://wpt.fyi/results/event-timing/large-duration-threshold.html) | Pass | 1 / 1 | C F S |  |  |
-| [`medium-duration-threshold.html`](https://wpt.fyi/results/event-timing/medium-duration-threshold.html) | Pass | 1 / 1 | C F S |  |  |
-| [`min-duration-threshold.html`](https://wpt.fyi/results/event-timing/min-duration-threshold.html) | Pass | 1 / 1 | C F S |  |  |
+| [`interaction-count-click.html`](https://wpt.fyi/results/event-timing/interaction-count-click.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interaction-count-press-key.html`](https://wpt.fyi/results/event-timing/interaction-count-press-key.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interaction-count-tap.html`](https://wpt.fyi/results/event-timing/interaction-count-tap.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interactionid-aux-pointerdown-and-pointerdown.html`](https://wpt.fyi/results/event-timing/interactionid-aux-pointerdown-and-pointerdown.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interactionid-aux-pointerdown.html`](https://wpt.fyi/results/event-timing/interactionid-aux-pointerdown.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interactionid-auxclick.html`](https://wpt.fyi/results/event-timing/interactionid-auxclick.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interactionid-click.html`](https://wpt.fyi/results/event-timing/interactionid-click.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interactionid-keyboard-event-simulated-click-button-space.html`](https://wpt.fyi/results/event-timing/interactionid-keyboard-event-simulated-click-button-space.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interactionid-keyboard-event-simulated-click-checkbox-space.html`](https://wpt.fyi/results/event-timing/interactionid-keyboard-event-simulated-click-checkbox-space.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interactionid-keyboard-event-simulated-click-link-enter.html`](https://wpt.fyi/results/event-timing/interactionid-keyboard-event-simulated-click-link-enter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interactionid-keypress.html`](https://wpt.fyi/results/event-timing/interactionid-keypress.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interactionid-label-click.html`](https://wpt.fyi/results/event-timing/interactionid-label-click.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interactionid-orphan-pointerup.html`](https://wpt.fyi/results/event-timing/interactionid-orphan-pointerup.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interactionid-press-key-as-input.html`](https://wpt.fyi/results/event-timing/interactionid-press-key-as-input.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interactionid-press-key-no-effect.html`](https://wpt.fyi/results/event-timing/interactionid-press-key-no-effect.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interactionid-tap.html`](https://wpt.fyi/results/event-timing/interactionid-tap.html) | Pass | 1 / 1 | CFS |  |  |
+| [`keydown.html`](https://wpt.fyi/results/event-timing/keydown.html) | Pass | 1 / 1 | CFS |  |  |
+| [`keyup.html`](https://wpt.fyi/results/event-timing/keyup.html) | Pass | 1 / 1 | CFS |  |  |
+| [`large-duration-threshold.html`](https://wpt.fyi/results/event-timing/large-duration-threshold.html) | Pass | 1 / 1 | CFS |  |  |
+| [`medium-duration-threshold.html`](https://wpt.fyi/results/event-timing/medium-duration-threshold.html) | Pass | 1 / 1 | CFS |  |  |
+| [`min-duration-threshold.html`](https://wpt.fyi/results/event-timing/min-duration-threshold.html) | Pass | 1 / 1 | CFS |  |  |
 | [`modal-dialog-interrupt-paint.html`](https://wpt.fyi/results/event-timing/modal-dialog-interrupt-paint.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | `alert()` returns at once (no modal dialog is shown), so the duration of the `click` entry ends at the rendering update that follows the listener instead of when the dialog is shown (`startTime + duration` is after `processingEnd`); this end point is not in the specification, and the test is an ERROR (unexpected alert) in Chrome, Firefox and Safari on wpt.fyi |
-| [`mousedown.html`](https://wpt.fyi/results/event-timing/mousedown.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mouseenter.html`](https://wpt.fyi/results/event-timing/mouseenter.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mouseleave.html`](https://wpt.fyi/results/event-timing/mouseleave.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mouseout.html`](https://wpt.fyi/results/event-timing/mouseout.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mouseover.html`](https://wpt.fyi/results/event-timing/mouseover.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mouseup.html`](https://wpt.fyi/results/event-timing/mouseup.html) | Pass | 1 / 1 | C F S |  |  |
-| [`only-observe-firstInput.html`](https://wpt.fyi/results/event-timing/only-observe-firstInput.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orphan-keydown.html`](https://wpt.fyi/results/event-timing/orphan-keydown.html) | Pass | 1 / 1 | C F |  |  |
-| [`pointerdown-pointerup-no-overlap.html`](https://wpt.fyi/results/event-timing/pointerdown-pointerup-no-overlap.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pointerdown.html`](https://wpt.fyi/results/event-timing/pointerdown.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pointerenter.html`](https://wpt.fyi/results/event-timing/pointerenter.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pointerleave.html`](https://wpt.fyi/results/event-timing/pointerleave.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pointerout.html`](https://wpt.fyi/results/event-timing/pointerout.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pointerover.html`](https://wpt.fyi/results/event-timing/pointerover.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pointerup.html`](https://wpt.fyi/results/event-timing/pointerup.html) | Pass | 1 / 1 | C F S |  |  |
-| [`programmatic-click-not-observed.html`](https://wpt.fyi/results/event-timing/programmatic-click-not-observed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`retrievability.html`](https://wpt.fyi/results/event-timing/retrievability.html) | Pass | 1 / 1 | C F S |  |  |
-| [`retrieve-firstInput.html`](https://wpt.fyi/results/event-timing/retrieve-firstInput.html) | Pass | 1 / 1 | C F S |  |  |
+| [`mousedown.html`](https://wpt.fyi/results/event-timing/mousedown.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mouseenter.html`](https://wpt.fyi/results/event-timing/mouseenter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mouseleave.html`](https://wpt.fyi/results/event-timing/mouseleave.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mouseout.html`](https://wpt.fyi/results/event-timing/mouseout.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mouseover.html`](https://wpt.fyi/results/event-timing/mouseover.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mouseup.html`](https://wpt.fyi/results/event-timing/mouseup.html) | Pass | 1 / 1 | CFS |  |  |
+| [`only-observe-firstInput.html`](https://wpt.fyi/results/event-timing/only-observe-firstInput.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orphan-keydown.html`](https://wpt.fyi/results/event-timing/orphan-keydown.html) | Pass | 1 / 1 | CF |  |  |
+| [`pointerdown-pointerup-no-overlap.html`](https://wpt.fyi/results/event-timing/pointerdown-pointerup-no-overlap.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pointerdown.html`](https://wpt.fyi/results/event-timing/pointerdown.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pointerenter.html`](https://wpt.fyi/results/event-timing/pointerenter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pointerleave.html`](https://wpt.fyi/results/event-timing/pointerleave.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pointerout.html`](https://wpt.fyi/results/event-timing/pointerout.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pointerover.html`](https://wpt.fyi/results/event-timing/pointerover.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pointerup.html`](https://wpt.fyi/results/event-timing/pointerup.html) | Pass | 1 / 1 | CFS |  |  |
+| [`programmatic-click-not-observed.html`](https://wpt.fyi/results/event-timing/programmatic-click-not-observed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`retrievability.html`](https://wpt.fyi/results/event-timing/retrievability.html) | Pass | 1 / 1 | CFS |  |  |
+| [`retrieve-firstInput.html`](https://wpt.fyi/results/event-timing/retrieve-firstInput.html) | Pass | 1 / 1 | CFS |  |  |
 | [`selection-autoscroll.html`](https://wpt.fyi/results/event-timing/selection-autoscroll.html) | Timeout | 0 / 1 | S | NOT IMPLEMENTED | the autoscroll of a selection that the pointer drags past the edge of a scroll container: no `scroll` event is fired, which the test waits for (it also times out in Chrome and Firefox on wpt.fyi) |
-| [`shadow-dom-null-target.html`](https://wpt.fyi/results/event-timing/shadow-dom-null-target.html) | Pass | 1 / 1 | C F S |  |  |
-| [`supported-types-consistent-with-self.html`](https://wpt.fyi/results/event-timing/supported-types-consistent-with-self.html) | Pass | 1 / 1 | C F S |  |  |
-| [`supported-types.window.js`](https://wpt.fyi/results/event-timing/supported-types.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`timingconditions.html`](https://wpt.fyi/results/event-timing/timingconditions.html) | Pass | 1 / 1 | C F S |  |  |
-| [`toJSON.html`](https://wpt.fyi/results/event-timing/toJSON.html) | Pass | 1 / 1 | C F S |  |  |
+| [`shadow-dom-null-target.html`](https://wpt.fyi/results/event-timing/shadow-dom-null-target.html) | Pass | 1 / 1 | CFS |  |  |
+| [`supported-types-consistent-with-self.html`](https://wpt.fyi/results/event-timing/supported-types-consistent-with-self.html) | Pass | 1 / 1 | CFS |  |  |
+| [`supported-types.window.js`](https://wpt.fyi/results/event-timing/supported-types.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`timingconditions.html`](https://wpt.fyi/results/event-timing/timingconditions.html) | Pass | 1 / 1 | CFS |  |  |
+| [`toJSON.html`](https://wpt.fyi/results/event-timing/toJSON.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`keydown-without-paint.tentative.html`](https://wpt.fyi/results/event-timing/keydown-without-paint.tentative.html) | Fail | 0 / 1 | C F | TEST BUG | the tentative test expects the duration of a `keydown` that causes no repaint to end at most 8 ms after the `processingEnd` of the last `keydown` (Chromium flushes these entries from a posted task); the specification sets the duration to the rendering timestamp of the next rendering update (https://w3c.github.io/event-timing/#dispatch-pending-event-timing-entries), which runs at the next frame, 15.5 ms after `processingEnd` (`217.7` instead of at most `210.2`) |
+| [`keydown-without-paint.tentative.html`](https://wpt.fyi/results/event-timing/keydown-without-paint.tentative.html) | Fail | 0 / 1 | CF | TEST BUG | the tentative test expects the duration of a `keydown` that causes no repaint to end at most 8 ms after the `processingEnd` of the last `keydown` (Chromium flushes these entries from a posted task); the specification sets the duration to the rendering timestamp of the next rendering update (https://w3c.github.io/event-timing/#dispatch-pending-event-timing-entries), which runs at the next frame, 15.5 ms after `processingEnd` (`217.7` instead of at most `210.2`) |
 | [`target-selector.tentative.html`](https://wpt.fyi/results/event-timing/target-selector.tentative.html) | Fail | 4 / 5 | C | NOT IMPLEMENTED | the tentative path format of `targetSelector` (e.g. `BODY > DIV:nth-child(1)`), which `querySelectorAll()` must accept: the algorithm of the specification gives `IMG[src=/images/green.png]` for an image without id, whose attribute value is not quoted (an invalid selector); the 4 other subtests pass (no browser implements `targetSelector` on wpt.fyi) |

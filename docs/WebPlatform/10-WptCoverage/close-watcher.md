@@ -19,56 +19,56 @@ description: "The results of the web-platform-tests of close-watcher, and why th
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`abortsignal.html`](https://wpt.fyi/results/close-watcher/abortsignal.html) | Pass | 9 / 9 | C F S |  |  |
-| [`basic.html`](https://wpt.fyi/results/close-watcher/basic.html) | Pass | 7 / 7 | C F |  |  |
-| [`esc-key/keydown.html`](https://wpt.fyi/results/close-watcher/esc-key/keydown.html) | Pass | 1 / 1 | C F S |  |  |
-| [`esc-key/keypress.html`](https://wpt.fyi/results/close-watcher/esc-key/keypress.html) | Pass | 1 / 1 | C F |  |  |
-| [`esc-key/keyup.html`](https://wpt.fyi/results/close-watcher/esc-key/keyup.html) | Pass | 1 / 1 | C F |  |  |
-| [`esc-key/not-user-activation.html`](https://wpt.fyi/results/close-watcher/esc-key/not-user-activation.html) | Pass | 1 / 1 | C F |  |  |
-| [`esc-key/synthetic-keyboard-event.html`](https://wpt.fyi/results/close-watcher/esc-key/synthetic-keyboard-event.html) | Pass | 1 / 1 | C F S |  |  |
-| [`event-properties.html`](https://wpt.fyi/results/close-watcher/event-properties.html) | Pass | 1 / 1 | C F S |  |  |
-| [`frame-removal.html`](https://wpt.fyi/results/close-watcher/frame-removal.html) | Pass | 6 / 6 | C F S |  |  |
-| [`iframes/dialog-cross-origin-nn.html`](https://wpt.fyi/results/close-watcher/iframes/dialog-cross-origin-nn.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframes/dialog-cross-origin-ynn.html`](https://wpt.fyi/results/close-watcher/iframes/dialog-cross-origin-ynn.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframes/dialog-cross-origin-ynyn.html`](https://wpt.fyi/results/close-watcher/iframes/dialog-cross-origin-ynyn.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframes/dialog-same-origin-nn.html`](https://wpt.fyi/results/close-watcher/iframes/dialog-same-origin-nn.html) | Pass | 1 / 1 | C F |  |  |
-| [`iframes/dialog-same-origin-ynn.html`](https://wpt.fyi/results/close-watcher/iframes/dialog-same-origin-ynn.html) | Pass | 1 / 1 | C F |  |  |
-| [`iframes/dialog-same-origin-ynyn.html`](https://wpt.fyi/results/close-watcher/iframes/dialog-same-origin-ynyn.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inside-event-listeners.html`](https://wpt.fyi/results/close-watcher/inside-event-listeners.html) | Pass | 12 / 12 | C F S |  |  |
-| [`user-activation/n-activate-preventDefault.html`](https://wpt.fyi/results/close-watcher/user-activation/n-activate-preventDefault.html) | Pass | 2 / 2 | C F S |  |  |
-| [`user-activation/n-activate.html`](https://wpt.fyi/results/close-watcher/user-activation/n-activate.html) | Pass | 2 / 2 | C F S |  |  |
-| [`user-activation/n-closerequest-n.html`](https://wpt.fyi/results/close-watcher/user-activation/n-closerequest-n.html) | Pass | 2 / 2 | C F |  |  |
-| [`user-activation/n-destroy-n.html`](https://wpt.fyi/results/close-watcher/user-activation/n-destroy-n.html) | Pass | 2 / 2 | C F |  |  |
-| [`user-activation/n.html`](https://wpt.fyi/results/close-watcher/user-activation/n.html) | Pass | 2 / 2 | C F |  |  |
-| [`user-activation/nn-CloseWatcher.html`](https://wpt.fyi/results/close-watcher/user-activation/nn-CloseWatcher.html) | Pass | 1 / 1 | C F |  |  |
-| [`user-activation/nn-activate-CloseWatcher.html`](https://wpt.fyi/results/close-watcher/user-activation/nn-activate-CloseWatcher.html) | Pass | 1 / 1 | C F S |  |  |
-| [`user-activation/nn-activate-dialog.html`](https://wpt.fyi/results/close-watcher/user-activation/nn-activate-dialog.html) | Pass | 1 / 1 | C F S |  |  |
-| [`user-activation/nn-dialog.html`](https://wpt.fyi/results/close-watcher/user-activation/nn-dialog.html) | Pass | 1 / 1 | C F |  |  |
-| [`user-activation/nnn-CloseWatcher-dialog-popover.html`](https://wpt.fyi/results/close-watcher/user-activation/nnn-CloseWatcher-dialog-popover.html) | Pass | 1 / 1 | C F |  |  |
-| [`user-activation/nnn-CloseWatcher.html`](https://wpt.fyi/results/close-watcher/user-activation/nnn-CloseWatcher.html) | Pass | 1 / 1 | C F |  |  |
-| [`user-activation/nnn-dialog.html`](https://wpt.fyi/results/close-watcher/user-activation/nnn-dialog.html) | Pass | 1 / 1 | C F |  |  |
-| [`user-activation/nnn-popovers.html`](https://wpt.fyi/results/close-watcher/user-activation/nnn-popovers.html) | Pass | 1 / 1 | C F S |  |  |
-| [`user-activation/ny-activate-preventDefault.html`](https://wpt.fyi/results/close-watcher/user-activation/ny-activate-preventDefault.html) | Pass | 2 / 2 | C F S |  |  |
-| [`user-activation/ny.html`](https://wpt.fyi/results/close-watcher/user-activation/ny.html) | Pass | 2 / 2 | C F |  |  |
-| [`user-activation/nyn-popovers.html`](https://wpt.fyi/results/close-watcher/user-activation/nyn-popovers.html) | Pass | 1 / 1 | C F S |  |  |
-| [`user-activation/nyn.html`](https://wpt.fyi/results/close-watcher/user-activation/nyn.html) | Pass | 2 / 2 | C F |  |  |
-| [`user-activation/nynn-destroy.html`](https://wpt.fyi/results/close-watcher/user-activation/nynn-destroy.html) | Pass | 2 / 2 | C F |  |  |
-| [`user-activation/nynn.html`](https://wpt.fyi/results/close-watcher/user-activation/nynn.html) | Pass | 2 / 2 | C F |  |  |
-| [`user-activation/nyyn-CloseWatcher.html`](https://wpt.fyi/results/close-watcher/user-activation/nyyn-CloseWatcher.html) | Pass | 1 / 1 | C F |  |  |
-| [`user-activation/nyyn-dialog.html`](https://wpt.fyi/results/close-watcher/user-activation/nyyn-dialog.html) | Pass | 1 / 1 | C F |  |  |
-| [`user-activation/nyyyn-CloseWatcher.html`](https://wpt.fyi/results/close-watcher/user-activation/nyyyn-CloseWatcher.html) | Pass | 1 / 1 | C F |  |  |
-| [`user-activation/nyyyn-dialog.html`](https://wpt.fyi/results/close-watcher/user-activation/nyyyn-dialog.html) | Pass | 1 / 1 | C F |  |  |
-| [`user-activation/y-dialog-disconnected.html`](https://wpt.fyi/results/close-watcher/user-activation/y-dialog-disconnected.html) | Pass | 1 / 1 | C F |  |  |
-| [`user-activation/y-popover-disconnected.html`](https://wpt.fyi/results/close-watcher/user-activation/y-popover-disconnected.html) | Pass | 1 / 1 | C F S |  |  |
-| [`user-activation/y-preventDefault-consume-transient-activation.html`](https://wpt.fyi/results/close-watcher/user-activation/y-preventDefault-consume-transient-activation.html) | Pass | 2 / 2 | C F |  |  |
-| [`user-activation/y.html`](https://wpt.fyi/results/close-watcher/user-activation/y.html) | Pass | 2 / 2 | C F S |  |  |
-| [`user-activation/yn-activate.html`](https://wpt.fyi/results/close-watcher/user-activation/yn-activate.html) | Pass | 2 / 2 | C F S |  |  |
-| [`user-activation/yn.html`](https://wpt.fyi/results/close-watcher/user-activation/yn.html) | Pass | 2 / 2 | C F |  |  |
-| [`user-activation/ynn-CloseWatcher.html`](https://wpt.fyi/results/close-watcher/user-activation/ynn-CloseWatcher.html) | Pass | 1 / 1 | C F |  |  |
-| [`user-activation/ynn-dialog.html`](https://wpt.fyi/results/close-watcher/user-activation/ynn-dialog.html) | Pass | 1 / 1 | C F |  |  |
-| [`user-activation/yy.html`](https://wpt.fyi/results/close-watcher/user-activation/yy.html) | Pass | 2 / 2 | C F S |  |  |
-| [`user-activation/yyn.html`](https://wpt.fyi/results/close-watcher/user-activation/yyn.html) | Pass | 2 / 2 | C F |  |  |
-| [`user-activation/yyy-CloseWatcher-dialog-popover.html`](https://wpt.fyi/results/close-watcher/user-activation/yyy-CloseWatcher-dialog-popover.html) | Pass | 1 / 1 | C F |  |  |
-| [`user-activation/yyy-activate-CloseWatcher-dialog-popover.html`](https://wpt.fyi/results/close-watcher/user-activation/yyy-activate-CloseWatcher-dialog-popover.html) | Pass | 1 / 1 | C F |  |  |
-| [`user-activation/yyy-popovers.html`](https://wpt.fyi/results/close-watcher/user-activation/yyy-popovers.html) | Pass | 1 / 1 | C F S |  |  |
-| [`user-activation/yyy.html`](https://wpt.fyi/results/close-watcher/user-activation/yyy.html) | Pass | 2 / 2 | C F S |  |  |
+| [`abortsignal.html`](https://wpt.fyi/results/close-watcher/abortsignal.html) | Pass | 9 / 9 | CFS |  |  |
+| [`basic.html`](https://wpt.fyi/results/close-watcher/basic.html) | Pass | 7 / 7 | CF |  |  |
+| [`esc-key/keydown.html`](https://wpt.fyi/results/close-watcher/esc-key/keydown.html) | Pass | 1 / 1 | CFS |  |  |
+| [`esc-key/keypress.html`](https://wpt.fyi/results/close-watcher/esc-key/keypress.html) | Pass | 1 / 1 | CF |  |  |
+| [`esc-key/keyup.html`](https://wpt.fyi/results/close-watcher/esc-key/keyup.html) | Pass | 1 / 1 | CF |  |  |
+| [`esc-key/not-user-activation.html`](https://wpt.fyi/results/close-watcher/esc-key/not-user-activation.html) | Pass | 1 / 1 | CF |  |  |
+| [`esc-key/synthetic-keyboard-event.html`](https://wpt.fyi/results/close-watcher/esc-key/synthetic-keyboard-event.html) | Pass | 1 / 1 | CFS |  |  |
+| [`event-properties.html`](https://wpt.fyi/results/close-watcher/event-properties.html) | Pass | 1 / 1 | CFS |  |  |
+| [`frame-removal.html`](https://wpt.fyi/results/close-watcher/frame-removal.html) | Pass | 6 / 6 | CFS |  |  |
+| [`iframes/dialog-cross-origin-nn.html`](https://wpt.fyi/results/close-watcher/iframes/dialog-cross-origin-nn.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframes/dialog-cross-origin-ynn.html`](https://wpt.fyi/results/close-watcher/iframes/dialog-cross-origin-ynn.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframes/dialog-cross-origin-ynyn.html`](https://wpt.fyi/results/close-watcher/iframes/dialog-cross-origin-ynyn.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframes/dialog-same-origin-nn.html`](https://wpt.fyi/results/close-watcher/iframes/dialog-same-origin-nn.html) | Pass | 1 / 1 | CF |  |  |
+| [`iframes/dialog-same-origin-ynn.html`](https://wpt.fyi/results/close-watcher/iframes/dialog-same-origin-ynn.html) | Pass | 1 / 1 | CF |  |  |
+| [`iframes/dialog-same-origin-ynyn.html`](https://wpt.fyi/results/close-watcher/iframes/dialog-same-origin-ynyn.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inside-event-listeners.html`](https://wpt.fyi/results/close-watcher/inside-event-listeners.html) | Pass | 12 / 12 | CFS |  |  |
+| [`user-activation/n-activate-preventDefault.html`](https://wpt.fyi/results/close-watcher/user-activation/n-activate-preventDefault.html) | Pass | 2 / 2 | CFS |  |  |
+| [`user-activation/n-activate.html`](https://wpt.fyi/results/close-watcher/user-activation/n-activate.html) | Pass | 2 / 2 | CFS |  |  |
+| [`user-activation/n-closerequest-n.html`](https://wpt.fyi/results/close-watcher/user-activation/n-closerequest-n.html) | Pass | 2 / 2 | CF |  |  |
+| [`user-activation/n-destroy-n.html`](https://wpt.fyi/results/close-watcher/user-activation/n-destroy-n.html) | Pass | 2 / 2 | CF |  |  |
+| [`user-activation/n.html`](https://wpt.fyi/results/close-watcher/user-activation/n.html) | Pass | 2 / 2 | CF |  |  |
+| [`user-activation/nn-CloseWatcher.html`](https://wpt.fyi/results/close-watcher/user-activation/nn-CloseWatcher.html) | Pass | 1 / 1 | CF |  |  |
+| [`user-activation/nn-activate-CloseWatcher.html`](https://wpt.fyi/results/close-watcher/user-activation/nn-activate-CloseWatcher.html) | Pass | 1 / 1 | CFS |  |  |
+| [`user-activation/nn-activate-dialog.html`](https://wpt.fyi/results/close-watcher/user-activation/nn-activate-dialog.html) | Pass | 1 / 1 | CFS |  |  |
+| [`user-activation/nn-dialog.html`](https://wpt.fyi/results/close-watcher/user-activation/nn-dialog.html) | Pass | 1 / 1 | CF |  |  |
+| [`user-activation/nnn-CloseWatcher-dialog-popover.html`](https://wpt.fyi/results/close-watcher/user-activation/nnn-CloseWatcher-dialog-popover.html) | Pass | 1 / 1 | CF |  |  |
+| [`user-activation/nnn-CloseWatcher.html`](https://wpt.fyi/results/close-watcher/user-activation/nnn-CloseWatcher.html) | Pass | 1 / 1 | CF |  |  |
+| [`user-activation/nnn-dialog.html`](https://wpt.fyi/results/close-watcher/user-activation/nnn-dialog.html) | Pass | 1 / 1 | CF |  |  |
+| [`user-activation/nnn-popovers.html`](https://wpt.fyi/results/close-watcher/user-activation/nnn-popovers.html) | Pass | 1 / 1 | CFS |  |  |
+| [`user-activation/ny-activate-preventDefault.html`](https://wpt.fyi/results/close-watcher/user-activation/ny-activate-preventDefault.html) | Pass | 2 / 2 | CFS |  |  |
+| [`user-activation/ny.html`](https://wpt.fyi/results/close-watcher/user-activation/ny.html) | Pass | 2 / 2 | CF |  |  |
+| [`user-activation/nyn-popovers.html`](https://wpt.fyi/results/close-watcher/user-activation/nyn-popovers.html) | Pass | 1 / 1 | CFS |  |  |
+| [`user-activation/nyn.html`](https://wpt.fyi/results/close-watcher/user-activation/nyn.html) | Pass | 2 / 2 | CF |  |  |
+| [`user-activation/nynn-destroy.html`](https://wpt.fyi/results/close-watcher/user-activation/nynn-destroy.html) | Pass | 2 / 2 | CF |  |  |
+| [`user-activation/nynn.html`](https://wpt.fyi/results/close-watcher/user-activation/nynn.html) | Pass | 2 / 2 | CF |  |  |
+| [`user-activation/nyyn-CloseWatcher.html`](https://wpt.fyi/results/close-watcher/user-activation/nyyn-CloseWatcher.html) | Pass | 1 / 1 | CF |  |  |
+| [`user-activation/nyyn-dialog.html`](https://wpt.fyi/results/close-watcher/user-activation/nyyn-dialog.html) | Pass | 1 / 1 | CF |  |  |
+| [`user-activation/nyyyn-CloseWatcher.html`](https://wpt.fyi/results/close-watcher/user-activation/nyyyn-CloseWatcher.html) | Pass | 1 / 1 | CF |  |  |
+| [`user-activation/nyyyn-dialog.html`](https://wpt.fyi/results/close-watcher/user-activation/nyyyn-dialog.html) | Pass | 1 / 1 | CF |  |  |
+| [`user-activation/y-dialog-disconnected.html`](https://wpt.fyi/results/close-watcher/user-activation/y-dialog-disconnected.html) | Pass | 1 / 1 | CF |  |  |
+| [`user-activation/y-popover-disconnected.html`](https://wpt.fyi/results/close-watcher/user-activation/y-popover-disconnected.html) | Pass | 1 / 1 | CFS |  |  |
+| [`user-activation/y-preventDefault-consume-transient-activation.html`](https://wpt.fyi/results/close-watcher/user-activation/y-preventDefault-consume-transient-activation.html) | Pass | 2 / 2 | CF |  |  |
+| [`user-activation/y.html`](https://wpt.fyi/results/close-watcher/user-activation/y.html) | Pass | 2 / 2 | CFS |  |  |
+| [`user-activation/yn-activate.html`](https://wpt.fyi/results/close-watcher/user-activation/yn-activate.html) | Pass | 2 / 2 | CFS |  |  |
+| [`user-activation/yn.html`](https://wpt.fyi/results/close-watcher/user-activation/yn.html) | Pass | 2 / 2 | CF |  |  |
+| [`user-activation/ynn-CloseWatcher.html`](https://wpt.fyi/results/close-watcher/user-activation/ynn-CloseWatcher.html) | Pass | 1 / 1 | CF |  |  |
+| [`user-activation/ynn-dialog.html`](https://wpt.fyi/results/close-watcher/user-activation/ynn-dialog.html) | Pass | 1 / 1 | CF |  |  |
+| [`user-activation/yy.html`](https://wpt.fyi/results/close-watcher/user-activation/yy.html) | Pass | 2 / 2 | CFS |  |  |
+| [`user-activation/yyn.html`](https://wpt.fyi/results/close-watcher/user-activation/yyn.html) | Pass | 2 / 2 | CF |  |  |
+| [`user-activation/yyy-CloseWatcher-dialog-popover.html`](https://wpt.fyi/results/close-watcher/user-activation/yyy-CloseWatcher-dialog-popover.html) | Pass | 1 / 1 | CF |  |  |
+| [`user-activation/yyy-activate-CloseWatcher-dialog-popover.html`](https://wpt.fyi/results/close-watcher/user-activation/yyy-activate-CloseWatcher-dialog-popover.html) | Pass | 1 / 1 | CF |  |  |
+| [`user-activation/yyy-popovers.html`](https://wpt.fyi/results/close-watcher/user-activation/yyy-popovers.html) | Pass | 1 / 1 | CFS |  |  |
+| [`user-activation/yyy.html`](https://wpt.fyi/results/close-watcher/user-activation/yyy.html) | Pass | 2 / 2 | CFS |  |  |

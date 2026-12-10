@@ -25,71 +25,71 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`background-image-set-image.html`](https://wpt.fyi/results/largest-contentful-paint/background-image-set-image.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-image-set-image.html`](https://wpt.fyi/results/largest-contentful-paint/background-image-set-image.html) | Pass | 1 / 1 | CFS |  |  |
 | [`broken-image-icon.html`](https://wpt.fyi/results/largest-contentful-paint/broken-image-icon.html) | Pass | 1 / 1 | F |  |  |
-| [`contracted-image.html`](https://wpt.fyi/results/largest-contentful-paint/contracted-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`cross-origin-image.sub.html`](https://wpt.fyi/results/largest-contentful-paint/cross-origin-image.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`element-only-when-fully-active.html`](https://wpt.fyi/results/largest-contentful-paint/element-only-when-fully-active.html) | Pass | 1 / 1 | C F S |  |  |
-| [`expanded-image.html`](https://wpt.fyi/results/largest-contentful-paint/expanded-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`first-letter-background.html`](https://wpt.fyi/results/largest-contentful-paint/first-letter-background.html) | Pass | 1 / 1 | C F S |  |  |
-| [`first-paint-equals-lcp-text.html`](https://wpt.fyi/results/largest-contentful-paint/first-paint-equals-lcp-text.html) | Pass | 1 / 1 | C F S |  |  |
-| [`idlharness.html`](https://wpt.fyi/results/largest-contentful-paint/idlharness.html) | Pass | 30 / 30 | C F S |  |  |
-| [`iframe-content-not-observed.html`](https://wpt.fyi/results/largest-contentful-paint/iframe-content-not-observed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`image-TAO.sub.html`](https://wpt.fyi/results/largest-contentful-paint/image-TAO.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`image-and-text-same-frame.html`](https://wpt.fyi/results/largest-contentful-paint/image-and-text-same-frame.html) | Pass | 1 / 1 | C F S |  |  |
-| [`image-element-when-fully-active.html`](https://wpt.fyi/results/largest-contentful-paint/image-element-when-fully-active.html) | Pass | 1 / 1 | C F S |  |  |
-| [`image-full-viewport.html`](https://wpt.fyi/results/largest-contentful-paint/image-full-viewport.html) | Pass | 1 / 1 | C F S |  |  |
-| [`image-inside-svg.html`](https://wpt.fyi/results/largest-contentful-paint/image-inside-svg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`image-not-fully-visible.html`](https://wpt.fyi/results/largest-contentful-paint/image-not-fully-visible.html) | Pass | 1 / 1 | C F S |  |  |
-| [`image-removed-after-paint.html`](https://wpt.fyi/results/largest-contentful-paint/image-removed-after-paint.html) | Pass | 1 / 1 | C F S |  |  |
-| [`image-removed-before-load.html`](https://wpt.fyi/results/largest-contentful-paint/image-removed-before-load.html) | Pass | 1 / 1 | C F S |  |  |
-| [`image-src-change.html`](https://wpt.fyi/results/largest-contentful-paint/image-src-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`image-sw-same-origin.https.html`](https://wpt.fyi/results/largest-contentful-paint/image-sw-same-origin.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`contracted-image.html`](https://wpt.fyi/results/largest-contentful-paint/contracted-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`cross-origin-image.sub.html`](https://wpt.fyi/results/largest-contentful-paint/cross-origin-image.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-only-when-fully-active.html`](https://wpt.fyi/results/largest-contentful-paint/element-only-when-fully-active.html) | Pass | 1 / 1 | CFS |  |  |
+| [`expanded-image.html`](https://wpt.fyi/results/largest-contentful-paint/expanded-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`first-letter-background.html`](https://wpt.fyi/results/largest-contentful-paint/first-letter-background.html) | Pass | 1 / 1 | CFS |  |  |
+| [`first-paint-equals-lcp-text.html`](https://wpt.fyi/results/largest-contentful-paint/first-paint-equals-lcp-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`idlharness.html`](https://wpt.fyi/results/largest-contentful-paint/idlharness.html) | Pass | 30 / 30 | CFS |  |  |
+| [`iframe-content-not-observed.html`](https://wpt.fyi/results/largest-contentful-paint/iframe-content-not-observed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-TAO.sub.html`](https://wpt.fyi/results/largest-contentful-paint/image-TAO.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-and-text-same-frame.html`](https://wpt.fyi/results/largest-contentful-paint/image-and-text-same-frame.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-element-when-fully-active.html`](https://wpt.fyi/results/largest-contentful-paint/image-element-when-fully-active.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-full-viewport.html`](https://wpt.fyi/results/largest-contentful-paint/image-full-viewport.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-inside-svg.html`](https://wpt.fyi/results/largest-contentful-paint/image-inside-svg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-not-fully-visible.html`](https://wpt.fyi/results/largest-contentful-paint/image-not-fully-visible.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-removed-after-paint.html`](https://wpt.fyi/results/largest-contentful-paint/image-removed-after-paint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-removed-before-load.html`](https://wpt.fyi/results/largest-contentful-paint/image-removed-before-load.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-src-change.html`](https://wpt.fyi/results/largest-contentful-paint/image-src-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-sw-same-origin.https.html`](https://wpt.fyi/results/largest-contentful-paint/image-sw-same-origin.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`image-upscaling-empty-url.html`](https://wpt.fyi/results/largest-contentful-paint/image-upscaling-empty-url.html) | Pass | 10 / 10 | C |  |  |
 | [`image-upscaling.html`](https://wpt.fyi/results/largest-contentful-paint/image-upscaling.html) | Pass | 10 / 10 | C |  |  |
 | [`initially-invisible-images.html`](https://wpt.fyi/results/largest-contentful-paint/initially-invisible-images.html) | Pass | 1 / 1 | C |  |  |
-| [`invisible-images-composited-1.html`](https://wpt.fyi/results/largest-contentful-paint/invisible-images-composited-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`invisible-images-composited-2.html`](https://wpt.fyi/results/largest-contentful-paint/invisible-images-composited-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`invisible-images.html`](https://wpt.fyi/results/largest-contentful-paint/invisible-images.html) | Pass | 1 / 1 | C F S |  |  |
-| [`larger-image.html`](https://wpt.fyi/results/largest-contentful-paint/larger-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`larger-text.html`](https://wpt.fyi/results/largest-contentful-paint/larger-text.html) | Pass | 1 / 1 | C F S |  |  |
-| [`loadTime-after-appendChild.html`](https://wpt.fyi/results/largest-contentful-paint/loadTime-after-appendChild.html) | Pass | 1 / 1 | C F S |  |  |
-| [`modified-text-not-reconsidered.html`](https://wpt.fyi/results/largest-contentful-paint/modified-text-not-reconsidered.html) | Pass | 1 / 1 | C F S |  |  |
-| [`multiple-image-same-src.html`](https://wpt.fyi/results/largest-contentful-paint/multiple-image-same-src.html) | Pass | 1 / 1 | C F S |  |  |
-| [`multiple-redirects-TAO.html`](https://wpt.fyi/results/largest-contentful-paint/multiple-redirects-TAO.html) | Pass | 1 / 1 | C F S |  |  |
-| [`observe-after-untrusted-scroll.html`](https://wpt.fyi/results/largest-contentful-paint/observe-after-untrusted-scroll.html) | Pass | 1 / 1 | C F S |  |  |
-| [`observe-css-generated-image.html`](https://wpt.fyi/results/largest-contentful-paint/observe-css-generated-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`observe-css-generated-text.html`](https://wpt.fyi/results/largest-contentful-paint/observe-css-generated-text.html) | Pass | 3 / 3 | C F S |  |  |
-| [`observe-image.html`](https://wpt.fyi/results/largest-contentful-paint/observe-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`observe-mathml.html`](https://wpt.fyi/results/largest-contentful-paint/observe-mathml.html) | Pass | 1 / 1 | C F S |  |  |
-| [`observe-random-namespace.html`](https://wpt.fyi/results/largest-contentful-paint/observe-random-namespace.html) | Pass | 1 / 1 | C F S |  |  |
-| [`observe-svg-background-image.html`](https://wpt.fyi/results/largest-contentful-paint/observe-svg-background-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`observe-svg-data-uri-background-image.html`](https://wpt.fyi/results/largest-contentful-paint/observe-svg-data-uri-background-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`observe-svg-data-uri-image.html`](https://wpt.fyi/results/largest-contentful-paint/observe-svg-data-uri-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`observe-svg-image.html`](https://wpt.fyi/results/largest-contentful-paint/observe-svg-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`observe-text.html`](https://wpt.fyi/results/largest-contentful-paint/observe-text.html) | Pass | 1 / 1 | C F S |  |  |
-| [`performance-entry-sequence.html`](https://wpt.fyi/results/largest-contentful-paint/performance-entry-sequence.html) | Pass | 1 / 1 | C S |  |  |
-| [`placeholder-image.html`](https://wpt.fyi/results/largest-contentful-paint/placeholder-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`progressively-loaded-image.html`](https://wpt.fyi/results/largest-contentful-paint/progressively-loaded-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-content-image.html`](https://wpt.fyi/results/largest-contentful-paint/pseudo-content-image.html) | Pass | 1 / 1 | C F |  |  |
-| [`redirects-tao-star.html`](https://wpt.fyi/results/largest-contentful-paint/redirects-tao-star.html) | Pass | 1 / 1 | C F S |  |  |
-| [`repeated-image.html`](https://wpt.fyi/results/largest-contentful-paint/repeated-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`resized-image-not-reconsidered.html`](https://wpt.fyi/results/largest-contentful-paint/resized-image-not-reconsidered.html) | Pass | 1 / 1 | C F S |  |  |
-| [`same-origin-redirects.html`](https://wpt.fyi/results/largest-contentful-paint/same-origin-redirects.html) | Pass | 1 / 1 | C F S |  |  |
-| [`supported-lcp-type.html`](https://wpt.fyi/results/largest-contentful-paint/supported-lcp-type.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-fragment-union.html`](https://wpt.fyi/results/largest-contentful-paint/text-fragment-union.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-with-display-style.html`](https://wpt.fyi/results/largest-contentful-paint/text-with-display-style.html) | Pass | 1 / 1 | C F S |  |  |
-| [`toJSON.html`](https://wpt.fyi/results/largest-contentful-paint/toJSON.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transparent-text-with-shadow.html`](https://wpt.fyi/results/largest-contentful-paint/transparent-text-with-shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transparent-text-with-text-stroke.html`](https://wpt.fyi/results/largest-contentful-paint/transparent-text-with-text-stroke.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transparent-text.html`](https://wpt.fyi/results/largest-contentful-paint/transparent-text.html) | Pass | 1 / 1 | C F S |  |  |
-| [`update-on-style-change.html`](https://wpt.fyi/results/largest-contentful-paint/update-on-style-change.html) | Pass | 1 / 1 | C F S |  |  |
+| [`invisible-images-composited-1.html`](https://wpt.fyi/results/largest-contentful-paint/invisible-images-composited-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`invisible-images-composited-2.html`](https://wpt.fyi/results/largest-contentful-paint/invisible-images-composited-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`invisible-images.html`](https://wpt.fyi/results/largest-contentful-paint/invisible-images.html) | Pass | 1 / 1 | CFS |  |  |
+| [`larger-image.html`](https://wpt.fyi/results/largest-contentful-paint/larger-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`larger-text.html`](https://wpt.fyi/results/largest-contentful-paint/larger-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`loadTime-after-appendChild.html`](https://wpt.fyi/results/largest-contentful-paint/loadTime-after-appendChild.html) | Pass | 1 / 1 | CFS |  |  |
+| [`modified-text-not-reconsidered.html`](https://wpt.fyi/results/largest-contentful-paint/modified-text-not-reconsidered.html) | Pass | 1 / 1 | CFS |  |  |
+| [`multiple-image-same-src.html`](https://wpt.fyi/results/largest-contentful-paint/multiple-image-same-src.html) | Pass | 1 / 1 | CFS |  |  |
+| [`multiple-redirects-TAO.html`](https://wpt.fyi/results/largest-contentful-paint/multiple-redirects-TAO.html) | Pass | 1 / 1 | CFS |  |  |
+| [`observe-after-untrusted-scroll.html`](https://wpt.fyi/results/largest-contentful-paint/observe-after-untrusted-scroll.html) | Pass | 1 / 1 | CFS |  |  |
+| [`observe-css-generated-image.html`](https://wpt.fyi/results/largest-contentful-paint/observe-css-generated-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`observe-css-generated-text.html`](https://wpt.fyi/results/largest-contentful-paint/observe-css-generated-text.html) | Pass | 3 / 3 | CFS |  |  |
+| [`observe-image.html`](https://wpt.fyi/results/largest-contentful-paint/observe-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`observe-mathml.html`](https://wpt.fyi/results/largest-contentful-paint/observe-mathml.html) | Pass | 1 / 1 | CFS |  |  |
+| [`observe-random-namespace.html`](https://wpt.fyi/results/largest-contentful-paint/observe-random-namespace.html) | Pass | 1 / 1 | CFS |  |  |
+| [`observe-svg-background-image.html`](https://wpt.fyi/results/largest-contentful-paint/observe-svg-background-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`observe-svg-data-uri-background-image.html`](https://wpt.fyi/results/largest-contentful-paint/observe-svg-data-uri-background-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`observe-svg-data-uri-image.html`](https://wpt.fyi/results/largest-contentful-paint/observe-svg-data-uri-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`observe-svg-image.html`](https://wpt.fyi/results/largest-contentful-paint/observe-svg-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`observe-text.html`](https://wpt.fyi/results/largest-contentful-paint/observe-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`performance-entry-sequence.html`](https://wpt.fyi/results/largest-contentful-paint/performance-entry-sequence.html) | Pass | 1 / 1 | CS |  |  |
+| [`placeholder-image.html`](https://wpt.fyi/results/largest-contentful-paint/placeholder-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`progressively-loaded-image.html`](https://wpt.fyi/results/largest-contentful-paint/progressively-loaded-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-content-image.html`](https://wpt.fyi/results/largest-contentful-paint/pseudo-content-image.html) | Pass | 1 / 1 | CF |  |  |
+| [`redirects-tao-star.html`](https://wpt.fyi/results/largest-contentful-paint/redirects-tao-star.html) | Pass | 1 / 1 | CFS |  |  |
+| [`repeated-image.html`](https://wpt.fyi/results/largest-contentful-paint/repeated-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`resized-image-not-reconsidered.html`](https://wpt.fyi/results/largest-contentful-paint/resized-image-not-reconsidered.html) | Pass | 1 / 1 | CFS |  |  |
+| [`same-origin-redirects.html`](https://wpt.fyi/results/largest-contentful-paint/same-origin-redirects.html) | Pass | 1 / 1 | CFS |  |  |
+| [`supported-lcp-type.html`](https://wpt.fyi/results/largest-contentful-paint/supported-lcp-type.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-fragment-union.html`](https://wpt.fyi/results/largest-contentful-paint/text-fragment-union.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-with-display-style.html`](https://wpt.fyi/results/largest-contentful-paint/text-with-display-style.html) | Pass | 1 / 1 | CFS |  |  |
+| [`toJSON.html`](https://wpt.fyi/results/largest-contentful-paint/toJSON.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transparent-text-with-shadow.html`](https://wpt.fyi/results/largest-contentful-paint/transparent-text-with-shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transparent-text-with-text-stroke.html`](https://wpt.fyi/results/largest-contentful-paint/transparent-text-with-text-stroke.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transparent-text.html`](https://wpt.fyi/results/largest-contentful-paint/transparent-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`update-on-style-change.html`](https://wpt.fyi/results/largest-contentful-paint/update-on-style-change.html) | Pass | 1 / 1 | CFS |  |  |
 | [`video-data-uri.html`](https://wpt.fyi/results/largest-contentful-paint/video-data-uri.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the frames of a video are not candidates of the largest contentful paint (only Chromium reports them) |
-| [`video-play-after-poster.html`](https://wpt.fyi/results/largest-contentful-paint/video-play-after-poster.html) | Pass | 1 / 1 | C F S |  |  |
-| [`video-poster.html`](https://wpt.fyi/results/largest-contentful-paint/video-poster.html) | Pass | 1 / 1 | C F S |  |  |
-| [`web-font-styled-text-resize-block.html`](https://wpt.fyi/results/largest-contentful-paint/web-font-styled-text-resize-block.html) | Pass | 1 / 1 | C F S |  |  |
-| [`web-font-styled-text-resize-swap-after-interaction.html`](https://wpt.fyi/results/largest-contentful-paint/web-font-styled-text-resize-swap-after-interaction.html) | Pass | 1 / 1 | C S |  |  |
-| [`web-font-styled-text-resize-swap-smaller.html`](https://wpt.fyi/results/largest-contentful-paint/web-font-styled-text-resize-swap-smaller.html) | Pass | 1 / 1 | C F S |  |  |
+| [`video-play-after-poster.html`](https://wpt.fyi/results/largest-contentful-paint/video-play-after-poster.html) | Pass | 1 / 1 | CFS |  |  |
+| [`video-poster.html`](https://wpt.fyi/results/largest-contentful-paint/video-poster.html) | Pass | 1 / 1 | CFS |  |  |
+| [`web-font-styled-text-resize-block.html`](https://wpt.fyi/results/largest-contentful-paint/web-font-styled-text-resize-block.html) | Pass | 1 / 1 | CFS |  |  |
+| [`web-font-styled-text-resize-swap-after-interaction.html`](https://wpt.fyi/results/largest-contentful-paint/web-font-styled-text-resize-swap-after-interaction.html) | Pass | 1 / 1 | CS |  |  |
+| [`web-font-styled-text-resize-swap-smaller.html`](https://wpt.fyi/results/largest-contentful-paint/web-font-styled-text-resize-swap-smaller.html) | Pass | 1 / 1 | CFS |  |  |
 | [`web-font-styled-text-resize-swap-subnode.html`](https://wpt.fyi/results/largest-contentful-paint/web-font-styled-text-resize-swap-subnode.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the paints are only computed once a script observes or reads the paint timing entries: the test observes them (`buffered`) after the web font is loaded, so the text painted with the fallback font is not reported and there is 1 entry instead of 2; the same assertion fails in Chrome, Firefox and Safari on wpt.fyi |
 | [`web-font-styled-text-resize-swap.html`](https://wpt.fyi/results/largest-contentful-paint/web-font-styled-text-resize-swap.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the paints are only computed once a script observes or reads the paint timing entries: the test observes them (`buffered`) after the web font is loaded, so the text painted with the fallback font is not reported and there is 1 entry instead of 2; the same assertion fails in Chrome, Firefox and Safari on wpt.fyi |
 
@@ -100,8 +100,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animated/observe-animated-image-gif.tentative.html`](https://wpt.fyi/results/largest-contentful-paint/animated/observe-animated-image-gif.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the first frame of an animated image is not painted before the whole image is received (the image is available once it is completely loaded), so `renderTime` is after the 2 s delay of the second frame; the same assertion fails in Chrome, Firefox and Safari on wpt.fyi |
 | [`animated/observe-animated-image-webp.tentative.html`](https://wpt.fyi/results/largest-contentful-paint/animated/observe-animated-image-webp.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the first frame of an animated image is not painted before the whole image is received (the image is available once it is completely loaded), so `renderTime` is after the 2 s delay of the second frame; the same assertion fails in Chrome, Firefox and Safari on wpt.fyi |
 | [`animated/observe-animated-image.tentative.html`](https://wpt.fyi/results/largest-contentful-paint/animated/observe-animated-image.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the first frame of an animated image is not painted before the whole image is received (the image is available once it is completely loaded), so `renderTime` is after the 2 s delay of the second frame; the same assertion fails in Chrome, Firefox and Safari on wpt.fyi |
-| [`animated/observe-cross-origin-animated-image.tentative.html`](https://wpt.fyi/results/largest-contentful-paint/animated/observe-cross-origin-animated-image.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animated/observe-cross-origin-tao-animated-image.tentative.html`](https://wpt.fyi/results/largest-contentful-paint/animated/observe-cross-origin-tao-animated-image.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animated/observe-non-animated-image.tentative.html`](https://wpt.fyi/results/largest-contentful-paint/animated/observe-non-animated-image.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animated/observe-cross-origin-animated-image.tentative.html`](https://wpt.fyi/results/largest-contentful-paint/animated/observe-cross-origin-animated-image.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animated/observe-cross-origin-tao-animated-image.tentative.html`](https://wpt.fyi/results/largest-contentful-paint/animated/observe-cross-origin-tao-animated-image.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animated/observe-non-animated-image.tentative.html`](https://wpt.fyi/results/largest-contentful-paint/animated/observe-non-animated-image.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animated/observe-video.tentative.html`](https://wpt.fyi/results/largest-contentful-paint/animated/observe-video.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the frames of a video are not candidates of the largest contentful paint (only Chromium reports them) |
 | [`observe-pseudo-element.tentative.html`](https://wpt.fyi/results/largest-contentful-paint/observe-pseudo-element.tentative.html) | Pass | 1 / 1 | none |  |  |

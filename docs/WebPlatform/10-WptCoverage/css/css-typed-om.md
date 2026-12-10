@@ -26,397 +26,397 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`CSSMatrixComponent-DOMMatrix-mutable.html`](https://wpt.fyi/results/css/css-typed-om/CSSMatrixComponent-DOMMatrix-mutable.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-length-units-type.html`](https://wpt.fyi/results/css/css-typed-om/container-length-units-type.html) | Pass | 30 / 30 | C F S |  |  |
-| [`declared-styleMap-accepts-inherit.html`](https://wpt.fyi/results/css/css-typed-om/declared-styleMap-accepts-inherit.html) | Pass | 1 / 1 | C F S |  |  |
-| [`factory-absolute-length.html`](https://wpt.fyi/results/css/css-typed-om/factory-absolute-length.html) | Pass | 7 / 7 | C F S |  |  |
-| [`factory-duration.html`](https://wpt.fyi/results/css/css-typed-om/factory-duration.html) | Pass | 2 / 2 | C F S |  |  |
-| [`factory-font-relative-length.html`](https://wpt.fyi/results/css/css-typed-om/factory-font-relative-length.html) | Pass | 12 / 12 | C F S |  |  |
-| [`factory-frequency.html`](https://wpt.fyi/results/css/css-typed-om/factory-frequency.html) | Pass | 2 / 2 | C F S |  |  |
+| [`CSSMatrixComponent-DOMMatrix-mutable.html`](https://wpt.fyi/results/css/css-typed-om/CSSMatrixComponent-DOMMatrix-mutable.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-length-units-type.html`](https://wpt.fyi/results/css/css-typed-om/container-length-units-type.html) | Pass | 30 / 30 | CFS |  |  |
+| [`declared-styleMap-accepts-inherit.html`](https://wpt.fyi/results/css/css-typed-om/declared-styleMap-accepts-inherit.html) | Pass | 1 / 1 | CFS |  |  |
+| [`factory-absolute-length.html`](https://wpt.fyi/results/css/css-typed-om/factory-absolute-length.html) | Pass | 7 / 7 | CFS |  |  |
+| [`factory-duration.html`](https://wpt.fyi/results/css/css-typed-om/factory-duration.html) | Pass | 2 / 2 | CFS |  |  |
+| [`factory-font-relative-length.html`](https://wpt.fyi/results/css/css-typed-om/factory-font-relative-length.html) | Pass | 12 / 12 | CFS |  |  |
+| [`factory-frequency.html`](https://wpt.fyi/results/css/css-typed-om/factory-frequency.html) | Pass | 2 / 2 | CFS |  |  |
 | [`historical.html`](https://wpt.fyi/results/css/css-typed-om/historical.html) | Pass | 11 / 11 | none |  |  |
 | [`idlharness.html`](https://wpt.fyi/results/css/css-typed-om/idlharness.html) | Fail | 537 / 545 | none | TEST BUG | idlharness checks the static operations `parse()`/`parseAll()` of `CSSStyleValue` as own properties of `obj.constructor` (`CSSUnitValue`, `CSSMathSum`, `CSSTransformValue`), while Web IDL defines them on the interface object of `CSSStyleValue` only: the constructors of the subclasses inherit them (fails in browsers too) |
-| [`parse-calc-expressions.html`](https://wpt.fyi/results/css/css-typed-om/parse-calc-expressions.html) | Pass | 2 / 2 | C F S |  |  |
-| [`set-var-reference-thcrash.html`](https://wpt.fyi/results/css/css-typed-om/set-var-reference-thcrash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`parse-calc-expressions.html`](https://wpt.fyi/results/css/css-typed-om/parse-calc-expressions.html) | Pass | 2 / 2 | CFS |  |  |
+| [`set-var-reference-thcrash.html`](https://wpt.fyi/results/css/css-typed-om/set-var-reference-thcrash.html) | Pass | 1 / 1 | CFS |  |  |
 | [`stylevalue-normalization/normalize-image.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-normalization/normalize-image.html) | Pass | 3 / 3 | none |  |  |
-| [`stylevalue-objects/parse-invalid.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-objects/parse-invalid.html) | Pass | 5 / 5 | C S |  |  |
-| [`stylevalue-objects/parse.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-objects/parse.html) | Pass | 5 / 5 | C F S |  |  |
-| [`stylevalue-objects/parseAll-invalid.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-objects/parseAll-invalid.html) | Pass | 6 / 6 | C S |  |  |
-| [`stylevalue-objects/parseAll.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-objects/parseAll.html) | Pass | 5 / 5 | C F S |  |  |
-| [`stylevalue-serialization/cssImageValue.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/cssImageValue.html) | Pass | 1 / 1 | C F S |  |  |
-| [`stylevalue-serialization/cssStyleValue-cssom.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/cssStyleValue-cssom.html) | Pass | 4 / 4 | C S |  |  |
-| [`stylevalue-serialization/cssStyleValue-string.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/cssStyleValue-string.html) | Pass | 2 / 2 | C F S |  |  |
+| [`stylevalue-objects/parse-invalid.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-objects/parse-invalid.html) | Pass | 5 / 5 | CS |  |  |
+| [`stylevalue-objects/parse.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-objects/parse.html) | Pass | 5 / 5 | CFS |  |  |
+| [`stylevalue-objects/parseAll-invalid.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-objects/parseAll-invalid.html) | Pass | 6 / 6 | CS |  |  |
+| [`stylevalue-objects/parseAll.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-objects/parseAll.html) | Pass | 5 / 5 | CFS |  |  |
+| [`stylevalue-serialization/cssImageValue.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/cssImageValue.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stylevalue-serialization/cssStyleValue-cssom.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/cssStyleValue-cssom.html) | Pass | 4 / 4 | CS |  |  |
+| [`stylevalue-serialization/cssStyleValue-string.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/cssStyleValue-string.html) | Pass | 2 / 2 | CFS |  |  |
 | [`stylevalue-serialization/cssUnparsedValue.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/cssUnparsedValue.html) | Pass | 6 / 6 | C |  |  |
 | [`stylevalue-subclasses/cssColorValue.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssColorValue.html) | Pass | 20 / 20 | C |  |  |
 | [`stylevalue-subclasses/cssHSL.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssHSL.html) | Pass | 24 / 24 | none |  |  |
 | [`stylevalue-subclasses/cssHWB.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssHWB.html) | Pass | 21 / 21 | none |  |  |
-| [`stylevalue-subclasses/cssKeywordValue-invalid.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssKeywordValue-invalid.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`stylevalue-subclasses/cssKeywordValue-value.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssKeywordValue-value.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`stylevalue-subclasses/cssKeywordValue.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssKeywordValue.any.js) | Pass | 15 / 15 | C F S |  |  |
+| [`stylevalue-subclasses/cssKeywordValue-invalid.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssKeywordValue-invalid.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`stylevalue-subclasses/cssKeywordValue-value.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssKeywordValue-value.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`stylevalue-subclasses/cssKeywordValue.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssKeywordValue.any.js) | Pass | 15 / 15 | CFS |  |  |
 | [`stylevalue-subclasses/cssLCH.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssLCH.html) | Pass | 18 / 18 | none |  |  |
 | [`stylevalue-subclasses/cssLab.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssLab.html) | Pass | 15 / 15 | none |  |  |
-| [`stylevalue-subclasses/cssMatrixComponent-toMatrix-returns-new-matrix.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssMatrixComponent-toMatrix-returns-new-matrix.html) | Pass | 4 / 4 | C F S |  |  |
+| [`stylevalue-subclasses/cssMatrixComponent-toMatrix-returns-new-matrix.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssMatrixComponent-toMatrix-returns-new-matrix.html) | Pass | 4 / 4 | CFS |  |  |
 | [`stylevalue-subclasses/cssOKLCH.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssOKLCH.html) | Pass | 18 / 18 | none |  |  |
 | [`stylevalue-subclasses/cssOKLab.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssOKLab.html) | Pass | 15 / 15 | none |  |  |
 | [`stylevalue-subclasses/cssRGB.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssRGB.html) | Pass | 51 / 51 | none |  |  |
-| [`stylevalue-subclasses/cssTransformComponent-2d-flattening.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssTransformComponent-2d-flattening.html) | Pass | 4 / 4 | C F S |  |  |
-| [`stylevalue-subclasses/cssTransformComponent-toMatrix-relative-units.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssTransformComponent-toMatrix-relative-units.html) | Pass | 2 / 2 | C F S |  |  |
-| [`stylevalue-subclasses/cssTransformComponent-toMatrix.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssTransformComponent-toMatrix.html) | Pass | 8 / 8 | C F |  |  |
-| [`stylevalue-subclasses/cssTransformValue-toMatrix.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssTransformValue-toMatrix.html) | Pass | 2 / 2 | C F S |  |  |
-| [`stylevalue-subclasses/cssUnparsedValue-empty.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssUnparsedValue-empty.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`stylevalue-subclasses/cssUnparsedValue-indexed-getter-setter.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssUnparsedValue-indexed-getter-setter.html) | Pass | 6 / 6 | C F S |  |  |
-| [`stylevalue-subclasses/cssUnparsedValue-iterable.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssUnparsedValue-iterable.html) | Pass | 2 / 2 | C F S |  |  |
-| [`stylevalue-subclasses/cssUnparsedValue-length.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssUnparsedValue-length.html) | Pass | 4 / 4 | C F S |  |  |
-| [`stylevalue-subclasses/cssUnparsedValue.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssUnparsedValue.html) | Pass | 4 / 4 | C F S |  |  |
-| [`stylevalue-subclasses/cssVariableReferenceValue-invalid.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssVariableReferenceValue-invalid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`stylevalue-subclasses/cssVariableReferenceValue-variable.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssVariableReferenceValue-variable.html) | Pass | 3 / 3 | C F S |  |  |
-| [`stylevalue-subclasses/cssVariableReferenceValue.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssVariableReferenceValue.html) | Pass | 3 / 3 | C F S |  |  |
-| [`stylevalue-subclasses/numeric-objects/cssMathInvert-type.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/cssMathInvert-type.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`stylevalue-subclasses/numeric-objects/cssMathNegate-type.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/cssMathNegate-type.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`stylevalue-subclasses/numeric-objects/cssUnitValue-value.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/cssUnitValue-value.html) | Pass | 1 / 1 | C F S |  |  |
-| [`stylevalue-subclasses/numeric-objects/cssUnitValue.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/cssUnitValue.html) | Pass | 36 / 36 | C S |  |  |
-| [`the-stylepropertymap/computed/get-auto-min-size.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/get-auto-min-size.html) | Pass | 6 / 6 | C F |  |  |
-| [`the-stylepropertymap/computed/get-disconnected-element.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/get-disconnected-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`the-stylepropertymap/computed/get-invalid.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/get-invalid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`the-stylepropertymap/computed/get-position.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/get-position.html) | Pass | 2 / 2 | C F S |  |  |
-| [`the-stylepropertymap/computed/get-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/get-shorthand.html) | Pass | 2 / 2 | C F S |  |  |
-| [`the-stylepropertymap/computed/get.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/get.html) | Pass | 6 / 6 | C F S |  |  |
-| [`the-stylepropertymap/computed/getAll-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/getAll-shorthand.html) | Pass | 2 / 2 | C F S |  |  |
-| [`the-stylepropertymap/declared/clear.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/clear.html) | Pass | 3 / 3 | C F S |  |  |
-| [`the-stylepropertymap/declared/delete-invalid.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/delete-invalid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`the-stylepropertymap/declared/delete-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/delete-shorthand.html) | Pass | 3 / 3 | C F S |  |  |
-| [`the-stylepropertymap/declared/delete.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/delete.html) | Pass | 5 / 5 | C F S |  |  |
-| [`the-stylepropertymap/declared/get-invalid.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/get-invalid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`the-stylepropertymap/declared/get-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/get-shorthand.html) | Pass | 2 / 2 | C F S |  |  |
-| [`the-stylepropertymap/declared/get.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/get.html) | Pass | 7 / 7 | C F S |  |  |
-| [`the-stylepropertymap/declared/getAll-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/getAll-shorthand.html) | Pass | 2 / 2 | C F S |  |  |
-| [`the-stylepropertymap/declared/set-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/set-shorthand.html) | Pass | 4 / 4 | C F S |  |  |
-| [`the-stylepropertymap/inline/attribute-changed-callback.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/attribute-changed-callback.html) | Pass | 11 / 11 | C F S |  |  |
-| [`the-stylepropertymap/inline/clear.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/clear.html) | Pass | 3 / 3 | C F S |  |  |
-| [`the-stylepropertymap/inline/delete-invalid.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/delete-invalid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`the-stylepropertymap/inline/delete-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/delete-shorthand.html) | Pass | 3 / 3 | C F S |  |  |
-| [`the-stylepropertymap/inline/delete.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/delete.html) | Pass | 5 / 5 | C F S |  |  |
-| [`the-stylepropertymap/inline/get-invalid.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/get-invalid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`the-stylepropertymap/inline/get-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/get-shorthand.html) | Pass | 3 / 3 | C F S |  |  |
-| [`the-stylepropertymap/inline/get.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/get.html) | Pass | 7 / 7 | C F S |  |  |
-| [`the-stylepropertymap/inline/getAll-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/getAll-shorthand.html) | Pass | 2 / 2 | C F S |  |  |
-| [`the-stylepropertymap/inline/set-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/set-shorthand.html) | Pass | 4 / 4 | C F S |  |  |
-| [`the-stylepropertymap/invalidation.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/invalidation.html) | Pass | 1 / 1 | C F |  |  |
+| [`stylevalue-subclasses/cssTransformComponent-2d-flattening.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssTransformComponent-2d-flattening.html) | Pass | 4 / 4 | CFS |  |  |
+| [`stylevalue-subclasses/cssTransformComponent-toMatrix-relative-units.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssTransformComponent-toMatrix-relative-units.html) | Pass | 2 / 2 | CFS |  |  |
+| [`stylevalue-subclasses/cssTransformComponent-toMatrix.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssTransformComponent-toMatrix.html) | Pass | 8 / 8 | CF |  |  |
+| [`stylevalue-subclasses/cssTransformValue-toMatrix.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssTransformValue-toMatrix.html) | Pass | 2 / 2 | CFS |  |  |
+| [`stylevalue-subclasses/cssUnparsedValue-empty.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssUnparsedValue-empty.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`stylevalue-subclasses/cssUnparsedValue-indexed-getter-setter.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssUnparsedValue-indexed-getter-setter.html) | Pass | 6 / 6 | CFS |  |  |
+| [`stylevalue-subclasses/cssUnparsedValue-iterable.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssUnparsedValue-iterable.html) | Pass | 2 / 2 | CFS |  |  |
+| [`stylevalue-subclasses/cssUnparsedValue-length.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssUnparsedValue-length.html) | Pass | 4 / 4 | CFS |  |  |
+| [`stylevalue-subclasses/cssUnparsedValue.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssUnparsedValue.html) | Pass | 4 / 4 | CFS |  |  |
+| [`stylevalue-subclasses/cssVariableReferenceValue-invalid.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssVariableReferenceValue-invalid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`stylevalue-subclasses/cssVariableReferenceValue-variable.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssVariableReferenceValue-variable.html) | Pass | 3 / 3 | CFS |  |  |
+| [`stylevalue-subclasses/cssVariableReferenceValue.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssVariableReferenceValue.html) | Pass | 3 / 3 | CFS |  |  |
+| [`stylevalue-subclasses/numeric-objects/cssMathInvert-type.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/cssMathInvert-type.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`stylevalue-subclasses/numeric-objects/cssMathNegate-type.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/cssMathNegate-type.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`stylevalue-subclasses/numeric-objects/cssUnitValue-value.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/cssUnitValue-value.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stylevalue-subclasses/numeric-objects/cssUnitValue.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/cssUnitValue.html) | Pass | 36 / 36 | CS |  |  |
+| [`the-stylepropertymap/computed/get-auto-min-size.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/get-auto-min-size.html) | Pass | 6 / 6 | CF |  |  |
+| [`the-stylepropertymap/computed/get-disconnected-element.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/get-disconnected-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`the-stylepropertymap/computed/get-invalid.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/get-invalid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`the-stylepropertymap/computed/get-position.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/get-position.html) | Pass | 2 / 2 | CFS |  |  |
+| [`the-stylepropertymap/computed/get-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/get-shorthand.html) | Pass | 2 / 2 | CFS |  |  |
+| [`the-stylepropertymap/computed/get.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/get.html) | Pass | 6 / 6 | CFS |  |  |
+| [`the-stylepropertymap/computed/getAll-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/getAll-shorthand.html) | Pass | 2 / 2 | CFS |  |  |
+| [`the-stylepropertymap/declared/clear.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/clear.html) | Pass | 3 / 3 | CFS |  |  |
+| [`the-stylepropertymap/declared/delete-invalid.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/delete-invalid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`the-stylepropertymap/declared/delete-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/delete-shorthand.html) | Pass | 3 / 3 | CFS |  |  |
+| [`the-stylepropertymap/declared/delete.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/delete.html) | Pass | 5 / 5 | CFS |  |  |
+| [`the-stylepropertymap/declared/get-invalid.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/get-invalid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`the-stylepropertymap/declared/get-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/get-shorthand.html) | Pass | 2 / 2 | CFS |  |  |
+| [`the-stylepropertymap/declared/get.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/get.html) | Pass | 7 / 7 | CFS |  |  |
+| [`the-stylepropertymap/declared/getAll-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/getAll-shorthand.html) | Pass | 2 / 2 | CFS |  |  |
+| [`the-stylepropertymap/declared/set-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/set-shorthand.html) | Pass | 4 / 4 | CFS |  |  |
+| [`the-stylepropertymap/inline/attribute-changed-callback.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/attribute-changed-callback.html) | Pass | 11 / 11 | CFS |  |  |
+| [`the-stylepropertymap/inline/clear.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/clear.html) | Pass | 3 / 3 | CFS |  |  |
+| [`the-stylepropertymap/inline/delete-invalid.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/delete-invalid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`the-stylepropertymap/inline/delete-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/delete-shorthand.html) | Pass | 3 / 3 | CFS |  |  |
+| [`the-stylepropertymap/inline/delete.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/delete.html) | Pass | 5 / 5 | CFS |  |  |
+| [`the-stylepropertymap/inline/get-invalid.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/get-invalid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`the-stylepropertymap/inline/get-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/get-shorthand.html) | Pass | 3 / 3 | CFS |  |  |
+| [`the-stylepropertymap/inline/get.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/get.html) | Pass | 7 / 7 | CFS |  |  |
+| [`the-stylepropertymap/inline/getAll-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/getAll-shorthand.html) | Pass | 2 / 2 | CFS |  |  |
+| [`the-stylepropertymap/inline/set-shorthand.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/set-shorthand.html) | Pass | 4 / 4 | CFS |  |  |
+| [`the-stylepropertymap/invalidation.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/invalidation.html) | Pass | 1 / 1 | CF |  |  |
 | [`the-stylepropertymap/properties/accent-color.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/accent-color.html) | Pass | 38 / 38 | F |  |  |
 | [`the-stylepropertymap/properties/alignment-baseline.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/alignment-baseline.html) | Pass | 39 / 39 | F |  |  |
 | [`the-stylepropertymap/properties/all.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/all.html) | Pass | 31 / 31 | none |  |  |
 | [`the-stylepropertymap/properties/anchor-scope.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/anchor-scope.html) | Pass | 35 / 35 | S |  |  |
-| [`the-stylepropertymap/properties/animation-delay.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-delay.html) | Pass | 31 / 31 | C F S |  |  |
-| [`the-stylepropertymap/properties/animation-direction.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-direction.html) | Pass | 35 / 35 | C F S |  |  |
-| [`the-stylepropertymap/properties/animation-duration.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-duration.html) | Pass | 32 / 32 | C F |  |  |
-| [`the-stylepropertymap/properties/animation-fill-mode.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-fill-mode.html) | Pass | 35 / 35 | C F S |  |  |
-| [`the-stylepropertymap/properties/animation-iteration-count.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-iteration-count.html) | Pass | 32 / 32 | C F S |  |  |
-| [`the-stylepropertymap/properties/animation-name.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-name.html) | Pass | 35 / 35 | C F |  |  |
-| [`the-stylepropertymap/properties/animation-play-state.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-play-state.html) | Pass | 33 / 33 | C F S |  |  |
-| [`the-stylepropertymap/properties/animation-timing-function.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-timing-function.html) | Pass | 40 / 40 | C S |  |  |
-| [`the-stylepropertymap/properties/animation.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation.html) | Pass | 2 / 2 | C F S |  |  |
-| [`the-stylepropertymap/properties/backdrop-filter.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/backdrop-filter.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/backface-visibility.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/backface-visibility.html) | Pass | 33 / 33 | C F S |  |  |
-| [`the-stylepropertymap/properties/background-attachment.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-attachment.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/background-blend-mode.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-blend-mode.html) | Pass | 47 / 47 | C F S |  |  |
-| [`the-stylepropertymap/properties/background-clip.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-clip.html) | Pass | 38 / 38 | C F |  |  |
+| [`the-stylepropertymap/properties/animation-delay.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-delay.html) | Pass | 31 / 31 | CFS |  |  |
+| [`the-stylepropertymap/properties/animation-direction.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-direction.html) | Pass | 35 / 35 | CFS |  |  |
+| [`the-stylepropertymap/properties/animation-duration.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-duration.html) | Pass | 32 / 32 | CF |  |  |
+| [`the-stylepropertymap/properties/animation-fill-mode.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-fill-mode.html) | Pass | 35 / 35 | CFS |  |  |
+| [`the-stylepropertymap/properties/animation-iteration-count.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-iteration-count.html) | Pass | 32 / 32 | CFS |  |  |
+| [`the-stylepropertymap/properties/animation-name.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-name.html) | Pass | 35 / 35 | CF |  |  |
+| [`the-stylepropertymap/properties/animation-play-state.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-play-state.html) | Pass | 33 / 33 | CFS |  |  |
+| [`the-stylepropertymap/properties/animation-timing-function.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation-timing-function.html) | Pass | 40 / 40 | CS |  |  |
+| [`the-stylepropertymap/properties/animation.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/animation.html) | Pass | 2 / 2 | CFS |  |  |
+| [`the-stylepropertymap/properties/backdrop-filter.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/backdrop-filter.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/backface-visibility.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/backface-visibility.html) | Pass | 33 / 33 | CFS |  |  |
+| [`the-stylepropertymap/properties/background-attachment.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-attachment.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/background-blend-mode.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-blend-mode.html) | Pass | 47 / 47 | CFS |  |  |
+| [`the-stylepropertymap/properties/background-clip.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-clip.html) | Pass | 38 / 38 | CF |  |  |
 | [`the-stylepropertymap/properties/background-color.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-color.html) | Pass | 37 / 37 | F |  |  |
-| [`the-stylepropertymap/properties/background-image.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-image.html) | Pass | 33 / 33 | C F S |  |  |
-| [`the-stylepropertymap/properties/background-origin.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-origin.html) | Pass | 34 / 34 | C F S |  |  |
+| [`the-stylepropertymap/properties/background-image.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-image.html) | Pass | 33 / 33 | CFS |  |  |
+| [`the-stylepropertymap/properties/background-origin.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-origin.html) | Pass | 34 / 34 | CFS |  |  |
 | [`the-stylepropertymap/properties/background-position.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-position.html) | Error | 5 / 5 | none | TEST BUG | the shared `resources/testsuite.js` has no example for the `<position>` syntax and throws |
-| [`the-stylepropertymap/properties/background-repeat.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-repeat.html) | Pass | 38 / 38 | F S |  |  |
-| [`the-stylepropertymap/properties/background-size.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-size.html) | Pass | 35 / 35 | C F S |  |  |
+| [`the-stylepropertymap/properties/background-repeat.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-repeat.html) | Pass | 38 / 38 | FS |  |  |
+| [`the-stylepropertymap/properties/background-size.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background-size.html) | Pass | 35 / 35 | CFS |  |  |
 | [`the-stylepropertymap/properties/background.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/background.html) | Fail | 28 / 36 | none | TEST BUG | the test expects `attributeStyleMap.set()` to throw a TypeError when a length or a percentage is set on the shorthand, as Blink does; a numeric value that matches the grammar of the property is valid (https://drafts.css-houdini.org/css-typed-om-1/#create-an-internal-representation); Safari accepts them too and fails the same subtests |
 | [`the-stylepropertymap/properties/baseline-shift.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/baseline-shift.html) | Pass | 36 / 36 | F |  |  |
-| [`the-stylepropertymap/properties/block-size.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/block-size.html) | Pass | 95 / 95 | C F S |  |  |
-| [`the-stylepropertymap/properties/border-collapse.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-collapse.html) | Pass | 33 / 33 | C F S |  |  |
+| [`the-stylepropertymap/properties/block-size.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/block-size.html) | Pass | 95 / 95 | CFS |  |  |
+| [`the-stylepropertymap/properties/border-collapse.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-collapse.html) | Pass | 33 / 33 | CFS |  |  |
 | [`the-stylepropertymap/properties/border-color.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-color.html) | Pass | 148 / 148 | F |  |  |
-| [`the-stylepropertymap/properties/border-image-outset.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-image-outset.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/border-image-repeat.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-image-repeat.html) | Pass | 37 / 37 | C S |  |  |
-| [`the-stylepropertymap/properties/border-image-slice.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-image-slice.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/border-image-source.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-image-source.html) | Pass | 33 / 33 | C F S |  |  |
-| [`the-stylepropertymap/properties/border-image-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-image-width.html) | Pass | 35 / 35 | C F S |  |  |
+| [`the-stylepropertymap/properties/border-image-outset.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-image-outset.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/border-image-repeat.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-image-repeat.html) | Pass | 37 / 37 | CS |  |  |
+| [`the-stylepropertymap/properties/border-image-slice.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-image-slice.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/border-image-source.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-image-source.html) | Pass | 33 / 33 | CFS |  |  |
+| [`the-stylepropertymap/properties/border-image-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-image-width.html) | Pass | 35 / 35 | CFS |  |  |
 | [`the-stylepropertymap/properties/border-radius.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-radius.html) | Pass | 128 / 128 | S |  |  |
-| [`the-stylepropertymap/properties/border-style.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-style.html) | Pass | 132 / 132 | C F S |  |  |
-| [`the-stylepropertymap/properties/border-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-width.html) | Pass | 136 / 136 | C F |  |  |
-| [`the-stylepropertymap/properties/bottom.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/bottom.html) | Pass | 32 / 32 | C F S |  |  |
-| [`the-stylepropertymap/properties/box-shadow.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/box-shadow.html) | Pass | 33 / 33 | C F S |  |  |
-| [`the-stylepropertymap/properties/box-sizing.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/box-sizing.html) | Pass | 33 / 33 | C F S |  |  |
+| [`the-stylepropertymap/properties/border-style.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-style.html) | Pass | 132 / 132 | CFS |  |  |
+| [`the-stylepropertymap/properties/border-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/border-width.html) | Pass | 136 / 136 | CF |  |  |
+| [`the-stylepropertymap/properties/bottom.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/bottom.html) | Pass | 32 / 32 | CFS |  |  |
+| [`the-stylepropertymap/properties/box-shadow.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/box-shadow.html) | Pass | 33 / 33 | CFS |  |  |
+| [`the-stylepropertymap/properties/box-sizing.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/box-sizing.html) | Pass | 33 / 33 | CFS |  |  |
 | [`the-stylepropertymap/properties/break.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/break.html) | Pass | 122 / 122 | none |  |  |
-| [`the-stylepropertymap/properties/caption-side.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/caption-side.html) | Pass | 33 / 33 | C F S |  |  |
+| [`the-stylepropertymap/properties/caption-side.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/caption-side.html) | Pass | 33 / 33 | CFS |  |  |
 | [`the-stylepropertymap/properties/caret-color.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/caret-color.html) | Pass | 38 / 38 | F |  |  |
-| [`the-stylepropertymap/properties/center-coordinate.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/center-coordinate.html) | Pass | 62 / 62 | C F S |  |  |
-| [`the-stylepropertymap/properties/clear.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/clear.html) | Pass | 35 / 35 | C F S |  |  |
+| [`the-stylepropertymap/properties/center-coordinate.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/center-coordinate.html) | Pass | 62 / 62 | CFS |  |  |
+| [`the-stylepropertymap/properties/clear.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/clear.html) | Pass | 35 / 35 | CFS |  |  |
 | [`the-stylepropertymap/properties/clip-path.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/clip-path.html) | Fail | 39 / 40 | none | TEST BUG | `runUnsupportedPropertyTests('clip', ['inset(...)'])` names the legacy `clip` property, whose grammar is `<rect()> \| auto` (https://drafts.csswg.org/css-masking-1/#propdef-clip): `inset()` is a `<basic-shape>` of `clip-path`, which the rest of the file tests |
-| [`the-stylepropertymap/properties/clip-rule.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/clip-rule.html) | Pass | 33 / 33 | C F S |  |  |
-| [`the-stylepropertymap/properties/clip.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/clip.html) | Pass | 33 / 33 | C F S |  |  |
-| [`the-stylepropertymap/properties/color-interpolation.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/color-interpolation.html) | Pass | 34 / 34 | C F S |  |  |
+| [`the-stylepropertymap/properties/clip-rule.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/clip-rule.html) | Pass | 33 / 33 | CFS |  |  |
+| [`the-stylepropertymap/properties/clip.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/clip.html) | Pass | 33 / 33 | CFS |  |  |
+| [`the-stylepropertymap/properties/color-interpolation.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/color-interpolation.html) | Pass | 34 / 34 | CFS |  |  |
 | [`the-stylepropertymap/properties/color.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/color.html) | Fail | 36 / 37 | none | TEST BUG | the test expects the computed value of `color: currentcolor` to be reified as the `currentcolor` keyword, but `currentcolor` computes to the inherited color for the `color` property (https://drafts.csswg.org/css-color-4/#resolving-other-colors), a `CSSStyleValue`; fails in Chrome and Safari too |
-| [`the-stylepropertymap/properties/column-count.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-count.html) | Pass | 32 / 32 | C S |  |  |
+| [`the-stylepropertymap/properties/column-count.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-count.html) | Pass | 32 / 32 | CS |  |  |
 | [`the-stylepropertymap/properties/column-height.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-height.html) | Pass | 32 / 32 | C |  |  |
 | [`the-stylepropertymap/properties/column-rule-color.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-rule-color.html) | Pass | 37 / 37 | F |  |  |
 | [`the-stylepropertymap/properties/column-rule-style.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-rule-style.html) | Pass | 41 / 41 | C |  |  |
 | [`the-stylepropertymap/properties/column-rule-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-rule-width.html) | Pass | 41 / 41 | C |  |  |
-| [`the-stylepropertymap/properties/column-span.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-span.html) | Fail | 29 / 33 | C F S | TEST BUG | the test expects `attributeStyleMap.set()` to throw a TypeError for a number on `column-span`, whose grammar accepts `<integer [1,∞]>` since CSS Multi-column 2 (https://drafts.csswg.org/css-multicol-2/#column-span): the number is set, in `calc()` when it is not an integer or out of range; the browsers pass because they do not support the integer values |
-| [`the-stylepropertymap/properties/column-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-width.html) | Pass | 32 / 32 | C F S |  |  |
-| [`the-stylepropertymap/properties/contain.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/contain.html) | Pass | 41 / 41 | C F S |  |  |
-| [`the-stylepropertymap/properties/container-name.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/container-name.html) | Pass | 39 / 39 | C F |  |  |
-| [`the-stylepropertymap/properties/container-type.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/container-type.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/coordinate.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/coordinate.html) | Pass | 62 / 62 | C F S |  |  |
-| [`the-stylepropertymap/properties/counter-increment.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/counter-increment.html) | Pass | 34 / 34 | C S |  |  |
-| [`the-stylepropertymap/properties/counter-reset.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/counter-reset.html) | Pass | 34 / 34 | C S |  |  |
-| [`the-stylepropertymap/properties/counter-set.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/counter-set.html) | Pass | 34 / 34 | C S |  |  |
-| [`the-stylepropertymap/properties/cursor.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/cursor.html) | Pass | 69 / 69 | C F S |  |  |
-| [`the-stylepropertymap/properties/d.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/d.html) | Pass | 33 / 33 | C F S |  |  |
-| [`the-stylepropertymap/properties/direction.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/direction.html) | Pass | 33 / 33 | C F S |  |  |
+| [`the-stylepropertymap/properties/column-span.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-span.html) | Fail | 29 / 33 | CFS | TEST BUG | the test expects `attributeStyleMap.set()` to throw a TypeError for a number on `column-span`, whose grammar accepts `<integer [1,∞]>` since CSS Multi-column 2 (https://drafts.csswg.org/css-multicol-2/#column-span): the number is set, in `calc()` when it is not an integer or out of range; the browsers pass because they do not support the integer values |
+| [`the-stylepropertymap/properties/column-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-width.html) | Pass | 32 / 32 | CFS |  |  |
+| [`the-stylepropertymap/properties/contain.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/contain.html) | Pass | 41 / 41 | CFS |  |  |
+| [`the-stylepropertymap/properties/container-name.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/container-name.html) | Pass | 39 / 39 | CF |  |  |
+| [`the-stylepropertymap/properties/container-type.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/container-type.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/coordinate.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/coordinate.html) | Pass | 62 / 62 | CFS |  |  |
+| [`the-stylepropertymap/properties/counter-increment.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/counter-increment.html) | Pass | 34 / 34 | CS |  |  |
+| [`the-stylepropertymap/properties/counter-reset.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/counter-reset.html) | Pass | 34 / 34 | CS |  |  |
+| [`the-stylepropertymap/properties/counter-set.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/counter-set.html) | Pass | 34 / 34 | CS |  |  |
+| [`the-stylepropertymap/properties/cursor.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/cursor.html) | Pass | 69 / 69 | CFS |  |  |
+| [`the-stylepropertymap/properties/d.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/d.html) | Pass | 33 / 33 | CFS |  |  |
+| [`the-stylepropertymap/properties/direction.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/direction.html) | Pass | 33 / 33 | CFS |  |  |
 | [`the-stylepropertymap/properties/display.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/display.html) | Pass | 60 / 60 | C |  |  |
 | [`the-stylepropertymap/properties/dominant-baseline.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/dominant-baseline.html) | Pass | 40 / 40 | F |  |  |
-| [`the-stylepropertymap/properties/empty-cells.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/empty-cells.html) | Pass | 33 / 33 | C F S |  |  |
+| [`the-stylepropertymap/properties/empty-cells.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/empty-cells.html) | Pass | 33 / 33 | CFS |  |  |
 | [`the-stylepropertymap/properties/fill-color.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/fill-color.html) | Pass | 37 / 37 | none |  |  |
-| [`the-stylepropertymap/properties/fill-opacity.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/fill-opacity.html) | Pass | 31 / 31 | C S |  |  |
-| [`the-stylepropertymap/properties/fill-rule.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/fill-rule.html) | Pass | 33 / 33 | C F S |  |  |
+| [`the-stylepropertymap/properties/fill-opacity.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/fill-opacity.html) | Pass | 31 / 31 | CS |  |  |
+| [`the-stylepropertymap/properties/fill-rule.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/fill-rule.html) | Pass | 33 / 33 | CFS |  |  |
 | [`the-stylepropertymap/properties/fill.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/fill.html) | Fail | 1 / 2 | none | TEST BUG | the test expects `red gray` to be a valid value of `fill`: `<paint>` is `none \| <image> \| <svg-paint>` (https://drafts.csswg.org/fill-stroke-3/#typedef-paint), and SVG 2 only accepts a fallback color after a URL (https://svgwg.org/svg2-draft/painting.html#SpecifyingPaint) |
-| [`the-stylepropertymap/properties/filter.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/filter.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/flex-basis.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flex-basis.html) | Pass | 36 / 36 | C F S |  |  |
-| [`the-stylepropertymap/properties/flex-direction.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flex-direction.html) | Pass | 35 / 35 | C F S |  |  |
-| [`the-stylepropertymap/properties/flex-flow.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flex-flow.html) | Pass | 3 / 3 | C F S |  |  |
-| [`the-stylepropertymap/properties/flex-grow.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flex-grow.html) | Pass | 31 / 31 | C F S |  |  |
-| [`the-stylepropertymap/properties/flex-shrink.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flex-shrink.html) | Pass | 31 / 31 | C F S |  |  |
-| [`the-stylepropertymap/properties/flex-wrap.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flex-wrap.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/flex.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flex.html) | Pass | 4 / 4 | C F S |  |  |
-| [`the-stylepropertymap/properties/float.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/float.html) | Pass | 34 / 34 | C F S |  |  |
+| [`the-stylepropertymap/properties/filter.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/filter.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/flex-basis.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flex-basis.html) | Pass | 36 / 36 | CFS |  |  |
+| [`the-stylepropertymap/properties/flex-direction.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flex-direction.html) | Pass | 35 / 35 | CFS |  |  |
+| [`the-stylepropertymap/properties/flex-flow.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flex-flow.html) | Pass | 3 / 3 | CFS |  |  |
+| [`the-stylepropertymap/properties/flex-grow.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flex-grow.html) | Pass | 31 / 31 | CFS |  |  |
+| [`the-stylepropertymap/properties/flex-shrink.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flex-shrink.html) | Pass | 31 / 31 | CFS |  |  |
+| [`the-stylepropertymap/properties/flex-wrap.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flex-wrap.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/flex.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flex.html) | Pass | 4 / 4 | CFS |  |  |
+| [`the-stylepropertymap/properties/float.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/float.html) | Pass | 34 / 34 | CFS |  |  |
 | [`the-stylepropertymap/properties/flood-color.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flood-color.html) | Pass | 37 / 37 | F |  |  |
-| [`the-stylepropertymap/properties/flood-opacity.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flood-opacity.html) | Pass | 31 / 31 | C S |  |  |
-| [`the-stylepropertymap/properties/font-family.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-family.html) | Pass | 3 / 3 | C F |  |  |
-| [`the-stylepropertymap/properties/font-feature-settings.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-feature-settings.html) | Pass | 34 / 34 | C S |  |  |
-| [`the-stylepropertymap/properties/font-kerning.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-kerning.html) | Pass | 34 / 34 | C F S |  |  |
+| [`the-stylepropertymap/properties/flood-opacity.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/flood-opacity.html) | Pass | 31 / 31 | CS |  |  |
+| [`the-stylepropertymap/properties/font-family.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-family.html) | Pass | 3 / 3 | CF |  |  |
+| [`the-stylepropertymap/properties/font-feature-settings.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-feature-settings.html) | Pass | 34 / 34 | CS |  |  |
+| [`the-stylepropertymap/properties/font-kerning.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-kerning.html) | Pass | 34 / 34 | CFS |  |  |
 | [`the-stylepropertymap/properties/font-language-override.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-language-override.html) | Pass | 33 / 33 | C |  |  |
-| [`the-stylepropertymap/properties/font-optical-sizing.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-optical-sizing.html) | Pass | 33 / 33 | C F S |  |  |
+| [`the-stylepropertymap/properties/font-optical-sizing.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-optical-sizing.html) | Pass | 33 / 33 | CFS |  |  |
 | [`the-stylepropertymap/properties/font-palette.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-palette.html) | Fail | 34 / 35 | none | TEST BUG | the test expects `font-palette: Augusta` to be a valid value (reified as a `CSSStyleValue`): a palette name is a `<dashed-ident>` (`<palette-identifier>`, https://drafts.csswg.org/css-fonts-4/#typedef-font-palette-palette-identifier), so the declaration is invalid; fails in Chrome and Safari too |
 | [`the-stylepropertymap/properties/font-presentation.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-presentation.html) | Fail | 26 / 34 | none | TEST BUG | `font-presentation` is the name of an early draft of `font-variant-emoji` (https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-emoji): no specification defines it |
-| [`the-stylepropertymap/properties/font-size-adjust.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-size-adjust.html) | Pass | 32 / 32 | C F S |  |  |
-| [`the-stylepropertymap/properties/font-size.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-size.html) | Pass | 41 / 41 | C F S |  |  |
+| [`the-stylepropertymap/properties/font-size-adjust.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-size-adjust.html) | Pass | 32 / 32 | CFS |  |  |
+| [`the-stylepropertymap/properties/font-size.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-size.html) | Pass | 41 / 41 | CFS |  |  |
 | [`the-stylepropertymap/properties/font-stretch.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-stretch.html) | Fail | 31 / 40 | F | TEST BUG | the test expects the computed value of the `font-stretch` keywords to be reified as `CSSKeywordValue`, but they compute to percentages (https://drafts.csswg.org/css-fonts-4/#font-width-prop) and Typed OM reifies a percentage of `font-stretch` as a numeric value (https://drafts.css-houdini.org/css-typed-om-1/#reify-property: "If the value is a <percentage>, reify a numeric value"), a `CSSUnitValue`; Firefox passes because its Typed OM maps a computed width equal to a keyword back to that keyword (while its `getComputedStyle()` returns the percentage); Chrome and Safari fail it like this engine |
-| [`the-stylepropertymap/properties/font-style.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-style.html) | Pass | 34 / 34 | C S |  |  |
-| [`the-stylepropertymap/properties/font-synthesis.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-synthesis.html) | Pass | 102 / 102 | C F S |  |  |
+| [`the-stylepropertymap/properties/font-style.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-style.html) | Pass | 34 / 34 | CS |  |  |
+| [`the-stylepropertymap/properties/font-synthesis.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-synthesis.html) | Pass | 102 / 102 | CFS |  |  |
 | [`the-stylepropertymap/properties/font-variant-alternates.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variant-alternates.html) | Pass | 40 / 40 | S |  |  |
-| [`the-stylepropertymap/properties/font-variant-caps.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variant-caps.html) | Pass | 38 / 38 | C F S |  |  |
-| [`the-stylepropertymap/properties/font-variant-east-asian.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variant-east-asian.html) | Pass | 43 / 43 | C F S |  |  |
-| [`the-stylepropertymap/properties/font-variant-emoji.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variant-emoji.html) | Pass | 35 / 35 | C F S |  |  |
-| [`the-stylepropertymap/properties/font-variant-ligatures.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variant-ligatures.html) | Pass | 43 / 43 | C F S |  |  |
-| [`the-stylepropertymap/properties/font-variant-numeric.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variant-numeric.html) | Pass | 42 / 42 | C F S |  |  |
-| [`the-stylepropertymap/properties/font-variant.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variant.html) | Pass | 4 / 4 | C F S |  |  |
-| [`the-stylepropertymap/properties/font-variation-settings.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variation-settings.html) | Pass | 33 / 33 | C S |  |  |
-| [`the-stylepropertymap/properties/font-weight.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-weight.html) | Pass | 35 / 35 | C F S |  |  |
-| [`the-stylepropertymap/properties/font.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font.html) | Pass | 5 / 5 | C F S |  |  |
-| [`the-stylepropertymap/properties/gap.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/gap.html) | Pass | 64 / 64 | C F S |  |  |
-| [`the-stylepropertymap/properties/grid-area.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid-area.html) | Pass | 7 / 7 | C F S |  |  |
+| [`the-stylepropertymap/properties/font-variant-caps.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variant-caps.html) | Pass | 38 / 38 | CFS |  |  |
+| [`the-stylepropertymap/properties/font-variant-east-asian.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variant-east-asian.html) | Pass | 43 / 43 | CFS |  |  |
+| [`the-stylepropertymap/properties/font-variant-emoji.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variant-emoji.html) | Pass | 35 / 35 | CFS |  |  |
+| [`the-stylepropertymap/properties/font-variant-ligatures.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variant-ligatures.html) | Pass | 43 / 43 | CFS |  |  |
+| [`the-stylepropertymap/properties/font-variant-numeric.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variant-numeric.html) | Pass | 42 / 42 | CFS |  |  |
+| [`the-stylepropertymap/properties/font-variant.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variant.html) | Pass | 4 / 4 | CFS |  |  |
+| [`the-stylepropertymap/properties/font-variation-settings.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-variation-settings.html) | Pass | 33 / 33 | CS |  |  |
+| [`the-stylepropertymap/properties/font-weight.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font-weight.html) | Pass | 35 / 35 | CFS |  |  |
+| [`the-stylepropertymap/properties/font.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/font.html) | Pass | 5 / 5 | CFS |  |  |
+| [`the-stylepropertymap/properties/gap.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/gap.html) | Pass | 64 / 64 | CFS |  |  |
+| [`the-stylepropertymap/properties/grid-area.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid-area.html) | Pass | 7 / 7 | CFS |  |  |
 | [`the-stylepropertymap/properties/grid-auto-columns-rows.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid-auto-columns-rows.html) | Fail | 70 / 72 | F | TEST BUG | the test expects `attributeStyleMap.set()` to throw a TypeError for a negative `fr` (`CSSUnitValue(-3.14, 'fr')`); a `CSSUnitValue` outside of the range of the property (`<flex [0,∞]>`) is wrapped in `calc()` (https://drafts.css-houdini.org/css-typed-om-1/#create-an-internal-representation), and a math function is valid where a `<flex>` is (https://drafts.csswg.org/css-values-4/#math), so `calc(-3.14fr)` is set; Firefox passes because it rejects the out-of-range value instead of wrapping it; Chrome throws for `grid-template-*` but not for `grid-auto-*`, Safari never throws |
-| [`the-stylepropertymap/properties/grid-auto-flow.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid-auto-flow.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/grid-gap.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid-gap.html) | Pass | 5 / 5 | C F S |  |  |
-| [`the-stylepropertymap/properties/grid-start-end.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid-start-end.html) | Pass | 140 / 140 | C S |  |  |
-| [`the-stylepropertymap/properties/grid-template-areas.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid-template-areas.html) | Pass | 34 / 34 | C F S |  |  |
+| [`the-stylepropertymap/properties/grid-auto-flow.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid-auto-flow.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/grid-gap.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid-gap.html) | Pass | 5 / 5 | CFS |  |  |
+| [`the-stylepropertymap/properties/grid-start-end.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid-start-end.html) | Pass | 140 / 140 | CS |  |  |
+| [`the-stylepropertymap/properties/grid-template-areas.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid-template-areas.html) | Pass | 34 / 34 | CFS |  |  |
 | [`the-stylepropertymap/properties/grid-template-columns-rows.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid-template-columns-rows.html) | Fail | 66 / 68 | F | TEST BUG | the test expects `attributeStyleMap.set()` to throw a TypeError for a negative `fr` (`CSSUnitValue(-3.14, 'fr')`); a `CSSUnitValue` outside of the range of the property (`<flex [0,∞]>`) is wrapped in `calc()` (https://drafts.css-houdini.org/css-typed-om-1/#create-an-internal-representation), and a math function is valid where a `<flex>` is (https://drafts.csswg.org/css-values-4/#math), so `calc(-3.14fr)` is set; Firefox passes because it rejects the out-of-range value instead of wrapping it; Chrome throws for `grid-template-*` but not for `grid-auto-*`, Safari never throws |
-| [`the-stylepropertymap/properties/grid-template.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid-template.html) | Pass | 6 / 6 | C F S |  |  |
-| [`the-stylepropertymap/properties/grid.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid.html) | Pass | 3 / 3 | C S |  |  |
-| [`the-stylepropertymap/properties/height.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/height.html) | Pass | 95 / 95 | C F S |  |  |
-| [`the-stylepropertymap/properties/hyphens.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/hyphens.html) | Pass | 34 / 34 | C F S |  |  |
+| [`the-stylepropertymap/properties/grid-template.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid-template.html) | Pass | 6 / 6 | CFS |  |  |
+| [`the-stylepropertymap/properties/grid.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/grid.html) | Pass | 3 / 3 | CS |  |  |
+| [`the-stylepropertymap/properties/height.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/height.html) | Pass | 95 / 95 | CFS |  |  |
+| [`the-stylepropertymap/properties/hyphens.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/hyphens.html) | Pass | 34 / 34 | CFS |  |  |
 | [`the-stylepropertymap/properties/image-rendering.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/image-rendering.html) | Pass | 36 / 36 | none |  |  |
-| [`the-stylepropertymap/properties/inline-size.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/inline-size.html) | Pass | 95 / 95 | C F S |  |  |
-| [`the-stylepropertymap/properties/isolation.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/isolation.html) | Pass | 33 / 33 | C F S |  |  |
-| [`the-stylepropertymap/properties/left.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/left.html) | Pass | 32 / 32 | C F S |  |  |
-| [`the-stylepropertymap/properties/letter-spacing.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/letter-spacing.html) | Pass | 32 / 32 | C F S |  |  |
+| [`the-stylepropertymap/properties/inline-size.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/inline-size.html) | Pass | 95 / 95 | CFS |  |  |
+| [`the-stylepropertymap/properties/isolation.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/isolation.html) | Pass | 33 / 33 | CFS |  |  |
+| [`the-stylepropertymap/properties/left.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/left.html) | Pass | 32 / 32 | CFS |  |  |
+| [`the-stylepropertymap/properties/letter-spacing.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/letter-spacing.html) | Pass | 32 / 32 | CFS |  |  |
 | [`the-stylepropertymap/properties/lighting-color.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/lighting-color.html) | Pass | 37 / 37 | F |  |  |
-| [`the-stylepropertymap/properties/line-break.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/line-break.html) | Pass | 36 / 36 | C F S |  |  |
-| [`the-stylepropertymap/properties/line-height.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/line-height.html) | Pass | 32 / 32 | C F S |  |  |
-| [`the-stylepropertymap/properties/list-style-image.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/list-style-image.html) | Pass | 33 / 33 | C F S |  |  |
-| [`the-stylepropertymap/properties/list-style-position.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/list-style-position.html) | Pass | 33 / 33 | C F S |  |  |
+| [`the-stylepropertymap/properties/line-break.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/line-break.html) | Pass | 36 / 36 | CFS |  |  |
+| [`the-stylepropertymap/properties/line-height.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/line-height.html) | Pass | 32 / 32 | CFS |  |  |
+| [`the-stylepropertymap/properties/list-style-image.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/list-style-image.html) | Pass | 33 / 33 | CFS |  |  |
+| [`the-stylepropertymap/properties/list-style-position.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/list-style-position.html) | Pass | 33 / 33 | CFS |  |  |
 | [`the-stylepropertymap/properties/list-style-type.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/list-style-type.html) | Pass | 35 / 35 | S |  |  |
 | [`the-stylepropertymap/properties/logical.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/logical.html) | Fail | 1,338 / 1,468 | none | TEST BUG | the test contradicts the tests of the physical properties: it expects the two-value logical shorthands (`margin-block`, `padding-inline`, `inset-block`, `border-block-width`, `border-inline-style`, `border-block-color`...) to be reified as their single component (the shorthands are `CSSStyleValue` objects, as `margin.html` expects; fails in Chrome and Safari), `set()` to reject a length for the `border-block-start`... shorthands (a value that matches the grammar is valid, see `margin.html`), and the computed value of the logical corner radii to be a `CSSUnitValue` (it is a pair of radii, a `CSSStyleValue`, as `border-radius.html` expects for the physical corners; fails in Safari) |
 | [`the-stylepropertymap/properties/margin.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/margin.html) | Fail | 153 / 161 | none | TEST BUG | the test expects `attributeStyleMap.set()` to throw a TypeError when a length or a percentage is set on the shorthand, as Blink does; a numeric value that matches the grammar of the property is valid (https://drafts.css-houdini.org/css-typed-om-1/#create-an-internal-representation); Safari accepts them too and fails the same subtests |
-| [`the-stylepropertymap/properties/marker.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/marker.html) | Pass | 98 / 98 | C F S |  |  |
-| [`the-stylepropertymap/properties/mask-image.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/mask-image.html) | Pass | 33 / 33 | F S |  |  |
-| [`the-stylepropertymap/properties/mask-type.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/mask-type.html) | Pass | 33 / 33 | C F S |  |  |
-| [`the-stylepropertymap/properties/mask.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/mask.html) | Pass | 2 / 2 | C F S |  |  |
-| [`the-stylepropertymap/properties/mix-blend-mode.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/mix-blend-mode.html) | Pass | 47 / 47 | C F S |  |  |
-| [`the-stylepropertymap/properties/object-fit.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/object-fit.html) | Pass | 36 / 36 | C F S |  |  |
+| [`the-stylepropertymap/properties/marker.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/marker.html) | Pass | 98 / 98 | CFS |  |  |
+| [`the-stylepropertymap/properties/mask-image.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/mask-image.html) | Pass | 33 / 33 | FS |  |  |
+| [`the-stylepropertymap/properties/mask-type.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/mask-type.html) | Pass | 33 / 33 | CFS |  |  |
+| [`the-stylepropertymap/properties/mask.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/mask.html) | Pass | 2 / 2 | CFS |  |  |
+| [`the-stylepropertymap/properties/mix-blend-mode.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/mix-blend-mode.html) | Pass | 47 / 47 | CFS |  |  |
+| [`the-stylepropertymap/properties/object-fit.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/object-fit.html) | Pass | 36 / 36 | CFS |  |  |
 | [`the-stylepropertymap/properties/object-position.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/object-position.html) | Error | 5 / 5 | none | TEST BUG | the shared `resources/testsuite.js` has no example for the `<position>` syntax and throws |
 | [`the-stylepropertymap/properties/offset-anchor.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/offset-anchor.html) | Error | 6 / 6 | none | TEST BUG | the shared `resources/testsuite.js` has no example for the `<position>` syntax and throws |
-| [`the-stylepropertymap/properties/offset-distance.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/offset-distance.html) | Pass | 31 / 31 | C F S |  |  |
-| [`the-stylepropertymap/properties/offset-path.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/offset-path.html) | Pass | 34 / 34 | C F S |  |  |
+| [`the-stylepropertymap/properties/offset-distance.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/offset-distance.html) | Pass | 31 / 31 | CFS |  |  |
+| [`the-stylepropertymap/properties/offset-path.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/offset-path.html) | Pass | 34 / 34 | CFS |  |  |
 | [`the-stylepropertymap/properties/offset-position.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/offset-position.html) | Error | 7 / 7 | none | TEST BUG | the shared `resources/testsuite.js` has no example for the `<position>` syntax and throws |
-| [`the-stylepropertymap/properties/offset-rotate.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/offset-rotate.html) | Pass | 35 / 35 | C F S |  |  |
-| [`the-stylepropertymap/properties/offset.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/offset.html) | Pass | 6 / 6 | C F S |  |  |
-| [`the-stylepropertymap/properties/opacity.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/opacity.html) | Pass | 31 / 31 | C S |  |  |
-| [`the-stylepropertymap/properties/order.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/order.html) | Pass | 31 / 31 | C F S |  |  |
-| [`the-stylepropertymap/properties/orphans.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/orphans.html) | Pass | 31 / 31 | C S |  |  |
+| [`the-stylepropertymap/properties/offset-rotate.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/offset-rotate.html) | Pass | 35 / 35 | CFS |  |  |
+| [`the-stylepropertymap/properties/offset.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/offset.html) | Pass | 6 / 6 | CFS |  |  |
+| [`the-stylepropertymap/properties/opacity.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/opacity.html) | Pass | 31 / 31 | CS |  |  |
+| [`the-stylepropertymap/properties/order.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/order.html) | Pass | 31 / 31 | CFS |  |  |
+| [`the-stylepropertymap/properties/orphans.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/orphans.html) | Pass | 31 / 31 | CS |  |  |
 | [`the-stylepropertymap/properties/outline-color.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/outline-color.html) | Pass | 37 / 37 | F |  |  |
-| [`the-stylepropertymap/properties/outline-offset.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/outline-offset.html) | Pass | 31 / 31 | C F S |  |  |
-| [`the-stylepropertymap/properties/outline-style.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/outline-style.html) | Pass | 41 / 41 | C F S |  |  |
-| [`the-stylepropertymap/properties/outline-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/outline-width.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/overflow-anchor.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/overflow-anchor.html) | Pass | 33 / 33 | C F S |  |  |
+| [`the-stylepropertymap/properties/outline-offset.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/outline-offset.html) | Pass | 31 / 31 | CFS |  |  |
+| [`the-stylepropertymap/properties/outline-style.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/outline-style.html) | Pass | 41 / 41 | CFS |  |  |
+| [`the-stylepropertymap/properties/outline-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/outline-width.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/overflow-anchor.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/overflow-anchor.html) | Pass | 33 / 33 | CFS |  |  |
 | [`the-stylepropertymap/properties/overflow-clip-margin.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/overflow-clip-margin.html) | Fail | 29 / 36 | none | TEST BUG | the test was written when `overflow-clip-margin` was a longhand: CSS Overflow 4 makes it a shorthand of the `overflow-clip-margin-*` longhands ("The shorthand/longhand relationships are as for margin", https://drafts.csswg.org/css-overflow-4/#overflow-clip-margin), and the Typed OM reifies the shorthands as `CSSStyleValue` (`margin`, `padding`: "reify as a CSSStyleValue", https://drafts.css-houdini.org/css-typed-om-1/#reify-stylevalue), but the test expects a `<visual-box>` keyword to be a `CSSKeywordValue` and a length a `CSSUnitValue`; these subtests fail in every browser (Firefox gets a `CSSStyleValue` too, Chrome and Safari reject the values) |
 | [`the-stylepropertymap/properties/overflow-wrap.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/overflow-wrap.html) | Fail | 33 / 35 | none | TEST BUG | `break-spaces` is not a value of `overflow-wrap` (`normal \| break-word \| anywhere`, https://drafts.csswg.org/css-text-4/#propdef-overflow-wrap): it is a value of `white-space-collapse` |
-| [`the-stylepropertymap/properties/overflow.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/overflow.html) | Pass | 72 / 72 | C F S |  |  |
-| [`the-stylepropertymap/properties/overscroll-behavior.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/overscroll-behavior.html) | Pass | 68 / 68 | C F S |  |  |
-| [`the-stylepropertymap/properties/padding.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/padding.html) | Pass | 124 / 124 | C F S |  |  |
-| [`the-stylepropertymap/properties/page.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/page.html) | Pass | 35 / 35 | C F |  |  |
+| [`the-stylepropertymap/properties/overflow.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/overflow.html) | Pass | 72 / 72 | CFS |  |  |
+| [`the-stylepropertymap/properties/overscroll-behavior.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/overscroll-behavior.html) | Pass | 68 / 68 | CFS |  |  |
+| [`the-stylepropertymap/properties/padding.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/padding.html) | Pass | 124 / 124 | CFS |  |  |
+| [`the-stylepropertymap/properties/page.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/page.html) | Pass | 35 / 35 | CF |  |  |
 | [`the-stylepropertymap/properties/paint-order.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/paint-order.html) | Pass | 37 / 37 | none |  |  |
 | [`the-stylepropertymap/properties/perspective-origin.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/perspective-origin.html) | Error | 5 / 6 | none | TEST BUG | the shared `resources/testsuite.js` has no example for the `<position>` syntax and throws; it also expects a `none` keyword that `perspective-origin` does not have |
-| [`the-stylepropertymap/properties/perspective.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/perspective.html) | Pass | 32 / 32 | C F S |  |  |
-| [`the-stylepropertymap/properties/pointer-events.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/pointer-events.html) | Pass | 41 / 41 | C S |  |  |
-| [`the-stylepropertymap/properties/position-visibility.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/position-visibility.html) | Pass | 39 / 39 | F S |  |  |
-| [`the-stylepropertymap/properties/position.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/position.html) | Pass | 33 / 33 | C F S |  |  |
-| [`the-stylepropertymap/properties/quotes.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/quotes.html) | Pass | 33 / 33 | C S |  |  |
-| [`the-stylepropertymap/properties/radius.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/radius.html) | Pass | 95 / 95 | C F S |  |  |
-| [`the-stylepropertymap/properties/resize.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/resize.html) | Pass | 35 / 35 | C F S |  |  |
-| [`the-stylepropertymap/properties/right.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/right.html) | Pass | 32 / 32 | C F S |  |  |
-| [`the-stylepropertymap/properties/scroll-behavior.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scroll-behavior.html) | Pass | 33 / 33 | C F S |  |  |
-| [`the-stylepropertymap/properties/scroll-margin.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scroll-margin.html) | Pass | 252 / 252 | C F S |  |  |
-| [`the-stylepropertymap/properties/scroll-padding.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scroll-padding.html) | Pass | 252 / 252 | C F S |  |  |
+| [`the-stylepropertymap/properties/perspective.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/perspective.html) | Pass | 32 / 32 | CFS |  |  |
+| [`the-stylepropertymap/properties/pointer-events.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/pointer-events.html) | Pass | 41 / 41 | CS |  |  |
+| [`the-stylepropertymap/properties/position-visibility.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/position-visibility.html) | Pass | 39 / 39 | FS |  |  |
+| [`the-stylepropertymap/properties/position.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/position.html) | Pass | 33 / 33 | CFS |  |  |
+| [`the-stylepropertymap/properties/quotes.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/quotes.html) | Pass | 33 / 33 | CS |  |  |
+| [`the-stylepropertymap/properties/radius.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/radius.html) | Pass | 95 / 95 | CFS |  |  |
+| [`the-stylepropertymap/properties/resize.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/resize.html) | Pass | 35 / 35 | CFS |  |  |
+| [`the-stylepropertymap/properties/right.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/right.html) | Pass | 32 / 32 | CFS |  |  |
+| [`the-stylepropertymap/properties/scroll-behavior.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scroll-behavior.html) | Pass | 33 / 33 | CFS |  |  |
+| [`the-stylepropertymap/properties/scroll-margin.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scroll-margin.html) | Pass | 252 / 252 | CFS |  |  |
+| [`the-stylepropertymap/properties/scroll-padding.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scroll-padding.html) | Pass | 252 / 252 | CFS |  |  |
 | [`the-stylepropertymap/properties/scroll-snap-align.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scroll-snap-align.html) | Fail | 33 / 37 | none | TEST BUG | the test calls `assert_is_unsupported(input, result)` as the `computed` callback, which checks the class of its first argument: the `CSSKeywordValue` that was set, not the computed value; fails in Chrome and Safari too |
-| [`the-stylepropertymap/properties/scroll-snap-stop.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scroll-snap-stop.html) | Pass | 33 / 33 | C F S |  |  |
+| [`the-stylepropertymap/properties/scroll-snap-stop.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scroll-snap-stop.html) | Pass | 33 / 33 | CFS |  |  |
 | [`the-stylepropertymap/properties/scroll-snap-type.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scroll-snap-type.html) | Pass | 39 / 39 | none |  |  |
-| [`the-stylepropertymap/properties/scrollbar-gutter.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scrollbar-gutter.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/scrollbar-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scrollbar-width.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/shape-image-threshold.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/shape-image-threshold.html) | Fail | 27 / 31 | C S | TEST BUG | the test expects `attributeStyleMap.set()` to throw a TypeError for a percentage on `shape-image-threshold`, whose grammar is `<opacity-value>` (https://drafts.csswg.org/css-shapes-1/#shape-image-threshold-property; `css/css-shapes/parsing/shape-image-threshold-valid.html` expects the percentages to be valid); the browsers pass because their Typed OM only accepts numbers for this property |
-| [`the-stylepropertymap/properties/shape-margin.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/shape-margin.html) | Pass | 31 / 31 | C F S |  |  |
-| [`the-stylepropertymap/properties/shape-outside.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/shape-outside.html) | Pass | 41 / 41 | F S |  |  |
-| [`the-stylepropertymap/properties/shape-rendering.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/shape-rendering.html) | Pass | 35 / 35 | C F S |  |  |
+| [`the-stylepropertymap/properties/scrollbar-gutter.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scrollbar-gutter.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/scrollbar-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scrollbar-width.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/shape-image-threshold.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/shape-image-threshold.html) | Fail | 27 / 31 | CS | TEST BUG | the test expects `attributeStyleMap.set()` to throw a TypeError for a percentage on `shape-image-threshold`, whose grammar is `<opacity-value>` (https://drafts.csswg.org/css-shapes-1/#shape-image-threshold-property; `css/css-shapes/parsing/shape-image-threshold-valid.html` expects the percentages to be valid); the browsers pass because their Typed OM only accepts numbers for this property |
+| [`the-stylepropertymap/properties/shape-margin.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/shape-margin.html) | Pass | 31 / 31 | CFS |  |  |
+| [`the-stylepropertymap/properties/shape-outside.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/shape-outside.html) | Pass | 41 / 41 | FS |  |  |
+| [`the-stylepropertymap/properties/shape-rendering.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/shape-rendering.html) | Pass | 35 / 35 | CFS |  |  |
 | [`the-stylepropertymap/properties/speak.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/speak.html) | Pass | 34 / 34 | none |  |  |
 | [`the-stylepropertymap/properties/stop-color.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/stop-color.html) | Pass | 37 / 37 | F |  |  |
-| [`the-stylepropertymap/properties/stop-opacity.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/stop-opacity.html) | Pass | 31 / 31 | C S |  |  |
+| [`the-stylepropertymap/properties/stop-opacity.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/stop-opacity.html) | Pass | 31 / 31 | CS |  |  |
 | [`the-stylepropertymap/properties/stroke-dasharray.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/stroke-dasharray.html) | Pass | 33 / 33 | S |  |  |
 | [`the-stylepropertymap/properties/stroke-dashoffset.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/stroke-dashoffset.html) | Pass | 31 / 31 | S |  |  |
-| [`the-stylepropertymap/properties/stroke-linecap.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/stroke-linecap.html) | Pass | 34 / 34 | C F S |  |  |
+| [`the-stylepropertymap/properties/stroke-linecap.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/stroke-linecap.html) | Pass | 34 / 34 | CFS |  |  |
 | [`the-stylepropertymap/properties/stroke-linejoin.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/stroke-linejoin.html) | Fail | 38 / 39 | none | TEST BUG | `stupid` is the value of an early draft, renamed `fallback`: `[ crop \| arcs \| miter ] \|\| [ bevel \| round \| fallback ]` (https://drafts.csswg.org/fill-stroke-3/#propdef-stroke-linejoin) |
-| [`the-stylepropertymap/properties/stroke-miterlimit.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/stroke-miterlimit.html) | Pass | 31 / 31 | C F S |  |  |
-| [`the-stylepropertymap/properties/stroke-opacity.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/stroke-opacity.html) | Pass | 31 / 31 | C S |  |  |
+| [`the-stylepropertymap/properties/stroke-miterlimit.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/stroke-miterlimit.html) | Pass | 31 / 31 | CFS |  |  |
+| [`the-stylepropertymap/properties/stroke-opacity.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/stroke-opacity.html) | Pass | 31 / 31 | CS |  |  |
 | [`the-stylepropertymap/properties/stroke-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/stroke-width.html) | Pass | 31 / 31 | S |  |  |
 | [`the-stylepropertymap/properties/stroke.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/stroke.html) | Fail | 1 / 2 | none | TEST BUG | the test expects `red gray` to be a valid value of `stroke`: `<paint>` is `none \| <image> \| <svg-paint>` (https://drafts.csswg.org/fill-stroke-3/#typedef-paint), and SVG 2 only accepts a fallback color after a URL (https://svgwg.org/svg2-draft/painting.html#SpecifyingPaint) |
 | [`the-stylepropertymap/properties/tab-size.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/tab-size.html) | Pass | 31 / 31 | F |  |  |
-| [`the-stylepropertymap/properties/table-layout.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/table-layout.html) | Pass | 33 / 33 | C F S |  |  |
-| [`the-stylepropertymap/properties/text-align-last.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-align-last.html) | Pass | 38 / 38 | C F S |  |  |
-| [`the-stylepropertymap/properties/text-align.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-align.html) | Pass | 37 / 37 | C F S |  |  |
-| [`the-stylepropertymap/properties/text-anchor.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-anchor.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/text-autospace.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-autospace.html) | Pass | 41 / 41 | F S |  |  |
-| [`the-stylepropertymap/properties/text-box-trim.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-box-trim.html) | Pass | 35 / 35 | C F S |  |  |
+| [`the-stylepropertymap/properties/table-layout.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/table-layout.html) | Pass | 33 / 33 | CFS |  |  |
+| [`the-stylepropertymap/properties/text-align-last.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-align-last.html) | Pass | 38 / 38 | CFS |  |  |
+| [`the-stylepropertymap/properties/text-align.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-align.html) | Pass | 37 / 37 | CFS |  |  |
+| [`the-stylepropertymap/properties/text-anchor.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-anchor.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/text-autospace.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-autospace.html) | Pass | 41 / 41 | FS |  |  |
+| [`the-stylepropertymap/properties/text-box-trim.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-box-trim.html) | Pass | 35 / 35 | CFS |  |  |
 | [`the-stylepropertymap/properties/text-combine-upright.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-combine-upright.html) | Pass | 34 / 34 | none |  |  |
 | [`the-stylepropertymap/properties/text-decoration-color.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-decoration-color.html) | Pass | 37 / 37 | F |  |  |
-| [`the-stylepropertymap/properties/text-decoration-line.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-decoration-line.html) | Pass | 38 / 38 | C F S |  |  |
-| [`the-stylepropertymap/properties/text-decoration-skip-ink.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-decoration-skip-ink.html) | Pass | 33 / 33 | C F S |  |  |
+| [`the-stylepropertymap/properties/text-decoration-line.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-decoration-line.html) | Pass | 38 / 38 | CFS |  |  |
+| [`the-stylepropertymap/properties/text-decoration-skip-ink.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-decoration-skip-ink.html) | Pass | 33 / 33 | CFS |  |  |
 | [`the-stylepropertymap/properties/text-decoration-skip.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-decoration-skip.html) | Fail | 31 / 39 | none | TEST BUG | the test uses the longhand `text-decoration-skip` of an early draft (`objects`, `spaces`, `edges`, `box-decoration`): it is now a shorthand of `text-decoration-skip-self`, `-box`, `-spaces` and `-ink` whose grammar is `none \| auto` (https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-skip), reified as a `CSSStyleValue` like the other shorthands |
-| [`the-stylepropertymap/properties/text-decoration-style.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-decoration-style.html) | Pass | 36 / 36 | C F S |  |  |
-| [`the-stylepropertymap/properties/text-decoration-thickness.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-decoration-thickness.html) | Pass | 32 / 32 | C F S |  |  |
-| [`the-stylepropertymap/properties/text-decoration.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-decoration.html) | Pass | 3 / 3 | C F S |  |  |
+| [`the-stylepropertymap/properties/text-decoration-style.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-decoration-style.html) | Pass | 36 / 36 | CFS |  |  |
+| [`the-stylepropertymap/properties/text-decoration-thickness.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-decoration-thickness.html) | Pass | 32 / 32 | CFS |  |  |
+| [`the-stylepropertymap/properties/text-decoration.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-decoration.html) | Pass | 3 / 3 | CFS |  |  |
 | [`the-stylepropertymap/properties/text-emphasis-color.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-emphasis-color.html) | Pass | 37 / 37 | F |  |  |
 | [`the-stylepropertymap/properties/text-emphasis-position.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-emphasis-position.html) | Pass | 38 / 38 | F |  |  |
-| [`the-stylepropertymap/properties/text-indent.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-indent.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/text-justify.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-justify.html) | Pass | 35 / 35 | C F |  |  |
-| [`the-stylepropertymap/properties/text-orientation.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-orientation.html) | Pass | 34 / 34 | C F S |  |  |
+| [`the-stylepropertymap/properties/text-indent.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-indent.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/text-justify.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-justify.html) | Pass | 35 / 35 | CF |  |  |
+| [`the-stylepropertymap/properties/text-orientation.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-orientation.html) | Pass | 34 / 34 | CFS |  |  |
 | [`the-stylepropertymap/properties/text-overflow.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-overflow.html) | Fail | 36 / 37 | none | TEST BUG | `fade()` takes a single `<length-percentage>` (https://drafts.csswg.org/css-overflow-4/#funcdef-text-overflow-fade): `fade(1px, 50%)` is invalid, where the test expects it to be a valid value |
-| [`the-stylepropertymap/properties/text-rendering.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-rendering.html) | Pass | 35 / 35 | C F S |  |  |
-| [`the-stylepropertymap/properties/text-shadow.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-shadow.html) | Pass | 34 / 34 | C F S |  |  |
+| [`the-stylepropertymap/properties/text-rendering.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-rendering.html) | Pass | 35 / 35 | CFS |  |  |
+| [`the-stylepropertymap/properties/text-shadow.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-shadow.html) | Pass | 34 / 34 | CFS |  |  |
 | [`the-stylepropertymap/properties/text-size-adjust.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-size-adjust.html) | Fail | 31 / 33 | none | TEST BUG | the test expects the computed value of `text-size-adjust: none` to be the keyword `none`, where `css/css-size-adjust/parsing/text-size-adjust-computed.html` expects `100%` (as Chrome computes it): it is reified as a `CSSUnitValue`; the test expects a negative percentage set on `text-size-adjust` (`<percentage [0,∞]>`) to be kept as a `CSSUnitValue`; a `CSSUnitValue` outside of the range of the property is wrapped in a `CSSMathSum` (https://drafts.css-houdini.org/css-typed-om-1/#create-an-internal-representation), as the tests of the other properties expect; fails in Chrome and Safari too |
-| [`the-stylepropertymap/properties/text-transform.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-transform.html) | Pass | 36 / 36 | C F S |  |  |
-| [`the-stylepropertymap/properties/text-underline-offset.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-underline-offset.html) | Pass | 32 / 32 | C F S |  |  |
-| [`the-stylepropertymap/properties/text-underline-position.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-underline-position.html) | Pass | 37 / 37 | C F S |  |  |
-| [`the-stylepropertymap/properties/top.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/top.html) | Pass | 32 / 32 | C F S |  |  |
+| [`the-stylepropertymap/properties/text-transform.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-transform.html) | Pass | 36 / 36 | CFS |  |  |
+| [`the-stylepropertymap/properties/text-underline-offset.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-underline-offset.html) | Pass | 32 / 32 | CFS |  |  |
+| [`the-stylepropertymap/properties/text-underline-position.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/text-underline-position.html) | Pass | 37 / 37 | CFS |  |  |
+| [`the-stylepropertymap/properties/top.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/top.html) | Pass | 32 / 32 | CFS |  |  |
 | [`the-stylepropertymap/properties/touch-action.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/touch-action.html) | Pass | 43 / 43 | C |  |  |
-| [`the-stylepropertymap/properties/transform-box.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transform-box.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/transform-interpolated.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transform-interpolated.html) | Pass | 1 / 1 | C F S |  |  |
+| [`the-stylepropertymap/properties/transform-box.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transform-box.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/transform-interpolated.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transform-interpolated.html) | Pass | 1 / 1 | CFS |  |  |
 | [`the-stylepropertymap/properties/transform-style.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transform-style.html) | Fail | 33 / 34 | none | TEST BUG | `auto` is not a value of `transform-style` (`flat \| preserve-3d`, https://drafts.csswg.org/css-transforms-2/#propdef-transform-style) |
-| [`the-stylepropertymap/properties/transform.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transform.html) | Pass | 33 / 33 | C F |  |  |
-| [`the-stylepropertymap/properties/transition-delay.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transition-delay.html) | Pass | 31 / 31 | C F S |  |  |
-| [`the-stylepropertymap/properties/transition-duration.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transition-duration.html) | Pass | 31 / 31 | C F |  |  |
+| [`the-stylepropertymap/properties/transform.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transform.html) | Pass | 33 / 33 | CF |  |  |
+| [`the-stylepropertymap/properties/transition-delay.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transition-delay.html) | Pass | 31 / 31 | CFS |  |  |
+| [`the-stylepropertymap/properties/transition-duration.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transition-duration.html) | Pass | 31 / 31 | CF |  |  |
 | [`the-stylepropertymap/properties/transition-property.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transition-property.html) | Pass | 35 / 35 | C |  |  |
-| [`the-stylepropertymap/properties/transition-timing-function.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transition-timing-function.html) | Pass | 40 / 40 | C S |  |  |
+| [`the-stylepropertymap/properties/transition-timing-function.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transition-timing-function.html) | Pass | 40 / 40 | CS |  |  |
 | [`the-stylepropertymap/properties/transition.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/transition.html) | Pass | 4 / 4 | none |  |  |
-| [`the-stylepropertymap/properties/unicode-bidi.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/unicode-bidi.html) | Pass | 37 / 37 | C F S |  |  |
+| [`the-stylepropertymap/properties/unicode-bidi.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/unicode-bidi.html) | Pass | 37 / 37 | CFS |  |  |
 | [`the-stylepropertymap/properties/user-select.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/user-select.html) | Pass | 36 / 36 | none |  |  |
-| [`the-stylepropertymap/properties/vector-effect.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/vector-effect.html) | Pass | 33 / 33 | C F S |  |  |
+| [`the-stylepropertymap/properties/vector-effect.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/vector-effect.html) | Pass | 33 / 33 | CFS |  |  |
 | [`the-stylepropertymap/properties/vertical-align.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/vertical-align.html) | Pass | 16 / 16 | F |  |  |
-| [`the-stylepropertymap/properties/visibility.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/visibility.html) | Pass | 34 / 34 | C F S |  |  |
+| [`the-stylepropertymap/properties/visibility.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/visibility.html) | Pass | 34 / 34 | CFS |  |  |
 | [`the-stylepropertymap/properties/white-space.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/white-space.html) | Pass | 144 / 144 | none |  |  |
-| [`the-stylepropertymap/properties/widows.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/widows.html) | Pass | 31 / 31 | C S |  |  |
-| [`the-stylepropertymap/properties/width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/width.html) | Pass | 95 / 95 | C F S |  |  |
+| [`the-stylepropertymap/properties/widows.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/widows.html) | Pass | 31 / 31 | CS |  |  |
+| [`the-stylepropertymap/properties/width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/width.html) | Pass | 95 / 95 | CFS |  |  |
 | [`the-stylepropertymap/properties/will-change.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/will-change.html) | Pass | 34 / 34 | C |  |  |
-| [`the-stylepropertymap/properties/word-break.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/word-break.html) | Pass | 34 / 34 | C F S |  |  |
-| [`the-stylepropertymap/properties/word-spacing.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/word-spacing.html) | Pass | 32 / 32 | C F S |  |  |
+| [`the-stylepropertymap/properties/word-break.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/word-break.html) | Pass | 34 / 34 | CFS |  |  |
+| [`the-stylepropertymap/properties/word-spacing.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/word-spacing.html) | Pass | 32 / 32 | CFS |  |  |
 | [`the-stylepropertymap/properties/word-wrap.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/word-wrap.html) | Fail | 33 / 35 | none | TEST BUG | `break-spaces` is not a value of `word-wrap`, the legacy name of `overflow-wrap` (`normal \| break-word \| anywhere`, https://drafts.csswg.org/css-text-4/#propdef-overflow-wrap): it is a value of `white-space-collapse` |
-| [`the-stylepropertymap/properties/writing-mode.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/writing-mode.html) | Pass | 36 / 36 | C F S |  |  |
-| [`the-stylepropertymap/properties/z-index.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/z-index.html) | Pass | 32 / 32 | C F S |  |  |
+| [`the-stylepropertymap/properties/writing-mode.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/writing-mode.html) | Pass | 36 / 36 | CFS |  |  |
+| [`the-stylepropertymap/properties/z-index.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/z-index.html) | Pass | 32 / 32 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`stylevalue-normalization/normalize-ident.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-normalization/normalize-ident.tentative.html) | Pass | 2 / 2 | C F S |  |  |
-| [`stylevalue-normalization/normalize-numeric.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-normalization/normalize-numeric.tentative.html) | Pass | 6 / 6 | C F S |  |  |
+| [`stylevalue-normalization/normalize-ident.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-normalization/normalize-ident.tentative.html) | Pass | 2 / 2 | CFS |  |  |
+| [`stylevalue-normalization/normalize-numeric.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-normalization/normalize-numeric.tentative.html) | Pass | 6 / 6 | CFS |  |  |
 | [`stylevalue-normalization/normalize-tokens.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-normalization/normalize-tokens.tentative.html) | Pass | 16 / 16 | S |  |  |
-| [`stylevalue-normalization/transformvalue-normalization.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-normalization/transformvalue-normalization.tentative.html) | Pass | 28 / 28 | C F S |  |  |
-| [`stylevalue-serialization/cssKeywordValue.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/cssKeywordValue.tentative.html) | Pass | 4 / 4 | C S |  |  |
-| [`stylevalue-serialization/cssMathValue.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/cssMathValue.tentative.html) | Pass | 25 / 25 | C F S |  |  |
+| [`stylevalue-normalization/transformvalue-normalization.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-normalization/transformvalue-normalization.tentative.html) | Pass | 28 / 28 | CFS |  |  |
+| [`stylevalue-serialization/cssKeywordValue.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/cssKeywordValue.tentative.html) | Pass | 4 / 4 | CS |  |  |
+| [`stylevalue-serialization/cssMathValue.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/cssMathValue.tentative.html) | Pass | 25 / 25 | CFS |  |  |
 | [`stylevalue-serialization/cssTransformValue.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/cssTransformValue.tentative.html) | Fail | 21 / 22 | C | TEST BUG | the test expects the arguments of a `CSSMathSum` in a `CSSTransformValue` sorted and converted to the canonical units (`calc(1em + 1px)`, `calc(90deg + 360deg)`, `calc(2 * 90deg)`), as Blink serializes them; the CSS Typed OM serializes the values of a math value in order (`calc(1px + 1em)`, https://drafts.css-houdini.org/css-typed-om-1/#serialize-a-cssmathvalue), as `cssMathValue.tentative.html` expects; fails in Safari too |
-| [`stylevalue-serialization/cssUnitValue.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/cssUnitValue.tentative.html) | Pass | 6 / 6 | C F S |  |  |
-| [`stylevalue-subclasses/cssMatrixComponent.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssMatrixComponent.tentative.html) | Pass | 10 / 10 | C F S |  |  |
-| [`stylevalue-subclasses/cssPerspective.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssPerspective.tentative.html) | Pass | 25 / 25 | C F S |  |  |
-| [`stylevalue-subclasses/cssRotate.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssRotate.tentative.html) | Pass | 27 / 27 | C F S |  |  |
-| [`stylevalue-subclasses/cssScale.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssScale.tentative.html) | Pass | 22 / 22 | C F |  |  |
-| [`stylevalue-subclasses/cssSkew.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssSkew.tentative.html) | Pass | 30 / 30 | C F S |  |  |
-| [`stylevalue-subclasses/cssSkewX.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssSkewX.tentative.html) | Pass | 19 / 19 | C F S |  |  |
-| [`stylevalue-subclasses/cssSkewY.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssSkewY.tentative.html) | Pass | 19 / 19 | C F S |  |  |
-| [`stylevalue-subclasses/cssTransformValue.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssTransformValue.tentative.html) | Pass | 8 / 8 | C F S |  |  |
-| [`stylevalue-subclasses/cssTranslate.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssTranslate.tentative.html) | Pass | 23 / 23 | C F |  |  |
-| [`stylevalue-subclasses/numeric-objects/add-two-types.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/add-two-types.tentative.any.js) | Pass | 84 / 84 | C F S |  |  |
+| [`stylevalue-serialization/cssUnitValue.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/cssUnitValue.tentative.html) | Pass | 6 / 6 | CFS |  |  |
+| [`stylevalue-subclasses/cssMatrixComponent.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssMatrixComponent.tentative.html) | Pass | 10 / 10 | CFS |  |  |
+| [`stylevalue-subclasses/cssPerspective.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssPerspective.tentative.html) | Pass | 25 / 25 | CFS |  |  |
+| [`stylevalue-subclasses/cssRotate.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssRotate.tentative.html) | Pass | 27 / 27 | CFS |  |  |
+| [`stylevalue-subclasses/cssScale.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssScale.tentative.html) | Pass | 22 / 22 | CF |  |  |
+| [`stylevalue-subclasses/cssSkew.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssSkew.tentative.html) | Pass | 30 / 30 | CFS |  |  |
+| [`stylevalue-subclasses/cssSkewX.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssSkewX.tentative.html) | Pass | 19 / 19 | CFS |  |  |
+| [`stylevalue-subclasses/cssSkewY.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssSkewY.tentative.html) | Pass | 19 / 19 | CFS |  |  |
+| [`stylevalue-subclasses/cssTransformValue.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssTransformValue.tentative.html) | Pass | 8 / 8 | CFS |  |  |
+| [`stylevalue-subclasses/cssTranslate.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssTranslate.tentative.html) | Pass | 23 / 23 | CF |  |  |
+| [`stylevalue-subclasses/numeric-objects/add-two-types.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/add-two-types.tentative.any.js) | Pass | 84 / 84 | CFS |  |  |
 | [`stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.js) | Pass | 201 / 201 | F |  |  |
-| [`stylevalue-subclasses/numeric-objects/create-a-type.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/create-a-type.tentative.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`stylevalue-subclasses/numeric-objects/cssMathValue.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/cssMathValue.tentative.html) | Pass | 23 / 23 | C F S |  |  |
-| [`stylevalue-subclasses/numeric-objects/cssnumericvalue-multiply-two-types.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/cssnumericvalue-multiply-two-types.tentative.any.js) | Pass | 21 / 21 | C F S |  |  |
-| [`stylevalue-subclasses/numeric-objects/equals.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/equals.tentative.html) | Pass | 11 / 11 | C F S |  |  |
-| [`stylevalue-subclasses/numeric-objects/numeric-factory.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/numeric-factory.tentative.html) | Pass | 34 / 34 | C F S |  |  |
-| [`stylevalue-subclasses/numeric-objects/parse.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/parse.tentative.html) | Pass | 23 / 23 | C F |  |  |
+| [`stylevalue-subclasses/numeric-objects/create-a-type.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/create-a-type.tentative.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`stylevalue-subclasses/numeric-objects/cssMathValue.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/cssMathValue.tentative.html) | Pass | 23 / 23 | CFS |  |  |
+| [`stylevalue-subclasses/numeric-objects/cssnumericvalue-multiply-two-types.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/cssnumericvalue-multiply-two-types.tentative.any.js) | Pass | 21 / 21 | CFS |  |  |
+| [`stylevalue-subclasses/numeric-objects/equals.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/equals.tentative.html) | Pass | 11 / 11 | CFS |  |  |
+| [`stylevalue-subclasses/numeric-objects/numeric-factory.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/numeric-factory.tentative.html) | Pass | 34 / 34 | CFS |  |  |
+| [`stylevalue-subclasses/numeric-objects/parse.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/parse.tentative.html) | Pass | 23 / 23 | CF |  |  |
 | [`stylevalue-subclasses/numeric-objects/to.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/to.tentative.any.js) | Pass | 57 / 57 | none |  |  |
-| [`stylevalue-subclasses/numeric-objects/toSum.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/toSum.tentative.html) | Pass | 11 / 11 | C F S |  |  |
+| [`stylevalue-subclasses/numeric-objects/toSum.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/toSum.tentative.html) | Pass | 11 / 11 | CFS |  |  |
 | [`the-stylepropertymap/append-space-separated.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/append-space-separated.tentative.html) | Fail | 4 / 8 | F | NOT IMPLEMENTED | `StylePropertyMap.append()` on the space-separated list-valued properties such as `filter`: only the comma-separated lists are list-valued, so `append('filter', ...)` throws a TypeError |
-| [`the-stylepropertymap/computed/computed.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/computed.tentative.html) | Pass | 7 / 7 | C F S |  |  |
-| [`the-stylepropertymap/computed/getAll.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/getAll.tentative.html) | Pass | 6 / 6 | C F S |  |  |
-| [`the-stylepropertymap/computed/has.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/has.tentative.html) | Pass | 7 / 7 | C F S |  |  |
-| [`the-stylepropertymap/computed/iterable.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/iterable.tentative.html) | Pass | 5 / 5 | C S |  |  |
-| [`the-stylepropertymap/declared/append.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/append.tentative.html) | Pass | 25 / 25 | C F |  |  |
-| [`the-stylepropertymap/declared/declared.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/declared.tentative.html) | Pass | 7 / 7 | C F S |  |  |
-| [`the-stylepropertymap/declared/getAll.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/getAll.tentative.html) | Pass | 7 / 7 | C F S |  |  |
-| [`the-stylepropertymap/declared/has.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/has.tentative.html) | Pass | 9 / 9 | C F S |  |  |
-| [`the-stylepropertymap/declared/iterable.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/iterable.tentative.html) | Pass | 5 / 5 | C F S |  |  |
-| [`the-stylepropertymap/declared/set.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/set.tentative.html) | Pass | 15 / 15 | C F S |  |  |
-| [`the-stylepropertymap/inline/append.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/append.tentative.html) | Pass | 25 / 25 | C F |  |  |
-| [`the-stylepropertymap/inline/getAll.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/getAll.tentative.html) | Pass | 7 / 7 | C F S |  |  |
-| [`the-stylepropertymap/inline/has.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/has.tentative.html) | Pass | 8 / 8 | C F S |  |  |
-| [`the-stylepropertymap/inline/iterable.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/iterable.tentative.html) | Pass | 5 / 5 | C F S |  |  |
-| [`the-stylepropertymap/inline/set.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/set.tentative.html) | Pass | 15 / 15 | C F S |  |  |
+| [`the-stylepropertymap/computed/computed.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/computed.tentative.html) | Pass | 7 / 7 | CFS |  |  |
+| [`the-stylepropertymap/computed/getAll.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/getAll.tentative.html) | Pass | 6 / 6 | CFS |  |  |
+| [`the-stylepropertymap/computed/has.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/has.tentative.html) | Pass | 7 / 7 | CFS |  |  |
+| [`the-stylepropertymap/computed/iterable.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/iterable.tentative.html) | Pass | 5 / 5 | CS |  |  |
+| [`the-stylepropertymap/declared/append.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/append.tentative.html) | Pass | 25 / 25 | CF |  |  |
+| [`the-stylepropertymap/declared/declared.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/declared.tentative.html) | Pass | 7 / 7 | CFS |  |  |
+| [`the-stylepropertymap/declared/getAll.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/getAll.tentative.html) | Pass | 7 / 7 | CFS |  |  |
+| [`the-stylepropertymap/declared/has.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/has.tentative.html) | Pass | 9 / 9 | CFS |  |  |
+| [`the-stylepropertymap/declared/iterable.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/iterable.tentative.html) | Pass | 5 / 5 | CFS |  |  |
+| [`the-stylepropertymap/declared/set.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/declared/set.tentative.html) | Pass | 15 / 15 | CFS |  |  |
+| [`the-stylepropertymap/inline/append.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/append.tentative.html) | Pass | 25 / 25 | CF |  |  |
+| [`the-stylepropertymap/inline/getAll.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/getAll.tentative.html) | Pass | 7 / 7 | CFS |  |  |
+| [`the-stylepropertymap/inline/has.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/has.tentative.html) | Pass | 8 / 8 | CFS |  |  |
+| [`the-stylepropertymap/inline/iterable.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/iterable.tentative.html) | Pass | 5 / 5 | CFS |  |  |
+| [`the-stylepropertymap/inline/set.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/inline/set.tentative.html) | Pass | 15 / 15 | CFS |  |  |
 | [`the-stylepropertymap/properties/opacity-auto.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/opacity-auto.tentative.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the tentative `auto` value of `opacity` (Chromium, for the overlapping highlight pseudo-elements: `auto` computes to itself on a highlight pseudo-element and to `1` elsewhere), which no specification defines yet |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`background-image-gradient.html`](https://wpt.fyi/results/css/css-typed-om/background-image-gradient.html) | Pass | 1 / 1 | C F |  |  |
-| [`rotate-by-added-angle.html`](https://wpt.fyi/results/css/css-typed-om/rotate-by-added-angle.html) | Pass | 1 / 1 | C F S |  |  |
-| [`width-by-clamp-px-em.html`](https://wpt.fyi/results/css/css-typed-om/width-by-clamp-px-em.html) | Pass | 1 / 1 | C F S |  |  |
-| [`width-by-max-px-em.html`](https://wpt.fyi/results/css/css-typed-om/width-by-max-px-em.html) | Pass | 1 / 1 | C F S |  |  |
-| [`width-by-min-px-em.html`](https://wpt.fyi/results/css/css-typed-om/width-by-min-px-em.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-image-gradient.html`](https://wpt.fyi/results/css/css-typed-om/background-image-gradient.html) | Pass | 1 / 1 | CF |  |  |
+| [`rotate-by-added-angle.html`](https://wpt.fyi/results/css/css-typed-om/rotate-by-added-angle.html) | Pass | 1 / 1 | CFS |  |  |
+| [`width-by-clamp-px-em.html`](https://wpt.fyi/results/css/css-typed-om/width-by-clamp-px-em.html) | Pass | 1 / 1 | CFS |  |  |
+| [`width-by-max-px-em.html`](https://wpt.fyi/results/css/css-typed-om/width-by-max-px-em.html) | Pass | 1 / 1 | CFS |  |  |
+| [`width-by-min-px-em.html`](https://wpt.fyi/results/css/css-typed-om/width-by-min-px-em.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/chrome-575201060.html`](https://wpt.fyi/results/css/css-typed-om/crashtests/chrome-575201060.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-575201475.html`](https://wpt.fyi/results/css/css-typed-om/crashtests/chrome-575201475.html) | Pass | 1 / 1 | C F S |  |  |
-| [`cycle-in-unparsed-value-crash.html`](https://wpt.fyi/results/css/css-typed-om/cycle-in-unparsed-value-crash.html) | Pass | 1 / 1 | C F |  |  |
-| [`perspective-typed-arithmetic-crash.html`](https://wpt.fyi/results/css/css-typed-om/perspective-typed-arithmetic-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`set-css-wide-in-custom-property-crash.html`](https://wpt.fyi/results/css/css-typed-om/set-css-wide-in-custom-property-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`set-invalid-untyped-value-crash.html`](https://wpt.fyi/results/css/css-typed-om/set-invalid-untyped-value-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`stylevalue-serialization/crashtests/cssInvertValue-convert-crash.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/crashtests/cssInvertValue-convert-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`stylevalue-serialization/crashtests/cssInvertValue-zero.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/crashtests/cssInvertValue-zero.html) | Pass | 1 / 1 | C F S |  |  |
-| [`stylevalue-serialization/crashtests/cssTransform-Internal-value.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/crashtests/cssTransform-Internal-value.html) | Pass | 1 / 1 | C F S |  |  |
-| [`the-stylepropertymap/computed/get-border-shorthand-crash.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/get-border-shorthand-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`the-stylepropertymap/computed/getAll-disconnected-element-crash.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/getAll-disconnected-element-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/chrome-575201060.html`](https://wpt.fyi/results/css/css-typed-om/crashtests/chrome-575201060.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-575201475.html`](https://wpt.fyi/results/css/css-typed-om/crashtests/chrome-575201475.html) | Pass | 1 / 1 | CFS |  |  |
+| [`cycle-in-unparsed-value-crash.html`](https://wpt.fyi/results/css/css-typed-om/cycle-in-unparsed-value-crash.html) | Pass | 1 / 1 | CF |  |  |
+| [`perspective-typed-arithmetic-crash.html`](https://wpt.fyi/results/css/css-typed-om/perspective-typed-arithmetic-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`set-css-wide-in-custom-property-crash.html`](https://wpt.fyi/results/css/css-typed-om/set-css-wide-in-custom-property-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`set-invalid-untyped-value-crash.html`](https://wpt.fyi/results/css/css-typed-om/set-invalid-untyped-value-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stylevalue-serialization/crashtests/cssInvertValue-convert-crash.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/crashtests/cssInvertValue-convert-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stylevalue-serialization/crashtests/cssInvertValue-zero.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/crashtests/cssInvertValue-zero.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stylevalue-serialization/crashtests/cssTransform-Internal-value.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-serialization/crashtests/cssTransform-Internal-value.html) | Pass | 1 / 1 | CFS |  |  |
+| [`the-stylepropertymap/computed/get-border-shorthand-crash.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/get-border-shorthand-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`the-stylepropertymap/computed/getAll-disconnected-element-crash.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/getAll-disconnected-element-crash.html) | Pass | 1 / 1 | CFS |  |  |

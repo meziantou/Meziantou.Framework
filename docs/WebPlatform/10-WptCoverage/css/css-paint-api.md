@@ -66,7 +66,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`paint-function-arguments-var.https.html`](https://wpt.fyi/results/css/css-paint-api/paint-function-arguments-var.https.html) | Pass | 1 / 1 | C |  |  |
 | [`paint-function-arguments.https.html`](https://wpt.fyi/results/css/css-paint-api/paint-function-arguments.https.html) | Pass | 1 / 1 | C |  |  |
 | [`paint-function-this-value.https.html`](https://wpt.fyi/results/css/css-paint-api/paint-function-this-value.https.html) | Pass | 1 / 1 | C |  |  |
-| [`paint2d-canvasFilter.tentative.https.html`](https://wpt.fyi/results/css/css-paint-api/paint2d-canvasFilter.tentative.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`paint2d-canvasFilter.tentative.https.html`](https://wpt.fyi/results/css/css-paint-api/paint2d-canvasFilter.tentative.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`paint2d-composite.https.html`](https://wpt.fyi/results/css/css-paint-api/paint2d-composite.https.html) | Pass | 1 / 1 | C |  |  |
 | [`paint2d-conicGradient.https.html`](https://wpt.fyi/results/css/css-paint-api/paint2d-conicGradient.https.html) | Pass | 1 / 1 | C |  |  |
 | [`paint2d-filter.https.html`](https://wpt.fyi/results/css/css-paint-api/paint2d-filter.https.html) | Pass | 1 / 1 | C |  |  |

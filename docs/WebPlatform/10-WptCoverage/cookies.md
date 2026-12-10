@@ -27,60 +27,60 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`attributes/attributes-ctl.sub.html`](https://wpt.fyi/results/cookies/attributes/attributes-ctl.sub.html) | Fail | 428 / 429 | none | TEST BUG | a `Secure` attribute followed by a tab sets the cookie from an insecure page, which RFC 6265bis rejects (fails in every browser) |
-| [`attributes/domain.sub.html`](https://wpt.fyi/results/cookies/attributes/domain.sub.html) | Pass | 55 / 55 | C F |  |  |
-| [`attributes/expires.html`](https://wpt.fyi/results/cookies/attributes/expires.html) | Pass | 23 / 23 | C F |  |  |
-| [`attributes/httponly-overwrite.https.window.js`](https://wpt.fyi/results/cookies/attributes/httponly-overwrite.https.window.js) | Pass | 8 / 8 | C F |  |  |
+| [`attributes/domain.sub.html`](https://wpt.fyi/results/cookies/attributes/domain.sub.html) | Pass | 55 / 55 | CF |  |  |
+| [`attributes/expires.html`](https://wpt.fyi/results/cookies/attributes/expires.html) | Pass | 23 / 23 | CF |  |  |
+| [`attributes/httponly-overwrite.https.window.js`](https://wpt.fyi/results/cookies/attributes/httponly-overwrite.https.window.js) | Pass | 8 / 8 | CF |  |  |
 | [`attributes/invalid.html`](https://wpt.fyi/results/cookies/attributes/invalid.html) | Pass | 26 / 26 | C |  |  |
 | [`attributes/max-age.html`](https://wpt.fyi/results/cookies/attributes/max-age.html) | Pass | 15 / 15 | C |  |  |
-| [`attributes/path-redirect.html`](https://wpt.fyi/results/cookies/attributes/path-redirect.html) | Pass | 18 / 18 | C F S |  |  |
-| [`attributes/path.html`](https://wpt.fyi/results/cookies/attributes/path.html) | Pass | 21 / 21 | C F S |  |  |
-| [`attributes/secure-non-secure.html`](https://wpt.fyi/results/cookies/attributes/secure-non-secure.html) | Pass | 12 / 12 | C F S |  |  |
-| [`attributes/secure.https.html`](https://wpt.fyi/results/cookies/attributes/secure.https.html) | Pass | 9 / 9 | C F S |  |  |
-| [`cookie-enabled-noncookie-frame.html`](https://wpt.fyi/results/cookies/cookie-enabled-noncookie-frame.html) | Pass | 1 / 1 | C F S |  |  |
-| [`domain/domain-attribute-host-with-and-without-leading-period.sub.https.html`](https://wpt.fyi/results/cookies/domain/domain-attribute-host-with-and-without-leading-period.sub.https.html) | Pass | 3 / 3 | C F S |  |  |
-| [`domain/domain-attribute-host-with-leading-period.sub.https.html`](https://wpt.fyi/results/cookies/domain/domain-attribute-host-with-leading-period.sub.https.html) | Pass | 3 / 3 | C F S |  |  |
-| [`domain/domain-attribute-idn-host.sub.https.html`](https://wpt.fyi/results/cookies/domain/domain-attribute-idn-host.sub.https.html) | Pass | 6 / 6 | F S |  |  |
-| [`domain/domain-attribute-matches-host.sub.https.html`](https://wpt.fyi/results/cookies/domain/domain-attribute-matches-host.sub.https.html) | Pass | 3 / 3 | C F S |  |  |
-| [`domain/domain-attribute-missing.sub.html`](https://wpt.fyi/results/cookies/domain/domain-attribute-missing.sub.html) | Pass | 3 / 3 | C F S |  |  |
-| [`encoding/charset.html`](https://wpt.fyi/results/cookies/encoding/charset.html) | Pass | 6 / 6 | C F |  |  |
-| [`meta-blocked.html`](https://wpt.fyi/results/cookies/meta-blocked.html) | Pass | 1 / 1 | C F S |  |  |
+| [`attributes/path-redirect.html`](https://wpt.fyi/results/cookies/attributes/path-redirect.html) | Pass | 18 / 18 | CFS |  |  |
+| [`attributes/path.html`](https://wpt.fyi/results/cookies/attributes/path.html) | Pass | 21 / 21 | CFS |  |  |
+| [`attributes/secure-non-secure.html`](https://wpt.fyi/results/cookies/attributes/secure-non-secure.html) | Pass | 12 / 12 | CFS |  |  |
+| [`attributes/secure.https.html`](https://wpt.fyi/results/cookies/attributes/secure.https.html) | Pass | 9 / 9 | CFS |  |  |
+| [`cookie-enabled-noncookie-frame.html`](https://wpt.fyi/results/cookies/cookie-enabled-noncookie-frame.html) | Pass | 1 / 1 | CFS |  |  |
+| [`domain/domain-attribute-host-with-and-without-leading-period.sub.https.html`](https://wpt.fyi/results/cookies/domain/domain-attribute-host-with-and-without-leading-period.sub.https.html) | Pass | 3 / 3 | CFS |  |  |
+| [`domain/domain-attribute-host-with-leading-period.sub.https.html`](https://wpt.fyi/results/cookies/domain/domain-attribute-host-with-leading-period.sub.https.html) | Pass | 3 / 3 | CFS |  |  |
+| [`domain/domain-attribute-idn-host.sub.https.html`](https://wpt.fyi/results/cookies/domain/domain-attribute-idn-host.sub.https.html) | Pass | 6 / 6 | FS |  |  |
+| [`domain/domain-attribute-matches-host.sub.https.html`](https://wpt.fyi/results/cookies/domain/domain-attribute-matches-host.sub.https.html) | Pass | 3 / 3 | CFS |  |  |
+| [`domain/domain-attribute-missing.sub.html`](https://wpt.fyi/results/cookies/domain/domain-attribute-missing.sub.html) | Pass | 3 / 3 | CFS |  |  |
+| [`encoding/charset.html`](https://wpt.fyi/results/cookies/encoding/charset.html) | Pass | 6 / 6 | CF |  |  |
+| [`meta-blocked.html`](https://wpt.fyi/results/cookies/meta-blocked.html) | Pass | 1 / 1 | CFS |  |  |
 | [`name/name-ctl.html`](https://wpt.fyi/results/cookies/name/name-ctl.html) | Fail | 64 / 66 | none | TEST BUG | a line feed or a carriage return in the `Set-Cookie` header ends the header, so the cookie is neither rejected nor modified (fails in every browser) |
 | [`name/name.html`](https://wpt.fyi/results/cookies/name/name.html) | Pass | 45 / 45 | none |  |  |
-| [`navigated-away.html`](https://wpt.fyi/results/cookies/navigated-away.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ordering/ordering.sub.html`](https://wpt.fyi/results/cookies/ordering/ordering.sub.html) | Pass | 5 / 5 | C F |  |  |
+| [`navigated-away.html`](https://wpt.fyi/results/cookies/navigated-away.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ordering/ordering.sub.html`](https://wpt.fyi/results/cookies/ordering/ordering.sub.html) | Pass | 5 / 5 | CF |  |  |
 | [`origin-bound-cookies/port-bound-cookies.html`](https://wpt.fyi/results/cookies/origin-bound-cookies/port-bound-cookies.html) | Pass | 1 / 1 | none |  |  |
-| [`origin-bound-cookies/scheme-bound-cookies.https.html`](https://wpt.fyi/results/cookies/origin-bound-cookies/scheme-bound-cookies.https.html) | Fail | 1 / 2 | C F S | TEST BUG | the last check of the http: popup reads the cookie of the https: origin of the same host with a `fetch()`: the request is cross-site (schemeful same-site), and the cookie, set without `SameSite` attribute, has the `Default` enforcement that excludes it from cross-site subresource requests (https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html#name-retrieval-algorithm), so it is not sent; the other checks of scheme-bound cookies pass. The browsers send it: Chromium enforces Lax by default but treats the http and https origins of a host as same-site for cookies, Firefox and WebKit do not enforce Lax by default |
-| [`partitioned-cookies/partitioned-cookies-samesite-attribute.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-samesite-attribute.https.html) | Pass | 2 / 2 | C F |  |  |
-| [`path/default.html`](https://wpt.fyi/results/cookies/path/default.html) | Pass | 1 / 1 | C F S |  |  |
-| [`path/match-percent-encoded.https.window.js`](https://wpt.fyi/results/cookies/path/match-percent-encoded.https.window.js) | Pass | 10 / 10 | C F |  |  |
-| [`path/match-segment-boundaries.https.window.js`](https://wpt.fyi/results/cookies/path/match-segment-boundaries.https.window.js) | Pass | 6 / 6 | C F S |  |  |
-| [`path/match.html`](https://wpt.fyi/results/cookies/path/match.html) | Pass | 16 / 16 | C F |  |  |
-| [`path/non-ascii-path-attribute.https.window.js`](https://wpt.fyi/results/cookies/path/non-ascii-path-attribute.https.window.js) | Pass | 7 / 7 | C F S |  |  |
-| [`prefix/__Host-Http.https.html`](https://wpt.fyi/results/cookies/prefix/__Host-Http.https.html) | Pass | 7 / 7 | C F |  |  |
-| [`prefix/__Http.https.html`](https://wpt.fyi/results/cookies/prefix/__Http.https.html) | Pass | 7 / 7 | C F |  |  |
-| [`prefix/__host.document-cookie.html`](https://wpt.fyi/results/cookies/prefix/__host.document-cookie.html) | Pass | 18 / 18 | C F |  |  |
-| [`prefix/__host.document-cookie.https.html`](https://wpt.fyi/results/cookies/prefix/__host.document-cookie.https.html) | Pass | 14 / 14 | C F |  |  |
-| [`prefix/__host.explicit-path.https.window.js`](https://wpt.fyi/results/cookies/prefix/__host.explicit-path.https.window.js) | Pass | 5 / 5 | C F |  |  |
-| [`prefix/__host.header.html`](https://wpt.fyi/results/cookies/prefix/__host.header.html) | Pass | 26 / 26 | C F |  |  |
-| [`prefix/__host.header.https.html`](https://wpt.fyi/results/cookies/prefix/__host.header.https.html) | Pass | 20 / 20 | C F |  |  |
-| [`prefix/__secure.document-cookie.html`](https://wpt.fyi/results/cookies/prefix/__secure.document-cookie.html) | Pass | 12 / 12 | C F |  |  |
-| [`prefix/__secure.document-cookie.https.html`](https://wpt.fyi/results/cookies/prefix/__secure.document-cookie.https.html) | Pass | 12 / 12 | C F |  |  |
-| [`prefix/__secure.header.html`](https://wpt.fyi/results/cookies/prefix/__secure.header.html) | Pass | 16 / 16 | C F |  |  |
-| [`prefix/__secure.header.https.html`](https://wpt.fyi/results/cookies/prefix/__secure.header.https.html) | Pass | 16 / 16 | C F |  |  |
-| [`prefix/document-cookie.non-secure.html`](https://wpt.fyi/results/cookies/prefix/document-cookie.non-secure.html) | Pass | 35 / 35 | C F |  |  |
-| [`samesite-none-secure/cookies-without-samesite-must-be-secure.https.html`](https://wpt.fyi/results/cookies/samesite-none-secure/cookies-without-samesite-must-be-secure.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`samesite/about-blank-nested.https.html`](https://wpt.fyi/results/cookies/samesite/about-blank-nested.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`samesite/about-blank-subresource.https.html`](https://wpt.fyi/results/cookies/samesite/about-blank-subresource.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`samesite/about-blank-toplevel.https.html`](https://wpt.fyi/results/cookies/samesite/about-blank-toplevel.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`origin-bound-cookies/scheme-bound-cookies.https.html`](https://wpt.fyi/results/cookies/origin-bound-cookies/scheme-bound-cookies.https.html) | Fail | 1 / 2 | CFS | TEST BUG | the last check of the http: popup reads the cookie of the https: origin of the same host with a `fetch()`: the request is cross-site (schemeful same-site), and the cookie, set without `SameSite` attribute, has the `Default` enforcement that excludes it from cross-site subresource requests (https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html#name-retrieval-algorithm), so it is not sent; the other checks of scheme-bound cookies pass. The browsers send it: Chromium enforces Lax by default but treats the http and https origins of a host as same-site for cookies, Firefox and WebKit do not enforce Lax by default |
+| [`partitioned-cookies/partitioned-cookies-samesite-attribute.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-samesite-attribute.https.html) | Pass | 2 / 2 | CF |  |  |
+| [`path/default.html`](https://wpt.fyi/results/cookies/path/default.html) | Pass | 1 / 1 | CFS |  |  |
+| [`path/match-percent-encoded.https.window.js`](https://wpt.fyi/results/cookies/path/match-percent-encoded.https.window.js) | Pass | 10 / 10 | CF |  |  |
+| [`path/match-segment-boundaries.https.window.js`](https://wpt.fyi/results/cookies/path/match-segment-boundaries.https.window.js) | Pass | 6 / 6 | CFS |  |  |
+| [`path/match.html`](https://wpt.fyi/results/cookies/path/match.html) | Pass | 16 / 16 | CF |  |  |
+| [`path/non-ascii-path-attribute.https.window.js`](https://wpt.fyi/results/cookies/path/non-ascii-path-attribute.https.window.js) | Pass | 7 / 7 | CFS |  |  |
+| [`prefix/__Host-Http.https.html`](https://wpt.fyi/results/cookies/prefix/__Host-Http.https.html) | Pass | 7 / 7 | CF |  |  |
+| [`prefix/__Http.https.html`](https://wpt.fyi/results/cookies/prefix/__Http.https.html) | Pass | 7 / 7 | CF |  |  |
+| [`prefix/__host.document-cookie.html`](https://wpt.fyi/results/cookies/prefix/__host.document-cookie.html) | Pass | 18 / 18 | CF |  |  |
+| [`prefix/__host.document-cookie.https.html`](https://wpt.fyi/results/cookies/prefix/__host.document-cookie.https.html) | Pass | 14 / 14 | CF |  |  |
+| [`prefix/__host.explicit-path.https.window.js`](https://wpt.fyi/results/cookies/prefix/__host.explicit-path.https.window.js) | Pass | 5 / 5 | CF |  |  |
+| [`prefix/__host.header.html`](https://wpt.fyi/results/cookies/prefix/__host.header.html) | Pass | 26 / 26 | CF |  |  |
+| [`prefix/__host.header.https.html`](https://wpt.fyi/results/cookies/prefix/__host.header.https.html) | Pass | 20 / 20 | CF |  |  |
+| [`prefix/__secure.document-cookie.html`](https://wpt.fyi/results/cookies/prefix/__secure.document-cookie.html) | Pass | 12 / 12 | CF |  |  |
+| [`prefix/__secure.document-cookie.https.html`](https://wpt.fyi/results/cookies/prefix/__secure.document-cookie.https.html) | Pass | 12 / 12 | CF |  |  |
+| [`prefix/__secure.header.html`](https://wpt.fyi/results/cookies/prefix/__secure.header.html) | Pass | 16 / 16 | CF |  |  |
+| [`prefix/__secure.header.https.html`](https://wpt.fyi/results/cookies/prefix/__secure.header.https.html) | Pass | 16 / 16 | CF |  |  |
+| [`prefix/document-cookie.non-secure.html`](https://wpt.fyi/results/cookies/prefix/document-cookie.non-secure.html) | Pass | 35 / 35 | CF |  |  |
+| [`samesite-none-secure/cookies-without-samesite-must-be-secure.https.html`](https://wpt.fyi/results/cookies/samesite-none-secure/cookies-without-samesite-must-be-secure.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`samesite/about-blank-nested.https.html`](https://wpt.fyi/results/cookies/samesite/about-blank-nested.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`samesite/about-blank-subresource.https.html`](https://wpt.fyi/results/cookies/samesite/about-blank-subresource.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`samesite/about-blank-toplevel.https.html`](https://wpt.fyi/results/cookies/samesite/about-blank-toplevel.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`samesite/fetch.https.html`](https://wpt.fyi/results/cookies/samesite/fetch.https.html) | Pass | 12 / 12 | C |  |  |
-| [`samesite/form-get-blank-reload.https.html`](https://wpt.fyi/results/cookies/samesite/form-get-blank-reload.https.html) | Pass | 3 / 3 | C S |  |  |
-| [`samesite/form-get-blank.https.html`](https://wpt.fyi/results/cookies/samesite/form-get-blank.https.html) | Pass | 12 / 12 | C F S |  |  |
+| [`samesite/form-get-blank-reload.https.html`](https://wpt.fyi/results/cookies/samesite/form-get-blank-reload.https.html) | Pass | 3 / 3 | CS |  |  |
+| [`samesite/form-get-blank.https.html`](https://wpt.fyi/results/cookies/samesite/form-get-blank.https.html) | Pass | 12 / 12 | CFS |  |  |
 | [`samesite/form-post-blank-reload.https.html`](https://wpt.fyi/results/cookies/samesite/form-post-blank-reload.https.html) | Pass | 3 / 3 | none |  |  |
 | [`samesite/form-post-blank.https.html`](https://wpt.fyi/results/cookies/samesite/form-post-blank.https.html) | Pass | 12 / 12 | none |  |  |
 | [`samesite/get_all_cookies-default-samesite.html`](https://wpt.fyi/results/cookies/samesite/get_all_cookies-default-samesite.html) | Pass | 1 / 1 | C |  |  |
 | [`samesite/get_named_cookie-default-samesite.html`](https://wpt.fyi/results/cookies/samesite/get_named_cookie-default-samesite.html) | Pass | 1 / 1 | C |  |  |
 | [`samesite/iframe-reload.https.html`](https://wpt.fyi/results/cookies/samesite/iframe-reload.https.html) | Pass | 3 / 3 | C |  |  |
-| [`samesite/iframe.document.https.html`](https://wpt.fyi/results/cookies/samesite/iframe.document.https.html) | Pass | 2 / 2 | C F |  |  |
+| [`samesite/iframe.document.https.html`](https://wpt.fyi/results/cookies/samesite/iframe.document.https.html) | Pass | 2 / 2 | CF |  |  |
 | [`samesite/iframe.https.html`](https://wpt.fyi/results/cookies/samesite/iframe.https.html) | Pass | 21 / 21 | C |  |  |
 | [`samesite/img.https.html`](https://wpt.fyi/results/cookies/samesite/img.https.html) | Pass | 12 / 12 | C |  |  |
 | [`samesite/multiple-samesite-attributes.https.html`](https://wpt.fyi/results/cookies/samesite/multiple-samesite-attributes.https.html) | Pass | 12 / 12 | C |  |  |
@@ -88,35 +88,35 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`samesite/sandbox-iframe-subresource.https.html`](https://wpt.fyi/results/cookies/samesite/sandbox-iframe-subresource.https.html) | Pass | 1 / 1 | C |  |  |
 | [`samesite/setcookie-lax.https.html`](https://wpt.fyi/results/cookies/samesite/setcookie-lax.https.html) | Pass | 2 / 2 | C |  |  |
 | [`samesite/setcookie-navigation.https.html`](https://wpt.fyi/results/cookies/samesite/setcookie-navigation.https.html) | Pass | 8 / 8 | C |  |  |
-| [`samesite/window-open-reload.https.html`](https://wpt.fyi/results/cookies/samesite/window-open-reload.https.html) | Pass | 3 / 3 | C S |  |  |
-| [`samesite/window-open.https.html`](https://wpt.fyi/results/cookies/samesite/window-open.https.html) | Pass | 12 / 12 | C F S |  |  |
-| [`secure/set-from-dom.https.sub.html`](https://wpt.fyi/results/cookies/secure/set-from-dom.https.sub.html) | Pass | 2 / 2 | C F S |  |  |
-| [`secure/set-from-dom.sub.html`](https://wpt.fyi/results/cookies/secure/set-from-dom.sub.html) | Pass | 2 / 2 | C F S |  |  |
-| [`secure/set-from-http.https.sub.html`](https://wpt.fyi/results/cookies/secure/set-from-http.https.sub.html) | Pass | 2 / 2 | C F S |  |  |
-| [`secure/set-from-http.sub.html`](https://wpt.fyi/results/cookies/secure/set-from-http.sub.html) | Pass | 2 / 2 | C F S |  |  |
-| [`secure/set-from-ws.sub.html`](https://wpt.fyi/results/cookies/secure/set-from-ws.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`secure/set-from-wss.https.sub.html`](https://wpt.fyi/results/cookies/secure/set-from-wss.https.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`set-and-delete-document-cookie.window.js`](https://wpt.fyi/results/cookies/set-and-delete-document-cookie.window.js) | Pass | 1 / 1 | C F |  |  |
-| [`size/attributes.www.sub.html`](https://wpt.fyi/results/cookies/size/attributes.www.sub.html) | Pass | 14 / 14 | C F |  |  |
+| [`samesite/window-open-reload.https.html`](https://wpt.fyi/results/cookies/samesite/window-open-reload.https.html) | Pass | 3 / 3 | CS |  |  |
+| [`samesite/window-open.https.html`](https://wpt.fyi/results/cookies/samesite/window-open.https.html) | Pass | 12 / 12 | CFS |  |  |
+| [`secure/set-from-dom.https.sub.html`](https://wpt.fyi/results/cookies/secure/set-from-dom.https.sub.html) | Pass | 2 / 2 | CFS |  |  |
+| [`secure/set-from-dom.sub.html`](https://wpt.fyi/results/cookies/secure/set-from-dom.sub.html) | Pass | 2 / 2 | CFS |  |  |
+| [`secure/set-from-http.https.sub.html`](https://wpt.fyi/results/cookies/secure/set-from-http.https.sub.html) | Pass | 2 / 2 | CFS |  |  |
+| [`secure/set-from-http.sub.html`](https://wpt.fyi/results/cookies/secure/set-from-http.sub.html) | Pass | 2 / 2 | CFS |  |  |
+| [`secure/set-from-ws.sub.html`](https://wpt.fyi/results/cookies/secure/set-from-ws.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`secure/set-from-wss.https.sub.html`](https://wpt.fyi/results/cookies/secure/set-from-wss.https.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`set-and-delete-document-cookie.window.js`](https://wpt.fyi/results/cookies/set-and-delete-document-cookie.window.js) | Pass | 1 / 1 | CF |  |  |
+| [`size/attributes.www.sub.html`](https://wpt.fyi/results/cookies/size/attributes.www.sub.html) | Pass | 14 / 14 | CF |  |  |
 | [`size/name-and-value.html`](https://wpt.fyi/results/cookies/size/name-and-value.html) | Pass | 11 / 11 | C |  |  |
 | [`value/value-ctl.html`](https://wpt.fyi/results/cookies/value/value-ctl.html) | Fail | 64 / 66 | none | TEST BUG | a line feed or a carriage return in the `Set-Cookie` header ends the header, so the cookie is neither rejected nor modified (fails in every browser) |
-| [`value/value-overwrite.https.window.js`](https://wpt.fyi/results/cookies/value/value-overwrite.https.window.js) | Pass | 25 / 25 | C F S |  |  |
+| [`value/value-overwrite.https.window.js`](https://wpt.fyi/results/cookies/value/value-overwrite.https.window.js) | Pass | 25 / 25 | CFS |  |  |
 | [`value/value.html`](https://wpt.fyi/results/cookies/value/value.html) | Pass | 28 / 28 | C |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`partitioned-cookies/partitioned-cookies-a-b-a-embed.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-a-b-a-embed.tentative.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`partitioned-cookies/partitioned-cookies-cross-site-subresource-to-same-site-redirect.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-cross-site-subresource-to-same-site-redirect.tentative.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`partitioned-cookies/partitioned-cookies-parallel-iframes.embed.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-parallel-iframes.embed.tentative.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`partitioned-cookies/partitioned-cookies-same-site-subresource-to-cross-site-redirect.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-same-site-subresource-to-cross-site-redirect.tentative.https.html) | Pass | 2 / 2 | C F S |  |  |
-| [`partitioned-cookies/partitioned-cookies-top-level-redirect.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-top-level-redirect.tentative.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`partitioned-cookies/partitioned-cookies.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies.tentative.https.html) | Pass | 7 / 7 | C F S |  |  |
+| [`partitioned-cookies/partitioned-cookies-a-b-a-embed.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-a-b-a-embed.tentative.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`partitioned-cookies/partitioned-cookies-cross-site-subresource-to-same-site-redirect.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-cross-site-subresource-to-same-site-redirect.tentative.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`partitioned-cookies/partitioned-cookies-parallel-iframes.embed.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-parallel-iframes.embed.tentative.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`partitioned-cookies/partitioned-cookies-same-site-subresource-to-cross-site-redirect.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-same-site-subresource-to-cross-site-redirect.tentative.https.html) | Pass | 2 / 2 | CFS |  |  |
+| [`partitioned-cookies/partitioned-cookies-top-level-redirect.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-top-level-redirect.tentative.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`partitioned-cookies/partitioned-cookies.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies.tentative.https.html) | Pass | 7 / 7 | CFS |  |  |
 | [`samesite/sandbox-allow-same-site-none-cookies-value.tentative.https.html`](https://wpt.fyi/results/cookies/samesite/sandbox-allow-same-site-none-cookies-value.tentative.https.html) | Pass | 4 / 4 | C |  |  |
 | [`schemeful-same-site/schemeful-iframe-subresource.tentative.html`](https://wpt.fyi/results/cookies/schemeful-same-site/schemeful-iframe-subresource.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`schemeful-same-site/schemeful-navigation.tentative.html`](https://wpt.fyi/results/cookies/schemeful-same-site/schemeful-navigation.tentative.html) | Pass | 2 / 2 | C F |  |  |
+| [`schemeful-same-site/schemeful-navigation.tentative.html`](https://wpt.fyi/results/cookies/schemeful-same-site/schemeful-navigation.tentative.html) | Pass | 2 / 2 | CF |  |  |
 | [`schemeful-same-site/schemeful-subresource.tentative.html`](https://wpt.fyi/results/cookies/schemeful-same-site/schemeful-subresource.tentative.html) | Pass | 2 / 2 | C |  |  |
 | [`schemeful-same-site/schemeful-websockets.sub.tentative.html`](https://wpt.fyi/results/cookies/schemeful-same-site/schemeful-websockets.sub.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`third-party-cookies/third-party-cookie-heuristics.tentative.https.html`](https://wpt.fyi/results/cookies/third-party-cookies/third-party-cookie-heuristics.tentative.https.html) | Fail | 4 / 6 | none | NOT IMPLEMENTED | 2 subtests: the third-party cookie heuristics of Chromium (a site that opens a popup of another site, which the user interacts with, gets temporary access to the unpartitioned cookies of the popup's site in its frames; the Storage Access API leaves such grants to the user agent): the cross-site fetches stay blocked |
-| [`third-party-cookies/third-party-cookies.tentative.https.html`](https://wpt.fyi/results/cookies/third-party-cookies/third-party-cookies.tentative.https.html) | Pass | 10 / 10 | C F S |  |  |
+| [`third-party-cookies/third-party-cookies.tentative.https.html`](https://wpt.fyi/results/cookies/third-party-cookies/third-party-cookies.tentative.https.html) | Pass | 10 / 10 | CFS |  |  |

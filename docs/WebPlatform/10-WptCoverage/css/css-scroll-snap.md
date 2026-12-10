@@ -27,75 +27,75 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`capturing-snap-positions.html`](https://wpt.fyi/results/css/css-scroll-snap/capturing-snap-positions.html) | Fail | 0 / 1 | none | TEST BUG | expects a box that is not a scroll container but has a `scroll-snap-type` to capture the snap areas of its descendants, while the snap areas are captured by the nearest scroll container (https://drafts.csswg.org/css-scroll-snap-1/#snap-strictness); fails in every browser |
-| [`ignore-snap-points-orthogonal-to-snap-axis.html`](https://wpt.fyi/results/css/css-scroll-snap/ignore-snap-points-orthogonal-to-snap-axis.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/css-scroll-snap/inheritance.html) | Pass | 38 / 38 | C F S |  |  |
-| [`input/keyboard-snap-interruption.html`](https://wpt.fyi/results/css/css-scroll-snap/input/keyboard-snap-interruption.html) | Pass | 1 / 1 | C F S |  |  |
-| [`input/keyboard.html`](https://wpt.fyi/results/css/css-scroll-snap/input/keyboard.html) | Pass | 8 / 8 | C F S |  |  |
-| [`input/mouse-wheel.html`](https://wpt.fyi/results/css/css-scroll-snap/input/mouse-wheel.html) | Pass | 1 / 1 | C F S |  |  |
-| [`input/paged.html`](https://wpt.fyi/results/css/css-scroll-snap/input/paged.html) | Pass | 5 / 5 | C F S |  |  |
+| [`ignore-snap-points-orthogonal-to-snap-axis.html`](https://wpt.fyi/results/css/css-scroll-snap/ignore-snap-points-orthogonal-to-snap-axis.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-scroll-snap/inheritance.html) | Pass | 38 / 38 | CFS |  |  |
+| [`input/keyboard-snap-interruption.html`](https://wpt.fyi/results/css/css-scroll-snap/input/keyboard-snap-interruption.html) | Pass | 1 / 1 | CFS |  |  |
+| [`input/keyboard.html`](https://wpt.fyi/results/css/css-scroll-snap/input/keyboard.html) | Pass | 8 / 8 | CFS |  |  |
+| [`input/mouse-wheel.html`](https://wpt.fyi/results/css/css-scroll-snap/input/mouse-wheel.html) | Pass | 1 / 1 | CFS |  |  |
+| [`input/paged.html`](https://wpt.fyi/results/css/css-scroll-snap/input/paged.html) | Pass | 5 / 5 | CFS |  |  |
 | [`input/scroll-padding-paged.html`](https://wpt.fyi/results/css/css-scroll-snap/input/scroll-padding-paged.html) | Pass | 1 / 1 | F |  |  |
-| [`input/snap-area-overflow-boundary-viewport-covering.html`](https://wpt.fyi/results/css/css-scroll-snap/input/snap-area-overflow-boundary-viewport-covering.html) | Pass | 2 / 2 | C F |  |  |
-| [`multicol-001.html`](https://wpt.fyi/results/css/css-scroll-snap/multicol-001.html) | Pass | 3 / 3 | C F |  |  |
-| [`multicol-002.html`](https://wpt.fyi/results/css/css-scroll-snap/multicol-002.html) | Pass | 3 / 3 | C F |  |  |
+| [`input/snap-area-overflow-boundary-viewport-covering.html`](https://wpt.fyi/results/css/css-scroll-snap/input/snap-area-overflow-boundary-viewport-covering.html) | Pass | 2 / 2 | CF |  |  |
+| [`multicol-001.html`](https://wpt.fyi/results/css/css-scroll-snap/multicol-001.html) | Pass | 3 / 3 | CF |  |  |
+| [`multicol-002.html`](https://wpt.fyi/results/css/css-scroll-snap/multicol-002.html) | Pass | 3 / 3 | CF |  |  |
 | [`multicol-003.html`](https://wpt.fyi/results/css/css-scroll-snap/multicol-003.html) | Pass | 3 / 3 | F |  |  |
-| [`nested-scrollIntoView-snaps.html`](https://wpt.fyi/results/css/css-scroll-snap/nested-scrollIntoView-snaps.html) | Pass | 1 / 1 | C F S |  |  |
-| [`no-snap-position.html`](https://wpt.fyi/results/css/css-scroll-snap/no-snap-position.html) | Pass | 3 / 3 | C F S |  |  |
+| [`nested-scrollIntoView-snaps.html`](https://wpt.fyi/results/css/css-scroll-snap/nested-scrollIntoView-snaps.html) | Pass | 1 / 1 | CFS |  |  |
+| [`no-snap-position.html`](https://wpt.fyi/results/css/css-scroll-snap/no-snap-position.html) | Pass | 3 / 3 | CFS |  |  |
 | [`overflowing-snap-areas-nested.html`](https://wpt.fyi/results/css/css-scroll-snap/overflowing-snap-areas-nested.html) | Pass | 2 / 2 | C |  |  |
-| [`overflowing-snap-areas.html`](https://wpt.fyi/results/css/css-scroll-snap/overflowing-snap-areas.html) | Pass | 11 / 11 | C F S |  |  |
-| [`overscroll-snap.html`](https://wpt.fyi/results/css/css-scroll-snap/overscroll-snap.html) | Pass | 1 / 1 | C F S |  |  |
-| [`parsing/scroll-margin-block-inline-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-block-inline-computed.html) | Pass | 14 / 14 | C F S |  |  |
-| [`parsing/scroll-margin-block-inline-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-block-inline-invalid.html) | Pass | 24 / 24 | C F S |  |  |
-| [`parsing/scroll-margin-block-inline-shorthand.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-block-inline-shorthand.html) | Pass | 12 / 12 | C F S |  |  |
-| [`parsing/scroll-margin-block-inline-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-block-inline-valid.html) | Pass | 14 / 14 | C F S |  |  |
-| [`parsing/scroll-margin-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-computed.html) | Pass | 12 / 12 | C F S |  |  |
-| [`parsing/scroll-margin-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-invalid.html) | Pass | 21 / 21 | C F S |  |  |
-| [`parsing/scroll-margin-shorthand.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-shorthand.html) | Pass | 20 / 20 | C F S |  |  |
-| [`parsing/scroll-margin-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-valid.html) | Pass | 19 / 19 | C F S |  |  |
-| [`parsing/scroll-padding-block-inline-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-block-inline-computed.html) | Pass | 42 / 42 | C F S |  |  |
-| [`parsing/scroll-padding-block-inline-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-block-inline-invalid.html) | Pass | 32 / 32 | C F S |  |  |
-| [`parsing/scroll-padding-block-inline-shorthand.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-block-inline-shorthand.html) | Pass | 12 / 12 | C F S |  |  |
-| [`parsing/scroll-padding-block-inline-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-block-inline-valid.html) | Pass | 36 / 36 | C F S |  |  |
-| [`parsing/scroll-padding-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-computed.html) | Pass | 42 / 42 | C F S |  |  |
-| [`parsing/scroll-padding-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-invalid.html) | Pass | 28 / 28 | C F S |  |  |
-| [`parsing/scroll-padding-shorthand.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-shorthand.html) | Pass | 20 / 20 | C F S |  |  |
-| [`parsing/scroll-padding-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-valid.html) | Pass | 36 / 36 | C F S |  |  |
-| [`parsing/scroll-snap-align-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-align-computed.html) | Pass | 7 / 7 | C F S |  |  |
-| [`parsing/scroll-snap-align-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-align-invalid.html) | Pass | 4 / 4 | C F S |  |  |
-| [`parsing/scroll-snap-align-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-align-valid.html) | Pass | 8 / 8 | C F S |  |  |
+| [`overflowing-snap-areas.html`](https://wpt.fyi/results/css/css-scroll-snap/overflowing-snap-areas.html) | Pass | 11 / 11 | CFS |  |  |
+| [`overscroll-snap.html`](https://wpt.fyi/results/css/css-scroll-snap/overscroll-snap.html) | Pass | 1 / 1 | CFS |  |  |
+| [`parsing/scroll-margin-block-inline-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-block-inline-computed.html) | Pass | 14 / 14 | CFS |  |  |
+| [`parsing/scroll-margin-block-inline-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-block-inline-invalid.html) | Pass | 24 / 24 | CFS |  |  |
+| [`parsing/scroll-margin-block-inline-shorthand.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-block-inline-shorthand.html) | Pass | 12 / 12 | CFS |  |  |
+| [`parsing/scroll-margin-block-inline-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-block-inline-valid.html) | Pass | 14 / 14 | CFS |  |  |
+| [`parsing/scroll-margin-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-computed.html) | Pass | 12 / 12 | CFS |  |  |
+| [`parsing/scroll-margin-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-invalid.html) | Pass | 21 / 21 | CFS |  |  |
+| [`parsing/scroll-margin-shorthand.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-shorthand.html) | Pass | 20 / 20 | CFS |  |  |
+| [`parsing/scroll-margin-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-margin-valid.html) | Pass | 19 / 19 | CFS |  |  |
+| [`parsing/scroll-padding-block-inline-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-block-inline-computed.html) | Pass | 42 / 42 | CFS |  |  |
+| [`parsing/scroll-padding-block-inline-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-block-inline-invalid.html) | Pass | 32 / 32 | CFS |  |  |
+| [`parsing/scroll-padding-block-inline-shorthand.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-block-inline-shorthand.html) | Pass | 12 / 12 | CFS |  |  |
+| [`parsing/scroll-padding-block-inline-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-block-inline-valid.html) | Pass | 36 / 36 | CFS |  |  |
+| [`parsing/scroll-padding-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-computed.html) | Pass | 42 / 42 | CFS |  |  |
+| [`parsing/scroll-padding-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-invalid.html) | Pass | 28 / 28 | CFS |  |  |
+| [`parsing/scroll-padding-shorthand.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-shorthand.html) | Pass | 20 / 20 | CFS |  |  |
+| [`parsing/scroll-padding-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-padding-valid.html) | Pass | 36 / 36 | CFS |  |  |
+| [`parsing/scroll-snap-align-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-align-computed.html) | Pass | 7 / 7 | CFS |  |  |
+| [`parsing/scroll-snap-align-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-align-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/scroll-snap-align-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-align-valid.html) | Pass | 8 / 8 | CFS |  |  |
 | [`parsing/scroll-snap-stop-before.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-stop-before.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | `scroll-snap-stop: before` is not in the grammar of the specification (`normal \| always`, https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-stop); fails in every browser |
-| [`parsing/scroll-snap-stop-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-stop-computed.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/scroll-snap-stop-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-stop-invalid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/scroll-snap-stop-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-stop-valid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/scroll-snap-type-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-type-computed.html) | Pass | 8 / 8 | C F S |  |  |
-| [`parsing/scroll-snap-type-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-type-invalid.html) | Pass | 16 / 16 | C F S |  |  |
+| [`parsing/scroll-snap-stop-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-stop-computed.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/scroll-snap-stop-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-stop-invalid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/scroll-snap-stop-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-stop-valid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/scroll-snap-type-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-type-computed.html) | Pass | 8 / 8 | CFS |  |  |
+| [`parsing/scroll-snap-type-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-type-invalid.html) | Pass | 16 / 16 | CFS |  |  |
 | [`parsing/scroll-snap-type-pair.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-type-pair.html) | Pass | 3 / 3 | C |  |  |
-| [`parsing/scroll-snap-type-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-type-valid.html) | Pass | 11 / 11 | C F S |  |  |
-| [`resnap-on-layout-is-immediate.html`](https://wpt.fyi/results/css/css-scroll-snap/resnap-on-layout-is-immediate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`resnap-on-layout-smooth-is-immediate.html`](https://wpt.fyi/results/css/css-scroll-snap/resnap-on-layout-smooth-is-immediate.html) | Pass | 1 / 1 | C S |  |  |
-| [`resnap-on-snap-alignment-change-smooth-advanced.html`](https://wpt.fyi/results/css/css-scroll-snap/resnap-on-snap-alignment-change-smooth-advanced.html) | Pass | 2 / 2 | C F |  |  |
-| [`resnap-on-snap-alignment-change-smooth-root.html`](https://wpt.fyi/results/css/css-scroll-snap/resnap-on-snap-alignment-change-smooth-root.html) | Pass | 1 / 1 | C F |  |  |
-| [`resnap-on-snap-alignment-change-smooth.html`](https://wpt.fyi/results/css/css-scroll-snap/resnap-on-snap-alignment-change-smooth.html) | Pass | 3 / 3 | C F |  |  |
-| [`resnap-on-snap-alignment-change.html`](https://wpt.fyi/results/css/css-scroll-snap/resnap-on-snap-alignment-change.html) | Pass | 1 / 1 | C F S |  |  |
+| [`parsing/scroll-snap-type-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/parsing/scroll-snap-type-valid.html) | Pass | 11 / 11 | CFS |  |  |
+| [`resnap-on-layout-is-immediate.html`](https://wpt.fyi/results/css/css-scroll-snap/resnap-on-layout-is-immediate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`resnap-on-layout-smooth-is-immediate.html`](https://wpt.fyi/results/css/css-scroll-snap/resnap-on-layout-smooth-is-immediate.html) | Pass | 1 / 1 | CS |  |  |
+| [`resnap-on-snap-alignment-change-smooth-advanced.html`](https://wpt.fyi/results/css/css-scroll-snap/resnap-on-snap-alignment-change-smooth-advanced.html) | Pass | 2 / 2 | CF |  |  |
+| [`resnap-on-snap-alignment-change-smooth-root.html`](https://wpt.fyi/results/css/css-scroll-snap/resnap-on-snap-alignment-change-smooth-root.html) | Pass | 1 / 1 | CF |  |  |
+| [`resnap-on-snap-alignment-change-smooth.html`](https://wpt.fyi/results/css/css-scroll-snap/resnap-on-snap-alignment-change-smooth.html) | Pass | 3 / 3 | CF |  |  |
+| [`resnap-on-snap-alignment-change.html`](https://wpt.fyi/results/css/css-scroll-snap/resnap-on-snap-alignment-change.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scroll-initial-target/parsing/scroll-initial-target-computed.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/parsing/scroll-initial-target-computed.html) | Pass | 2 / 2 | C |  |  |
-| [`scroll-initial-target/parsing/scroll-initial-target-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/parsing/scroll-initial-target-invalid.html) | Pass | 5 / 5 | C F S |  |  |
+| [`scroll-initial-target/parsing/scroll-initial-target-invalid.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/parsing/scroll-initial-target-invalid.html) | Pass | 5 / 5 | CFS |  |  |
 | [`scroll-initial-target/parsing/scroll-initial-target-valid.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/parsing/scroll-initial-target-valid.html) | Pass | 2 / 2 | C |  |  |
-| [`scroll-margin-editable.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-margin-editable.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-margin-focus.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-margin-focus.html) | Pass | 1 / 1 | C F |  |  |
+| [`scroll-margin-editable.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-margin-editable.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-margin-focus.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-margin-focus.html) | Pass | 1 / 1 | CF |  |  |
 | [`scroll-margin-overflow-ancestor.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-margin-overflow-ancestor.html) | Pass | 4 / 4 | C |  |  |
-| [`scroll-margin-visibility-check.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-margin-visibility-check.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-margin.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-margin.html) | Pass | 2 / 2 | C F S |  |  |
-| [`scroll-on-large-element-not-covering-snapport.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-on-large-element-not-covering-snapport.html) | Pass | 1 / 1 | C F |  |  |
-| [`scroll-padding-and-margin.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-padding-and-margin.html) | Pass | 2 / 2 | C F S |  |  |
-| [`scroll-padding-focus.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-padding-focus.html) | Pass | 2 / 2 | C F S |  |  |
-| [`scroll-padding-percentage.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-padding-percentage.html) | Pass | 2 / 2 | C F S |  |  |
-| [`scroll-padding.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-padding.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroll-margin-visibility-check.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-margin-visibility-check.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-margin.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-margin.html) | Pass | 2 / 2 | CFS |  |  |
+| [`scroll-on-large-element-not-covering-snapport.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-on-large-element-not-covering-snapport.html) | Pass | 1 / 1 | CF |  |  |
+| [`scroll-padding-and-margin.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-padding-and-margin.html) | Pass | 2 / 2 | CFS |  |  |
+| [`scroll-padding-focus.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-padding-focus.html) | Pass | 2 / 2 | CFS |  |  |
+| [`scroll-padding-percentage.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-padding-percentage.html) | Pass | 2 / 2 | CFS |  |  |
+| [`scroll-padding.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-padding.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scroll-snap-nested-snap-area-layout-changed.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-nested-snap-area-layout-changed.html) | Pass | 2 / 2 | C |  |  |
-| [`scroll-snap-stop-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-stop-001.html) | Pass | 4 / 4 | C F S |  |  |
+| [`scroll-snap-stop-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-stop-001.html) | Pass | 4 / 4 | CFS |  |  |
 | [`scroll-snap-stop-002-nested.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-stop-002-nested.html) | Pass | 1 / 1 | C |  |  |
-| [`scroll-snap-stop-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-stop-002.html) | Pass | 6 / 6 | C F S |  |  |
-| [`scroll-snap-stop-change.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-stop-change.html) | Pass | 2 / 2 | C F S |  |  |
-| [`scroll-snap-type-change.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-type-change.html) | Pass | 2 / 2 | C F S |  |  |
-| [`scroll-snap-type-on-root-element.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-type-on-root-element.html) | Pass | 3 / 3 | C F S |  |  |
+| [`scroll-snap-stop-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-stop-002.html) | Pass | 6 / 6 | CFS |  |  |
+| [`scroll-snap-stop-change.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-stop-change.html) | Pass | 2 / 2 | CFS |  |  |
+| [`scroll-snap-type-change.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-type-change.html) | Pass | 2 / 2 | CFS |  |  |
+| [`scroll-snap-type-on-root-element.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-type-on-root-element.html) | Pass | 3 / 3 | CFS |  |  |
 | [`scroll-snap-type-pair-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-type-pair-001.html) | Pass | 1 / 1 | C |  |  |
 | [`scroll-snap-type-pair-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-type-pair-002.html) | Pass | 1 / 1 | C |  |  |
 | [`scroll-snap-type-pair-003.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-type-pair-003.html) | Pass | 1 / 1 | C |  |  |
@@ -103,13 +103,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scroll-snap-type-pair-005.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-type-pair-005.html) | Pass | 1 / 1 | C |  |  |
 | [`scroll-snap-type-pair-006.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-type-pair-006.html) | Pass | 1 / 1 | C |  |  |
 | [`scroll-snap-type-pair-007.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-type-pair-007.html) | Pass | 1 / 1 | C |  |  |
-| [`scroll-snap-type.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-type.html) | Pass | 4 / 4 | C F S |  |  |
-| [`scroll-target-margin-005.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-margin-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-margin-006.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-margin-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scrollTo-scrollBy-snaps.html`](https://wpt.fyi/results/css/css-scroll-snap/scrollTo-scrollBy-snaps.html) | Pass | 40 / 40 | C F S |  |  |
-| [`selection-target.html`](https://wpt.fyi/results/css/css-scroll-snap/selection-target.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroll-snap-type.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-type.html) | Pass | 4 / 4 | CFS |  |  |
+| [`scroll-target-margin-005.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-margin-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-margin-006.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-margin-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scrollTo-scrollBy-snaps.html`](https://wpt.fyi/results/css/css-scroll-snap/scrollTo-scrollBy-snaps.html) | Pass | 40 / 40 | CFS |  |  |
+| [`selection-target.html`](https://wpt.fyi/results/css/css-scroll-snap/selection-target.html) | Pass | 1 / 1 | CFS |  |  |
 | [`single-axis-001.html`](https://wpt.fyi/results/css/css-scroll-snap/single-axis-001.html) | Pass | 2 / 2 | C |  |  |
-| [`single-axis-002.html`](https://wpt.fyi/results/css/css-scroll-snap/single-axis-002.html) | Pass | 2 / 2 | C F S |  |  |
+| [`single-axis-002.html`](https://wpt.fyi/results/css/css-scroll-snap/single-axis-002.html) | Pass | 2 / 2 | CFS |  |  |
 | [`single-axis-003.html`](https://wpt.fyi/results/css/css-scroll-snap/single-axis-003.html) | Pass | 1 / 1 | C |  |  |
 | [`single-axis-004.html`](https://wpt.fyi/results/css/css-scroll-snap/single-axis-004.html) | Pass | 2 / 2 | C |  |  |
 | [`single-axis-005.html`](https://wpt.fyi/results/css/css-scroll-snap/single-axis-005.html) | Pass | 2 / 2 | C |  |  |
@@ -117,79 +117,79 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`single-axis-007.html`](https://wpt.fyi/results/css/css-scroll-snap/single-axis-007.html) | Pass | 1 / 1 | C |  |  |
 | [`single-axis-008.html`](https://wpt.fyi/results/css/css-scroll-snap/single-axis-008.html) | Pass | 2 / 2 | C |  |  |
 | [`single-axis-009.html`](https://wpt.fyi/results/css/css-scroll-snap/single-axis-009.html) | Pass | 1 / 1 | C |  |  |
-| [`smooth-anchor-scroll-in-snap-container.html`](https://wpt.fyi/results/css/css-scroll-snap/smooth-anchor-scroll-in-snap-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-initial-layout/initial-snap-matches-scroll.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-initial-layout/initial-snap-matches-scroll.html) | Pass | 1 / 1 | C F |  |  |
-| [`snap-after-relayout/adding-only-snap-area.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/adding-only-snap-area.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/adding-snap-area-while-snapped.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/adding-snap-area-while-snapped.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/changing-scroll-snap-align-nested.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/changing-scroll-snap-align-nested.html) | Pass | 2 / 2 | C S |  |  |
-| [`snap-after-relayout/changing-scroll-snap-align.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/changing-scroll-snap-align.html) | Pass | 3 / 3 | C F S |  |  |
-| [`snap-after-relayout/changing-scroll-snap-type-on-root-element.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/changing-scroll-snap-type-on-root-element.html) | Pass | 3 / 3 | C F S |  |  |
-| [`snap-after-relayout/changing-scroll-snap-type.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/changing-scroll-snap-type.html) | Pass | 3 / 3 | C F S |  |  |
-| [`snap-after-relayout/focus-element-no-snap.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/focus-element-no-snap.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/layout-follows-focused-targeted-block.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/layout-follows-focused-targeted-block.html) | Fail | 1 / 4 | C F | NOT IMPLEMENTED | a scroll container without `tabindex` is not focusable (the keyboard-focusable scroll containers of the browsers) |
-| [`snap-after-relayout/move-current-target.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/move-current-target.html) | Pass | 4 / 4 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/common-to-both-axes-supercedes-first-in-tree-order.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/common-to-both-axes-supercedes-first-in-tree-order.html) | Pass | 10 / 10 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/nested-supercedes-common-to-both-axes.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/nested-supercedes-common-to-both-axes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/prefer-common-to-both-axes.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-common-to-both-axes.html) | Pass | 2 / 2 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/prefer-first-in-flat-tree-order.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-first-in-flat-tree-order.html) | Pass | 1 / 1 | C F |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/prefer-first-in-tree-order.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-first-in-tree-order.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/prefer-focused-element-scaled-ancestor.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-focused-element-scaled-ancestor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/prefer-focused-element.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-focused-element.html) | Pass | 3 / 3 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/prefer-focused-nested-containers.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-focused-nested-containers.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/prefer-inner-target.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-inner-target.html) | Pass | 2 / 2 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/prefer-snap-target-containing-focused-element.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-snap-target-containing-focused-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/prefer-targeted-element-both-axes.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-targeted-element-both-axes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/prefer-targeted-element-main-frame.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-targeted-element-main-frame.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/prefer-targeted-element-positioned.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-targeted-element-positioned.html) | Pass | 5 / 5 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/prefer-targeted-element.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-targeted-element.html) | Pass | 9 / 9 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/prefer-tree-order-over-geometric-containment.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-tree-order-over-geometric-containment.html) | Pass | 1 / 1 | C F |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/re-snap-focused-target-after-scrollBy.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/re-snap-focused-target-after-scrollBy.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/multiple-aligned-targets/re-snap-per-axis-target.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/re-snap-per-axis-target.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/not-resnap-outside-proximity-threshold.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/not-resnap-outside-proximity-threshold.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/remove-current-target.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/remove-current-target.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/resnap-equidistant-snap-positions.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/resnap-equidistant-snap-positions.html) | Pass | 3 / 3 | C F |  |  |
-| [`snap-after-relayout/resnap-on-oveflow-hidden-container.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/resnap-on-oveflow-hidden-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/resnap-on-overflowing-snap-area.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/resnap-on-overflowing-snap-area.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/resnap-on-reconstructing-frame.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/resnap-on-reconstructing-frame.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/resnap-to-focused.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/resnap-to-focused.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/snap-to-different-targets.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/snap-to-different-targets.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/two-consecutive-resnaps-align-end.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/two-consecutive-resnaps-align-end.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-relayout/two-consecutive-resnaps.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/two-consecutive-resnaps.html) | Pass | 1 / 1 | C F S |  |  |
+| [`smooth-anchor-scroll-in-snap-container.html`](https://wpt.fyi/results/css/css-scroll-snap/smooth-anchor-scroll-in-snap-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-initial-layout/initial-snap-matches-scroll.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-initial-layout/initial-snap-matches-scroll.html) | Pass | 1 / 1 | CF |  |  |
+| [`snap-after-relayout/adding-only-snap-area.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/adding-only-snap-area.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/adding-snap-area-while-snapped.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/adding-snap-area-while-snapped.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/changing-scroll-snap-align-nested.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/changing-scroll-snap-align-nested.html) | Pass | 2 / 2 | CS |  |  |
+| [`snap-after-relayout/changing-scroll-snap-align.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/changing-scroll-snap-align.html) | Pass | 3 / 3 | CFS |  |  |
+| [`snap-after-relayout/changing-scroll-snap-type-on-root-element.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/changing-scroll-snap-type-on-root-element.html) | Pass | 3 / 3 | CFS |  |  |
+| [`snap-after-relayout/changing-scroll-snap-type.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/changing-scroll-snap-type.html) | Pass | 3 / 3 | CFS |  |  |
+| [`snap-after-relayout/focus-element-no-snap.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/focus-element-no-snap.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/layout-follows-focused-targeted-block.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/layout-follows-focused-targeted-block.html) | Fail | 1 / 4 | CF | NOT IMPLEMENTED | a scroll container without `tabindex` is not focusable (the keyboard-focusable scroll containers of the browsers) |
+| [`snap-after-relayout/move-current-target.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/move-current-target.html) | Pass | 4 / 4 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/common-to-both-axes-supercedes-first-in-tree-order.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/common-to-both-axes-supercedes-first-in-tree-order.html) | Pass | 10 / 10 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/nested-supercedes-common-to-both-axes.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/nested-supercedes-common-to-both-axes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/prefer-common-to-both-axes.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-common-to-both-axes.html) | Pass | 2 / 2 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/prefer-first-in-flat-tree-order.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-first-in-flat-tree-order.html) | Pass | 1 / 1 | CF |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/prefer-first-in-tree-order.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-first-in-tree-order.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/prefer-focused-element-scaled-ancestor.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-focused-element-scaled-ancestor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/prefer-focused-element.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-focused-element.html) | Pass | 3 / 3 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/prefer-focused-nested-containers.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-focused-nested-containers.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/prefer-inner-target.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-inner-target.html) | Pass | 2 / 2 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/prefer-snap-target-containing-focused-element.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-snap-target-containing-focused-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/prefer-targeted-element-both-axes.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-targeted-element-both-axes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/prefer-targeted-element-main-frame.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-targeted-element-main-frame.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/prefer-targeted-element-positioned.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-targeted-element-positioned.html) | Pass | 5 / 5 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/prefer-targeted-element.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-targeted-element.html) | Pass | 9 / 9 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/prefer-tree-order-over-geometric-containment.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-tree-order-over-geometric-containment.html) | Pass | 1 / 1 | CF |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/re-snap-focused-target-after-scrollBy.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/re-snap-focused-target-after-scrollBy.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/multiple-aligned-targets/re-snap-per-axis-target.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/re-snap-per-axis-target.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/not-resnap-outside-proximity-threshold.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/not-resnap-outside-proximity-threshold.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/remove-current-target.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/remove-current-target.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/resnap-equidistant-snap-positions.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/resnap-equidistant-snap-positions.html) | Pass | 3 / 3 | CF |  |  |
+| [`snap-after-relayout/resnap-on-oveflow-hidden-container.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/resnap-on-oveflow-hidden-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/resnap-on-overflowing-snap-area.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/resnap-on-overflowing-snap-area.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/resnap-on-reconstructing-frame.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/resnap-on-reconstructing-frame.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/resnap-to-focused.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/resnap-to-focused.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/snap-to-different-targets.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/snap-to-different-targets.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/two-consecutive-resnaps-align-end.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/two-consecutive-resnaps-align-end.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-relayout/two-consecutive-resnaps.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/two-consecutive-resnaps.html) | Pass | 1 / 1 | CFS |  |  |
 | [`snap-after-style-change-respects-scroll-behavior.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-style-change-respects-scroll-behavior.html) | Pass | 1 / 1 | C |  |  |
-| [`snap-area-capturing-add-scroll-container.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-area-capturing-add-scroll-container.html) | Pass | 2 / 2 | C F S |  |  |
-| [`snap-area-capturing-remove-scroll-container.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-area-capturing-remove-scroll-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-area-clipped-by-ancestor.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-area-clipped-by-ancestor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-at-user-scroll-end.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-at-user-scroll-end.html) | Pass | 1 / 1 | C F S |  |  |
+| [`snap-area-capturing-add-scroll-container.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-area-capturing-add-scroll-container.html) | Pass | 2 / 2 | CFS |  |  |
+| [`snap-area-capturing-remove-scroll-container.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-area-capturing-remove-scroll-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-area-clipped-by-ancestor.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-area-clipped-by-ancestor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-at-user-scroll-end.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-at-user-scroll-end.html) | Pass | 1 / 1 | CFS |  |  |
 | [`snap-events/scrollsnapchange/scrollsnapchange-same-targets-after-layout-changed.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchange/scrollsnapchange-same-targets-after-layout-changed.html) | Pass | 2 / 2 | C |  |  |
 | [`snap-events/scrollsnapchange/scrollsnapchange-scroll-snap-type-change.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchange/scrollsnapchange-scroll-snap-type-change.html) | Pass | 1 / 1 | C |  |  |
 | [`snap-events/snap-events-with-shadow-dom.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/snap-events-with-shadow-dom.html) | Pass | 2 / 2 | C |  |  |
 | [`snap-events/snapevents-at-document-bubble-to-window.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/snapevents-at-document-bubble-to-window.html) | Pass | 2 / 2 | C |  |  |
 | [`snap-fling-in-large-area.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-fling-in-large-area.html) | Pass | 1 / 1 | C |  |  |
 | [`snap-fling-past-furthest-area.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-fling-past-furthest-area.html) | Pass | 1 / 1 | C |  |  |
-| [`snap-inline-block.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-inline-block.html) | Pass | 8 / 8 | C F S |  |  |
-| [`snap-intended-direction.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-intended-direction.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-into-covering-area.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-into-covering-area.html) | Pass | 1 / 1 | C F |  |  |
-| [`snap-on-focus.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-on-focus.html) | Pass | 1 / 1 | C F S |  |  |
+| [`snap-inline-block.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-inline-block.html) | Pass | 8 / 8 | CFS |  |  |
+| [`snap-intended-direction.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-intended-direction.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-into-covering-area.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-into-covering-area.html) | Pass | 1 / 1 | CF |  |  |
+| [`snap-on-focus.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-on-focus.html) | Pass | 1 / 1 | CFS |  |  |
 | [`snap-to-column-scroll-origin.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-column-scroll-origin.html) | Pass | 4 / 4 | C |  |  |
-| [`snap-to-combination-of-two-elements-1.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-combination-of-two-elements-1.html) | Pass | 1 / 1 | C F S |  |  |
+| [`snap-to-combination-of-two-elements-1.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-combination-of-two-elements-1.html) | Pass | 1 / 1 | CFS |  |  |
 | [`snap-to-combination-of-two-elements-2.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-combination-of-two-elements-2.html) | Pass | 1 / 1 | F |  |  |
-| [`snap-to-empty-sized-element.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-empty-sized-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-to-transformed-target.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-transformed-target.html) | Pass | 3 / 3 | C F S |  |  |
-| [`snap-to-visible-areas-both-pseudo.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-both-pseudo.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-to-visible-areas-both.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-both.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-to-visible-areas-margin-both.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-margin-both.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-to-visible-areas-margin-x-axis.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-margin-x-axis.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-to-visible-areas-margin-y-axis.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-margin-y-axis.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-to-visible-areas-unreachable.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-unreachable.html) | Pass | 4 / 4 | C S |  |  |
-| [`snap-to-visible-areas-x-axis.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-x-axis.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-to-visible-areas-y-axis.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-y-axis.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-to-zero-height-interior-area.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-zero-height-interior-area.html) | Pass | 3 / 3 | C F S |  |  |
+| [`snap-to-empty-sized-element.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-empty-sized-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-to-transformed-target.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-transformed-target.html) | Pass | 3 / 3 | CFS |  |  |
+| [`snap-to-visible-areas-both-pseudo.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-both-pseudo.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-to-visible-areas-both.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-both.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-to-visible-areas-margin-both.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-margin-both.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-to-visible-areas-margin-x-axis.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-margin-x-axis.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-to-visible-areas-margin-y-axis.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-margin-y-axis.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-to-visible-areas-unreachable.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-unreachable.html) | Pass | 4 / 4 | CS |  |  |
+| [`snap-to-visible-areas-x-axis.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-x-axis.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-to-visible-areas-y-axis.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-visible-areas-y-axis.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-to-zero-height-interior-area.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-to-zero-height-interior-area.html) | Pass | 3 / 3 | CFS |  |  |
 | [`snapevent-constructor.html`](https://wpt.fyi/results/css/css-scroll-snap/snapevent-constructor.html) | Pass | 4 / 4 | C |  |  |
-| [`unreachable-snap-positions-001.html`](https://wpt.fyi/results/css/css-scroll-snap/unreachable-snap-positions-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`unreachable-snap-positions-002.html`](https://wpt.fyi/results/css/css-scroll-snap/unreachable-snap-positions-002.html) | Pass | 4 / 4 | C F S |  |  |
-| [`unreachable-snap-positions-003.html`](https://wpt.fyi/results/css/css-scroll-snap/unreachable-snap-positions-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`unreachable-snap-positions-004.html`](https://wpt.fyi/results/css/css-scroll-snap/unreachable-snap-positions-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`unrelated-gesture-scroll-during-snap.html`](https://wpt.fyi/results/css/css-scroll-snap/unrelated-gesture-scroll-during-snap.html) | Pass | 2 / 2 | C F S |  |  |
+| [`unreachable-snap-positions-001.html`](https://wpt.fyi/results/css/css-scroll-snap/unreachable-snap-positions-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`unreachable-snap-positions-002.html`](https://wpt.fyi/results/css/css-scroll-snap/unreachable-snap-positions-002.html) | Pass | 4 / 4 | CFS |  |  |
+| [`unreachable-snap-positions-003.html`](https://wpt.fyi/results/css/css-scroll-snap/unreachable-snap-positions-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`unreachable-snap-positions-004.html`](https://wpt.fyi/results/css/css-scroll-snap/unreachable-snap-positions-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`unrelated-gesture-scroll-during-snap.html`](https://wpt.fyi/results/css/css-scroll-snap/unrelated-gesture-scroll-during-snap.html) | Pass | 2 / 2 | CFS |  |  |
 
 ## Tentative tests
 
@@ -203,21 +203,21 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scroll-initial-target/scroll-initial-target-shadow-dom.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/scroll-initial-target-shadow-dom.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`scroll-initial-target/scroll-initial-target-span.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/scroll-initial-target-span.tentative.html) | Fail | 0 / 1 | C | TEST BUG | compares the `scrollTop` of the scroller with the `offsetTop` of the target, which is rounded to an integer: the target is 127.5px down (after a spacer of 150% of the 85px scrollport) and the scroller is scrolled to 127.5px, `offsetTop` is 128; passes in Chrome only, whose scroll positions are snapped to whole pixels |
 | [`scroll-initial-target/scroll-initial-target-with-anchor-navigation.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-anchor-navigation.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`scroll-initial-target/scroll-initial-target-with-hash-fragment-navigation.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-hash-fragment-navigation.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroll-initial-target/scroll-initial-target-with-hash-fragment-navigation.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-hash-fragment-navigation.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scroll-initial-target/scroll-initial-target-with-scroll-snap.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-scroll-snap.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`scroll-initial-target/scroll-initial-target-with-scroll-start-root.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-scroll-start-root.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`scroll-initial-target/scroll-initial-target-with-scroll-start.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-scroll-start.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`scroll-initial-target/scroll-initial-target-with-text-fragment-navigation.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-text-fragment-navigation.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroll-initial-target/scroll-initial-target-with-text-fragment-navigation.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-text-fragment-navigation.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scroll-initial-target/scroll-initial-target-with-user-programmatic-scroll.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-user-programmatic-scroll.tentative.html) | Pass | 2 / 2 | C |  |  |
 | [`scroll-initial-target/scroll-initial-target.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/scroll-initial-target.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`snap-after-relayout/instant-resnap-to-target.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/instant-resnap-to-target.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`snap-after-relayout/instant-resnap-to-target.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/instant-resnap-to-target.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`snap-events/scrollsnapchange/scrollsnapchange-after-layout-change.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchange/scrollsnapchange-after-layout-change.tentative.html) | Pass | 4 / 4 | C |  |  |
-| [`snap-events/scrollsnapchange/scrollsnapchange-on-interrupted-scroll.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchange/scrollsnapchange-on-interrupted-scroll.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`snap-events/scrollsnapchange/scrollsnapchange-on-interrupted-scroll.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchange/scrollsnapchange-on-interrupted-scroll.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`snap-events/scrollsnapchange/scrollsnapchange-on-programmatic-root-scroll.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchange/scrollsnapchange-on-programmatic-root-scroll.tentative.html) | Pass | 3 / 3 | C |  |  |
 | [`snap-events/scrollsnapchange/scrollsnapchange-on-programmatic-scroll.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchange/scrollsnapchange-on-programmatic-scroll.tentative.html) | Pass | 3 / 3 | C |  |  |
 | [`snap-events/scrollsnapchange/scrollsnapchange-on-user-root-scroll.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchange/scrollsnapchange-on-user-root-scroll.tentative.html) | Pass | 6 / 6 | C |  |  |
 | [`snap-events/scrollsnapchange/scrollsnapchange-on-user-scroll.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchange/scrollsnapchange-on-user-scroll.tentative.html) | Pass | 6 / 6 | C |  |  |
-| [`snap-events/scrollsnapchange/scrollsnapchange-scrolling-non-snapping-axis.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchange/scrollsnapchange-scrolling-non-snapping-axis.tentative.html) | Pass | 2 / 2 | C F |  |  |
+| [`snap-events/scrollsnapchange/scrollsnapchange-scrolling-non-snapping-axis.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchange/scrollsnapchange-scrolling-non-snapping-axis.tentative.html) | Pass | 2 / 2 | CF |  |  |
 | [`snap-events/scrollsnapchange/scrollsnapchange-with-proximity-strictness.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchange/scrollsnapchange-with-proximity-strictness.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`snap-events/scrollsnapchanging/scrollsnapchanging-after-layout-change.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchanging/scrollsnapchanging-after-layout-change.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`snap-events/scrollsnapchanging/scrollsnapchanging-on-fast-scroll.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchanging/scrollsnapchanging-on-fast-scroll.tentative.html) | Pass | 1 / 1 | C |  |  |
@@ -233,37 +233,37 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`large-scroll-margin-001.html`](https://wpt.fyi/results/css/css-scroll-snap/large-scroll-margin-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-snap-root-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-root-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`scroll-snap-root-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-root-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`scroll-snap-root-003.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-root-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-align-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-001.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the optional use of the scroll snap alignment of the target (`scroll-snap-align: center`) by the scroll to the fragment when the scroll container has `scroll-snap-type: none` (test flagged `may`): the target is aligned at the start of the scrollport (with its `scroll-margin` and the `scroll-padding`), the green stripe is in the first quarter instead of the second one; only Firefox passes |
-| [`scroll-target-align-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-002.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the optional use of the scroll snap alignment of the target (`scroll-snap-align: center`) by `scrollIntoView()` when the scroll container has `scroll-snap-type: none` (test flagged `may`): the target is aligned at the start of the scrollport (with its `scroll-margin` and the `scroll-padding`), the green stripe is in the first quarter instead of the second one; only Firefox passes |
-| [`scroll-target-align-003.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-align-004.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-align-005.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-align-006.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-margin-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-margin-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-margin-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-margin-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-margin-003.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-margin-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-margin-004.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-margin-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-padding-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-padding-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-padding-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-padding-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-padding-003.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-padding-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-snap-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-snap-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-snap-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-snap-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-target-snap-003.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-snap-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-initial-layout/direction-rtl.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-initial-layout/direction-rtl.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-initial-layout/scroll-snap-initial-layout-000.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-initial-layout/scroll-snap-initial-layout-000.html) | Pass | 1 / 1 | C F S |  |  |
+| [`large-scroll-margin-001.html`](https://wpt.fyi/results/css/css-scroll-snap/large-scroll-margin-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-snap-root-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-root-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`scroll-snap-root-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-root-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`scroll-snap-root-003.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-root-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-align-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-001.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the optional use of the scroll snap alignment of the target (`scroll-snap-align: center`) by the scroll to the fragment when the scroll container has `scroll-snap-type: none` (test flagged `may`): the target is aligned at the start of the scrollport (with its `scroll-margin` and the `scroll-padding`), the green stripe is in the first quarter instead of the second one; only Firefox passes |
+| [`scroll-target-align-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-002.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the optional use of the scroll snap alignment of the target (`scroll-snap-align: center`) by `scrollIntoView()` when the scroll container has `scroll-snap-type: none` (test flagged `may`): the target is aligned at the start of the scrollport (with its `scroll-margin` and the `scroll-padding`), the green stripe is in the first quarter instead of the second one; only Firefox passes |
+| [`scroll-target-align-003.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-align-004.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-align-005.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-align-006.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-margin-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-margin-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-margin-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-margin-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-margin-003.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-margin-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-margin-004.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-margin-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-padding-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-padding-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-padding-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-padding-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-padding-003.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-padding-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-snap-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-snap-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-snap-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-snap-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-snap-003.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-snap-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-initial-layout/direction-rtl.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-initial-layout/direction-rtl.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-initial-layout/scroll-snap-initial-layout-000.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-initial-layout/scroll-snap-initial-layout-000.html) | Pass | 1 / 1 | CFS |  |  |
 | [`snap-after-initial-layout/scroll-snap-writing-mode-000.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-initial-layout/scroll-snap-writing-mode-000.html) | Pass | 1 / 1 | C |  |  |
-| [`snap-after-initial-layout/writing-mode-horizontal-tb.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-initial-layout/writing-mode-horizontal-tb.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-initial-layout/writing-mode-vertical-lr.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-initial-layout/writing-mode-vertical-lr.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snap-after-initial-layout/writing-mode-vertical-rl.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-initial-layout/writing-mode-vertical-rl.html) | Pass | 1 / 1 | C F S |  |  |
+| [`snap-after-initial-layout/writing-mode-horizontal-tb.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-initial-layout/writing-mode-horizontal-tb.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-initial-layout/writing-mode-vertical-lr.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-initial-layout/writing-mode-vertical-lr.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snap-after-initial-layout/writing-mode-vertical-rl.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-initial-layout/writing-mode-vertical-rl.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/br-as-overscroll-area.html`](https://wpt.fyi/results/css/css-scroll-snap/crashtests/br-as-overscroll-area.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/fractional-covering-area-crash.html`](https://wpt.fyi/results/css/css-scroll-snap/crashtests/fractional-covering-area-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-snap-stop-dynamic-crash.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-stop-dynamic-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/br-as-overscroll-area.html`](https://wpt.fyi/results/css/css-scroll-snap/crashtests/br-as-overscroll-area.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/fractional-covering-area-crash.html`](https://wpt.fyi/results/css/css-scroll-snap/crashtests/fractional-covering-area-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-snap-stop-dynamic-crash.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-stop-dynamic-crash.html) | Pass | 1 / 1 | CFS |  |  |

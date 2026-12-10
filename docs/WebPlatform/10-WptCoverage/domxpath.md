@@ -20,49 +20,49 @@ description: "The results of the web-platform-tests of domxpath, and why the tes
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`absolute-location-path-attribute-context.html`](https://wpt.fyi/results/domxpath/absolute-location-path-attribute-context.html) | Pass | 5 / 5 | S |  |  |
-| [`booleans.html`](https://wpt.fyi/results/domxpath/booleans.html) | Pass | 7 / 7 | C F S |  |  |
-| [`elements-are-parents-of-their-attributes.html`](https://wpt.fyi/results/domxpath/elements-are-parents-of-their-attributes.html) | Pass | 2 / 2 | C F S |  |  |
-| [`evaluate-non-node-set-result-type.html`](https://wpt.fyi/results/domxpath/evaluate-non-node-set-result-type.html) | Pass | 6 / 6 | C F S |  |  |
-| [`evaluator-constructor.html`](https://wpt.fyi/results/domxpath/evaluator-constructor.html) | Pass | 2 / 2 | C F S |  |  |
-| [`fn-concat.html`](https://wpt.fyi/results/domxpath/fn-concat.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fn-contains.html`](https://wpt.fyi/results/domxpath/fn-contains.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fn-id.html`](https://wpt.fyi/results/domxpath/fn-id.html) | Pass | 8 / 8 | C F S |  |  |
-| [`fn-lang.html`](https://wpt.fyi/results/domxpath/fn-lang.html) | Pass | 7 / 7 | C S |  |  |
-| [`fn-normalize-space.html`](https://wpt.fyi/results/domxpath/fn-normalize-space.html) | Pass | 2 / 2 | C F S |  |  |
-| [`fn-starts-with.html`](https://wpt.fyi/results/domxpath/fn-starts-with.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fn-substring-after.html`](https://wpt.fyi/results/domxpath/fn-substring-after.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fn-substring-before.html`](https://wpt.fyi/results/domxpath/fn-substring-before.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fn-substring.html`](https://wpt.fyi/results/domxpath/fn-substring.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fn-translate.html`](https://wpt.fyi/results/domxpath/fn-translate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fns-name-related.html`](https://wpt.fyi/results/domxpath/fns-name-related.html) | Pass | 6 / 6 | C F S |  |  |
-| [`lexical-structure.html`](https://wpt.fyi/results/domxpath/lexical-structure.html) | Pass | 2 / 2 | C F S |  |  |
-| [`node-set-tree-order.html`](https://wpt.fyi/results/domxpath/node-set-tree-order.html) | Pass | 1 / 1 | C F S |  |  |
-| [`node-sets.html`](https://wpt.fyi/results/domxpath/node-sets.html) | Pass | 1 / 1 | C F S |  |  |
-| [`numbers.html`](https://wpt.fyi/results/domxpath/numbers.html) | Pass | 5 / 5 | C F S |  |  |
-| [`predicates.html`](https://wpt.fyi/results/domxpath/predicates.html) | Pass | 1 / 1 | C F S |  |  |
-| [`resolver-callback-interface.html`](https://wpt.fyi/results/domxpath/resolver-callback-interface.html) | Pass | 10 / 10 | F S |  |  |
+| [`booleans.html`](https://wpt.fyi/results/domxpath/booleans.html) | Pass | 7 / 7 | CFS |  |  |
+| [`elements-are-parents-of-their-attributes.html`](https://wpt.fyi/results/domxpath/elements-are-parents-of-their-attributes.html) | Pass | 2 / 2 | CFS |  |  |
+| [`evaluate-non-node-set-result-type.html`](https://wpt.fyi/results/domxpath/evaluate-non-node-set-result-type.html) | Pass | 6 / 6 | CFS |  |  |
+| [`evaluator-constructor.html`](https://wpt.fyi/results/domxpath/evaluator-constructor.html) | Pass | 2 / 2 | CFS |  |  |
+| [`fn-concat.html`](https://wpt.fyi/results/domxpath/fn-concat.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fn-contains.html`](https://wpt.fyi/results/domxpath/fn-contains.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fn-id.html`](https://wpt.fyi/results/domxpath/fn-id.html) | Pass | 8 / 8 | CFS |  |  |
+| [`fn-lang.html`](https://wpt.fyi/results/domxpath/fn-lang.html) | Pass | 7 / 7 | CS |  |  |
+| [`fn-normalize-space.html`](https://wpt.fyi/results/domxpath/fn-normalize-space.html) | Pass | 2 / 2 | CFS |  |  |
+| [`fn-starts-with.html`](https://wpt.fyi/results/domxpath/fn-starts-with.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fn-substring-after.html`](https://wpt.fyi/results/domxpath/fn-substring-after.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fn-substring-before.html`](https://wpt.fyi/results/domxpath/fn-substring-before.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fn-substring.html`](https://wpt.fyi/results/domxpath/fn-substring.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fn-translate.html`](https://wpt.fyi/results/domxpath/fn-translate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fns-name-related.html`](https://wpt.fyi/results/domxpath/fns-name-related.html) | Pass | 6 / 6 | CFS |  |  |
+| [`lexical-structure.html`](https://wpt.fyi/results/domxpath/lexical-structure.html) | Pass | 2 / 2 | CFS |  |  |
+| [`node-set-tree-order.html`](https://wpt.fyi/results/domxpath/node-set-tree-order.html) | Pass | 1 / 1 | CFS |  |  |
+| [`node-sets.html`](https://wpt.fyi/results/domxpath/node-sets.html) | Pass | 1 / 1 | CFS |  |  |
+| [`numbers.html`](https://wpt.fyi/results/domxpath/numbers.html) | Pass | 5 / 5 | CFS |  |  |
+| [`predicates.html`](https://wpt.fyi/results/domxpath/predicates.html) | Pass | 1 / 1 | CFS |  |  |
+| [`resolver-callback-interface.html`](https://wpt.fyi/results/domxpath/resolver-callback-interface.html) | Pass | 10 / 10 | FS |  |  |
 | [`resolver-non-string-result.html`](https://wpt.fyi/results/domxpath/resolver-non-string-result.html) | Pass | 6 / 6 | F |  |  |
-| [`result-iterateNext.html`](https://wpt.fyi/results/domxpath/result-iterateNext.html) | Pass | 7 / 7 | C F S |  |  |
-| [`text-html-attributes.html`](https://wpt.fyi/results/domxpath/text-html-attributes.html) | Pass | 15 / 15 | C S |  |  |
-| [`text-html-elements.html`](https://wpt.fyi/results/domxpath/text-html-elements.html) | Pass | 11 / 11 | C F S |  |  |
-| [`xml_xpath_runner.html`](https://wpt.fyi/results/domxpath/xml_xpath_runner.html) | Pass | 1,024 / 1,024 | C F S |  |  |
-| [`xpath-shadow-dom.html`](https://wpt.fyi/results/domxpath/xpath-shadow-dom.html) | Pass | 2 / 2 | C F S |  |  |
-| [`xpathevaluatorbase-creatensresolver.html`](https://wpt.fyi/results/domxpath/xpathevaluatorbase-creatensresolver.html) | Pass | 4 / 4 | C F S |  |  |
+| [`result-iterateNext.html`](https://wpt.fyi/results/domxpath/result-iterateNext.html) | Pass | 7 / 7 | CFS |  |  |
+| [`text-html-attributes.html`](https://wpt.fyi/results/domxpath/text-html-attributes.html) | Pass | 15 / 15 | CS |  |  |
+| [`text-html-elements.html`](https://wpt.fyi/results/domxpath/text-html-elements.html) | Pass | 11 / 11 | CFS |  |  |
+| [`xml_xpath_runner.html`](https://wpt.fyi/results/domxpath/xml_xpath_runner.html) | Pass | 1,024 / 1,024 | CFS |  |  |
+| [`xpath-shadow-dom.html`](https://wpt.fyi/results/domxpath/xpath-shadow-dom.html) | Pass | 2 / 2 | CFS |  |  |
+| [`xpathevaluatorbase-creatensresolver.html`](https://wpt.fyi/results/domxpath/xpathevaluatorbase-creatensresolver.html) | Pass | 4 / 4 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`document.tentative.html`](https://wpt.fyi/results/domxpath/document.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`evaluator-cross-realm.tentative.html`](https://wpt.fyi/results/domxpath/evaluator-cross-realm.tentative.html) | Pass | 4 / 4 | C F S |  |  |
-| [`evaluator-different-document.tentative.html`](https://wpt.fyi/results/domxpath/evaluator-different-document.tentative.html) | Pass | 8 / 8 | C S |  |  |
-| [`expression-cross-realm.tentative.html`](https://wpt.fyi/results/domxpath/expression-cross-realm.tentative.html) | Pass | 4 / 4 | C S |  |  |
-| [`expression-different-document.tentative.html`](https://wpt.fyi/results/domxpath/expression-different-document.tentative.html) | Pass | 8 / 8 | C S |  |  |
+| [`document.tentative.html`](https://wpt.fyi/results/domxpath/document.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`evaluator-cross-realm.tentative.html`](https://wpt.fyi/results/domxpath/evaluator-cross-realm.tentative.html) | Pass | 4 / 4 | CFS |  |  |
+| [`evaluator-different-document.tentative.html`](https://wpt.fyi/results/domxpath/evaluator-different-document.tentative.html) | Pass | 8 / 8 | CS |  |  |
+| [`expression-cross-realm.tentative.html`](https://wpt.fyi/results/domxpath/expression-cross-realm.tentative.html) | Pass | 4 / 4 | CS |  |  |
+| [`expression-different-document.tentative.html`](https://wpt.fyi/results/domxpath/expression-different-document.tentative.html) | Pass | 8 / 8 | CS |  |  |
 | [`resolver-callback-interface-cross-realm.tentative.html`](https://wpt.fyi/results/domxpath/resolver-callback-interface-cross-realm.tentative.html) | Pass | 5 / 5 | none |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`variables-in-expression-crash.html`](https://wpt.fyi/results/domxpath/variables-in-expression-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`xpath-evaluate-crash.html`](https://wpt.fyi/results/domxpath/xpath-evaluate-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`variables-in-expression-crash.html`](https://wpt.fyi/results/domxpath/variables-in-expression-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`xpath-evaluate-crash.html`](https://wpt.fyi/results/domxpath/xpath-evaluate-crash.html) | Pass | 1 / 1 | CFS |  |  |

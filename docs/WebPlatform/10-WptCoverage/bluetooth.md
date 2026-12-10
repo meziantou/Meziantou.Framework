@@ -75,7 +75,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`bidi/idl/idl-BluetoothDevice.https.window.js`](https://wpt.fyi/results/bluetooth/bidi/idl/idl-BluetoothDevice.https.window.js) | Pass | 2 / 2 | C |  |  |
 | [`bidi/idl/idl-BluetoothUUID.window.js`](https://wpt.fyi/results/bluetooth/bidi/idl/idl-BluetoothUUID.window.js) | Pass | 14 / 14 | C |  |  |
 | [`bidi/idl/idl-NavigatorBluetooth.https.window.js`](https://wpt.fyi/results/bluetooth/bidi/idl/idl-NavigatorBluetooth.https.window.js) | Pass | 2 / 2 | C |  |  |
-| [`bidi/idl/idl-NavigatorBluetooth.window.js`](https://wpt.fyi/results/bluetooth/bidi/idl/idl-NavigatorBluetooth.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`bidi/idl/idl-NavigatorBluetooth.window.js`](https://wpt.fyi/results/bluetooth/bidi/idl/idl-NavigatorBluetooth.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`bidi/requestDevice/acceptAllDevices/device-with-empty-name.https.window.js`](https://wpt.fyi/results/bluetooth/bidi/requestDevice/acceptAllDevices/device-with-empty-name.https.window.js) | Pass | 1 / 1 | C |  |  |
 | [`bidi/requestDevice/acceptAllDevices/device-with-name.https.window.js`](https://wpt.fyi/results/bluetooth/bidi/requestDevice/acceptAllDevices/device-with-name.https.window.js) | Pass | 1 / 1 | C |  |  |
 | [`bidi/requestDevice/acceptAllDevices/optional-services-missing.https.window.js`](https://wpt.fyi/results/bluetooth/bidi/requestDevice/acceptAllDevices/optional-services-missing.https.window.js) | Pass | 1 / 1 | C |  |  |

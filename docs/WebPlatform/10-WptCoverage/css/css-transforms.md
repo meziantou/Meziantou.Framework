@@ -26,956 +26,956 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`2d-rotate-js.html`](https://wpt.fyi/results/css/css-transforms/2d-rotate-js.html) | Pass | 1 / 1 | C F S |  |  |
-| [`2d-transform-inline-js.html`](https://wpt.fyi/results/css/css-transforms/2d-transform-inline-js.html) | Pass | 1 / 1 | C F S |  |  |
-| [`3d-point-mapping-2-transforminterop.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-2-transforminterop.html) | Pass | 12 / 12 | C S |  |  |
-| [`3d-point-mapping-3.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`3d-point-mapping-4.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-4.html) | Pass | 2 / 2 | C F S |  |  |
-| [`3d-point-mapping-coplanar.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-coplanar.html) | Pass | 4 / 4 | C F S |  |  |
+| [`2d-rotate-js.html`](https://wpt.fyi/results/css/css-transforms/2d-rotate-js.html) | Pass | 1 / 1 | CFS |  |  |
+| [`2d-transform-inline-js.html`](https://wpt.fyi/results/css/css-transforms/2d-transform-inline-js.html) | Pass | 1 / 1 | CFS |  |  |
+| [`3d-point-mapping-2-transforminterop.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-2-transforminterop.html) | Pass | 12 / 12 | CS |  |  |
+| [`3d-point-mapping-3.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`3d-point-mapping-4.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-4.html) | Pass | 2 / 2 | CFS |  |  |
+| [`3d-point-mapping-coplanar.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-coplanar.html) | Pass | 4 / 4 | CFS |  |  |
 | [`3d-point-mapping-deep.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-deep.html) | Fail | 7 / 8 | C | TEST BUG | the point (358, 356) that the test expects in `box8` is about 1px outside of the quad of the box after its eight nested 3D transforms (its top-left corner maps to about (358.9, 356.8)); the other points of the eight boxes are hit. Chrome passes (its mapping must differ by about 1px, the cause could not be determined from the outside), Firefox fails the same point, Safari fails other boxes |
-| [`3d-point-mapping-origins.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-origins.html) | Fail | 11 / 12 | C S | TEST BUG | the point (462, 36) that the test expects in `top-right-blue` is 0.36px above the top edge of the projected quad of the box (the edge from (334.4, 60.47) to (469.77, 34.89) is at y = 36.36 for x = 462); the other points are hit, and the same point of the same quad 246px below is tested one pixel lower (`bottom-left-blue`, (216, 283)). Firefox fails the same point; Chromium and WebKit hit it, presumably because their geometry is rounded to their layout units |
-| [`3d-point-mapping-overlapping.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-overlapping.html) | Pass | 4 / 4 | C F S |  |  |
-| [`3d-point-mapping-preserve-3d.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-preserve-3d.html) | Pass | 20 / 20 | C F S |  |  |
-| [`3d-point-mapping.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping.html) | Pass | 12 / 12 | C F S |  |  |
-| [`3d-rendering-context-behavior.html`](https://wpt.fyi/results/css/css-transforms/3d-rendering-context-behavior.html) | Pass | 12 / 12 | C F S |  |  |
-| [`animation/backface-visibility-no-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/backface-visibility-no-interpolation.html) | Pass | 42 / 42 | C F S |  |  |
-| [`animation/composited-transform.html`](https://wpt.fyi/results/css/css-transforms/animation/composited-transform.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/list-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/list-interpolation.html) | Pass | 76 / 76 | C F S |  |  |
-| [`animation/matrix-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/matrix-interpolation.html) | Pass | 4 / 4 | C F S |  |  |
-| [`animation/perspective-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/perspective-composition.html) | Pass | 40 / 40 | C F S |  |  |
-| [`animation/perspective-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/perspective-interpolation.html) | Pass | 254 / 254 | C F S |  |  |
-| [`animation/perspective-origin-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/perspective-origin-composition.html) | Pass | 56 / 56 | C F S |  |  |
-| [`animation/perspective-origin-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/perspective-origin-interpolation.html) | Pass | 120 / 120 | C F S |  |  |
-| [`animation/rotate-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-composition.html) | Fail | 130 / 132 | C F | TEST BUG | the expected angle `124.975deg` is rounded by the test to `124.97deg`, but the exact angle of the spherical interpolation (`124.975304deg`, serialized with 6 decimals as CSSOM specifies) is rounded to `124.98deg`: the test only passes with an angle serialized with 6 significant digits (Chrome, Firefox); fails in Safari too |
-| [`animation/rotate-interpolation-math-functions-tentative.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-interpolation-math-functions-tentative.html) | Pass | 48 / 48 | C F S |  |  |
-| [`animation/rotate-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-interpolation.html) | Fail | 352 / 360 | C F | TEST BUG | the expected angle `124.975deg` is rounded by the test to `124.97deg`, but the exact angle of the spherical interpolation (`124.975304deg`, serialized with 6 decimals as CSSOM specifies) is rounded to `124.98deg`: the test only passes with an angle serialized with 6 significant digits (Chrome, Firefox); fails in Safari too |
-| [`animation/scale-animation-math-functions-tentative.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-animation-math-functions-tentative.html) | Pass | 48 / 48 | C F S |  |  |
-| [`animation/scale-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-composition.html) | Pass | 80 / 80 | C F S |  |  |
-| [`animation/scale-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-interpolation.html) | Pass | 360 / 360 | C F S |  |  |
-| [`animation/transform-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-composition.html) | Pass | 56 / 56 | C F S |  |  |
-| [`animation/transform-interpolation-001.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-001.html) | Pass | 448 / 448 | C F S |  |  |
-| [`animation/transform-interpolation-002.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-002.html) | Pass | 216 / 216 | C F S |  |  |
-| [`animation/transform-interpolation-003.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-003.html) | Pass | 168 / 168 | C F S |  |  |
-| [`animation/transform-interpolation-004.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-004.html) | Pass | 288 / 288 | C F S |  |  |
-| [`animation/transform-interpolation-005.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-005.html) | Pass | 384 / 384 | C F |  |  |
-| [`animation/transform-interpolation-006.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-006.html) | Pass | 96 / 96 | C F S |  |  |
-| [`animation/transform-interpolation-007.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-007.html) | Pass | 42 / 42 | C S |  |  |
-| [`animation/transform-interpolation-computed-value.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-computed-value.html) | Pass | 82 / 82 | C S |  |  |
-| [`animation/transform-interpolation-inline-value.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-inline-value.html) | Pass | 41 / 41 | C S |  |  |
-| [`animation/transform-interpolation-rotate3d-180deg-near-x-axis.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-rotate3d-180deg-near-x-axis.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-interpolation-verify-reftests.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-verify-reftests.html) | Pass | 176 / 176 | C F S |  |  |
-| [`animation/transform-matrix-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-matrix-composition.html) | Pass | 112 / 112 | C F S |  |  |
-| [`animation/transform-non-invertible-no-transition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-non-invertible-no-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-origin-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-origin-composition.html) | Pass | 56 / 56 | C F S |  |  |
-| [`animation/transform-origin-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-origin-interpolation.html) | Pass | 168 / 168 | C F S |  |  |
-| [`animation/transform-perspective-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-perspective-composition.html) | Pass | 28 / 28 | C F S |  |  |
-| [`animation/transform-rotate-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-rotate-composition.html) | Pass | 126 / 126 | C F S |  |  |
-| [`animation/transform-scale-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-scale-composition.html) | Pass | 98 / 98 | C F S |  |  |
-| [`animation/transform-skew-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-skew-composition.html) | Pass | 86 / 86 | C F |  |  |
-| [`animation/transform-translate-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-translate-composition.html) | Pass | 112 / 112 | C F S |  |  |
-| [`animation/translate-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/translate-composition.html) | Pass | 112 / 112 | C F S |  |  |
-| [`animation/translate-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/translate-interpolation.html) | Pass | 408 / 408 | C F S |  |  |
-| [`css-transform-property-existence.html`](https://wpt.fyi/results/css/css-transforms/css-transform-property-existence.html) | Pass | 6 / 6 | C F S |  |  |
-| [`css-transform-style-evaluation-validation.html`](https://wpt.fyi/results/css/css-transforms/css-transform-style-evaluation-validation.html) | Pass | 13 / 13 | C F S |  |  |
-| [`hittest-preserve-3d-2.html`](https://wpt.fyi/results/css/css-transforms/hittest-preserve-3d-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`hittest-preserve-3d.html`](https://wpt.fyi/results/css/css-transforms/hittest-preserve-3d.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/css-transforms/inheritance.html) | Pass | 20 / 20 | C F S |  |  |
-| [`inline-with-filter-and-hidden-backface.html`](https://wpt.fyi/results/css/css-transforms/inline-with-filter-and-hidden-backface.html) | Pass | 1 / 1 | C F S |  |  |
+| [`3d-point-mapping-origins.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-origins.html) | Fail | 11 / 12 | CS | TEST BUG | the point (462, 36) that the test expects in `top-right-blue` is 0.36px above the top edge of the projected quad of the box (the edge from (334.4, 60.47) to (469.77, 34.89) is at y = 36.36 for x = 462); the other points are hit, and the same point of the same quad 246px below is tested one pixel lower (`bottom-left-blue`, (216, 283)). Firefox fails the same point; Chromium and WebKit hit it, presumably because their geometry is rounded to their layout units |
+| [`3d-point-mapping-overlapping.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-overlapping.html) | Pass | 4 / 4 | CFS |  |  |
+| [`3d-point-mapping-preserve-3d.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping-preserve-3d.html) | Pass | 20 / 20 | CFS |  |  |
+| [`3d-point-mapping.html`](https://wpt.fyi/results/css/css-transforms/3d-point-mapping.html) | Pass | 12 / 12 | CFS |  |  |
+| [`3d-rendering-context-behavior.html`](https://wpt.fyi/results/css/css-transforms/3d-rendering-context-behavior.html) | Pass | 12 / 12 | CFS |  |  |
+| [`animation/backface-visibility-no-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/backface-visibility-no-interpolation.html) | Pass | 42 / 42 | CFS |  |  |
+| [`animation/composited-transform.html`](https://wpt.fyi/results/css/css-transforms/animation/composited-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/list-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/list-interpolation.html) | Pass | 76 / 76 | CFS |  |  |
+| [`animation/matrix-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/matrix-interpolation.html) | Pass | 4 / 4 | CFS |  |  |
+| [`animation/perspective-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/perspective-composition.html) | Pass | 40 / 40 | CFS |  |  |
+| [`animation/perspective-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/perspective-interpolation.html) | Pass | 254 / 254 | CFS |  |  |
+| [`animation/perspective-origin-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/perspective-origin-composition.html) | Pass | 56 / 56 | CFS |  |  |
+| [`animation/perspective-origin-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/perspective-origin-interpolation.html) | Pass | 120 / 120 | CFS |  |  |
+| [`animation/rotate-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-composition.html) | Fail | 130 / 132 | CF | TEST BUG | the expected angle `124.975deg` is rounded by the test to `124.97deg`, but the exact angle of the spherical interpolation (`124.975304deg`, serialized with 6 decimals as CSSOM specifies) is rounded to `124.98deg`: the test only passes with an angle serialized with 6 significant digits (Chrome, Firefox); fails in Safari too |
+| [`animation/rotate-interpolation-math-functions-tentative.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-interpolation-math-functions-tentative.html) | Pass | 48 / 48 | CFS |  |  |
+| [`animation/rotate-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-interpolation.html) | Fail | 352 / 360 | CF | TEST BUG | the expected angle `124.975deg` is rounded by the test to `124.97deg`, but the exact angle of the spherical interpolation (`124.975304deg`, serialized with 6 decimals as CSSOM specifies) is rounded to `124.98deg`: the test only passes with an angle serialized with 6 significant digits (Chrome, Firefox); fails in Safari too |
+| [`animation/scale-animation-math-functions-tentative.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-animation-math-functions-tentative.html) | Pass | 48 / 48 | CFS |  |  |
+| [`animation/scale-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-composition.html) | Pass | 80 / 80 | CFS |  |  |
+| [`animation/scale-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-interpolation.html) | Pass | 360 / 360 | CFS |  |  |
+| [`animation/transform-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-composition.html) | Pass | 56 / 56 | CFS |  |  |
+| [`animation/transform-interpolation-001.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-001.html) | Pass | 448 / 448 | CFS |  |  |
+| [`animation/transform-interpolation-002.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-002.html) | Pass | 216 / 216 | CFS |  |  |
+| [`animation/transform-interpolation-003.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-003.html) | Pass | 168 / 168 | CFS |  |  |
+| [`animation/transform-interpolation-004.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-004.html) | Pass | 288 / 288 | CFS |  |  |
+| [`animation/transform-interpolation-005.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-005.html) | Pass | 384 / 384 | CF |  |  |
+| [`animation/transform-interpolation-006.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-006.html) | Pass | 96 / 96 | CFS |  |  |
+| [`animation/transform-interpolation-007.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-007.html) | Pass | 42 / 42 | CS |  |  |
+| [`animation/transform-interpolation-computed-value.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-computed-value.html) | Pass | 82 / 82 | CS |  |  |
+| [`animation/transform-interpolation-inline-value.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-inline-value.html) | Pass | 41 / 41 | CS |  |  |
+| [`animation/transform-interpolation-rotate3d-180deg-near-x-axis.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-rotate3d-180deg-near-x-axis.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-interpolation-verify-reftests.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-verify-reftests.html) | Pass | 176 / 176 | CFS |  |  |
+| [`animation/transform-matrix-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-matrix-composition.html) | Pass | 112 / 112 | CFS |  |  |
+| [`animation/transform-non-invertible-no-transition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-non-invertible-no-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-origin-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-origin-composition.html) | Pass | 56 / 56 | CFS |  |  |
+| [`animation/transform-origin-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-origin-interpolation.html) | Pass | 168 / 168 | CFS |  |  |
+| [`animation/transform-perspective-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-perspective-composition.html) | Pass | 28 / 28 | CFS |  |  |
+| [`animation/transform-rotate-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-rotate-composition.html) | Pass | 126 / 126 | CFS |  |  |
+| [`animation/transform-scale-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-scale-composition.html) | Pass | 98 / 98 | CFS |  |  |
+| [`animation/transform-skew-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-skew-composition.html) | Pass | 86 / 86 | CF |  |  |
+| [`animation/transform-translate-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-translate-composition.html) | Pass | 112 / 112 | CFS |  |  |
+| [`animation/translate-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/translate-composition.html) | Pass | 112 / 112 | CFS |  |  |
+| [`animation/translate-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/translate-interpolation.html) | Pass | 408 / 408 | CFS |  |  |
+| [`css-transform-property-existence.html`](https://wpt.fyi/results/css/css-transforms/css-transform-property-existence.html) | Pass | 6 / 6 | CFS |  |  |
+| [`css-transform-style-evaluation-validation.html`](https://wpt.fyi/results/css/css-transforms/css-transform-style-evaluation-validation.html) | Pass | 13 / 13 | CFS |  |  |
+| [`hittest-preserve-3d-2.html`](https://wpt.fyi/results/css/css-transforms/hittest-preserve-3d-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`hittest-preserve-3d.html`](https://wpt.fyi/results/css/css-transforms/hittest-preserve-3d.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-transforms/inheritance.html) | Pass | 20 / 20 | CFS |  |  |
+| [`inline-with-filter-and-hidden-backface.html`](https://wpt.fyi/results/css/css-transforms/inline-with-filter-and-hidden-backface.html) | Pass | 1 / 1 | CFS |  |  |
 | [`overflow-perspective-negative-rate-001.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-negative-rate-001.html) | Pass | 2 / 2 | F |  |  |
-| [`overflow-perspective-sticky-001.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-sticky-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`parsing/backface-visibility-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/backface-visibility-computed.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/backface-visibility-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/backface-visibility-invalid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/backface-visibility-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/backface-visibility-valid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/perspective-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/perspective-computed.html) | Pass | 8 / 8 | C F S |  |  |
-| [`parsing/perspective-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/perspective-invalid.html) | Pass | 4 / 4 | C F S |  |  |
-| [`parsing/perspective-origin-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/perspective-origin-computed.html) | Pass | 21 / 21 | C F S |  |  |
-| [`parsing/perspective-origin-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/perspective-origin-invalid.html) | Pass | 12 / 12 | C F S |  |  |
-| [`parsing/perspective-origin-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/perspective-origin-valid.html) | Pass | 18 / 18 | C F S |  |  |
-| [`parsing/perspective-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/perspective-valid.html) | Pass | 9 / 9 | C F S |  |  |
-| [`parsing/rotate-parsing-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/rotate-parsing-computed.html) | Pass | 23 / 23 | C F S |  |  |
-| [`parsing/rotate-parsing-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/rotate-parsing-invalid.html) | Pass | 9 / 9 | C F S |  |  |
-| [`parsing/rotate-parsing-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/rotate-parsing-valid.html) | Pass | 23 / 23 | C F S |  |  |
-| [`parsing/scale-parsing-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/scale-parsing-computed.html) | Pass | 38 / 38 | C F S |  |  |
-| [`parsing/scale-parsing-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/scale-parsing-invalid.html) | Pass | 8 / 8 | C F S |  |  |
-| [`parsing/scale-parsing-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/scale-parsing-valid.html) | Pass | 32 / 32 | C F S |  |  |
-| [`parsing/transform-box-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-box-computed.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/transform-box-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-box-invalid.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/transform-box-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-box-valid.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/transform-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-computed.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/transform-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-invalid.html) | Pass | 20 / 20 | C F |  |  |
-| [`parsing/transform-origin-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-origin-computed.html) | Pass | 23 / 23 | C F S |  |  |
-| [`parsing/transform-origin-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-origin-invalid.html) | Pass | 10 / 10 | C F S |  |  |
-| [`parsing/transform-origin-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-origin-valid.html) | Pass | 16 / 16 | C F S |  |  |
+| [`overflow-perspective-sticky-001.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-sticky-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`parsing/backface-visibility-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/backface-visibility-computed.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/backface-visibility-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/backface-visibility-invalid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/backface-visibility-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/backface-visibility-valid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/perspective-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/perspective-computed.html) | Pass | 8 / 8 | CFS |  |  |
+| [`parsing/perspective-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/perspective-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/perspective-origin-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/perspective-origin-computed.html) | Pass | 21 / 21 | CFS |  |  |
+| [`parsing/perspective-origin-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/perspective-origin-invalid.html) | Pass | 12 / 12 | CFS |  |  |
+| [`parsing/perspective-origin-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/perspective-origin-valid.html) | Pass | 18 / 18 | CFS |  |  |
+| [`parsing/perspective-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/perspective-valid.html) | Pass | 9 / 9 | CFS |  |  |
+| [`parsing/rotate-parsing-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/rotate-parsing-computed.html) | Pass | 23 / 23 | CFS |  |  |
+| [`parsing/rotate-parsing-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/rotate-parsing-invalid.html) | Pass | 9 / 9 | CFS |  |  |
+| [`parsing/rotate-parsing-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/rotate-parsing-valid.html) | Pass | 23 / 23 | CFS |  |  |
+| [`parsing/scale-parsing-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/scale-parsing-computed.html) | Pass | 38 / 38 | CFS |  |  |
+| [`parsing/scale-parsing-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/scale-parsing-invalid.html) | Pass | 8 / 8 | CFS |  |  |
+| [`parsing/scale-parsing-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/scale-parsing-valid.html) | Pass | 32 / 32 | CFS |  |  |
+| [`parsing/transform-box-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-box-computed.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/transform-box-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-box-invalid.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/transform-box-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-box-valid.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/transform-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-computed.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/transform-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-invalid.html) | Pass | 20 / 20 | CF |  |  |
+| [`parsing/transform-origin-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-origin-computed.html) | Pass | 23 / 23 | CFS |  |  |
+| [`parsing/transform-origin-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-origin-invalid.html) | Pass | 10 / 10 | CFS |  |  |
+| [`parsing/transform-origin-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-origin-valid.html) | Pass | 16 / 16 | CFS |  |  |
 | [`parsing/transform-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/transform-valid.html) | Pass | 42 / 42 | none |  |  |
-| [`parsing/translate-parsing-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/translate-parsing-computed.html) | Pass | 19 / 19 | C F S |  |  |
-| [`parsing/translate-parsing-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/translate-parsing-invalid.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/translate-parsing-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/translate-parsing-valid.html) | Pass | 20 / 20 | C F S |  |  |
-| [`preserve-3d-flat-grouping-properties-containing-block.html`](https://wpt.fyi/results/css/css-transforms/preserve-3d-flat-grouping-properties-containing-block.html) | Pass | 2 / 2 | C F S |  |  |
-| [`preserve-3d-flat-grouping-properties.html`](https://wpt.fyi/results/css/css-transforms/preserve-3d-flat-grouping-properties.html) | Pass | 10 / 10 | C F S |  |  |
-| [`preserve3d-backface-hit-test-1.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-backface-hit-test-1.html) | Pass | 1 / 1 | C F S |  |  |
+| [`parsing/translate-parsing-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/translate-parsing-computed.html) | Pass | 19 / 19 | CFS |  |  |
+| [`parsing/translate-parsing-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/translate-parsing-invalid.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/translate-parsing-valid.html`](https://wpt.fyi/results/css/css-transforms/parsing/translate-parsing-valid.html) | Pass | 20 / 20 | CFS |  |  |
+| [`preserve-3d-flat-grouping-properties-containing-block.html`](https://wpt.fyi/results/css/css-transforms/preserve-3d-flat-grouping-properties-containing-block.html) | Pass | 2 / 2 | CFS |  |  |
+| [`preserve-3d-flat-grouping-properties.html`](https://wpt.fyi/results/css/css-transforms/preserve-3d-flat-grouping-properties.html) | Pass | 10 / 10 | CFS |  |  |
+| [`preserve3d-backface-hit-test-1.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-backface-hit-test-1.html) | Pass | 1 / 1 | CFS |  |  |
 | [`preserve3d-backface-hit-test-2.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-backface-hit-test-2.html) | Pass | 1 / 1 | F |  |  |
-| [`scroll-preserve-3d.html`](https://wpt.fyi/results/css/css-transforms/scroll-preserve-3d.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-2d-getComputedStyle-001.html`](https://wpt.fyi/results/css/css-transforms/transform-2d-getComputedStyle-001.html) | Pass | 5 / 5 | C F S |  |  |
-| [`transform-and-individual-transform-properties-computed-style.html`](https://wpt.fyi/results/css/css-transforms/transform-and-individual-transform-properties-computed-style.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-getBoundingClientRect-001.html`](https://wpt.fyi/results/css/css-transforms/transform-getBoundingClientRect-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-hit-testing.html`](https://wpt.fyi/results/css/css-transforms/transform-hit-testing.html) | Pass | 5 / 5 | C F S |  |  |
-| [`transform-important.html`](https://wpt.fyi/results/css/css-transforms/transform-important.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-014.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-014.html) | Pass | 4 / 4 | C F S |  |  |
-| [`transform-origin-in-shadow.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-in-shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-percent-009.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-009.html) | Pass | 4 / 4 | C F S |  |  |
-| [`transform-scale-hittest.html`](https://wpt.fyi/results/css/css-transforms/transform-scale-hittest.html) | Pass | 2 / 2 | C F S |  |  |
-| [`transform-with-sign-function.html`](https://wpt.fyi/results/css/css-transforms/transform-with-sign-function.html) | Pass | 11 / 11 | C F S |  |  |
-| [`transform_translate.html`](https://wpt.fyi/results/css/css-transforms/transform_translate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform_translate_invalid.html`](https://wpt.fyi/results/css/css-transforms/transform_translate_invalid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform_translate_max.html`](https://wpt.fyi/results/css/css-transforms/transform_translate_max.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform_translate_min.html`](https://wpt.fyi/results/css/css-transforms/transform_translate_min.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform_translate_neg.html`](https://wpt.fyi/results/css/css-transforms/transform_translate_neg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform_translate_second_omited.html`](https://wpt.fyi/results/css/css-transforms/transform_translate_second_omited.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform_translate_zero.html`](https://wpt.fyi/results/css/css-transforms/transform_translate_zero.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transformed-table-section-containing-block.html`](https://wpt.fyi/results/css/css-transforms/transformed-table-section-containing-block.html) | Pass | 2 / 2 | C F S |  |  |
-| [`transforms-support-calc.html`](https://wpt.fyi/results/css/css-transforms/transforms-support-calc.html) | Pass | 7 / 7 | C F S |  |  |
-| [`translate-getComputedStyle.html`](https://wpt.fyi/results/css/css-transforms/translate-getComputedStyle.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroll-preserve-3d.html`](https://wpt.fyi/results/css/css-transforms/scroll-preserve-3d.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-2d-getComputedStyle-001.html`](https://wpt.fyi/results/css/css-transforms/transform-2d-getComputedStyle-001.html) | Pass | 5 / 5 | CFS |  |  |
+| [`transform-and-individual-transform-properties-computed-style.html`](https://wpt.fyi/results/css/css-transforms/transform-and-individual-transform-properties-computed-style.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-getBoundingClientRect-001.html`](https://wpt.fyi/results/css/css-transforms/transform-getBoundingClientRect-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-hit-testing.html`](https://wpt.fyi/results/css/css-transforms/transform-hit-testing.html) | Pass | 5 / 5 | CFS |  |  |
+| [`transform-important.html`](https://wpt.fyi/results/css/css-transforms/transform-important.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-014.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-014.html) | Pass | 4 / 4 | CFS |  |  |
+| [`transform-origin-in-shadow.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-in-shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-percent-009.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-009.html) | Pass | 4 / 4 | CFS |  |  |
+| [`transform-scale-hittest.html`](https://wpt.fyi/results/css/css-transforms/transform-scale-hittest.html) | Pass | 2 / 2 | CFS |  |  |
+| [`transform-with-sign-function.html`](https://wpt.fyi/results/css/css-transforms/transform-with-sign-function.html) | Pass | 11 / 11 | CFS |  |  |
+| [`transform_translate.html`](https://wpt.fyi/results/css/css-transforms/transform_translate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform_translate_invalid.html`](https://wpt.fyi/results/css/css-transforms/transform_translate_invalid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform_translate_max.html`](https://wpt.fyi/results/css/css-transforms/transform_translate_max.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform_translate_min.html`](https://wpt.fyi/results/css/css-transforms/transform_translate_min.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform_translate_neg.html`](https://wpt.fyi/results/css/css-transforms/transform_translate_neg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform_translate_second_omited.html`](https://wpt.fyi/results/css/css-transforms/transform_translate_second_omited.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform_translate_zero.html`](https://wpt.fyi/results/css/css-transforms/transform_translate_zero.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transformed-table-section-containing-block.html`](https://wpt.fyi/results/css/css-transforms/transformed-table-section-containing-block.html) | Pass | 2 / 2 | CFS |  |  |
+| [`transforms-support-calc.html`](https://wpt.fyi/results/css/css-transforms/transforms-support-calc.html) | Pass | 7 / 7 | CFS |  |  |
+| [`translate-getComputedStyle.html`](https://wpt.fyi/results/css/css-transforms/translate-getComputedStyle.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`parsing/webkit-perspective-invalid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-perspective-invalid.tentative.html) | Pass | 2 / 2 | F |  |  |
-| [`parsing/webkit-perspective-valid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-perspective-valid.tentative.html) | Fail | 8 / 10 | C F | NOT IMPLEMENTED | unitless lengths in `-webkit-perspective` (`-webkit-perspective: 1000`) |
-| [`parsing/webkit-transform-valid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-transform-valid.tentative.html) | Fail | 7 / 9 | C F | NOT IMPLEMENTED | unitless lengths in `-webkit-transform: perspective(1000)` |
+| [`parsing/webkit-perspective-valid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-perspective-valid.tentative.html) | Fail | 8 / 10 | CF | NOT IMPLEMENTED | unitless lengths in `-webkit-perspective` (`-webkit-perspective: 1000`) |
+| [`parsing/webkit-transform-valid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-transform-valid.tentative.html) | Fail | 7 / 9 | CF | NOT IMPLEMENTED | unitless lengths in `-webkit-transform: perspective(1000)` |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`2d-rotate-001.html`](https://wpt.fyi/results/css/css-transforms/2d-rotate-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`2d-rotate-notref.html`](https://wpt.fyi/results/css/css-transforms/2d-rotate-notref.html) | Pass | 1 / 1 | C F S |  |  |
-| [`2d-rotate-ref.html`](https://wpt.fyi/results/css/css-transforms/2d-rotate-ref.html) | Pass | 1 / 1 | C F S |  |  |
-| [`3d-rendering-context-and-abspos.html`](https://wpt.fyi/results/css/css-transforms/3d-rendering-context-and-abspos.html) | Pass | 1 / 1 | C F S |  |  |
-| [`3d-rendering-context-and-fixpos.html`](https://wpt.fyi/results/css/css-transforms/3d-rendering-context-and-fixpos.html) | Pass | 1 / 1 | C F S |  |  |
-| [`3d-rendering-context-and-inline.html`](https://wpt.fyi/results/css/css-transforms/3d-rendering-context-and-inline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`3d-rendering-context-and-z-ordering-001.html`](https://wpt.fyi/results/css/css-transforms/3d-rendering-context-and-z-ordering-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`3d-rendering-context-and-z-ordering-002.html`](https://wpt.fyi/results/css/css-transforms/3d-rendering-context-and-z-ordering-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`3d-rendering-context-and-z-ordering-003.html`](https://wpt.fyi/results/css/css-transforms/3d-rendering-context-and-z-ordering-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`3d-scene-with-iframe-001.html`](https://wpt.fyi/results/css/css-transforms/3d-scene-with-iframe-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`3dtransform-and-filter-no-perspective-001.html`](https://wpt.fyi/results/css/css-transforms/3dtransform-and-filter-no-perspective-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`3dtransform-and-position-sticky-001.html`](https://wpt.fyi/results/css/css-transforms/3dtransform-and-position-sticky-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`3dtransform-and-position-sticky-002.html`](https://wpt.fyi/results/css/css-transforms/3dtransform-and-position-sticky-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`add-child-in-empty-layer.html`](https://wpt.fyi/results/css/css-transforms/add-child-in-empty-layer.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/canvas-webgl-translate-in-animation.html`](https://wpt.fyi/results/css/css-transforms/animation/canvas-webgl-translate-in-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/rotate-animation-on-svg.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-animation-on-svg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/rotate-animation-with-will-change-transform-001.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-animation-with-will-change-transform-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/rotate-explicit-and-implicit-keyframes.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-explicit-and-implicit-keyframes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/rotate-transform-equivalent.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-transform-equivalent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/scale-and-rotate-both-specified-on-animation-keyframes.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-and-rotate-both-specified-on-animation-keyframes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/scale-animation-on-svg.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-animation-on-svg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/scale-explicit-and-implicit-keyframes.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-explicit-and-implicit-keyframes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/singular-scale-nested.html`](https://wpt.fyi/results/css/css-transforms/animation/singular-scale-nested.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-additive-animation.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-additive-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-box-will-change-transform-layer.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-box-will-change-transform-layer.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-box.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-interpolation-matrix.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-matrix.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-interpolation-perspective.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-perspective.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-interpolation-rotate-slerp.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-rotate-slerp.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-interpolation-rotate.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-rotate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-interpolation-scale.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-scale.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-interpolation-skew.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-skew.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-interpolation-translate-em.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-translate-em.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-interpolation-translate.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-translate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-non-invertible-discrete-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-non-invertible-discrete-interpolation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-percent-with-width-and-height-separate.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-percent-with-width-and-height-separate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/transform-percent-with-width-and-height.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-percent-with-width-and-height.html) | Pass | 1 / 1 | C F S |  |  |
+| [`2d-rotate-001.html`](https://wpt.fyi/results/css/css-transforms/2d-rotate-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`2d-rotate-notref.html`](https://wpt.fyi/results/css/css-transforms/2d-rotate-notref.html) | Pass | 1 / 1 | CFS |  |  |
+| [`2d-rotate-ref.html`](https://wpt.fyi/results/css/css-transforms/2d-rotate-ref.html) | Pass | 1 / 1 | CFS |  |  |
+| [`3d-rendering-context-and-abspos.html`](https://wpt.fyi/results/css/css-transforms/3d-rendering-context-and-abspos.html) | Pass | 1 / 1 | CFS |  |  |
+| [`3d-rendering-context-and-fixpos.html`](https://wpt.fyi/results/css/css-transforms/3d-rendering-context-and-fixpos.html) | Pass | 1 / 1 | CFS |  |  |
+| [`3d-rendering-context-and-inline.html`](https://wpt.fyi/results/css/css-transforms/3d-rendering-context-and-inline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`3d-rendering-context-and-z-ordering-001.html`](https://wpt.fyi/results/css/css-transforms/3d-rendering-context-and-z-ordering-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`3d-rendering-context-and-z-ordering-002.html`](https://wpt.fyi/results/css/css-transforms/3d-rendering-context-and-z-ordering-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`3d-rendering-context-and-z-ordering-003.html`](https://wpt.fyi/results/css/css-transforms/3d-rendering-context-and-z-ordering-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`3d-scene-with-iframe-001.html`](https://wpt.fyi/results/css/css-transforms/3d-scene-with-iframe-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`3dtransform-and-filter-no-perspective-001.html`](https://wpt.fyi/results/css/css-transforms/3dtransform-and-filter-no-perspective-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`3dtransform-and-position-sticky-001.html`](https://wpt.fyi/results/css/css-transforms/3dtransform-and-position-sticky-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`3dtransform-and-position-sticky-002.html`](https://wpt.fyi/results/css/css-transforms/3dtransform-and-position-sticky-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`add-child-in-empty-layer.html`](https://wpt.fyi/results/css/css-transforms/add-child-in-empty-layer.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/canvas-webgl-translate-in-animation.html`](https://wpt.fyi/results/css/css-transforms/animation/canvas-webgl-translate-in-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/rotate-animation-on-svg.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-animation-on-svg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/rotate-animation-with-will-change-transform-001.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-animation-with-will-change-transform-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/rotate-explicit-and-implicit-keyframes.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-explicit-and-implicit-keyframes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/rotate-transform-equivalent.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-transform-equivalent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/scale-and-rotate-both-specified-on-animation-keyframes.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-and-rotate-both-specified-on-animation-keyframes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/scale-animation-on-svg.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-animation-on-svg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/scale-explicit-and-implicit-keyframes.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-explicit-and-implicit-keyframes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/singular-scale-nested.html`](https://wpt.fyi/results/css/css-transforms/animation/singular-scale-nested.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-additive-animation.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-additive-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-box-will-change-transform-layer.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-box-will-change-transform-layer.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-box.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-interpolation-matrix.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-matrix.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-interpolation-perspective.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-perspective.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-interpolation-rotate-slerp.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-rotate-slerp.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-interpolation-rotate.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-rotate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-interpolation-scale.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-scale.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-interpolation-skew.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-skew.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-interpolation-translate-em.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-translate-em.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-interpolation-translate.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-interpolation-translate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-non-invertible-discrete-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-non-invertible-discrete-interpolation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-percent-with-width-and-height-separate.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-percent-with-width-and-height-separate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/transform-percent-with-width-and-height.html`](https://wpt.fyi/results/css/css-transforms/animation/transform-percent-with-width-and-height.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animation/translate-animation-on-svg.html`](https://wpt.fyi/results/css/css-transforms/animation/translate-animation-on-svg.html) | Fail | 0 / 1 | none | TEST BUG | fails in every browser: the `rect` of the reference is 200x200 while the one of the test is 100x100 (both end translated by 100px 100px) |
-| [`animation/translate-explicit-and-implicit-keyframes.html`](https://wpt.fyi/results/css/css-transforms/animation/translate-explicit-and-implicit-keyframes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/translate-percent-with-width-and-height-separate.html`](https://wpt.fyi/results/css/css-transforms/animation/translate-percent-with-width-and-height-separate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/translate-percent-with-width-and-height.html`](https://wpt.fyi/results/css/css-transforms/animation/translate-percent-with-width-and-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`backface-visibility-001.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`backface-visibility-hidden-001.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`backface-visibility-hidden-002.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animation/translate-explicit-and-implicit-keyframes.html`](https://wpt.fyi/results/css/css-transforms/animation/translate-explicit-and-implicit-keyframes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/translate-percent-with-width-and-height-separate.html`](https://wpt.fyi/results/css/css-transforms/animation/translate-percent-with-width-and-height-separate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/translate-percent-with-width-and-height.html`](https://wpt.fyi/results/css/css-transforms/animation/translate-percent-with-width-and-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`backface-visibility-001.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`backface-visibility-hidden-001.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`backface-visibility-hidden-002.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`backface-visibility-hidden-003.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-003.html) | Pass | 1 / 1 | S |  |  |
-| [`backface-visibility-hidden-004.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-004.html) | Pass | 1 / 1 | C S |  |  |
-| [`backface-visibility-hidden-005.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`backface-visibility-hidden-006.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`backface-visibility-hidden-animated-001.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-animated-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`backface-visibility-hidden-004.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-004.html) | Pass | 1 / 1 | CS |  |  |
+| [`backface-visibility-hidden-005.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`backface-visibility-hidden-006.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`backface-visibility-hidden-animated-001.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-animated-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`backface-visibility-hidden-animated-002.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-animated-002.html) | Pass | 1 / 1 | S |  |  |
-| [`backface-visibility-hidden-background-blend-mode.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-background-blend-mode.html) | Pass | 1 / 1 | C F |  |  |
-| [`backface-visibility-hidden-child-translate.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-child-translate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`backface-visibility-hidden-child-will-change-transform.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-child-will-change-transform.html) | Pass | 1 / 1 | C F S |  |  |
-| [`backface-visibility-hidden-filter.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-filter.html) | Pass | 1 / 1 | C F S |  |  |
-| [`backface-visibility-with-sibling-001.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-with-sibling-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`change-perspective-property.html`](https://wpt.fyi/results/css/css-transforms/change-perspective-property.html) | Pass | 1 / 1 | C F S |  |  |
-| [`change-scale-wide-range.html`](https://wpt.fyi/results/css/css-transforms/change-scale-wide-range.html) | Pass | 1 / 1 | C F |  |  |
-| [`change-transform-origin-property.html`](https://wpt.fyi/results/css/css-transforms/change-transform-origin-property.html) | Pass | 1 / 1 | C F S |  |  |
-| [`composited-under-rotateY-180deg-clip-perspective.html`](https://wpt.fyi/results/css/css-transforms/composited-under-rotateY-180deg-clip-perspective.html) | Pass | 1 / 1 | C F S |  |  |
-| [`composited-under-rotateY-180deg-clip.html`](https://wpt.fyi/results/css/css-transforms/composited-under-rotateY-180deg-clip.html) | Pass | 1 / 1 | C F S |  |  |
-| [`composited-under-rotateY-180deg-perspective.html`](https://wpt.fyi/results/css/css-transforms/composited-under-rotateY-180deg-perspective.html) | Pass | 1 / 1 | C F S |  |  |
-| [`composited-under-rotateY-180deg-preserve-3d.html`](https://wpt.fyi/results/css/css-transforms/composited-under-rotateY-180deg-preserve-3d.html) | Pass | 1 / 1 | C F S |  |  |
-| [`composited-under-rotateY-180deg.html`](https://wpt.fyi/results/css/css-transforms/composited-under-rotateY-180deg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-rotate-2d-3d-001.html`](https://wpt.fyi/results/css/css-transforms/css-rotate-2d-3d-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-scale-nested-001.html`](https://wpt.fyi/results/css/css-transforms/css-scale-nested-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-scale-of-clip-path.html`](https://wpt.fyi/results/css/css-transforms/css-scale-of-clip-path.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-skew-001.html`](https://wpt.fyi/results/css/css-transforms/css-skew-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-skew-002.html`](https://wpt.fyi/results/css/css-transforms/css-skew-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-3d-rotate3d-X-negative.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotate3d-X-negative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-3d-rotate3d-X-positive.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotate3d-X-positive.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-3d-rotate3d-Y-negative.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotate3d-Y-negative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-3d-rotate3d-Y-positive.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotate3d-Y-positive.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-3d-rotate3d-Z-negative.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotate3d-Z-negative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-3d-rotate3d-Z-positive.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotate3d-Z-positive.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-3d-rotateX-negative.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotateX-negative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-3d-rotateX-positive.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotateX-positive.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-3d-rotateY-negative.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotateY-negative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-3d-rotateY-positive.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotateY-positive.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-3d-rotateZ-negative.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotateZ-negative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-3d-rotateZ-positive.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotateZ-positive.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-3d-transform-style.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-transform-style.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-animate-translate-implied-y.html`](https://wpt.fyi/results/css/css-transforms/css-transform-animate-translate-implied-y.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-inherit-scale.html`](https://wpt.fyi/results/css/css-transforms/css-transform-inherit-scale.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transform-scale-002.html`](https://wpt.fyi/results/css/css-transforms/css-transform-scale-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transforms-3d-on-anonymous-block-001.html`](https://wpt.fyi/results/css/css-transforms/css-transforms-3d-on-anonymous-block-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-transforms-transformlist.html`](https://wpt.fyi/results/css/css-transforms/css-transforms-transformlist.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-transform-perspective.html`](https://wpt.fyi/results/css/css-transforms/css3-transform-perspective.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-transform-rotateY.html`](https://wpt.fyi/results/css/css-transforms/css3-transform-rotateY.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-transform-scale-002.html`](https://wpt.fyi/results/css/css-transforms/css3-transform-scale-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-transform-scale.html`](https://wpt.fyi/results/css/css-transforms/css3-transform-scale.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-styles/svg-document-styles-001.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-styles/svg-document-styles-002.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-styles/svg-document-styles-003.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-styles/svg-document-styles-004.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-styles/svg-document-styles-005.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-styles/svg-document-styles-006.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-styles/svg-document-styles-007.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-styles/svg-document-styles-008.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-styles/svg-document-styles-009.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-styles/svg-document-styles-010.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-styles/svg-document-styles-011.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-styles/svg-document-styles-012.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-styles/svg-document-styles-013.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-styles/svg-document-styles-014.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`dynamic-fixed-pos-cb-change.html`](https://wpt.fyi/results/css/css-transforms/dynamic-fixed-pos-cb-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`external-styles/svg-external-styles-001.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`external-styles/svg-external-styles-002.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`external-styles/svg-external-styles-003.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`external-styles/svg-external-styles-004.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`external-styles/svg-external-styles-005.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`external-styles/svg-external-styles-006.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`external-styles/svg-external-styles-007.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`external-styles/svg-external-styles-008.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`external-styles/svg-external-styles-009.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`external-styles/svg-external-styles-010.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`external-styles/svg-external-styles-011.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`external-styles/svg-external-styles-013.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`external-styles/svg-external-styles-014.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fractional-scale-gradient-bg-obscure-red-bg.html`](https://wpt.fyi/results/css/css-transforms/fractional-scale-gradient-bg-obscure-red-bg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gradientTransform/svg-gradientTransform-001.html`](https://wpt.fyi/results/css/css-transforms/gradientTransform/svg-gradientTransform-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gradientTransform/svg-gradientTransform-combination-001.html`](https://wpt.fyi/results/css/css-transforms/gradientTransform/svg-gradientTransform-combination-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gradientTransform/svg-gradientTransform-combination-003.html`](https://wpt.fyi/results/css/css-transforms/gradientTransform/svg-gradientTransform-combination-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-group-001.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-group-002.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-group-003.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-group-004.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-group-005.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-group-006.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-group-007.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-group-008.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-group-009.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-group-010.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-group-011.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-001.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-002.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-003.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-004.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-005.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-006.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-007.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-008.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-009.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-010.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-011.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-012.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-013.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-014.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-015.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-016.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-017.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-017.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-018.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-018.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-019.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-019.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-020.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-020.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-021.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-021.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-022.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-022.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-023.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-023.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-024.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-024.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-025.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-025.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-026.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-026.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-027.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-027.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-028.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-028.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group/svg-transform-nested-029.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-029.html) | Pass | 1 / 1 | C F S |  |  |
-| [`huge-length-tiny-scale.html`](https://wpt.fyi/results/css/css-transforms/huge-length-tiny-scale.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/animation/individual-transform-combine.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/animation/individual-transform-combine.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/animation/individual-transform-ordering.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/animation/individual-transform-ordering.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/change-rotate-property.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/change-rotate-property.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/change-scale-property.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/change-scale-property.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/change-translate-property.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/change-translate-property.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/individual-transform-1.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/individual-transform-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/individual-transform-2a.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/individual-transform-2a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/individual-transform-2b.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/individual-transform-2b.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/individual-transform-2c.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/individual-transform-2c.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/individual-transform-2d.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/individual-transform-2d.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/individual-transform-2e.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/individual-transform-2e.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/individual-transform-3.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/individual-transform-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/stacking-context-001.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/stacking-context-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/stacking-context-002.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/stacking-context-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/stacking-context-003.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/stacking-context-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/stacking-context-004.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/stacking-context-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/translate-fill-box.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/translate-fill-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`individual-transform/translate-view-box.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/translate-view-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-styles/svg-inline-styles-001.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-styles/svg-inline-styles-002.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-styles/svg-inline-styles-003.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-styles/svg-inline-styles-004.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-styles/svg-inline-styles-005.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-styles/svg-inline-styles-006.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-styles/svg-inline-styles-007.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-styles/svg-inline-styles-008.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-styles/svg-inline-styles-009.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-styles/svg-inline-styles-010.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-styles/svg-inline-styles-011.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-styles/svg-inline-styles-012.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-styles/svg-inline-styles-013.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-styles/svg-inline-styles-014.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-001.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-002.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-003.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-004.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-005.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-006.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-007.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-008.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-009.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-010.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-011.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-012.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-013.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-014.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-015.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-016.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-017.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-017.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-018.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-018.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-019.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-019.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-020.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-020.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-021.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-021.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-022.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-022.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-023.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-023.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-024.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-024.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-025.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-025.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-026.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-026.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-027.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-027.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-028.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-028.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-029.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-029.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-030.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-030.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-031.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-031.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-032.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-032.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-033.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-033.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-034.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-034.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-035.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-035.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-036.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-036.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-037.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-037.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-038.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-038.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-039.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-039.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-040.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-040.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-041.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-041.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-042.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-042.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-043.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-043.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-044.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-044.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-045.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-045.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-046.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-046.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-047.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-047.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-048.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-048.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-049.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-049.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-050.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-050.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-051.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-051.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-052.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-052.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-053.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-053.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-054.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-054.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-055.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-055.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-056.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-056.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-057.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-057.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-058.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-058.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-059.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-059.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-060.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-060.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-061.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-061.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-062.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-062.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-063.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-063.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-064.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-064.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-065.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-065.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-066.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-066.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-067.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-067.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-068.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-068.html) | Pass | 1 / 1 | C F S |  |  |
-| [`matrix/svg-matrix-069.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-069.html) | Pass | 1 / 1 | C F S |  |  |
-| [`offset-change-inline-backface-visibility-hidden.html`](https://wpt.fyi/results/css/css-transforms/offset-change-inline-backface-visibility-hidden.html) | Pass | 1 / 1 | C F S |  |  |
-| [`overflow-perspective-001.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`overflow-perspective-002.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`overflow-perspective-003.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`paint-order-with-transform-change.html`](https://wpt.fyi/results/css/css-transforms/paint-order-with-transform-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`patternTransform/svg-patternTransform-001.html`](https://wpt.fyi/results/css/css-transforms/patternTransform/svg-patternTransform-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`patternTransform/svg-patternTransform-combination-001.html`](https://wpt.fyi/results/css/css-transforms/patternTransform/svg-patternTransform-combination-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-children-only-abspos.html`](https://wpt.fyi/results/css/css-transforms/perspective-children-only-abspos.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-children-only-fixpos.html`](https://wpt.fyi/results/css/css-transforms/perspective-children-only-fixpos.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-children-only-inline.html`](https://wpt.fyi/results/css/css-transforms/perspective-children-only-inline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-containing-block-dynamic-1a.html`](https://wpt.fyi/results/css/css-transforms/perspective-containing-block-dynamic-1a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-containing-block-dynamic-1b.html`](https://wpt.fyi/results/css/css-transforms/perspective-containing-block-dynamic-1b.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-origin-001.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-origin-002.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-origin-003.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-origin-004.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-origin-005.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-origin-006.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-origin-scroll.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-scroll.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-origin-x.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-x.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-origin-xy.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-xy.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-split-by-zero-w.html`](https://wpt.fyi/results/css/css-transforms/perspective-split-by-zero-w.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-svg-001.html`](https://wpt.fyi/results/css/css-transforms/perspective-svg-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-svg-child-001.html`](https://wpt.fyi/results/css/css-transforms/perspective-svg-child-001.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | the 3D transforms of the SVG elements without CSS box (the transforms of the SVG content are 2D affine matrices): the `perspective` of the svg element is not applied to its `rect` child with `transform: translateZ(-200px)`, which is not scaled by 0.5; only Firefox passes |
-| [`perspective-svg-child-002.html`](https://wpt.fyi/results/css/css-transforms/perspective-svg-child-002.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | the 3D transforms of the SVG elements without CSS box (the transforms of the SVG content are 2D affine matrices): `transform: perspective(200px) translateZ(-200px)` on a `rect` does not scale it by 0.5; only Firefox passes |
-| [`perspective-transforms-equivalence.html`](https://wpt.fyi/results/css/css-transforms/perspective-transforms-equivalence.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-translateZ-0.html`](https://wpt.fyi/results/css/css-transforms/perspective-translateZ-0.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-translateZ-negative.html`](https://wpt.fyi/results/css/css-transforms/perspective-translateZ-negative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-translateZ-positive.html`](https://wpt.fyi/results/css/css-transforms/perspective-translateZ-positive.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-untransformable-no-stacking-context.html`](https://wpt.fyi/results/css/css-transforms/perspective-untransformable-no-stacking-context.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-zero-2.html`](https://wpt.fyi/results/css/css-transforms/perspective-zero-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-zero-3.html`](https://wpt.fyi/results/css/css-transforms/perspective-zero-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-zero-point-five.html`](https://wpt.fyi/results/css/css-transforms/perspective-zero-point-five.html) | Pass | 1 / 1 | C F S |  |  |
-| [`perspective-zero.html`](https://wpt.fyi/results/css/css-transforms/perspective-zero.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve-3d-flat-grouping-properties-containing-block-inline.tentative.html`](https://wpt.fyi/results/css/css-transforms/preserve-3d-flat-grouping-properties-containing-block-inline.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-and-filter-no-perspective.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-filter-no-perspective.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-and-filter-with-perspective.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-filter-with-perspective.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-and-flattening-001.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-and-flattening-002.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-and-flattening-003.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-and-flattening-z-order-001.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-and-flattening-z-order-002.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-and-flattening-z-order-003.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-and-flattening-z-order-004.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-and-flattening-z-order-005.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-and-flattening-z-order-006.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-and-flattening-z-order-007.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-and-flattening-z-order-008.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-button.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-button.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-nested-perspective.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-nested-perspective.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-overflow-percent.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-overflow-percent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`preserve3d-pseudo-element.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-pseudo-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate-3d-parameters-noramlized.html`](https://wpt.fyi/results/css/css-transforms/rotate-3d-parameters-noramlized.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate/svg-rotate-3args-002.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-3args-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate/svg-rotate-3args-invalid-001.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-3args-invalid-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate/svg-rotate-3args-invalid-002.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-3args-invalid-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate/svg-rotate-3args-invalid-003.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-3args-invalid-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate/svg-rotate-3args-invalid-004.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-3args-invalid-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate/svg-rotate-3args-invalid-005.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-3args-invalid-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate/svg-rotate-angle-45-001.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-45-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate/svg-rotate-angle-45-011.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-45-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate/svg-rotate-angle-45-022.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-45-022.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate/svg-rotate-angle-90-001.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-90-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate/svg-rotate-angle-90-006.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-90-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate/svg-rotate-angle-90-011.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-90-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate/svg-rotate-angle-90-016.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-90-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate/svg-rotate-angle-90-021.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-90-021.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotateY-180deg-with-overflow-scroll.html`](https://wpt.fyi/results/css/css-transforms/rotateY-180deg-with-overflow-scroll.html) | Pass | 1 / 1 | C F |  |  |
-| [`rotateY.html`](https://wpt.fyi/results/css/css-transforms/rotateY.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate_45deg.html`](https://wpt.fyi/results/css/css-transforms/rotate_45deg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate_x_45deg.html`](https://wpt.fyi/results/css/css-transforms/rotate_x_45deg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotate_y_45deg.html`](https://wpt.fyi/results/css/css-transforms/rotate_y_45deg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotated-clip-under-opacity.html`](https://wpt.fyi/results/css/css-transforms/rotated-clip-under-opacity.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale-animation-with-var-001.html`](https://wpt.fyi/results/css/css-transforms/scale-animation-with-var-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale-optional-second-001.html`](https://wpt.fyi/results/css/css-transforms/scale-optional-second-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale-transform-filtered-text.html`](https://wpt.fyi/results/css/css-transforms/scale-transform-filtered-text.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale-transform-overlap.html`](https://wpt.fyi/results/css/css-transforms/scale-transform-overlap.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale-zero-001.html`](https://wpt.fyi/results/css/css-transforms/scale-zero-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-001.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-002.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-003.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-004.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-006.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-007.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-008.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-009.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-010.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-011.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-012.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-013.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-014.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-015.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-016.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scale/svg-scale-017.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-017.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scalex.html`](https://wpt.fyi/results/css/css-transforms/scalex.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scaley.html`](https://wpt.fyi/results/css/css-transforms/scaley.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scrollable-hidden-3d-transform-z.html`](https://wpt.fyi/results/css/css-transforms/scrollable-hidden-3d-transform-z.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scrollable-scroll-3d-transform-z.html`](https://wpt.fyi/results/css/css-transforms/scrollable-scroll-3d-transform-z.html) | Pass | 1 / 1 | C F S |  |  |
-| [`size-change-under-backface-visibility-hidden.html`](https://wpt.fyi/results/css/css-transforms/size-change-under-backface-visibility-hidden.html) | Pass | 1 / 1 | C F S |  |  |
-| [`skew-test1.html`](https://wpt.fyi/results/css/css-transforms/skew-test1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`skewX/svg-skewx-001.html`](https://wpt.fyi/results/css/css-transforms/skewX/svg-skewx-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`skewX/svg-skewx-006.html`](https://wpt.fyi/results/css/css-transforms/skewX/svg-skewx-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`skewX/svg-skewx-011.html`](https://wpt.fyi/results/css/css-transforms/skewX/svg-skewx-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`skewX/svg-skewx-016.html`](https://wpt.fyi/results/css/css-transforms/skewX/svg-skewx-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`skewX/svg-skewx-021.html`](https://wpt.fyi/results/css/css-transforms/skewX/svg-skewx-021.html) | Pass | 1 / 1 | C F S |  |  |
-| [`skewX/svg-skewx-with-units.html`](https://wpt.fyi/results/css/css-transforms/skewX/svg-skewx-with-units.html) | Pass | 1 / 1 | C F S |  |  |
-| [`skewX/svg-skewxy-001.html`](https://wpt.fyi/results/css/css-transforms/skewX/svg-skewxy-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`skewY/svg-skewy-001.html`](https://wpt.fyi/results/css/css-transforms/skewY/svg-skewy-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`skewY/svg-skewy-006.html`](https://wpt.fyi/results/css/css-transforms/skewY/svg-skewy-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`skewY/svg-skewy-011.html`](https://wpt.fyi/results/css/css-transforms/skewY/svg-skewy-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`skewY/svg-skewy-016.html`](https://wpt.fyi/results/css/css-transforms/skewY/svg-skewy-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`skewY/svg-skewy-021.html`](https://wpt.fyi/results/css/css-transforms/skewY/svg-skewy-021.html) | Pass | 1 / 1 | C F S |  |  |
-| [`skewY/svg-skewy-with-units.html`](https://wpt.fyi/results/css/css-transforms/skewY/svg-skewy-with-units.html) | Pass | 1 / 1 | C F S |  |  |
-| [`subpixel-perspective-backface-hidden.html`](https://wpt.fyi/results/css/css-transforms/subpixel-perspective-backface-hidden.html) | Pass | 1 / 1 | C F S |  |  |
-| [`subpixel-perspective-translate-z-0.html`](https://wpt.fyi/results/css/css-transforms/subpixel-perspective-translate-z-0.html) | Pass | 1 / 1 | C F S |  |  |
-| [`subpixel-transform-changes-001.html`](https://wpt.fyi/results/css/css-transforms/subpixel-transform-changes-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`subpixel-transform-changes-002.html`](https://wpt.fyi/results/css/css-transforms/subpixel-transform-changes-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`subpixel-transform-changes-003.html`](https://wpt.fyi/results/css/css-transforms/subpixel-transform-changes-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`subpixel-transform-changes-004.html`](https://wpt.fyi/results/css/css-transforms/subpixel-transform-changes-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-perspective-001.html`](https://wpt.fyi/results/css/css-transforms/text-perspective-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-3d-rotateY-stair-above-001.xht`](https://wpt.fyi/results/css/css-transforms/transform-3d-rotateY-stair-above-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-3d-rotateY-stair-below-001.xht`](https://wpt.fyi/results/css/css-transforms/transform-3d-rotateY-stair-below-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-3d-scales-different-x-y-dynamic-001.html`](https://wpt.fyi/results/css/css-transforms/transform-3d-scales-different-x-y-dynamic-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-3d-scales-different-x-y-dynamic-002.html`](https://wpt.fyi/results/css/css-transforms/transform-3d-scales-different-x-y-dynamic-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-abspos-001.html`](https://wpt.fyi/results/css/css-transforms/transform-abspos-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-abspos-002.html`](https://wpt.fyi/results/css/css-transforms/transform-abspos-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-abspos-003.html`](https://wpt.fyi/results/css/css-transforms/transform-abspos-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-abspos-004.html`](https://wpt.fyi/results/css/css-transforms/transform-abspos-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-abspos-005.html`](https://wpt.fyi/results/css/css-transforms/transform-abspos-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-abspos-006.html`](https://wpt.fyi/results/css/css-transforms/transform-abspos-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-abspos-007.html`](https://wpt.fyi/results/css/css-transforms/transform-abspos-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-applies-to-001.xht`](https://wpt.fyi/results/css/css-transforms/transform-applies-to-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-applies-to-002.xht`](https://wpt.fyi/results/css/css-transforms/transform-applies-to-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-background-001.html`](https://wpt.fyi/results/css/css-transforms/transform-background-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-background-002.html`](https://wpt.fyi/results/css/css-transforms/transform-background-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-background-003.html`](https://wpt.fyi/results/css/css-transforms/transform-background-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-background-004.html`](https://wpt.fyi/results/css/css-transforms/transform-background-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-background-005.html`](https://wpt.fyi/results/css/css-transforms/transform-background-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-background-006.html`](https://wpt.fyi/results/css/css-transforms/transform-background-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-background-007.html`](https://wpt.fyi/results/css/css-transforms/transform-background-007.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-background-008.html`](https://wpt.fyi/results/css/css-transforms/transform-background-008.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-box/content-box-mutation-001.html`](https://wpt.fyi/results/css/css-transforms/transform-box/content-box-mutation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/cssbox-border-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/cssbox-border-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/cssbox-content-box-001.html`](https://wpt.fyi/results/css/css-transforms/transform-box/cssbox-content-box-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/cssbox-content-box-002.html`](https://wpt.fyi/results/css/css-transforms/transform-box/cssbox-content-box-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/cssbox-fill-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/cssbox-fill-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/cssbox-initial.html`](https://wpt.fyi/results/css/css-transforms/transform-box/cssbox-initial.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/cssbox-stroke-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/cssbox-stroke-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/cssbox-view-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/cssbox-view-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/fill-box-001.html`](https://wpt.fyi/results/css/css-transforms/transform-box/fill-box-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/fill-box-002.html`](https://wpt.fyi/results/css/css-transforms/transform-box/fill-box-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/fill-box-mutation-001.html`](https://wpt.fyi/results/css/css-transforms/transform-box/fill-box-mutation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/fill-box-mutation-002.html`](https://wpt.fyi/results/css/css-transforms/transform-box/fill-box-mutation-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/stroke-box-mutation-001.html`](https://wpt.fyi/results/css/css-transforms/transform-box/stroke-box-mutation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/stroke-box-mutation-002.html`](https://wpt.fyi/results/css/css-transforms/transform-box/stroke-box-mutation-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/stroke-box-mutation-003.html`](https://wpt.fyi/results/css/css-transforms/transform-box/stroke-box-mutation-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/stroke-box-mutation-004.html`](https://wpt.fyi/results/css/css-transforms/transform-box/stroke-box-mutation-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/svgbox-border-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-border-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/svgbox-content-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-content-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/svgbox-fill-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-fill-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/svgbox-initial.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-initial.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/svgbox-stroke-box-001.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-stroke-box-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/svgbox-stroke-box-002.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-stroke-box-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-box/svgbox-stroke-box-003.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-stroke-box-003.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-box/svgbox-stroke-box-004.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-stroke-box-004.html) | Pass | 1 / 1 | C F |  |  |
+| [`backface-visibility-hidden-background-blend-mode.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-background-blend-mode.html) | Pass | 1 / 1 | CF |  |  |
+| [`backface-visibility-hidden-child-translate.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-child-translate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`backface-visibility-hidden-child-will-change-transform.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-child-will-change-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`backface-visibility-hidden-filter.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-hidden-filter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`backface-visibility-with-sibling-001.html`](https://wpt.fyi/results/css/css-transforms/backface-visibility-with-sibling-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`change-perspective-property.html`](https://wpt.fyi/results/css/css-transforms/change-perspective-property.html) | Pass | 1 / 1 | CFS |  |  |
+| [`change-scale-wide-range.html`](https://wpt.fyi/results/css/css-transforms/change-scale-wide-range.html) | Pass | 1 / 1 | CF |  |  |
+| [`change-transform-origin-property.html`](https://wpt.fyi/results/css/css-transforms/change-transform-origin-property.html) | Pass | 1 / 1 | CFS |  |  |
+| [`composited-under-rotateY-180deg-clip-perspective.html`](https://wpt.fyi/results/css/css-transforms/composited-under-rotateY-180deg-clip-perspective.html) | Pass | 1 / 1 | CFS |  |  |
+| [`composited-under-rotateY-180deg-clip.html`](https://wpt.fyi/results/css/css-transforms/composited-under-rotateY-180deg-clip.html) | Pass | 1 / 1 | CFS |  |  |
+| [`composited-under-rotateY-180deg-perspective.html`](https://wpt.fyi/results/css/css-transforms/composited-under-rotateY-180deg-perspective.html) | Pass | 1 / 1 | CFS |  |  |
+| [`composited-under-rotateY-180deg-preserve-3d.html`](https://wpt.fyi/results/css/css-transforms/composited-under-rotateY-180deg-preserve-3d.html) | Pass | 1 / 1 | CFS |  |  |
+| [`composited-under-rotateY-180deg.html`](https://wpt.fyi/results/css/css-transforms/composited-under-rotateY-180deg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-rotate-2d-3d-001.html`](https://wpt.fyi/results/css/css-transforms/css-rotate-2d-3d-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-scale-nested-001.html`](https://wpt.fyi/results/css/css-transforms/css-scale-nested-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-scale-of-clip-path.html`](https://wpt.fyi/results/css/css-transforms/css-scale-of-clip-path.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-skew-001.html`](https://wpt.fyi/results/css/css-transforms/css-skew-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-skew-002.html`](https://wpt.fyi/results/css/css-transforms/css-skew-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-3d-rotate3d-X-negative.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotate3d-X-negative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-3d-rotate3d-X-positive.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotate3d-X-positive.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-3d-rotate3d-Y-negative.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotate3d-Y-negative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-3d-rotate3d-Y-positive.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotate3d-Y-positive.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-3d-rotate3d-Z-negative.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotate3d-Z-negative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-3d-rotate3d-Z-positive.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotate3d-Z-positive.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-3d-rotateX-negative.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotateX-negative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-3d-rotateX-positive.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotateX-positive.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-3d-rotateY-negative.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotateY-negative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-3d-rotateY-positive.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotateY-positive.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-3d-rotateZ-negative.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotateZ-negative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-3d-rotateZ-positive.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-rotateZ-positive.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-3d-transform-style.html`](https://wpt.fyi/results/css/css-transforms/css-transform-3d-transform-style.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-animate-translate-implied-y.html`](https://wpt.fyi/results/css/css-transforms/css-transform-animate-translate-implied-y.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-inherit-scale.html`](https://wpt.fyi/results/css/css-transforms/css-transform-inherit-scale.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transform-scale-002.html`](https://wpt.fyi/results/css/css-transforms/css-transform-scale-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transforms-3d-on-anonymous-block-001.html`](https://wpt.fyi/results/css/css-transforms/css-transforms-3d-on-anonymous-block-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-transforms-transformlist.html`](https://wpt.fyi/results/css/css-transforms/css-transforms-transformlist.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-transform-perspective.html`](https://wpt.fyi/results/css/css-transforms/css3-transform-perspective.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-transform-rotateY.html`](https://wpt.fyi/results/css/css-transforms/css3-transform-rotateY.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-transform-scale-002.html`](https://wpt.fyi/results/css/css-transforms/css3-transform-scale-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-transform-scale.html`](https://wpt.fyi/results/css/css-transforms/css3-transform-scale.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-styles/svg-document-styles-001.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-styles/svg-document-styles-002.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-styles/svg-document-styles-003.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-styles/svg-document-styles-004.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-styles/svg-document-styles-005.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-styles/svg-document-styles-006.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-styles/svg-document-styles-007.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-styles/svg-document-styles-008.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-styles/svg-document-styles-009.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-styles/svg-document-styles-010.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-styles/svg-document-styles-011.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-styles/svg-document-styles-012.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-styles/svg-document-styles-013.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-styles/svg-document-styles-014.html`](https://wpt.fyi/results/css/css-transforms/document-styles/svg-document-styles-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-fixed-pos-cb-change.html`](https://wpt.fyi/results/css/css-transforms/dynamic-fixed-pos-cb-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`external-styles/svg-external-styles-001.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`external-styles/svg-external-styles-002.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`external-styles/svg-external-styles-003.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`external-styles/svg-external-styles-004.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`external-styles/svg-external-styles-005.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`external-styles/svg-external-styles-006.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`external-styles/svg-external-styles-007.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`external-styles/svg-external-styles-008.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`external-styles/svg-external-styles-009.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`external-styles/svg-external-styles-010.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`external-styles/svg-external-styles-011.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`external-styles/svg-external-styles-013.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`external-styles/svg-external-styles-014.html`](https://wpt.fyi/results/css/css-transforms/external-styles/svg-external-styles-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fractional-scale-gradient-bg-obscure-red-bg.html`](https://wpt.fyi/results/css/css-transforms/fractional-scale-gradient-bg-obscure-red-bg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gradientTransform/svg-gradientTransform-001.html`](https://wpt.fyi/results/css/css-transforms/gradientTransform/svg-gradientTransform-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gradientTransform/svg-gradientTransform-combination-001.html`](https://wpt.fyi/results/css/css-transforms/gradientTransform/svg-gradientTransform-combination-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gradientTransform/svg-gradientTransform-combination-003.html`](https://wpt.fyi/results/css/css-transforms/gradientTransform/svg-gradientTransform-combination-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-group-001.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-group-002.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-group-003.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-group-004.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-group-005.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-group-006.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-group-007.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-group-008.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-group-009.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-group-010.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-group-011.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-group-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-001.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-002.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-003.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-004.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-005.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-006.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-007.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-008.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-009.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-010.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-011.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-012.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-013.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-014.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-015.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-016.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-017.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-018.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-019.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-020.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-021.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-022.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-023.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-023.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-024.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-025.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-026.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-027.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-028.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-028.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group/svg-transform-nested-029.html`](https://wpt.fyi/results/css/css-transforms/group/svg-transform-nested-029.html) | Pass | 1 / 1 | CFS |  |  |
+| [`huge-length-tiny-scale.html`](https://wpt.fyi/results/css/css-transforms/huge-length-tiny-scale.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/animation/individual-transform-combine.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/animation/individual-transform-combine.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/animation/individual-transform-ordering.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/animation/individual-transform-ordering.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/change-rotate-property.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/change-rotate-property.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/change-scale-property.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/change-scale-property.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/change-translate-property.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/change-translate-property.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/individual-transform-1.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/individual-transform-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/individual-transform-2a.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/individual-transform-2a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/individual-transform-2b.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/individual-transform-2b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/individual-transform-2c.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/individual-transform-2c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/individual-transform-2d.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/individual-transform-2d.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/individual-transform-2e.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/individual-transform-2e.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/individual-transform-3.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/individual-transform-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/stacking-context-001.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/stacking-context-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/stacking-context-002.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/stacking-context-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/stacking-context-003.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/stacking-context-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/stacking-context-004.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/stacking-context-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/translate-fill-box.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/translate-fill-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`individual-transform/translate-view-box.html`](https://wpt.fyi/results/css/css-transforms/individual-transform/translate-view-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-styles/svg-inline-styles-001.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-styles/svg-inline-styles-002.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-styles/svg-inline-styles-003.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-styles/svg-inline-styles-004.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-styles/svg-inline-styles-005.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-styles/svg-inline-styles-006.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-styles/svg-inline-styles-007.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-styles/svg-inline-styles-008.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-styles/svg-inline-styles-009.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-styles/svg-inline-styles-010.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-styles/svg-inline-styles-011.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-styles/svg-inline-styles-012.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-styles/svg-inline-styles-013.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-styles/svg-inline-styles-014.html`](https://wpt.fyi/results/css/css-transforms/inline-styles/svg-inline-styles-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-001.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-002.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-003.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-004.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-005.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-006.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-007.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-008.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-009.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-010.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-011.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-012.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-013.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-014.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-015.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-016.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-017.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-018.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-019.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-020.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-021.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-022.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-023.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-023.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-024.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-025.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-026.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-027.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-028.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-028.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-029.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-029.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-030.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-030.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-031.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-031.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-032.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-032.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-033.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-033.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-034.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-034.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-035.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-035.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-036.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-036.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-037.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-037.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-038.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-038.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-039.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-039.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-040.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-040.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-041.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-041.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-042.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-042.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-043.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-043.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-044.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-044.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-045.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-045.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-046.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-046.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-047.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-047.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-048.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-048.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-049.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-049.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-050.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-050.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-051.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-051.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-052.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-052.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-053.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-053.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-054.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-054.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-055.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-055.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-056.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-056.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-057.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-057.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-058.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-058.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-059.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-059.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-060.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-060.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-061.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-061.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-062.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-062.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-063.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-063.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-064.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-064.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-065.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-065.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-066.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-066.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-067.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-067.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-068.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-068.html) | Pass | 1 / 1 | CFS |  |  |
+| [`matrix/svg-matrix-069.html`](https://wpt.fyi/results/css/css-transforms/matrix/svg-matrix-069.html) | Pass | 1 / 1 | CFS |  |  |
+| [`offset-change-inline-backface-visibility-hidden.html`](https://wpt.fyi/results/css/css-transforms/offset-change-inline-backface-visibility-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`overflow-perspective-001.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`overflow-perspective-002.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`overflow-perspective-003.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`paint-order-with-transform-change.html`](https://wpt.fyi/results/css/css-transforms/paint-order-with-transform-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`patternTransform/svg-patternTransform-001.html`](https://wpt.fyi/results/css/css-transforms/patternTransform/svg-patternTransform-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`patternTransform/svg-patternTransform-combination-001.html`](https://wpt.fyi/results/css/css-transforms/patternTransform/svg-patternTransform-combination-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-children-only-abspos.html`](https://wpt.fyi/results/css/css-transforms/perspective-children-only-abspos.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-children-only-fixpos.html`](https://wpt.fyi/results/css/css-transforms/perspective-children-only-fixpos.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-children-only-inline.html`](https://wpt.fyi/results/css/css-transforms/perspective-children-only-inline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-containing-block-dynamic-1a.html`](https://wpt.fyi/results/css/css-transforms/perspective-containing-block-dynamic-1a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-containing-block-dynamic-1b.html`](https://wpt.fyi/results/css/css-transforms/perspective-containing-block-dynamic-1b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-origin-001.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-origin-002.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-origin-003.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-origin-004.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-origin-005.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-origin-006.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-origin-scroll.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-scroll.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-origin-x.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-x.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-origin-xy.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-xy.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-split-by-zero-w.html`](https://wpt.fyi/results/css/css-transforms/perspective-split-by-zero-w.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-svg-001.html`](https://wpt.fyi/results/css/css-transforms/perspective-svg-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-svg-child-001.html`](https://wpt.fyi/results/css/css-transforms/perspective-svg-child-001.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the 3D transforms of the SVG elements without CSS box (the transforms of the SVG content are 2D affine matrices): the `perspective` of the svg element is not applied to its `rect` child with `transform: translateZ(-200px)`, which is not scaled by 0.5; only Firefox passes |
+| [`perspective-svg-child-002.html`](https://wpt.fyi/results/css/css-transforms/perspective-svg-child-002.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the 3D transforms of the SVG elements without CSS box (the transforms of the SVG content are 2D affine matrices): `transform: perspective(200px) translateZ(-200px)` on a `rect` does not scale it by 0.5; only Firefox passes |
+| [`perspective-transforms-equivalence.html`](https://wpt.fyi/results/css/css-transforms/perspective-transforms-equivalence.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-translateZ-0.html`](https://wpt.fyi/results/css/css-transforms/perspective-translateZ-0.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-translateZ-negative.html`](https://wpt.fyi/results/css/css-transforms/perspective-translateZ-negative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-translateZ-positive.html`](https://wpt.fyi/results/css/css-transforms/perspective-translateZ-positive.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-untransformable-no-stacking-context.html`](https://wpt.fyi/results/css/css-transforms/perspective-untransformable-no-stacking-context.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-zero-2.html`](https://wpt.fyi/results/css/css-transforms/perspective-zero-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-zero-3.html`](https://wpt.fyi/results/css/css-transforms/perspective-zero-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-zero-point-five.html`](https://wpt.fyi/results/css/css-transforms/perspective-zero-point-five.html) | Pass | 1 / 1 | CFS |  |  |
+| [`perspective-zero.html`](https://wpt.fyi/results/css/css-transforms/perspective-zero.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve-3d-flat-grouping-properties-containing-block-inline.tentative.html`](https://wpt.fyi/results/css/css-transforms/preserve-3d-flat-grouping-properties-containing-block-inline.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-and-filter-no-perspective.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-filter-no-perspective.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-and-filter-with-perspective.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-filter-with-perspective.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-and-flattening-001.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-and-flattening-002.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-and-flattening-003.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-and-flattening-z-order-001.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-and-flattening-z-order-002.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-and-flattening-z-order-003.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-and-flattening-z-order-004.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-and-flattening-z-order-005.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-and-flattening-z-order-006.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-and-flattening-z-order-007.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-and-flattening-z-order-008.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-and-flattening-z-order-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-button.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-button.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-nested-perspective.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-nested-perspective.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-overflow-percent.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-overflow-percent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preserve3d-pseudo-element.html`](https://wpt.fyi/results/css/css-transforms/preserve3d-pseudo-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate-3d-parameters-noramlized.html`](https://wpt.fyi/results/css/css-transforms/rotate-3d-parameters-noramlized.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate/svg-rotate-3args-002.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-3args-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate/svg-rotate-3args-invalid-001.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-3args-invalid-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate/svg-rotate-3args-invalid-002.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-3args-invalid-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate/svg-rotate-3args-invalid-003.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-3args-invalid-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate/svg-rotate-3args-invalid-004.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-3args-invalid-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate/svg-rotate-3args-invalid-005.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-3args-invalid-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate/svg-rotate-angle-45-001.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-45-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate/svg-rotate-angle-45-011.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-45-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate/svg-rotate-angle-45-022.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-45-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate/svg-rotate-angle-90-001.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-90-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate/svg-rotate-angle-90-006.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-90-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate/svg-rotate-angle-90-011.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-90-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate/svg-rotate-angle-90-016.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-90-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate/svg-rotate-angle-90-021.html`](https://wpt.fyi/results/css/css-transforms/rotate/svg-rotate-angle-90-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotateY-180deg-with-overflow-scroll.html`](https://wpt.fyi/results/css/css-transforms/rotateY-180deg-with-overflow-scroll.html) | Pass | 1 / 1 | CF |  |  |
+| [`rotateY.html`](https://wpt.fyi/results/css/css-transforms/rotateY.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate_45deg.html`](https://wpt.fyi/results/css/css-transforms/rotate_45deg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate_x_45deg.html`](https://wpt.fyi/results/css/css-transforms/rotate_x_45deg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotate_y_45deg.html`](https://wpt.fyi/results/css/css-transforms/rotate_y_45deg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotated-clip-under-opacity.html`](https://wpt.fyi/results/css/css-transforms/rotated-clip-under-opacity.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale-animation-with-var-001.html`](https://wpt.fyi/results/css/css-transforms/scale-animation-with-var-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale-optional-second-001.html`](https://wpt.fyi/results/css/css-transforms/scale-optional-second-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale-transform-filtered-text.html`](https://wpt.fyi/results/css/css-transforms/scale-transform-filtered-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale-transform-overlap.html`](https://wpt.fyi/results/css/css-transforms/scale-transform-overlap.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale-zero-001.html`](https://wpt.fyi/results/css/css-transforms/scale-zero-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-001.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-002.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-003.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-004.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-006.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-007.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-008.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-009.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-010.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-011.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-012.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-013.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-014.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-015.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-016.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scale/svg-scale-017.html`](https://wpt.fyi/results/css/css-transforms/scale/svg-scale-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scalex.html`](https://wpt.fyi/results/css/css-transforms/scalex.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scaley.html`](https://wpt.fyi/results/css/css-transforms/scaley.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scrollable-hidden-3d-transform-z.html`](https://wpt.fyi/results/css/css-transforms/scrollable-hidden-3d-transform-z.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scrollable-scroll-3d-transform-z.html`](https://wpt.fyi/results/css/css-transforms/scrollable-scroll-3d-transform-z.html) | Pass | 1 / 1 | CFS |  |  |
+| [`size-change-under-backface-visibility-hidden.html`](https://wpt.fyi/results/css/css-transforms/size-change-under-backface-visibility-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`skew-test1.html`](https://wpt.fyi/results/css/css-transforms/skew-test1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`skewX/svg-skewx-001.html`](https://wpt.fyi/results/css/css-transforms/skewX/svg-skewx-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`skewX/svg-skewx-006.html`](https://wpt.fyi/results/css/css-transforms/skewX/svg-skewx-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`skewX/svg-skewx-011.html`](https://wpt.fyi/results/css/css-transforms/skewX/svg-skewx-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`skewX/svg-skewx-016.html`](https://wpt.fyi/results/css/css-transforms/skewX/svg-skewx-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`skewX/svg-skewx-021.html`](https://wpt.fyi/results/css/css-transforms/skewX/svg-skewx-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`skewX/svg-skewx-with-units.html`](https://wpt.fyi/results/css/css-transforms/skewX/svg-skewx-with-units.html) | Pass | 1 / 1 | CFS |  |  |
+| [`skewX/svg-skewxy-001.html`](https://wpt.fyi/results/css/css-transforms/skewX/svg-skewxy-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`skewY/svg-skewy-001.html`](https://wpt.fyi/results/css/css-transforms/skewY/svg-skewy-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`skewY/svg-skewy-006.html`](https://wpt.fyi/results/css/css-transforms/skewY/svg-skewy-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`skewY/svg-skewy-011.html`](https://wpt.fyi/results/css/css-transforms/skewY/svg-skewy-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`skewY/svg-skewy-016.html`](https://wpt.fyi/results/css/css-transforms/skewY/svg-skewy-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`skewY/svg-skewy-021.html`](https://wpt.fyi/results/css/css-transforms/skewY/svg-skewy-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`skewY/svg-skewy-with-units.html`](https://wpt.fyi/results/css/css-transforms/skewY/svg-skewy-with-units.html) | Pass | 1 / 1 | CFS |  |  |
+| [`subpixel-perspective-backface-hidden.html`](https://wpt.fyi/results/css/css-transforms/subpixel-perspective-backface-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`subpixel-perspective-translate-z-0.html`](https://wpt.fyi/results/css/css-transforms/subpixel-perspective-translate-z-0.html) | Pass | 1 / 1 | CFS |  |  |
+| [`subpixel-transform-changes-001.html`](https://wpt.fyi/results/css/css-transforms/subpixel-transform-changes-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`subpixel-transform-changes-002.html`](https://wpt.fyi/results/css/css-transforms/subpixel-transform-changes-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`subpixel-transform-changes-003.html`](https://wpt.fyi/results/css/css-transforms/subpixel-transform-changes-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`subpixel-transform-changes-004.html`](https://wpt.fyi/results/css/css-transforms/subpixel-transform-changes-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-perspective-001.html`](https://wpt.fyi/results/css/css-transforms/text-perspective-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-3d-rotateY-stair-above-001.xht`](https://wpt.fyi/results/css/css-transforms/transform-3d-rotateY-stair-above-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-3d-rotateY-stair-below-001.xht`](https://wpt.fyi/results/css/css-transforms/transform-3d-rotateY-stair-below-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-3d-scales-different-x-y-dynamic-001.html`](https://wpt.fyi/results/css/css-transforms/transform-3d-scales-different-x-y-dynamic-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-3d-scales-different-x-y-dynamic-002.html`](https://wpt.fyi/results/css/css-transforms/transform-3d-scales-different-x-y-dynamic-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-abspos-001.html`](https://wpt.fyi/results/css/css-transforms/transform-abspos-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-abspos-002.html`](https://wpt.fyi/results/css/css-transforms/transform-abspos-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-abspos-003.html`](https://wpt.fyi/results/css/css-transforms/transform-abspos-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-abspos-004.html`](https://wpt.fyi/results/css/css-transforms/transform-abspos-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-abspos-005.html`](https://wpt.fyi/results/css/css-transforms/transform-abspos-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-abspos-006.html`](https://wpt.fyi/results/css/css-transforms/transform-abspos-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-abspos-007.html`](https://wpt.fyi/results/css/css-transforms/transform-abspos-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-applies-to-001.xht`](https://wpt.fyi/results/css/css-transforms/transform-applies-to-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-applies-to-002.xht`](https://wpt.fyi/results/css/css-transforms/transform-applies-to-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-background-001.html`](https://wpt.fyi/results/css/css-transforms/transform-background-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-background-002.html`](https://wpt.fyi/results/css/css-transforms/transform-background-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-background-003.html`](https://wpt.fyi/results/css/css-transforms/transform-background-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-background-004.html`](https://wpt.fyi/results/css/css-transforms/transform-background-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-background-005.html`](https://wpt.fyi/results/css/css-transforms/transform-background-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-background-006.html`](https://wpt.fyi/results/css/css-transforms/transform-background-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-background-007.html`](https://wpt.fyi/results/css/css-transforms/transform-background-007.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-background-008.html`](https://wpt.fyi/results/css/css-transforms/transform-background-008.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-box/content-box-mutation-001.html`](https://wpt.fyi/results/css/css-transforms/transform-box/content-box-mutation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/cssbox-border-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/cssbox-border-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/cssbox-content-box-001.html`](https://wpt.fyi/results/css/css-transforms/transform-box/cssbox-content-box-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/cssbox-content-box-002.html`](https://wpt.fyi/results/css/css-transforms/transform-box/cssbox-content-box-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/cssbox-fill-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/cssbox-fill-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/cssbox-initial.html`](https://wpt.fyi/results/css/css-transforms/transform-box/cssbox-initial.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/cssbox-stroke-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/cssbox-stroke-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/cssbox-view-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/cssbox-view-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/fill-box-001.html`](https://wpt.fyi/results/css/css-transforms/transform-box/fill-box-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/fill-box-002.html`](https://wpt.fyi/results/css/css-transforms/transform-box/fill-box-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/fill-box-mutation-001.html`](https://wpt.fyi/results/css/css-transforms/transform-box/fill-box-mutation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/fill-box-mutation-002.html`](https://wpt.fyi/results/css/css-transforms/transform-box/fill-box-mutation-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/stroke-box-mutation-001.html`](https://wpt.fyi/results/css/css-transforms/transform-box/stroke-box-mutation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/stroke-box-mutation-002.html`](https://wpt.fyi/results/css/css-transforms/transform-box/stroke-box-mutation-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/stroke-box-mutation-003.html`](https://wpt.fyi/results/css/css-transforms/transform-box/stroke-box-mutation-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/stroke-box-mutation-004.html`](https://wpt.fyi/results/css/css-transforms/transform-box/stroke-box-mutation-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/svgbox-border-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-border-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/svgbox-content-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-content-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/svgbox-fill-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-fill-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/svgbox-initial.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-initial.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/svgbox-stroke-box-001.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-stroke-box-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/svgbox-stroke-box-002.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-stroke-box-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-box/svgbox-stroke-box-003.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-stroke-box-003.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-box/svgbox-stroke-box-004.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-stroke-box-004.html) | Pass | 1 / 1 | CF |  |  |
 | [`transform-box/svgbox-stroke-box-005.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-stroke-box-005.html) | Pass | 1 / 1 | F |  |  |
-| [`transform-box/svgbox-view-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-view-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/value-changed.html`](https://wpt.fyi/results/css/css-transforms/transform-box/value-changed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/view-box-mutation-001.html`](https://wpt.fyi/results/css/css-transforms/transform-box/view-box-mutation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/view-box-mutation-002.html`](https://wpt.fyi/results/css/css-transforms/transform-box/view-box-mutation-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/view-box-mutation-003.html`](https://wpt.fyi/results/css/css-transforms/transform-box/view-box-mutation-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/view-box-nested.html`](https://wpt.fyi/results/css/css-transforms/transform-box/view-box-nested.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/view-box-viewbox-nested.html`](https://wpt.fyi/results/css/css-transforms/transform-box/view-box-viewbox-nested.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/view-box-viewbox.html`](https://wpt.fyi/results/css/css-transforms/transform-box/view-box-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/view-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/view-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-clip-001.html`](https://wpt.fyi/results/css/css-transforms/transform-clip-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-compound-001.html`](https://wpt.fyi/results/css/css-transforms/transform-compound-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-containing-block-and-scrolling-area-for-fixed.html`](https://wpt.fyi/results/css/css-transforms/transform-containing-block-and-scrolling-area-for-fixed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-containing-block-dynamic-1a.html`](https://wpt.fyi/results/css/css-transforms/transform-containing-block-dynamic-1a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-containing-block-dynamic-1b.html`](https://wpt.fyi/results/css/css-transforms/transform-containing-block-dynamic-1b.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-descendant-001.html`](https://wpt.fyi/results/css/css-transforms/transform-descendant-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-display-001.html`](https://wpt.fyi/results/css/css-transforms/transform-display-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-display-002.html`](https://wpt.fyi/results/css/css-transforms/transform-display-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-display-003.html`](https://wpt.fyi/results/css/css-transforms/transform-display-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-display-004.html`](https://wpt.fyi/results/css/css-transforms/transform-display-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-fixed-bg-001.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-fixed-bg-002.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-fixed-bg-003.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-fixed-bg-004.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-004.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-fixed-bg-005.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-fixed-bg-006.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-fixed-bg-007.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-fixed-bg-008.tentative.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-008.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-flattening-001.html`](https://wpt.fyi/results/css/css-transforms/transform-flattening-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-generated-001.html`](https://wpt.fyi/results/css/css-transforms/transform-generated-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-generated-002.html`](https://wpt.fyi/results/css/css-transforms/transform-generated-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-iframe-001.html`](https://wpt.fyi/results/css/css-transforms/transform-iframe-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-iframe-002.html`](https://wpt.fyi/results/css/css-transforms/transform-iframe-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-iframe-scroll-position.html`](https://wpt.fyi/results/css/css-transforms/transform-iframe-scroll-position.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-image-001.html`](https://wpt.fyi/results/css/css-transforms/transform-image-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-inherit-001.html`](https://wpt.fyi/results/css/css-transforms/transform-inherit-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-inherit-002.html`](https://wpt.fyi/results/css/css-transforms/transform-inherit-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-inherit-origin-001.html`](https://wpt.fyi/results/css/css-transforms/transform-inherit-origin-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-inherit-origin-002.html`](https://wpt.fyi/results/css/css-transforms/transform-inherit-origin-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-inline-001.html`](https://wpt.fyi/results/css/css-transforms/transform-inline-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-001.html`](https://wpt.fyi/results/css/css-transforms/transform-input-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-002.html`](https://wpt.fyi/results/css/css-transforms/transform-input-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-003.html`](https://wpt.fyi/results/css/css-transforms/transform-input-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-004.html`](https://wpt.fyi/results/css/css-transforms/transform-input-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-005.html`](https://wpt.fyi/results/css/css-transforms/transform-input-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-006.html`](https://wpt.fyi/results/css/css-transforms/transform-input-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-007.html`](https://wpt.fyi/results/css/css-transforms/transform-input-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-008.html`](https://wpt.fyi/results/css/css-transforms/transform-input-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-009.html`](https://wpt.fyi/results/css/css-transforms/transform-input-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-010.html`](https://wpt.fyi/results/css/css-transforms/transform-input-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-011.html`](https://wpt.fyi/results/css/css-transforms/transform-input-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-012.html`](https://wpt.fyi/results/css/css-transforms/transform-input-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-013.html`](https://wpt.fyi/results/css/css-transforms/transform-input-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-014.html`](https://wpt.fyi/results/css/css-transforms/transform-input-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-015.html`](https://wpt.fyi/results/css/css-transforms/transform-input-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-016.html`](https://wpt.fyi/results/css/css-transforms/transform-input-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-017.html`](https://wpt.fyi/results/css/css-transforms/transform-input-017.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-018.html`](https://wpt.fyi/results/css/css-transforms/transform-input-018.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-input-019.html`](https://wpt.fyi/results/css/css-transforms/transform-input-019.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-list-separation/svg-transform-list-separations-001.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-list-separation/svg-transform-list-separations-002.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-list-separation/svg-transform-list-separations-003.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-list-separation/svg-transform-list-separations-004.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-list-separation/svg-transform-list-separations-005.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-list-separation/svg-transform-list-separations-006.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-list-separation/svg-transform-list-separations-007.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-list-separation/svg-transform-list-separations-008.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-list-separation/svg-transform-list-separations-009.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-list-separation/svg-transform-list-separations-010.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-list-separation/svg-transform-list-separations-011.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-matrix-001.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-matrix-002.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-matrix-003.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-matrix-004.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-matrix-005.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-matrix-006.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-matrix-007.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-matrix-008.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-matrix-009.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-006.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-007.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-008.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-009.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-01.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-010.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-011.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-012.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-013.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-name-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-name-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-name-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-name-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-name-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-name-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-name-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-name-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-name-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-name-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-name-006.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-name-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-name-007.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-name-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin.html`](https://wpt.fyi/results/css/css-transforms/transform-origin.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-006.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-007.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-008.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-cm-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-cm-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-cm-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-cm-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-cm-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-cm-003.html) | Pass | 1 / 1 | C S |  |  |
-| [`transform-origin/svg-origin-length-cm-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-cm-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-cm-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-cm-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-in-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-in-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-in-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-in-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-in-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-in-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-in-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-in-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-in-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-in-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-pt-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-pt-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-pt-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-pt-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-pt-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-pt-003.html) | Pass | 1 / 1 | C S |  |  |
-| [`transform-origin/svg-origin-length-pt-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-pt-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-length-pt-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-pt-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-006.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-007.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-008.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-009.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-010.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-011.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-012.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-013.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-014.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-015.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-016.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-017.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-017.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-018.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-018.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-019.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-019.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-020.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-020.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-021.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-021.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-022.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-022.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-023.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-023.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-024.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-024.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-025.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-025.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-026.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-026.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-027.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-027.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-028.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-028.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-029.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-029.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-030.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-030.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-031.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-031.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-032.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-032.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-033.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-033.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-034.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-034.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-035.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-035.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-036.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-036.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-037.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-037.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-038.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-038.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-039.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-039.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-040.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-040.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-041.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-041.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-042.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-042.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-043.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-043.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-044.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-044.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-045.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-045.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-046.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-046.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-invalid-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-invalid-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-invalid-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-invalid-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-invalid-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-invalid-006.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-invalid-007.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-invalid-008.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-invalid-009.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-invalid-010.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-invalid-011.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin/svg-origin-relative-length-invalid-012.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-overflow-001.html`](https://wpt.fyi/results/css/css-transforms/transform-overflow-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-overflow-002.html`](https://wpt.fyi/results/css/css-transforms/transform-overflow-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-percent-001.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-percent-002.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-percent-003.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-percent-004.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-percent-005.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-percent-006.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-percent-007.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-percent-008.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-percent-010.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-propagate-inherit-boolean-001.html`](https://wpt.fyi/results/css/css-transforms/transform-propagate-inherit-boolean-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-root-bg-001.html`](https://wpt.fyi/results/css/css-transforms/transform-root-bg-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-root-bg-002.html`](https://wpt.fyi/results/css/css-transforms/transform-root-bg-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-root-bg-003.html`](https://wpt.fyi/results/css/css-transforms/transform-root-bg-003.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-root-bg-004.html`](https://wpt.fyi/results/css/css-transforms/transform-root-bg-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-rotate-001.html`](https://wpt.fyi/results/css/css-transforms/transform-rotate-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-rotate-002.html`](https://wpt.fyi/results/css/css-transforms/transform-rotate-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-rotate-003.html`](https://wpt.fyi/results/css/css-transforms/transform-rotate-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-rotate-004.html`](https://wpt.fyi/results/css/css-transforms/transform-rotate-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-rotate-005.html`](https://wpt.fyi/results/css/css-transforms/transform-rotate-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-rotate-006.html`](https://wpt.fyi/results/css/css-transforms/transform-rotate-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-rotate-007.html`](https://wpt.fyi/results/css/css-transforms/transform-rotate-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-rounding-001.html`](https://wpt.fyi/results/css/css-transforms/transform-rounding-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-scale-001.html`](https://wpt.fyi/results/css/css-transforms/transform-scale-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-scale-002.html`](https://wpt.fyi/results/css/css-transforms/transform-scale-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-scale-percent-001.html`](https://wpt.fyi/results/css/css-transforms/transform-scale-percent-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-scale-test.html`](https://wpt.fyi/results/css/css-transforms/transform-scale-test.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-scalex-001.html`](https://wpt.fyi/results/css/css-transforms/transform-scalex-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-scaley-001.html`](https://wpt.fyi/results/css/css-transforms/transform-scaley-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-singular-001.html`](https://wpt.fyi/results/css/css-transforms/transform-singular-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-stacking-001.html`](https://wpt.fyi/results/css/css-transforms/transform-stacking-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-stacking-002.html`](https://wpt.fyi/results/css/css-transforms/transform-stacking-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-stacking-003.html`](https://wpt.fyi/results/css/css-transforms/transform-stacking-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-stacking-004.html`](https://wpt.fyi/results/css/css-transforms/transform-stacking-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-stresstest-001.html`](https://wpt.fyi/results/css/css-transforms/transform-stresstest-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-style-stacking-context.html`](https://wpt.fyi/results/css/css-transforms/transform-style-stacking-context.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-table-001.html`](https://wpt.fyi/results/css/css-transforms/transform-table-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-table-002.html`](https://wpt.fyi/results/css/css-transforms/transform-table-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-table-003.html`](https://wpt.fyi/results/css/css-transforms/transform-table-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-table-004.html`](https://wpt.fyi/results/css/css-transforms/transform-table-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-table-005.html`](https://wpt.fyi/results/css/css-transforms/transform-table-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-table-006.html`](https://wpt.fyi/results/css/css-transforms/transform-table-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-table-007.html`](https://wpt.fyi/results/css/css-transforms/transform-table-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-table-008.html`](https://wpt.fyi/results/css/css-transforms/transform-table-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-table-009.html`](https://wpt.fyi/results/css/css-transforms/transform-table-009.html) | Pass | 1 / 1 | C S |  |  |
-| [`transform-table-010.html`](https://wpt.fyi/results/css/css-transforms/transform-table-010.html) | Pass | 1 / 1 | C S |  |  |
-| [`transform-table-011.html`](https://wpt.fyi/results/css/css-transforms/transform-table-011.html) | Pass | 1 / 1 | C S |  |  |
-| [`transform-transformable-inline-block.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-inline-block.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformable-inline-table.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-inline-table.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformable-list-item.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-list-item.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformable-table-caption.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-table-caption.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformable-table-cell.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-table-cell.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformable-table-footer-group.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-table-footer-group.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformable-table-header-group.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-table-header-group.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformable-table-row-group.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-table-row-group.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformable-table-row.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-table-row.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformable-table.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-table.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformed-caption-contains-fixed-position.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-caption-contains-fixed-position.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformed-tbody-contains-fixed-position.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-tbody-contains-fixed-position.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformed-td-contains-fixed-position.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-td-contains-fixed-position.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformed-tfoot-contains-fixed-position.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-tfoot-contains-fixed-position.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformed-th-contains-fixed-position.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-th-contains-fixed-position.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformed-thead-contains-fixed-position.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-thead-contains-fixed-position.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformed-tr-contains-fixed-position.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-tr-contains-fixed-position.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-transformed-tr-percent-height-child.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-tr-percent-height-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translate-001.html`](https://wpt.fyi/results/css/css-transforms/transform-translate-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translate-002.html`](https://wpt.fyi/results/css/css-transforms/transform-translate-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translate-003.html`](https://wpt.fyi/results/css/css-transforms/transform-translate-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translate-004.html`](https://wpt.fyi/results/css/css-transforms/transform-translate-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translate-005.html`](https://wpt.fyi/results/css/css-transforms/transform-translate-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translate-background-001.html`](https://wpt.fyi/results/css/css-transforms/transform-translate-background-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-translate-background-002.html`](https://wpt.fyi/results/css/css-transforms/transform-translate-background-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-translatex-001.html`](https://wpt.fyi/results/css/css-transforms/transform-translatex-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translatex-002.html`](https://wpt.fyi/results/css/css-transforms/transform-translatex-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translatex-003.html`](https://wpt.fyi/results/css/css-transforms/transform-translatex-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translatex-004.html`](https://wpt.fyi/results/css/css-transforms/transform-translatex-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translatex-005.html`](https://wpt.fyi/results/css/css-transforms/transform-translatex-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translatex-006.html`](https://wpt.fyi/results/css/css-transforms/transform-translatex-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translatey-001.html`](https://wpt.fyi/results/css/css-transforms/transform-translatey-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translatey-002.html`](https://wpt.fyi/results/css/css-transforms/transform-translatey-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translatey-003.html`](https://wpt.fyi/results/css/css-transforms/transform-translatey-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translatey-004.html`](https://wpt.fyi/results/css/css-transforms/transform-translatey-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-translatey-005.html`](https://wpt.fyi/results/css/css-transforms/transform-translatey-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-backface-visibility-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-backface-visibility-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-backface-visibility-003.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-backface-visibility-004.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-backface-visibility-005.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-backface-visibility-006.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-backface-visibility-007.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-backface-visibility-008.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-image-scale-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-image-scale-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-image-scale-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-image-scale-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-matrix3d-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-matrix3d-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-matrix3d-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-matrix3d-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-matrix3d-003.html`](https://wpt.fyi/results/css/css-transforms/transform3d-matrix3d-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-matrix3d-004.html`](https://wpt.fyi/results/css/css-transforms/transform3d-matrix3d-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-matrix3d-005.html`](https://wpt.fyi/results/css/css-transforms/transform3d-matrix3d-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-perspective-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-perspective-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-perspective-003.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-perspective-004.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-perspective-005.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-perspective-006.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-perspective-007.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-perspective-008.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-perspective-009.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-perspective-origin-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-origin-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-perspective-origin-ref.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-origin-ref.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-preserve3d-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-preserve3d-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-preserve3d-003.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-preserve3d-004.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-preserve3d-005.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-preserve3d-006.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-preserve3d-007.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-preserve3d-008.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-preserve3d-009.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-preserve3d-010.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-preserve3d-011.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-preserve3d-012.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-preserve3d-013.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-preserve3d-014.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-rotate3d-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotate3d-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-rotate3d-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotate3d-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-rotatex-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotatex-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-rotatex-perspective-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotatex-perspective-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-rotatex-perspective-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotatex-perspective-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-rotatex-perspective-003.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotatex-perspective-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-rotatex-ref.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotatex-ref.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-rotatex-transformorigin-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotatex-transformorigin-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-rotatey-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotatey-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-scale-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-scale-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-scale-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-scale-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-scale-003.html`](https://wpt.fyi/results/css/css-transforms/transform3d-scale-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-scale-004.html`](https://wpt.fyi/results/css/css-transforms/transform3d-scale-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-scale-005.html`](https://wpt.fyi/results/css/css-transforms/transform3d-scale-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-scale-006.html`](https://wpt.fyi/results/css/css-transforms/transform3d-scale-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-scale-007.html`](https://wpt.fyi/results/css/css-transforms/transform3d-scale-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-sorting-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-sorting-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-sorting-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-sorting-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-sorting-003.html`](https://wpt.fyi/results/css/css-transforms/transform3d-sorting-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-sorting-004.html`](https://wpt.fyi/results/css/css-transforms/transform3d-sorting-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-sorting-005.html`](https://wpt.fyi/results/css/css-transforms/transform3d-sorting-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-sorting-006.html`](https://wpt.fyi/results/css/css-transforms/transform3d-sorting-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-translate3d-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-translate3d-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform3d-translatez-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-translatez-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transformed-preserve-3d-1.html`](https://wpt.fyi/results/css/css-transforms/transformed-preserve-3d-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transformed-rotateX-3.html`](https://wpt.fyi/results/css/css-transforms/transformed-rotateX-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transformed-rotateY-1.html`](https://wpt.fyi/results/css/css-transforms/transformed-rotateY-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transforms-rotate-degree-45.html`](https://wpt.fyi/results/css/css-transforms/transforms-rotate-degree-45.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transforms-rotate-degree-90.html`](https://wpt.fyi/results/css/css-transforms/transforms-rotate-degree-90.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transforms-rotate-translate-scale.html`](https://wpt.fyi/results/css/css-transforms/transforms-rotate-translate-scale.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transforms-rotateY-degree-60.html`](https://wpt.fyi/results/css/css-transforms/transforms-rotateY-degree-60.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transforms-skewX.html`](https://wpt.fyi/results/css/css-transforms/transforms-skewX.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transforms-skewY.html`](https://wpt.fyi/results/css/css-transforms/transforms-skewY.html) | Pass | 1 / 1 | C F |  |  |
-| [`translate-optional-second-001.html`](https://wpt.fyi/results/css/css-transforms/translate-optional-second-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate.html`](https://wpt.fyi/results/css/css-transforms/translate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-001.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-009.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-017.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-017.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-025.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-025.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-033.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-033.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-041.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-041.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-049.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-049.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-050.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-050.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-051.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-051.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-052.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-052.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-053.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-053.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-054.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-054.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-055.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-055.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-multiple-001.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-multiple-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-multiple-002.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-multiple-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/svg-translate-with-units.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-with-units.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/translate-and-transform-attribute-in-svg.html`](https://wpt.fyi/results/css/css-transforms/translate/translate-and-transform-attribute-in-svg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/translate-and-transform-css-property-in-svg.html`](https://wpt.fyi/results/css/css-transforms/translate/translate-and-transform-css-property-in-svg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`translate/translate-in-svg.html`](https://wpt.fyi/results/css/css-transforms/translate/translate-in-svg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ttwf-css-3d-polygon-cycle-mismatch.html`](https://wpt.fyi/results/css/css-transforms/ttwf-css-3d-polygon-cycle-mismatch.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ttwf-css-3d-polygon-cycle.html`](https://wpt.fyi/results/css/css-transforms/ttwf-css-3d-polygon-cycle.html) | Pass | 1 / 1 | C S |  |  |
-| [`ttwf-reftest-rotate.html`](https://wpt.fyi/results/css/css-transforms/ttwf-reftest-rotate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ttwf-transform-skewx-001.html`](https://wpt.fyi/results/css/css-transforms/ttwf-transform-skewx-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ttwf-transform-skewy-001.html`](https://wpt.fyi/results/css/css-transforms/ttwf-transform-skewy-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ttwf-transform-translatex-001.html`](https://wpt.fyi/results/css/css-transforms/ttwf-transform-translatex-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ttwf-transform-translatey-001.html`](https://wpt.fyi/results/css/css-transforms/ttwf-transform-translatey-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`z-index-does-not-apply.html`](https://wpt.fyi/results/css/css-transforms/z-index-does-not-apply.html) | Pass | 1 / 1 | C F S |  |  |
+| [`transform-box/svgbox-view-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/svgbox-view-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/value-changed.html`](https://wpt.fyi/results/css/css-transforms/transform-box/value-changed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/view-box-mutation-001.html`](https://wpt.fyi/results/css/css-transforms/transform-box/view-box-mutation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/view-box-mutation-002.html`](https://wpt.fyi/results/css/css-transforms/transform-box/view-box-mutation-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/view-box-mutation-003.html`](https://wpt.fyi/results/css/css-transforms/transform-box/view-box-mutation-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/view-box-nested.html`](https://wpt.fyi/results/css/css-transforms/transform-box/view-box-nested.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/view-box-viewbox-nested.html`](https://wpt.fyi/results/css/css-transforms/transform-box/view-box-viewbox-nested.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/view-box-viewbox.html`](https://wpt.fyi/results/css/css-transforms/transform-box/view-box-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/view-box.html`](https://wpt.fyi/results/css/css-transforms/transform-box/view-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-clip-001.html`](https://wpt.fyi/results/css/css-transforms/transform-clip-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-compound-001.html`](https://wpt.fyi/results/css/css-transforms/transform-compound-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-containing-block-and-scrolling-area-for-fixed.html`](https://wpt.fyi/results/css/css-transforms/transform-containing-block-and-scrolling-area-for-fixed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-containing-block-dynamic-1a.html`](https://wpt.fyi/results/css/css-transforms/transform-containing-block-dynamic-1a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-containing-block-dynamic-1b.html`](https://wpt.fyi/results/css/css-transforms/transform-containing-block-dynamic-1b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-descendant-001.html`](https://wpt.fyi/results/css/css-transforms/transform-descendant-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-display-001.html`](https://wpt.fyi/results/css/css-transforms/transform-display-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-display-002.html`](https://wpt.fyi/results/css/css-transforms/transform-display-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-display-003.html`](https://wpt.fyi/results/css/css-transforms/transform-display-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-display-004.html`](https://wpt.fyi/results/css/css-transforms/transform-display-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-fixed-bg-001.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-fixed-bg-002.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-fixed-bg-003.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-fixed-bg-004.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-004.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-fixed-bg-005.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-fixed-bg-006.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-fixed-bg-007.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-fixed-bg-008.tentative.html`](https://wpt.fyi/results/css/css-transforms/transform-fixed-bg-008.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-flattening-001.html`](https://wpt.fyi/results/css/css-transforms/transform-flattening-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-generated-001.html`](https://wpt.fyi/results/css/css-transforms/transform-generated-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-generated-002.html`](https://wpt.fyi/results/css/css-transforms/transform-generated-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-iframe-001.html`](https://wpt.fyi/results/css/css-transforms/transform-iframe-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-iframe-002.html`](https://wpt.fyi/results/css/css-transforms/transform-iframe-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-iframe-scroll-position.html`](https://wpt.fyi/results/css/css-transforms/transform-iframe-scroll-position.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-image-001.html`](https://wpt.fyi/results/css/css-transforms/transform-image-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-inherit-001.html`](https://wpt.fyi/results/css/css-transforms/transform-inherit-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-inherit-002.html`](https://wpt.fyi/results/css/css-transforms/transform-inherit-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-inherit-origin-001.html`](https://wpt.fyi/results/css/css-transforms/transform-inherit-origin-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-inherit-origin-002.html`](https://wpt.fyi/results/css/css-transforms/transform-inherit-origin-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-inline-001.html`](https://wpt.fyi/results/css/css-transforms/transform-inline-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-001.html`](https://wpt.fyi/results/css/css-transforms/transform-input-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-002.html`](https://wpt.fyi/results/css/css-transforms/transform-input-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-003.html`](https://wpt.fyi/results/css/css-transforms/transform-input-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-004.html`](https://wpt.fyi/results/css/css-transforms/transform-input-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-005.html`](https://wpt.fyi/results/css/css-transforms/transform-input-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-006.html`](https://wpt.fyi/results/css/css-transforms/transform-input-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-007.html`](https://wpt.fyi/results/css/css-transforms/transform-input-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-008.html`](https://wpt.fyi/results/css/css-transforms/transform-input-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-009.html`](https://wpt.fyi/results/css/css-transforms/transform-input-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-010.html`](https://wpt.fyi/results/css/css-transforms/transform-input-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-011.html`](https://wpt.fyi/results/css/css-transforms/transform-input-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-012.html`](https://wpt.fyi/results/css/css-transforms/transform-input-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-013.html`](https://wpt.fyi/results/css/css-transforms/transform-input-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-014.html`](https://wpt.fyi/results/css/css-transforms/transform-input-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-015.html`](https://wpt.fyi/results/css/css-transforms/transform-input-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-016.html`](https://wpt.fyi/results/css/css-transforms/transform-input-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-017.html`](https://wpt.fyi/results/css/css-transforms/transform-input-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-018.html`](https://wpt.fyi/results/css/css-transforms/transform-input-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-input-019.html`](https://wpt.fyi/results/css/css-transforms/transform-input-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-list-separation/svg-transform-list-separations-001.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-list-separation/svg-transform-list-separations-002.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-list-separation/svg-transform-list-separations-003.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-list-separation/svg-transform-list-separations-004.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-list-separation/svg-transform-list-separations-005.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-list-separation/svg-transform-list-separations-006.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-list-separation/svg-transform-list-separations-007.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-list-separation/svg-transform-list-separations-008.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-list-separation/svg-transform-list-separations-009.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-list-separation/svg-transform-list-separations-010.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-list-separation/svg-transform-list-separations-011.html`](https://wpt.fyi/results/css/css-transforms/transform-list-separation/svg-transform-list-separations-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-matrix-001.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-matrix-002.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-matrix-003.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-matrix-004.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-matrix-005.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-matrix-006.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-matrix-007.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-matrix-008.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-matrix-009.html`](https://wpt.fyi/results/css/css-transforms/transform-matrix-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-006.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-007.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-008.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-009.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-01.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-010.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-011.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-012.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-013.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-name-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-name-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-name-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-name-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-name-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-name-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-name-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-name-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-name-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-name-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-name-006.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-name-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-name-007.html`](https://wpt.fyi/results/css/css-transforms/transform-origin-name-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin.html`](https://wpt.fyi/results/css/css-transforms/transform-origin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-006.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-007.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-008.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-cm-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-cm-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-cm-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-cm-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-cm-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-cm-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`transform-origin/svg-origin-length-cm-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-cm-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-cm-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-cm-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-in-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-in-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-in-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-in-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-in-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-in-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-in-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-in-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-in-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-in-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-pt-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-pt-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-pt-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-pt-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-pt-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-pt-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`transform-origin/svg-origin-length-pt-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-pt-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-length-pt-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-length-pt-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-006.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-007.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-008.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-009.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-010.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-011.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-012.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-013.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-014.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-015.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-016.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-017.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-018.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-019.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-020.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-021.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-022.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-023.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-023.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-024.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-025.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-026.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-027.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-028.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-028.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-029.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-029.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-030.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-030.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-031.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-031.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-032.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-032.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-033.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-033.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-034.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-034.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-035.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-035.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-036.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-036.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-037.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-037.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-038.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-038.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-039.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-039.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-040.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-040.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-041.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-041.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-042.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-042.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-043.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-043.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-044.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-044.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-045.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-045.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-046.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-046.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-invalid-001.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-invalid-002.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-invalid-003.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-invalid-004.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-invalid-005.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-invalid-006.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-invalid-007.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-invalid-008.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-invalid-009.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-invalid-010.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-invalid-011.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin/svg-origin-relative-length-invalid-012.html`](https://wpt.fyi/results/css/css-transforms/transform-origin/svg-origin-relative-length-invalid-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-overflow-001.html`](https://wpt.fyi/results/css/css-transforms/transform-overflow-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-overflow-002.html`](https://wpt.fyi/results/css/css-transforms/transform-overflow-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-percent-001.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-percent-002.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-percent-003.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-percent-004.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-percent-005.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-percent-006.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-percent-007.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-percent-008.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-percent-010.html`](https://wpt.fyi/results/css/css-transforms/transform-percent-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-propagate-inherit-boolean-001.html`](https://wpt.fyi/results/css/css-transforms/transform-propagate-inherit-boolean-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-root-bg-001.html`](https://wpt.fyi/results/css/css-transforms/transform-root-bg-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-root-bg-002.html`](https://wpt.fyi/results/css/css-transforms/transform-root-bg-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-root-bg-003.html`](https://wpt.fyi/results/css/css-transforms/transform-root-bg-003.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-root-bg-004.html`](https://wpt.fyi/results/css/css-transforms/transform-root-bg-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-rotate-001.html`](https://wpt.fyi/results/css/css-transforms/transform-rotate-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-rotate-002.html`](https://wpt.fyi/results/css/css-transforms/transform-rotate-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-rotate-003.html`](https://wpt.fyi/results/css/css-transforms/transform-rotate-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-rotate-004.html`](https://wpt.fyi/results/css/css-transforms/transform-rotate-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-rotate-005.html`](https://wpt.fyi/results/css/css-transforms/transform-rotate-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-rotate-006.html`](https://wpt.fyi/results/css/css-transforms/transform-rotate-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-rotate-007.html`](https://wpt.fyi/results/css/css-transforms/transform-rotate-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-rounding-001.html`](https://wpt.fyi/results/css/css-transforms/transform-rounding-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-scale-001.html`](https://wpt.fyi/results/css/css-transforms/transform-scale-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-scale-002.html`](https://wpt.fyi/results/css/css-transforms/transform-scale-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-scale-percent-001.html`](https://wpt.fyi/results/css/css-transforms/transform-scale-percent-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-scale-test.html`](https://wpt.fyi/results/css/css-transforms/transform-scale-test.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-scalex-001.html`](https://wpt.fyi/results/css/css-transforms/transform-scalex-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-scaley-001.html`](https://wpt.fyi/results/css/css-transforms/transform-scaley-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-singular-001.html`](https://wpt.fyi/results/css/css-transforms/transform-singular-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-stacking-001.html`](https://wpt.fyi/results/css/css-transforms/transform-stacking-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-stacking-002.html`](https://wpt.fyi/results/css/css-transforms/transform-stacking-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-stacking-003.html`](https://wpt.fyi/results/css/css-transforms/transform-stacking-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-stacking-004.html`](https://wpt.fyi/results/css/css-transforms/transform-stacking-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-stresstest-001.html`](https://wpt.fyi/results/css/css-transforms/transform-stresstest-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-style-stacking-context.html`](https://wpt.fyi/results/css/css-transforms/transform-style-stacking-context.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-table-001.html`](https://wpt.fyi/results/css/css-transforms/transform-table-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-table-002.html`](https://wpt.fyi/results/css/css-transforms/transform-table-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-table-003.html`](https://wpt.fyi/results/css/css-transforms/transform-table-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-table-004.html`](https://wpt.fyi/results/css/css-transforms/transform-table-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-table-005.html`](https://wpt.fyi/results/css/css-transforms/transform-table-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-table-006.html`](https://wpt.fyi/results/css/css-transforms/transform-table-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-table-007.html`](https://wpt.fyi/results/css/css-transforms/transform-table-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-table-008.html`](https://wpt.fyi/results/css/css-transforms/transform-table-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-table-009.html`](https://wpt.fyi/results/css/css-transforms/transform-table-009.html) | Pass | 1 / 1 | CS |  |  |
+| [`transform-table-010.html`](https://wpt.fyi/results/css/css-transforms/transform-table-010.html) | Pass | 1 / 1 | CS |  |  |
+| [`transform-table-011.html`](https://wpt.fyi/results/css/css-transforms/transform-table-011.html) | Pass | 1 / 1 | CS |  |  |
+| [`transform-transformable-inline-block.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-inline-block.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformable-inline-table.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-inline-table.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformable-list-item.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-list-item.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformable-table-caption.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-table-caption.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformable-table-cell.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-table-cell.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformable-table-footer-group.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-table-footer-group.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformable-table-header-group.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-table-header-group.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformable-table-row-group.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-table-row-group.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformable-table-row.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-table-row.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformable-table.html`](https://wpt.fyi/results/css/css-transforms/transform-transformable-table.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformed-caption-contains-fixed-position.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-caption-contains-fixed-position.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformed-tbody-contains-fixed-position.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-tbody-contains-fixed-position.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformed-td-contains-fixed-position.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-td-contains-fixed-position.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformed-tfoot-contains-fixed-position.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-tfoot-contains-fixed-position.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformed-th-contains-fixed-position.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-th-contains-fixed-position.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformed-thead-contains-fixed-position.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-thead-contains-fixed-position.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformed-tr-contains-fixed-position.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-tr-contains-fixed-position.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-transformed-tr-percent-height-child.html`](https://wpt.fyi/results/css/css-transforms/transform-transformed-tr-percent-height-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translate-001.html`](https://wpt.fyi/results/css/css-transforms/transform-translate-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translate-002.html`](https://wpt.fyi/results/css/css-transforms/transform-translate-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translate-003.html`](https://wpt.fyi/results/css/css-transforms/transform-translate-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translate-004.html`](https://wpt.fyi/results/css/css-transforms/transform-translate-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translate-005.html`](https://wpt.fyi/results/css/css-transforms/transform-translate-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translate-background-001.html`](https://wpt.fyi/results/css/css-transforms/transform-translate-background-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-translate-background-002.html`](https://wpt.fyi/results/css/css-transforms/transform-translate-background-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-translatex-001.html`](https://wpt.fyi/results/css/css-transforms/transform-translatex-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translatex-002.html`](https://wpt.fyi/results/css/css-transforms/transform-translatex-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translatex-003.html`](https://wpt.fyi/results/css/css-transforms/transform-translatex-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translatex-004.html`](https://wpt.fyi/results/css/css-transforms/transform-translatex-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translatex-005.html`](https://wpt.fyi/results/css/css-transforms/transform-translatex-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translatex-006.html`](https://wpt.fyi/results/css/css-transforms/transform-translatex-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translatey-001.html`](https://wpt.fyi/results/css/css-transforms/transform-translatey-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translatey-002.html`](https://wpt.fyi/results/css/css-transforms/transform-translatey-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translatey-003.html`](https://wpt.fyi/results/css/css-transforms/transform-translatey-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translatey-004.html`](https://wpt.fyi/results/css/css-transforms/transform-translatey-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-translatey-005.html`](https://wpt.fyi/results/css/css-transforms/transform-translatey-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-backface-visibility-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-backface-visibility-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-backface-visibility-003.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-backface-visibility-004.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-backface-visibility-005.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-backface-visibility-006.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-backface-visibility-007.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-backface-visibility-008.html`](https://wpt.fyi/results/css/css-transforms/transform3d-backface-visibility-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-image-scale-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-image-scale-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-image-scale-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-image-scale-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-matrix3d-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-matrix3d-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-matrix3d-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-matrix3d-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-matrix3d-003.html`](https://wpt.fyi/results/css/css-transforms/transform3d-matrix3d-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-matrix3d-004.html`](https://wpt.fyi/results/css/css-transforms/transform3d-matrix3d-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-matrix3d-005.html`](https://wpt.fyi/results/css/css-transforms/transform3d-matrix3d-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-perspective-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-perspective-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-perspective-003.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-perspective-004.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-perspective-005.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-perspective-006.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-perspective-007.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-perspective-008.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-perspective-009.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-perspective-origin-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-origin-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-perspective-origin-ref.html`](https://wpt.fyi/results/css/css-transforms/transform3d-perspective-origin-ref.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-preserve3d-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-preserve3d-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-preserve3d-003.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-preserve3d-004.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-preserve3d-005.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-preserve3d-006.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-preserve3d-007.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-preserve3d-008.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-preserve3d-009.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-preserve3d-010.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-preserve3d-011.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-preserve3d-012.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-preserve3d-013.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-preserve3d-014.html`](https://wpt.fyi/results/css/css-transforms/transform3d-preserve3d-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-rotate3d-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotate3d-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-rotate3d-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotate3d-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-rotatex-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotatex-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-rotatex-perspective-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotatex-perspective-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-rotatex-perspective-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotatex-perspective-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-rotatex-perspective-003.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotatex-perspective-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-rotatex-ref.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotatex-ref.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-rotatex-transformorigin-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotatex-transformorigin-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-rotatey-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-rotatey-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-scale-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-scale-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-scale-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-scale-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-scale-003.html`](https://wpt.fyi/results/css/css-transforms/transform3d-scale-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-scale-004.html`](https://wpt.fyi/results/css/css-transforms/transform3d-scale-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-scale-005.html`](https://wpt.fyi/results/css/css-transforms/transform3d-scale-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-scale-006.html`](https://wpt.fyi/results/css/css-transforms/transform3d-scale-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-scale-007.html`](https://wpt.fyi/results/css/css-transforms/transform3d-scale-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-sorting-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-sorting-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-sorting-002.html`](https://wpt.fyi/results/css/css-transforms/transform3d-sorting-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-sorting-003.html`](https://wpt.fyi/results/css/css-transforms/transform3d-sorting-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-sorting-004.html`](https://wpt.fyi/results/css/css-transforms/transform3d-sorting-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-sorting-005.html`](https://wpt.fyi/results/css/css-transforms/transform3d-sorting-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-sorting-006.html`](https://wpt.fyi/results/css/css-transforms/transform3d-sorting-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-translate3d-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-translate3d-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform3d-translatez-001.html`](https://wpt.fyi/results/css/css-transforms/transform3d-translatez-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transformed-preserve-3d-1.html`](https://wpt.fyi/results/css/css-transforms/transformed-preserve-3d-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transformed-rotateX-3.html`](https://wpt.fyi/results/css/css-transforms/transformed-rotateX-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transformed-rotateY-1.html`](https://wpt.fyi/results/css/css-transforms/transformed-rotateY-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transforms-rotate-degree-45.html`](https://wpt.fyi/results/css/css-transforms/transforms-rotate-degree-45.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transforms-rotate-degree-90.html`](https://wpt.fyi/results/css/css-transforms/transforms-rotate-degree-90.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transforms-rotate-translate-scale.html`](https://wpt.fyi/results/css/css-transforms/transforms-rotate-translate-scale.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transforms-rotateY-degree-60.html`](https://wpt.fyi/results/css/css-transforms/transforms-rotateY-degree-60.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transforms-skewX.html`](https://wpt.fyi/results/css/css-transforms/transforms-skewX.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transforms-skewY.html`](https://wpt.fyi/results/css/css-transforms/transforms-skewY.html) | Pass | 1 / 1 | CF |  |  |
+| [`translate-optional-second-001.html`](https://wpt.fyi/results/css/css-transforms/translate-optional-second-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate.html`](https://wpt.fyi/results/css/css-transforms/translate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-001.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-009.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-017.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-025.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-033.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-033.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-041.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-041.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-049.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-049.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-050.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-050.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-051.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-051.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-052.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-052.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-053.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-053.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-054.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-054.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-055.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-055.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-multiple-001.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-multiple-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-multiple-002.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-multiple-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/svg-translate-with-units.html`](https://wpt.fyi/results/css/css-transforms/translate/svg-translate-with-units.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/translate-and-transform-attribute-in-svg.html`](https://wpt.fyi/results/css/css-transforms/translate/translate-and-transform-attribute-in-svg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/translate-and-transform-css-property-in-svg.html`](https://wpt.fyi/results/css/css-transforms/translate/translate-and-transform-css-property-in-svg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`translate/translate-in-svg.html`](https://wpt.fyi/results/css/css-transforms/translate/translate-in-svg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ttwf-css-3d-polygon-cycle-mismatch.html`](https://wpt.fyi/results/css/css-transforms/ttwf-css-3d-polygon-cycle-mismatch.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ttwf-css-3d-polygon-cycle.html`](https://wpt.fyi/results/css/css-transforms/ttwf-css-3d-polygon-cycle.html) | Pass | 1 / 1 | CS |  |  |
+| [`ttwf-reftest-rotate.html`](https://wpt.fyi/results/css/css-transforms/ttwf-reftest-rotate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ttwf-transform-skewx-001.html`](https://wpt.fyi/results/css/css-transforms/ttwf-transform-skewx-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ttwf-transform-skewy-001.html`](https://wpt.fyi/results/css/css-transforms/ttwf-transform-skewy-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ttwf-transform-translatex-001.html`](https://wpt.fyi/results/css/css-transforms/ttwf-transform-translatex-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ttwf-transform-translatey-001.html`](https://wpt.fyi/results/css/css-transforms/ttwf-transform-translatey-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`z-index-does-not-apply.html`](https://wpt.fyi/results/css/css-transforms/z-index-does-not-apply.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/fragmented-block-in-inline-with-perspective.html`](https://wpt.fyi/results/css/css-transforms/crashtests/fragmented-block-in-inline-with-perspective.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/large-scale3d-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/large-scale3d-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/large-scaley-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/large-scaley-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/locked-display-transform-crash.html`](https://wpt.fyi/results/css/css-transforms/crashtests/locked-display-transform-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/preserve3d-containing-block-inline-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-containing-block-inline-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/preserve3d-containing-block-inline-002.html`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-containing-block-inline-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/preserve3d-containing-br-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-containing-br-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/preserve3d-containing-br-002.html`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-containing-br-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/preserve3d-inline-hit-test.html`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-inline-hit-test.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/preserve3d-scene-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-scene-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/preserve3d-scene-002.html`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-scene-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/preserve3d-svg-foreign-object-hit-test.svg`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-svg-foreign-object-hit-test.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/transform-marquee-resize-div-image-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/transform-marquee-resize-div-image-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/transform-origin.html`](https://wpt.fyi/results/css/css-transforms/crashtests/transform-origin.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/transformed-scroller-snapping.html`](https://wpt.fyi/results/css/css-transforms/crashtests/transformed-scroller-snapping.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/uninvertible-transform-and-script-queries.html`](https://wpt.fyi/results/css/css-transforms/crashtests/uninvertible-transform-and-script-queries.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/w-crossing-zero-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/w-crossing-zero-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/w-negative-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/w-negative-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/w-negative-002.html`](https://wpt.fyi/results/css/css-transforms/crashtests/w-negative-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/w-negative-003.html`](https://wpt.fyi/results/css/css-transforms/crashtests/w-negative-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/zero-perspective-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/zero-perspective-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/zero-perspective-002.html`](https://wpt.fyi/results/css/css-transforms/crashtests/zero-perspective-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`large-matrix-crash.html`](https://wpt.fyi/results/css/css-transforms/large-matrix-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-2d-clip-and-filter-crash.html`](https://wpt.fyi/results/css/css-transforms/transform-2d-clip-and-filter-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-3d-fixed-under-fixed-opacity-crash.html`](https://wpt.fyi/results/css/css-transforms/transform-3d-fixed-under-fixed-opacity-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-box/stroke-box-non-scaling-stroke-text-crash.html`](https://wpt.fyi/results/css/css-transforms/transform-box/stroke-box-non-scaling-stroke-text-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-preserve3d-grouping-property-root-crash.html`](https://wpt.fyi/results/css/css-transforms/transform-preserve3d-grouping-property-root-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-scroll-child-tweak-crash.html`](https://wpt.fyi/results/css/css-transforms/transform-scroll-child-tweak-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`webkit-transform-origin-x-supports-crash.html`](https://wpt.fyi/results/css/css-transforms/webkit-transform-origin-x-supports-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/fragmented-block-in-inline-with-perspective.html`](https://wpt.fyi/results/css/css-transforms/crashtests/fragmented-block-in-inline-with-perspective.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/large-scale3d-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/large-scale3d-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/large-scaley-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/large-scaley-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/locked-display-transform-crash.html`](https://wpt.fyi/results/css/css-transforms/crashtests/locked-display-transform-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/preserve3d-containing-block-inline-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-containing-block-inline-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/preserve3d-containing-block-inline-002.html`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-containing-block-inline-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/preserve3d-containing-br-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-containing-br-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/preserve3d-containing-br-002.html`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-containing-br-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/preserve3d-inline-hit-test.html`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-inline-hit-test.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/preserve3d-scene-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-scene-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/preserve3d-scene-002.html`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-scene-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/preserve3d-svg-foreign-object-hit-test.svg`](https://wpt.fyi/results/css/css-transforms/crashtests/preserve3d-svg-foreign-object-hit-test.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/transform-marquee-resize-div-image-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/transform-marquee-resize-div-image-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/transform-origin.html`](https://wpt.fyi/results/css/css-transforms/crashtests/transform-origin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/transformed-scroller-snapping.html`](https://wpt.fyi/results/css/css-transforms/crashtests/transformed-scroller-snapping.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/uninvertible-transform-and-script-queries.html`](https://wpt.fyi/results/css/css-transforms/crashtests/uninvertible-transform-and-script-queries.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/w-crossing-zero-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/w-crossing-zero-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/w-negative-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/w-negative-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/w-negative-002.html`](https://wpt.fyi/results/css/css-transforms/crashtests/w-negative-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/w-negative-003.html`](https://wpt.fyi/results/css/css-transforms/crashtests/w-negative-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/zero-perspective-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/zero-perspective-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/zero-perspective-002.html`](https://wpt.fyi/results/css/css-transforms/crashtests/zero-perspective-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`large-matrix-crash.html`](https://wpt.fyi/results/css/css-transforms/large-matrix-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-2d-clip-and-filter-crash.html`](https://wpt.fyi/results/css/css-transforms/transform-2d-clip-and-filter-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-3d-fixed-under-fixed-opacity-crash.html`](https://wpt.fyi/results/css/css-transforms/transform-3d-fixed-under-fixed-opacity-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-box/stroke-box-non-scaling-stroke-text-crash.html`](https://wpt.fyi/results/css/css-transforms/transform-box/stroke-box-non-scaling-stroke-text-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-preserve3d-grouping-property-root-crash.html`](https://wpt.fyi/results/css/css-transforms/transform-preserve3d-grouping-property-root-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-scroll-child-tweak-crash.html`](https://wpt.fyi/results/css/css-transforms/transform-scroll-child-tweak-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-transform-origin-x-supports-crash.html`](https://wpt.fyi/results/css/css-transforms/webkit-transform-origin-x-supports-crash.html) | Pass | 1 / 1 | CFS |  |  |

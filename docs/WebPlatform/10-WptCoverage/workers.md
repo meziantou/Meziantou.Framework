@@ -25,308 +25,308 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`SharedWorker-MessageEvent-source.any.js`](https://wpt.fyi/results/workers/SharedWorker-MessageEvent-source.any.js) | Pass | 1 / 1 | C F S |  |  |
-| [`SharedWorker-constructor.html`](https://wpt.fyi/results/workers/SharedWorker-constructor.html) | Pass | 7 / 7 | C F S |  |  |
-| [`SharedWorker-detach-frame-in-error-event.html`](https://wpt.fyi/results/workers/SharedWorker-detach-frame-in-error-event.html) | Pass | 1 / 1 | C F S |  |  |
-| [`SharedWorker-exception-propagation.html`](https://wpt.fyi/results/workers/SharedWorker-exception-propagation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`SharedWorker-exception.html`](https://wpt.fyi/results/workers/SharedWorker-exception.html) | Pass | 1 / 1 | C F S |  |  |
-| [`SharedWorker-extendedLifetime-blob.html`](https://wpt.fyi/results/workers/SharedWorker-extendedLifetime-blob.html) | Pass | 1 / 1 | C F S |  |  |
-| [`SharedWorker-extendedLifetime-data.html`](https://wpt.fyi/results/workers/SharedWorker-extendedLifetime-data.html) | Pass | 1 / 1 | C F S |  |  |
+| [`SharedWorker-MessageEvent-source.any.js`](https://wpt.fyi/results/workers/SharedWorker-MessageEvent-source.any.js) | Pass | 1 / 1 | CFS |  |  |
+| [`SharedWorker-constructor.html`](https://wpt.fyi/results/workers/SharedWorker-constructor.html) | Pass | 7 / 7 | CFS |  |  |
+| [`SharedWorker-detach-frame-in-error-event.html`](https://wpt.fyi/results/workers/SharedWorker-detach-frame-in-error-event.html) | Pass | 1 / 1 | CFS |  |  |
+| [`SharedWorker-exception-propagation.html`](https://wpt.fyi/results/workers/SharedWorker-exception-propagation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`SharedWorker-exception.html`](https://wpt.fyi/results/workers/SharedWorker-exception.html) | Pass | 1 / 1 | CFS |  |  |
+| [`SharedWorker-extendedLifetime-blob.html`](https://wpt.fyi/results/workers/SharedWorker-extendedLifetime-blob.html) | Pass | 1 / 1 | CFS |  |  |
+| [`SharedWorker-extendedLifetime-data.html`](https://wpt.fyi/results/workers/SharedWorker-extendedLifetime-data.html) | Pass | 1 / 1 | CFS |  |  |
 | [`SharedWorker-extendedLifetime-named-module.html`](https://wpt.fyi/results/workers/SharedWorker-extendedLifetime-named-module.html) | Pass | 2 / 2 | C |  |  |
 | [`SharedWorker-extendedLifetime.html`](https://wpt.fyi/results/workers/SharedWorker-extendedLifetime.html) | Pass | 1 / 1 | C |  |  |
-| [`SharedWorker-replace-EventHandler.any.js`](https://wpt.fyi/results/workers/SharedWorker-replace-EventHandler.any.js) | Pass | 1 / 1 | C F S |  |  |
-| [`SharedWorker-script-error.html`](https://wpt.fyi/results/workers/SharedWorker-script-error.html) | Pass | 2 / 2 | C S |  |  |
-| [`SharedWorker-simple.html`](https://wpt.fyi/results/workers/SharedWorker-simple.html) | Pass | 1 / 1 | C F S |  |  |
-| [`SharedWorkerPerformanceNow.html`](https://wpt.fyi/results/workers/SharedWorkerPerformanceNow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`SharedWorker_blobUrl.html`](https://wpt.fyi/results/workers/SharedWorker_blobUrl.html) | Pass | 1 / 1 | C F S |  |  |
-| [`SharedWorker_dataUrl.html`](https://wpt.fyi/results/workers/SharedWorker_dataUrl.html) | Pass | 2 / 2 | C F S |  |  |
-| [`Worker-base64.any.js`](https://wpt.fyi/results/workers/Worker-base64.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`Worker-call.worker.js`](https://wpt.fyi/results/workers/Worker-call.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker-constructor-proto.any.js`](https://wpt.fyi/results/workers/Worker-constructor-proto.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`SharedWorker-replace-EventHandler.any.js`](https://wpt.fyi/results/workers/SharedWorker-replace-EventHandler.any.js) | Pass | 1 / 1 | CFS |  |  |
+| [`SharedWorker-script-error.html`](https://wpt.fyi/results/workers/SharedWorker-script-error.html) | Pass | 2 / 2 | CS |  |  |
+| [`SharedWorker-simple.html`](https://wpt.fyi/results/workers/SharedWorker-simple.html) | Pass | 1 / 1 | CFS |  |  |
+| [`SharedWorkerPerformanceNow.html`](https://wpt.fyi/results/workers/SharedWorkerPerformanceNow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`SharedWorker_blobUrl.html`](https://wpt.fyi/results/workers/SharedWorker_blobUrl.html) | Pass | 1 / 1 | CFS |  |  |
+| [`SharedWorker_dataUrl.html`](https://wpt.fyi/results/workers/SharedWorker_dataUrl.html) | Pass | 2 / 2 | CFS |  |  |
+| [`Worker-base64.any.js`](https://wpt.fyi/results/workers/Worker-base64.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`Worker-call.worker.js`](https://wpt.fyi/results/workers/Worker-call.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker-constructor-proto.any.js`](https://wpt.fyi/results/workers/Worker-constructor-proto.any.js) | Pass | 2 / 2 | CFS |  |  |
 | [`Worker-creation-happens-in-parallel.https.html`](https://wpt.fyi/results/workers/Worker-creation-happens-in-parallel.https.html) | Pass | 1 / 1 | none |  |  |
-| [`Worker-custom-event.any.js`](https://wpt.fyi/results/workers/Worker-custom-event.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`Worker-formdata.any.js`](https://wpt.fyi/results/workers/Worker-formdata.any.js) | Pass | 1 / 1 | C S |  |  |
-| [`Worker-location.sub.any.js`](https://wpt.fyi/results/workers/Worker-location.sub.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`Worker-messageport.html`](https://wpt.fyi/results/workers/Worker-messageport.html) | Pass | 4 / 4 | C F S |  |  |
-| [`Worker-multi-port.html`](https://wpt.fyi/results/workers/Worker-multi-port.html) | Pass | 9 / 9 | C F S |  |  |
-| [`Worker-nested-importScripts-error.html`](https://wpt.fyi/results/workers/Worker-nested-importScripts-error.html) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker-postMessage-happens-in-parallel.https.html`](https://wpt.fyi/results/workers/Worker-postMessage-happens-in-parallel.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker-replace-event-handler.any.js`](https://wpt.fyi/results/workers/Worker-replace-event-handler.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`Worker-replace-global-constructor.any.js`](https://wpt.fyi/results/workers/Worker-replace-global-constructor.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`Worker-replace-self.any.js`](https://wpt.fyi/results/workers/Worker-replace-self.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`Worker-simultaneous-errors.html`](https://wpt.fyi/results/workers/Worker-simultaneous-errors.html) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker-structure-message.html`](https://wpt.fyi/results/workers/Worker-structure-message.html) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker-terminate-forever-during-evaluation.html`](https://wpt.fyi/results/workers/Worker-terminate-forever-during-evaluation.html) | Pass | 7 / 7 | C F S |  |  |
-| [`Worker-terminate-forever.html`](https://wpt.fyi/results/workers/Worker-terminate-forever.html) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker-termination-with-port-messages.html`](https://wpt.fyi/results/workers/Worker-termination-with-port-messages.html) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker-timeout-cancel-order.html`](https://wpt.fyi/results/workers/Worker-timeout-cancel-order.html) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker-timeout-decreasing-order.html`](https://wpt.fyi/results/workers/Worker-timeout-decreasing-order.html) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker-timeout-increasing-order.html`](https://wpt.fyi/results/workers/Worker-timeout-increasing-order.html) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerGlobalScope-close.html`](https://wpt.fyi/results/workers/WorkerGlobalScope-close.html) | Pass | 5 / 5 | C F S |  |  |
-| [`WorkerGlobalScope_ErrorEvent_colno.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_ErrorEvent_colno.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerGlobalScope_ErrorEvent_filename.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_ErrorEvent_filename.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerGlobalScope_ErrorEvent_lineno.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_ErrorEvent_lineno.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerGlobalScope_ErrorEvent_message.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_ErrorEvent_message.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerGlobalScope_importScripts.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_importScripts.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerGlobalScope_importScripts_NetworkErr.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_importScripts_NetworkErr.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerGlobalScope_importScripts_NosniffErr.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_importScripts_NosniffErr.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerGlobalScope_requestAnimationFrame.worker.js`](https://wpt.fyi/results/workers/WorkerGlobalScope_requestAnimationFrame.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerGlobalScope_setInterval.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_setInterval.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerGlobalScope_setTimeout.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_setTimeout.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation-origin.sub.window.js`](https://wpt.fyi/results/workers/WorkerLocation-origin.sub.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation.htm`](https://wpt.fyi/results/workers/WorkerLocation.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation_hash.htm`](https://wpt.fyi/results/workers/WorkerLocation_hash.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation_hash_encoding.htm`](https://wpt.fyi/results/workers/WorkerLocation_hash_encoding.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation_hash_nonexist.htm`](https://wpt.fyi/results/workers/WorkerLocation_hash_nonexist.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation_host.htm`](https://wpt.fyi/results/workers/WorkerLocation_host.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation_hostname.htm`](https://wpt.fyi/results/workers/WorkerLocation_hostname.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation_href.htm`](https://wpt.fyi/results/workers/WorkerLocation_href.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation_pathname.htm`](https://wpt.fyi/results/workers/WorkerLocation_pathname.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation_port.htm`](https://wpt.fyi/results/workers/WorkerLocation_port.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation_protocol.htm`](https://wpt.fyi/results/workers/WorkerLocation_protocol.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation_search.htm`](https://wpt.fyi/results/workers/WorkerLocation_search.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation_search_empty.htm`](https://wpt.fyi/results/workers/WorkerLocation_search_empty.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation_search_fragment.htm`](https://wpt.fyi/results/workers/WorkerLocation_search_fragment.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerLocation_search_nonexist.htm`](https://wpt.fyi/results/workers/WorkerLocation_search_nonexist.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerNavigator-hardware-concurrency.any.js`](https://wpt.fyi/results/workers/WorkerNavigator-hardware-concurrency.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`WorkerNavigator.any.js`](https://wpt.fyi/results/workers/WorkerNavigator.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`WorkerNavigator_appName.htm`](https://wpt.fyi/results/workers/WorkerNavigator_appName.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerNavigator_appVersion.htm`](https://wpt.fyi/results/workers/WorkerNavigator_appVersion.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerNavigator_onLine.htm`](https://wpt.fyi/results/workers/WorkerNavigator_onLine.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerNavigator_platform.htm`](https://wpt.fyi/results/workers/WorkerNavigator_platform.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerNavigator_userAgent.htm`](https://wpt.fyi/results/workers/WorkerNavigator_userAgent.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`WorkerNavigator_userAgentData.http.html`](https://wpt.fyi/results/workers/WorkerNavigator_userAgentData.http.html) | Pass | 1 / 1 | C F S |  |  |
+| [`Worker-custom-event.any.js`](https://wpt.fyi/results/workers/Worker-custom-event.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`Worker-formdata.any.js`](https://wpt.fyi/results/workers/Worker-formdata.any.js) | Pass | 1 / 1 | CS |  |  |
+| [`Worker-location.sub.any.js`](https://wpt.fyi/results/workers/Worker-location.sub.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`Worker-messageport.html`](https://wpt.fyi/results/workers/Worker-messageport.html) | Pass | 4 / 4 | CFS |  |  |
+| [`Worker-multi-port.html`](https://wpt.fyi/results/workers/Worker-multi-port.html) | Pass | 9 / 9 | CFS |  |  |
+| [`Worker-nested-importScripts-error.html`](https://wpt.fyi/results/workers/Worker-nested-importScripts-error.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker-postMessage-happens-in-parallel.https.html`](https://wpt.fyi/results/workers/Worker-postMessage-happens-in-parallel.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker-replace-event-handler.any.js`](https://wpt.fyi/results/workers/Worker-replace-event-handler.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`Worker-replace-global-constructor.any.js`](https://wpt.fyi/results/workers/Worker-replace-global-constructor.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`Worker-replace-self.any.js`](https://wpt.fyi/results/workers/Worker-replace-self.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`Worker-simultaneous-errors.html`](https://wpt.fyi/results/workers/Worker-simultaneous-errors.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker-structure-message.html`](https://wpt.fyi/results/workers/Worker-structure-message.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker-terminate-forever-during-evaluation.html`](https://wpt.fyi/results/workers/Worker-terminate-forever-during-evaluation.html) | Pass | 7 / 7 | CFS |  |  |
+| [`Worker-terminate-forever.html`](https://wpt.fyi/results/workers/Worker-terminate-forever.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker-termination-with-port-messages.html`](https://wpt.fyi/results/workers/Worker-termination-with-port-messages.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker-timeout-cancel-order.html`](https://wpt.fyi/results/workers/Worker-timeout-cancel-order.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker-timeout-decreasing-order.html`](https://wpt.fyi/results/workers/Worker-timeout-decreasing-order.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker-timeout-increasing-order.html`](https://wpt.fyi/results/workers/Worker-timeout-increasing-order.html) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerGlobalScope-close.html`](https://wpt.fyi/results/workers/WorkerGlobalScope-close.html) | Pass | 5 / 5 | CFS |  |  |
+| [`WorkerGlobalScope_ErrorEvent_colno.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_ErrorEvent_colno.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerGlobalScope_ErrorEvent_filename.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_ErrorEvent_filename.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerGlobalScope_ErrorEvent_lineno.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_ErrorEvent_lineno.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerGlobalScope_ErrorEvent_message.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_ErrorEvent_message.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerGlobalScope_importScripts.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_importScripts.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerGlobalScope_importScripts_NetworkErr.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_importScripts_NetworkErr.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerGlobalScope_importScripts_NosniffErr.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_importScripts_NosniffErr.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerGlobalScope_requestAnimationFrame.worker.js`](https://wpt.fyi/results/workers/WorkerGlobalScope_requestAnimationFrame.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerGlobalScope_setInterval.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_setInterval.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerGlobalScope_setTimeout.htm`](https://wpt.fyi/results/workers/WorkerGlobalScope_setTimeout.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation-origin.sub.window.js`](https://wpt.fyi/results/workers/WorkerLocation-origin.sub.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation.htm`](https://wpt.fyi/results/workers/WorkerLocation.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation_hash.htm`](https://wpt.fyi/results/workers/WorkerLocation_hash.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation_hash_encoding.htm`](https://wpt.fyi/results/workers/WorkerLocation_hash_encoding.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation_hash_nonexist.htm`](https://wpt.fyi/results/workers/WorkerLocation_hash_nonexist.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation_host.htm`](https://wpt.fyi/results/workers/WorkerLocation_host.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation_hostname.htm`](https://wpt.fyi/results/workers/WorkerLocation_hostname.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation_href.htm`](https://wpt.fyi/results/workers/WorkerLocation_href.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation_pathname.htm`](https://wpt.fyi/results/workers/WorkerLocation_pathname.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation_port.htm`](https://wpt.fyi/results/workers/WorkerLocation_port.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation_protocol.htm`](https://wpt.fyi/results/workers/WorkerLocation_protocol.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation_search.htm`](https://wpt.fyi/results/workers/WorkerLocation_search.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation_search_empty.htm`](https://wpt.fyi/results/workers/WorkerLocation_search_empty.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation_search_fragment.htm`](https://wpt.fyi/results/workers/WorkerLocation_search_fragment.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerLocation_search_nonexist.htm`](https://wpt.fyi/results/workers/WorkerLocation_search_nonexist.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerNavigator-hardware-concurrency.any.js`](https://wpt.fyi/results/workers/WorkerNavigator-hardware-concurrency.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`WorkerNavigator.any.js`](https://wpt.fyi/results/workers/WorkerNavigator.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`WorkerNavigator_appName.htm`](https://wpt.fyi/results/workers/WorkerNavigator_appName.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerNavigator_appVersion.htm`](https://wpt.fyi/results/workers/WorkerNavigator_appVersion.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerNavigator_onLine.htm`](https://wpt.fyi/results/workers/WorkerNavigator_onLine.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerNavigator_platform.htm`](https://wpt.fyi/results/workers/WorkerNavigator_platform.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerNavigator_userAgent.htm`](https://wpt.fyi/results/workers/WorkerNavigator_userAgent.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`WorkerNavigator_userAgentData.http.html`](https://wpt.fyi/results/workers/WorkerNavigator_userAgentData.http.html) | Pass | 1 / 1 | CFS |  |  |
 | [`WorkerNavigator_userAgentData.https.html`](https://wpt.fyi/results/workers/WorkerNavigator_userAgentData.https.html) | Pass | 2 / 2 | C |  |  |
-| [`WorkerPerformanceNow.html`](https://wpt.fyi/results/workers/WorkerPerformanceNow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker_ErrorEvent_bubbles_cancelable.htm`](https://wpt.fyi/results/workers/Worker_ErrorEvent_bubbles_cancelable.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker_ErrorEvent_error.htm`](https://wpt.fyi/results/workers/Worker_ErrorEvent_error.htm) | Pass | 3 / 3 | C F S |  |  |
-| [`Worker_ErrorEvent_filename.htm`](https://wpt.fyi/results/workers/Worker_ErrorEvent_filename.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker_ErrorEvent_lineno.htm`](https://wpt.fyi/results/workers/Worker_ErrorEvent_lineno.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker_ErrorEvent_message.htm`](https://wpt.fyi/results/workers/Worker_ErrorEvent_message.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker_ErrorEvent_type.htm`](https://wpt.fyi/results/workers/Worker_ErrorEvent_type.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker_NosniffErr.htm`](https://wpt.fyi/results/workers/Worker_NosniffErr.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`Worker_basic.htm`](https://wpt.fyi/results/workers/Worker_basic.htm) | Pass | 3 / 3 | C F S |  |  |
-| [`Worker_cross_origin_security_err.htm`](https://wpt.fyi/results/workers/Worker_cross_origin_security_err.htm) | Pass | 2 / 2 | C F S |  |  |
-| [`Worker_dispatchEvent_ErrorEvent.htm`](https://wpt.fyi/results/workers/Worker_dispatchEvent_ErrorEvent.htm) | Pass | 3 / 3 | C F S |  |  |
-| [`Worker_script_mimetype.htm`](https://wpt.fyi/results/workers/Worker_script_mimetype.htm) | Pass | 5 / 5 | C F S |  |  |
-| [`Worker_terminate_event_queue.htm`](https://wpt.fyi/results/workers/Worker_terminate_event_queue.htm) | Pass | 1 / 1 | C F S |  |  |
+| [`WorkerPerformanceNow.html`](https://wpt.fyi/results/workers/WorkerPerformanceNow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker_ErrorEvent_bubbles_cancelable.htm`](https://wpt.fyi/results/workers/Worker_ErrorEvent_bubbles_cancelable.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker_ErrorEvent_error.htm`](https://wpt.fyi/results/workers/Worker_ErrorEvent_error.htm) | Pass | 3 / 3 | CFS |  |  |
+| [`Worker_ErrorEvent_filename.htm`](https://wpt.fyi/results/workers/Worker_ErrorEvent_filename.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker_ErrorEvent_lineno.htm`](https://wpt.fyi/results/workers/Worker_ErrorEvent_lineno.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker_ErrorEvent_message.htm`](https://wpt.fyi/results/workers/Worker_ErrorEvent_message.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker_ErrorEvent_type.htm`](https://wpt.fyi/results/workers/Worker_ErrorEvent_type.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker_NosniffErr.htm`](https://wpt.fyi/results/workers/Worker_NosniffErr.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`Worker_basic.htm`](https://wpt.fyi/results/workers/Worker_basic.htm) | Pass | 3 / 3 | CFS |  |  |
+| [`Worker_cross_origin_security_err.htm`](https://wpt.fyi/results/workers/Worker_cross_origin_security_err.htm) | Pass | 2 / 2 | CFS |  |  |
+| [`Worker_dispatchEvent_ErrorEvent.htm`](https://wpt.fyi/results/workers/Worker_dispatchEvent_ErrorEvent.htm) | Pass | 3 / 3 | CFS |  |  |
+| [`Worker_script_mimetype.htm`](https://wpt.fyi/results/workers/Worker_script_mimetype.htm) | Pass | 5 / 5 | CFS |  |  |
+| [`Worker_terminate_event_queue.htm`](https://wpt.fyi/results/workers/Worker_terminate_event_queue.htm) | Pass | 1 / 1 | CFS |  |  |
 | [`abrupt-completion.html`](https://wpt.fyi/results/workers/abrupt-completion.html) | Pass | 2 / 2 | S |  |  |
-| [`baseurl/alpha/import-in-moduleworker.html`](https://wpt.fyi/results/workers/baseurl/alpha/import-in-moduleworker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseurl/alpha/importScripts-in-sharedworker.html`](https://wpt.fyi/results/workers/baseurl/alpha/importScripts-in-sharedworker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseurl/alpha/importScripts-in-worker.html`](https://wpt.fyi/results/workers/baseurl/alpha/importScripts-in-worker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseurl/alpha/worker-in-worker.html`](https://wpt.fyi/results/workers/baseurl/alpha/worker-in-worker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseurl/alpha/xhr-in-moduleworker.html`](https://wpt.fyi/results/workers/baseurl/alpha/xhr-in-moduleworker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseurl/alpha/xhr-in-sharedworker.html`](https://wpt.fyi/results/workers/baseurl/alpha/xhr-in-sharedworker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseurl/alpha/xhr-in-worker.html`](https://wpt.fyi/results/workers/baseurl/alpha/xhr-in-worker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/Infinity-arguments.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/Infinity-arguments.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/NaN-arguments.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/NaN-arguments.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/SharedWorker-constructor.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/SharedWorker-constructor.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructors/SharedWorker/URLMismatchError.htm`](https://wpt.fyi/results/workers/constructors/SharedWorker/URLMismatchError.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/connect-event.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/connect-event.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/dummy-name.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/dummy-name.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/dummy-shared-worker.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/dummy-shared-worker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/empty-name.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/empty-name.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/global-members.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/global-members.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/interface-objects.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/interface-objects.html) | Pass | 1 / 1 | F S |  |  |
-| [`constructors/SharedWorker/name.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/name.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/no-arguments-ctor.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/no-arguments-ctor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/null-arguments.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/null-arguments.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/number-arguments.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/number-arguments.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/port-onmessage.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/port-onmessage.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/port-properties.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/port-properties.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/port-readonly.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/port-readonly.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/same-origin.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/same-origin.html) | Pass | 10 / 10 | C F S |  |  |
-| [`constructors/SharedWorker/setting-port-members.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/setting-port-members.html) | Pass | 7 / 7 | C F S |  |  |
-| [`constructors/SharedWorker/undefined-arguments.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/undefined-arguments.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/unexpected-global-properties.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/unexpected-global-properties.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/SharedWorker/unresolvable-url.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/unresolvable-url.html) | Pass | 1 / 1 | F S |  |  |
-| [`constructors/Worker/AbstractWorker.onerror.html`](https://wpt.fyi/results/workers/constructors/Worker/AbstractWorker.onerror.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/Worker/Blob-url.html`](https://wpt.fyi/results/workers/constructors/Worker/Blob-url.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/Worker/DedicatedWorkerGlobalScope-members.worker.js`](https://wpt.fyi/results/workers/constructors/Worker/DedicatedWorkerGlobalScope-members.worker.js) | Pass | 19 / 19 | F S |  |  |
-| [`constructors/Worker/Worker-constructor.html`](https://wpt.fyi/results/workers/constructors/Worker/Worker-constructor.html) | Pass | 7 / 7 | C F S |  |  |
-| [`constructors/Worker/constructor-utf16-bom.html`](https://wpt.fyi/results/workers/constructors/Worker/constructor-utf16-bom.html) | Pass | 2 / 2 | F S |  |  |
-| [`constructors/Worker/ctor-1.html`](https://wpt.fyi/results/workers/constructors/Worker/ctor-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/Worker/ctor-null.html`](https://wpt.fyi/results/workers/constructors/Worker/ctor-null.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/Worker/ctor-undefined.html`](https://wpt.fyi/results/workers/constructors/Worker/ctor-undefined.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/Worker/expected-self-properties.worker.js`](https://wpt.fyi/results/workers/constructors/Worker/expected-self-properties.worker.js) | Pass | 5 / 5 | C F S |  |  |
-| [`constructors/Worker/same-origin.html`](https://wpt.fyi/results/workers/constructors/Worker/same-origin.html) | Pass | 10 / 10 | C F S |  |  |
-| [`constructors/Worker/terminate.html`](https://wpt.fyi/results/workers/constructors/Worker/terminate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructors/Worker/unexpected-self-properties.worker.js`](https://wpt.fyi/results/workers/constructors/Worker/unexpected-self-properties.worker.js) | Pass | 57 / 57 | C F S |  |  |
-| [`constructors/Worker/use-base-url.html`](https://wpt.fyi/results/workers/constructors/Worker/use-base-url.html) | Pass | 1 / 1 | C F S |  |  |
-| [`data-url-shared.html`](https://wpt.fyi/results/workers/data-url-shared.html) | Pass | 9 / 9 | C F S |  |  |
-| [`data-url.html`](https://wpt.fyi/results/workers/data-url.html) | Pass | 9 / 9 | C F S |  |  |
-| [`dedicated-worker-from-blob-url.window.js`](https://wpt.fyi/results/workers/dedicated-worker-from-blob-url.window.js) | Pass | 3 / 3 | C F S |  |  |
-| [`dedicated-worker-in-data-url-context.window.js`](https://wpt.fyi/results/workers/dedicated-worker-in-data-url-context.window.js) | Pass | 4 / 4 | C F S |  |  |
-| [`dedicated-worker-parse-error-failure.html`](https://wpt.fyi/results/workers/dedicated-worker-parse-error-failure.html) | Pass | 2 / 2 | F S |  |  |
-| [`dedicated-worker-runtime-error-is-not-parse-error.html`](https://wpt.fyi/results/workers/dedicated-worker-runtime-error-is-not-parse-error.html) | Pass | 3 / 3 | F S |  |  |
-| [`detach-iframe-during-postmessage-serialization.window.js`](https://wpt.fyi/results/workers/detach-iframe-during-postmessage-serialization.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`examples/fetch_tests_from_worker.html`](https://wpt.fyi/results/workers/examples/fetch_tests_from_worker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`examples/general.any.js`](https://wpt.fyi/results/workers/examples/general.any.js) | Pass | 4 / 4 | C F S |  |  |
-| [`examples/general.worker.js`](https://wpt.fyi/results/workers/examples/general.worker.js) | Pass | 2 / 2 | C F S |  |  |
-| [`examples/onconnect.any.js`](https://wpt.fyi/results/workers/examples/onconnect.any.js) | Pass | 1 / 1 | C F S |  |  |
-| [`importscripts_mime.any.js`](https://wpt.fyi/results/workers/importscripts_mime.any.js) | Pass | 48 / 48 | C F S |  |  |
-| [`importscripts_mime_local.any.js`](https://wpt.fyi/results/workers/importscripts_mime_local.any.js) | Pass | 96 / 96 | C F S |  |  |
-| [`interfaces/DedicatedWorkerGlobalScope/EventTarget.worker.js`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/EventTarget.worker.js) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/DedicatedWorkerGlobalScope/onmessage.worker.js`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/onmessage.worker.js) | Pass | 4 / 4 | C F S |  |  |
-| [`interfaces/DedicatedWorkerGlobalScope/postMessage/event-ports-dedicated.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/event-ports-dedicated.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/DedicatedWorkerGlobalScope/postMessage/imagedata-cloned-canvas-in-array.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/imagedata-cloned-canvas-in-array.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/DedicatedWorkerGlobalScope/postMessage/message-event-in-worker.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/message-event-in-worker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/DedicatedWorkerGlobalScope/postMessage/message-event.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/message-event.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/DedicatedWorkerGlobalScope/postMessage/return-value.worker.js`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/return-value.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-dictionary.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-dictionary.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-null-in-array.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-null-in-array.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-null.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-null.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-undefined.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-undefined.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/DedicatedWorkerGlobalScope/postMessage/setting-postMessage.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/setting-postMessage.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/DedicatedWorkerGlobalScope/postMessage/structured-clone-imagedata.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/structured-clone-imagedata.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/DedicatedWorkerGlobalScope/postMessage/structured-clone-message.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/structured-clone-message.html) | Pass | 15 / 15 | C F S |  |  |
-| [`interfaces/SharedWorkerGlobalScope/name/getting.html`](https://wpt.fyi/results/workers/interfaces/SharedWorkerGlobalScope/name/getting.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/SharedWorkerGlobalScope/name/setting.html`](https://wpt.fyi/results/workers/interfaces/SharedWorkerGlobalScope/name/setting.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/close/incoming-message.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/close/incoming-message.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/close/sending-messages.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/close/sending-messages.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/close/setInterval.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/close/setInterval.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/close/setTimeout.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/close/setTimeout.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/location/members.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/location/members.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/location/redirect-module.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/location/redirect-module.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/location/redirect-sharedworker.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/location/redirect-sharedworker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/location/redirect.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/location/redirect.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/location/returns-same-object.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/location/returns-same-object.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/location/setting-members.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/location/setting-members.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/location/worker-separate-file.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/location/worker-separate-file.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/onerror/exception-in-onerror.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/exception-in-onerror.html) | Pass | 16 / 16 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/onerror/handled.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/handled.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/onerror/message-classic-DOMException.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/message-classic-DOMException.html) | Pass | 10 / 10 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/onerror/message-classic-Error.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/message-classic-Error.html) | Pass | 10 / 10 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/onerror/message-module-DOMException.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/message-module-DOMException.html) | Pass | 10 / 10 | F S |  |  |
-| [`interfaces/WorkerGlobalScope/onerror/message-module-Error.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/message-module-Error.html) | Pass | 10 / 10 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/onerror/not-handled.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/not-handled.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/onerror/propagate-to-window-onerror.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/propagate-to-window-onerror.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerGlobalScope/self.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/self.any.js) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WorkerUtils/WindowTimers/001.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/WindowTimers/001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/WindowTimers/002.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/WindowTimers/002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/WindowTimers/003.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/WindowTimers/003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/WindowTimers/004.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/WindowTimers/004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/WindowTimers/005.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/WindowTimers/005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/001.worker.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/001.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/002.worker.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/002.worker.js) | Pass | 1 / 1 | F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/003.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/004.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/005.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/006.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/007.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/008.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/009.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/010.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/011.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/012.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/012.html) | Pass | 1 / 1 | C F S |  |  |
+| [`baseurl/alpha/import-in-moduleworker.html`](https://wpt.fyi/results/workers/baseurl/alpha/import-in-moduleworker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseurl/alpha/importScripts-in-sharedworker.html`](https://wpt.fyi/results/workers/baseurl/alpha/importScripts-in-sharedworker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseurl/alpha/importScripts-in-worker.html`](https://wpt.fyi/results/workers/baseurl/alpha/importScripts-in-worker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseurl/alpha/worker-in-worker.html`](https://wpt.fyi/results/workers/baseurl/alpha/worker-in-worker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseurl/alpha/xhr-in-moduleworker.html`](https://wpt.fyi/results/workers/baseurl/alpha/xhr-in-moduleworker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseurl/alpha/xhr-in-sharedworker.html`](https://wpt.fyi/results/workers/baseurl/alpha/xhr-in-sharedworker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseurl/alpha/xhr-in-worker.html`](https://wpt.fyi/results/workers/baseurl/alpha/xhr-in-worker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/Infinity-arguments.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/Infinity-arguments.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/NaN-arguments.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/NaN-arguments.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/SharedWorker-constructor.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/SharedWorker-constructor.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructors/SharedWorker/URLMismatchError.htm`](https://wpt.fyi/results/workers/constructors/SharedWorker/URLMismatchError.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/connect-event.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/connect-event.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/dummy-name.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/dummy-name.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/dummy-shared-worker.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/dummy-shared-worker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/empty-name.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/empty-name.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/global-members.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/global-members.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/interface-objects.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/interface-objects.html) | Pass | 1 / 1 | FS |  |  |
+| [`constructors/SharedWorker/name.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/name.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/no-arguments-ctor.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/no-arguments-ctor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/null-arguments.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/null-arguments.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/number-arguments.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/number-arguments.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/port-onmessage.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/port-onmessage.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/port-properties.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/port-properties.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/port-readonly.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/port-readonly.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/same-origin.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/same-origin.html) | Pass | 10 / 10 | CFS |  |  |
+| [`constructors/SharedWorker/setting-port-members.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/setting-port-members.html) | Pass | 7 / 7 | CFS |  |  |
+| [`constructors/SharedWorker/undefined-arguments.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/undefined-arguments.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/unexpected-global-properties.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/unexpected-global-properties.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/SharedWorker/unresolvable-url.html`](https://wpt.fyi/results/workers/constructors/SharedWorker/unresolvable-url.html) | Pass | 1 / 1 | FS |  |  |
+| [`constructors/Worker/AbstractWorker.onerror.html`](https://wpt.fyi/results/workers/constructors/Worker/AbstractWorker.onerror.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/Worker/Blob-url.html`](https://wpt.fyi/results/workers/constructors/Worker/Blob-url.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/Worker/DedicatedWorkerGlobalScope-members.worker.js`](https://wpt.fyi/results/workers/constructors/Worker/DedicatedWorkerGlobalScope-members.worker.js) | Pass | 19 / 19 | FS |  |  |
+| [`constructors/Worker/Worker-constructor.html`](https://wpt.fyi/results/workers/constructors/Worker/Worker-constructor.html) | Pass | 7 / 7 | CFS |  |  |
+| [`constructors/Worker/constructor-utf16-bom.html`](https://wpt.fyi/results/workers/constructors/Worker/constructor-utf16-bom.html) | Pass | 2 / 2 | FS |  |  |
+| [`constructors/Worker/ctor-1.html`](https://wpt.fyi/results/workers/constructors/Worker/ctor-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/Worker/ctor-null.html`](https://wpt.fyi/results/workers/constructors/Worker/ctor-null.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/Worker/ctor-undefined.html`](https://wpt.fyi/results/workers/constructors/Worker/ctor-undefined.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/Worker/expected-self-properties.worker.js`](https://wpt.fyi/results/workers/constructors/Worker/expected-self-properties.worker.js) | Pass | 5 / 5 | CFS |  |  |
+| [`constructors/Worker/same-origin.html`](https://wpt.fyi/results/workers/constructors/Worker/same-origin.html) | Pass | 10 / 10 | CFS |  |  |
+| [`constructors/Worker/terminate.html`](https://wpt.fyi/results/workers/constructors/Worker/terminate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/Worker/unexpected-self-properties.worker.js`](https://wpt.fyi/results/workers/constructors/Worker/unexpected-self-properties.worker.js) | Pass | 57 / 57 | CFS |  |  |
+| [`constructors/Worker/use-base-url.html`](https://wpt.fyi/results/workers/constructors/Worker/use-base-url.html) | Pass | 1 / 1 | CFS |  |  |
+| [`data-url-shared.html`](https://wpt.fyi/results/workers/data-url-shared.html) | Pass | 9 / 9 | CFS |  |  |
+| [`data-url.html`](https://wpt.fyi/results/workers/data-url.html) | Pass | 9 / 9 | CFS |  |  |
+| [`dedicated-worker-from-blob-url.window.js`](https://wpt.fyi/results/workers/dedicated-worker-from-blob-url.window.js) | Pass | 3 / 3 | CFS |  |  |
+| [`dedicated-worker-in-data-url-context.window.js`](https://wpt.fyi/results/workers/dedicated-worker-in-data-url-context.window.js) | Pass | 4 / 4 | CFS |  |  |
+| [`dedicated-worker-parse-error-failure.html`](https://wpt.fyi/results/workers/dedicated-worker-parse-error-failure.html) | Pass | 2 / 2 | FS |  |  |
+| [`dedicated-worker-runtime-error-is-not-parse-error.html`](https://wpt.fyi/results/workers/dedicated-worker-runtime-error-is-not-parse-error.html) | Pass | 3 / 3 | FS |  |  |
+| [`detach-iframe-during-postmessage-serialization.window.js`](https://wpt.fyi/results/workers/detach-iframe-during-postmessage-serialization.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`examples/fetch_tests_from_worker.html`](https://wpt.fyi/results/workers/examples/fetch_tests_from_worker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`examples/general.any.js`](https://wpt.fyi/results/workers/examples/general.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`examples/general.worker.js`](https://wpt.fyi/results/workers/examples/general.worker.js) | Pass | 2 / 2 | CFS |  |  |
+| [`examples/onconnect.any.js`](https://wpt.fyi/results/workers/examples/onconnect.any.js) | Pass | 1 / 1 | CFS |  |  |
+| [`importscripts_mime.any.js`](https://wpt.fyi/results/workers/importscripts_mime.any.js) | Pass | 48 / 48 | CFS |  |  |
+| [`importscripts_mime_local.any.js`](https://wpt.fyi/results/workers/importscripts_mime_local.any.js) | Pass | 96 / 96 | CFS |  |  |
+| [`interfaces/DedicatedWorkerGlobalScope/EventTarget.worker.js`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/EventTarget.worker.js) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/DedicatedWorkerGlobalScope/onmessage.worker.js`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/onmessage.worker.js) | Pass | 4 / 4 | CFS |  |  |
+| [`interfaces/DedicatedWorkerGlobalScope/postMessage/event-ports-dedicated.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/event-ports-dedicated.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/DedicatedWorkerGlobalScope/postMessage/imagedata-cloned-canvas-in-array.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/imagedata-cloned-canvas-in-array.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/DedicatedWorkerGlobalScope/postMessage/message-event-in-worker.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/message-event-in-worker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/DedicatedWorkerGlobalScope/postMessage/message-event.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/message-event.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/DedicatedWorkerGlobalScope/postMessage/return-value.worker.js`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/return-value.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-dictionary.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-dictionary.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-null-in-array.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-null-in-array.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-null.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-null.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-undefined.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/second-argument-undefined.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/DedicatedWorkerGlobalScope/postMessage/setting-postMessage.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/setting-postMessage.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/DedicatedWorkerGlobalScope/postMessage/structured-clone-imagedata.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/structured-clone-imagedata.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/DedicatedWorkerGlobalScope/postMessage/structured-clone-message.html`](https://wpt.fyi/results/workers/interfaces/DedicatedWorkerGlobalScope/postMessage/structured-clone-message.html) | Pass | 15 / 15 | CFS |  |  |
+| [`interfaces/SharedWorkerGlobalScope/name/getting.html`](https://wpt.fyi/results/workers/interfaces/SharedWorkerGlobalScope/name/getting.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/SharedWorkerGlobalScope/name/setting.html`](https://wpt.fyi/results/workers/interfaces/SharedWorkerGlobalScope/name/setting.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/close/incoming-message.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/close/incoming-message.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/close/sending-messages.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/close/sending-messages.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/close/setInterval.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/close/setInterval.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/close/setTimeout.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/close/setTimeout.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/location/members.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/location/members.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/location/redirect-module.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/location/redirect-module.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/location/redirect-sharedworker.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/location/redirect-sharedworker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/location/redirect.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/location/redirect.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/location/returns-same-object.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/location/returns-same-object.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/location/setting-members.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/location/setting-members.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/location/worker-separate-file.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/location/worker-separate-file.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/onerror/exception-in-onerror.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/exception-in-onerror.html) | Pass | 16 / 16 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/onerror/handled.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/handled.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/onerror/message-classic-DOMException.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/message-classic-DOMException.html) | Pass | 10 / 10 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/onerror/message-classic-Error.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/message-classic-Error.html) | Pass | 10 / 10 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/onerror/message-module-DOMException.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/message-module-DOMException.html) | Pass | 10 / 10 | FS |  |  |
+| [`interfaces/WorkerGlobalScope/onerror/message-module-Error.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/message-module-Error.html) | Pass | 10 / 10 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/onerror/not-handled.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/not-handled.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/onerror/propagate-to-window-onerror.html`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/onerror/propagate-to-window-onerror.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerGlobalScope/self.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerGlobalScope/self.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WorkerUtils/WindowTimers/001.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/WindowTimers/001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/WindowTimers/002.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/WindowTimers/002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/WindowTimers/003.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/WindowTimers/003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/WindowTimers/004.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/WindowTimers/004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/WindowTimers/005.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/WindowTimers/005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/001.worker.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/001.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/002.worker.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/002.worker.js) | Pass | 1 / 1 | FS |  |  |
+| [`interfaces/WorkerUtils/importScripts/003.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/004.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/005.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/006.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/007.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/008.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/009.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/010.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/011.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/012.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/012.html) | Pass | 1 / 1 | CFS |  |  |
 | [`interfaces/WorkerUtils/importScripts/blob-url.worker.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/blob-url.worker.js) | Pass | 3 / 3 | S |  |  |
-| [`interfaces/WorkerUtils/importScripts/catch.sub.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/catch.sub.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/report-error-cross-origin.sub.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/report-error-cross-origin.sub.any.js) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/report-error-redirect-to-cross-origin.sub.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/report-error-redirect-to-cross-origin.sub.any.js) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/report-error-same-origin.sub.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/report-error-same-origin.sub.any.js) | Pass | 8 / 8 | C F |  |  |
-| [`interfaces/WorkerUtils/importScripts/report-error-setTimeout-cross-origin.sub.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-cross-origin.sub.any.js) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/report-error-setTimeout-redirect-to-cross-origin.sub.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-redirect-to-cross-origin.sub.any.js) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WorkerUtils/importScripts/report-error-setTimeout-same-origin.sub.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-same-origin.sub.any.js) | Pass | 8 / 8 | C F |  |  |
-| [`interfaces/WorkerUtils/navigator/002.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/navigator/003.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/navigator/004.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/navigator/005.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/navigator/006.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/navigator/007.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/navigator/008.worker.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/008.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WorkerUtils/navigator/language.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/language.html) | Pass | 1 / 1 | C F S |  |  |
-| [`modules/dedicated-worker-blob-url-sandboxed-iframe.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-blob-url-sandboxed-iframe.html) | Pass | 4 / 4 | F S |  |  |
-| [`modules/dedicated-worker-blob-url.window.js`](https://wpt.fyi/results/workers/modules/dedicated-worker-blob-url.window.js) | Pass | 4 / 4 | C F S |  |  |
-| [`modules/dedicated-worker-import-blob-url.any.js`](https://wpt.fyi/results/workers/modules/dedicated-worker-import-blob-url.any.js) | Pass | 18 / 18 | C F S |  |  |
+| [`interfaces/WorkerUtils/importScripts/catch.sub.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/catch.sub.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/report-error-cross-origin.sub.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/report-error-cross-origin.sub.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/report-error-redirect-to-cross-origin.sub.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/report-error-redirect-to-cross-origin.sub.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/report-error-same-origin.sub.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/report-error-same-origin.sub.any.js) | Pass | 8 / 8 | CF |  |  |
+| [`interfaces/WorkerUtils/importScripts/report-error-setTimeout-cross-origin.sub.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-cross-origin.sub.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/report-error-setTimeout-redirect-to-cross-origin.sub.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-redirect-to-cross-origin.sub.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WorkerUtils/importScripts/report-error-setTimeout-same-origin.sub.any.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-same-origin.sub.any.js) | Pass | 8 / 8 | CF |  |  |
+| [`interfaces/WorkerUtils/navigator/002.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/navigator/003.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/navigator/004.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/navigator/005.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/navigator/006.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/navigator/007.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/navigator/008.worker.js`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/008.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WorkerUtils/navigator/language.html`](https://wpt.fyi/results/workers/interfaces/WorkerUtils/navigator/language.html) | Pass | 1 / 1 | CFS |  |  |
+| [`modules/dedicated-worker-blob-url-sandboxed-iframe.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-blob-url-sandboxed-iframe.html) | Pass | 4 / 4 | FS |  |  |
+| [`modules/dedicated-worker-blob-url.window.js`](https://wpt.fyi/results/workers/modules/dedicated-worker-blob-url.window.js) | Pass | 4 / 4 | CFS |  |  |
+| [`modules/dedicated-worker-import-blob-url.any.js`](https://wpt.fyi/results/workers/modules/dedicated-worker-import-blob-url.any.js) | Pass | 18 / 18 | CFS |  |  |
 | [`modules/dedicated-worker-import-csp.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-import-csp.html) | Pass | 11 / 11 | C |  |  |
 | [`modules/dedicated-worker-import-data-url-cross-origin.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-import-data-url-cross-origin.html) | Pass | 4 / 4 | C |  |  |
 | [`modules/dedicated-worker-import-data-url.any.js`](https://wpt.fyi/results/workers/modules/dedicated-worker-import-data-url.any.js) | Pass | 18 / 18 | C |  |  |
-| [`modules/dedicated-worker-import-failure.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-import-failure.html) | Pass | 6 / 6 | C F S |  |  |
-| [`modules/dedicated-worker-import-meta.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-import-meta.html) | Pass | 3 / 3 | C F S |  |  |
-| [`modules/dedicated-worker-import-referrer.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-import-referrer.html) | Pass | 15 / 15 | C F S |  |  |
-| [`modules/dedicated-worker-import.any.js`](https://wpt.fyi/results/workers/modules/dedicated-worker-import.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`modules/dedicated-worker-options-credentials.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-options-credentials.html) | Pass | 33 / 33 | C F S |  |  |
-| [`modules/dedicated-worker-options-type.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-options-type.html) | Pass | 5 / 5 | C F S |  |  |
-| [`modules/dedicated-worker-parse-error-failure.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-parse-error-failure.html) | Pass | 2 / 2 | C F S |  |  |
-| [`modules/shared-worker-import-blob-url.window.js`](https://wpt.fyi/results/workers/modules/shared-worker-import-blob-url.window.js) | Pass | 9 / 9 | C F S |  |  |
+| [`modules/dedicated-worker-import-failure.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-import-failure.html) | Pass | 6 / 6 | CFS |  |  |
+| [`modules/dedicated-worker-import-meta.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-import-meta.html) | Pass | 3 / 3 | CFS |  |  |
+| [`modules/dedicated-worker-import-referrer.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-import-referrer.html) | Pass | 15 / 15 | CFS |  |  |
+| [`modules/dedicated-worker-import.any.js`](https://wpt.fyi/results/workers/modules/dedicated-worker-import.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`modules/dedicated-worker-options-credentials.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-options-credentials.html) | Pass | 33 / 33 | CFS |  |  |
+| [`modules/dedicated-worker-options-type.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-options-type.html) | Pass | 5 / 5 | CFS |  |  |
+| [`modules/dedicated-worker-parse-error-failure.html`](https://wpt.fyi/results/workers/modules/dedicated-worker-parse-error-failure.html) | Pass | 2 / 2 | CFS |  |  |
+| [`modules/shared-worker-import-blob-url.window.js`](https://wpt.fyi/results/workers/modules/shared-worker-import-blob-url.window.js) | Pass | 9 / 9 | CFS |  |  |
 | [`modules/shared-worker-import-csp.html`](https://wpt.fyi/results/workers/modules/shared-worker-import-csp.html) | Pass | 9 / 9 | C |  |  |
 | [`modules/shared-worker-import-data-url-cross-origin.html`](https://wpt.fyi/results/workers/modules/shared-worker-import-data-url-cross-origin.html) | Pass | 4 / 4 | C |  |  |
 | [`modules/shared-worker-import-data-url.window.js`](https://wpt.fyi/results/workers/modules/shared-worker-import-data-url.window.js) | Pass | 9 / 9 | C |  |  |
-| [`modules/shared-worker-import-failure.html`](https://wpt.fyi/results/workers/modules/shared-worker-import-failure.html) | Pass | 6 / 6 | C F S |  |  |
-| [`modules/shared-worker-import-meta.html`](https://wpt.fyi/results/workers/modules/shared-worker-import-meta.html) | Pass | 3 / 3 | C F S |  |  |
-| [`modules/shared-worker-import-referrer.html`](https://wpt.fyi/results/workers/modules/shared-worker-import-referrer.html) | Pass | 15 / 15 | C F S |  |  |
-| [`modules/shared-worker-import.window.js`](https://wpt.fyi/results/workers/modules/shared-worker-import.window.js) | Pass | 9 / 9 | C F S |  |  |
-| [`modules/shared-worker-options-credentials.html`](https://wpt.fyi/results/workers/modules/shared-worker-options-credentials.html) | Pass | 33 / 33 | C F S |  |  |
-| [`modules/shared-worker-options-type.html`](https://wpt.fyi/results/workers/modules/shared-worker-options-type.html) | Pass | 5 / 5 | C F S |  |  |
-| [`modules/shared-worker-parse-error-failure.html`](https://wpt.fyi/results/workers/modules/shared-worker-parse-error-failure.html) | Pass | 2 / 2 | C F S |  |  |
-| [`multi-globals/url-parsing.html`](https://wpt.fyi/results/workers/multi-globals/url-parsing.html) | Pass | 1 / 1 | C F S |  |  |
-| [`name-property.html`](https://wpt.fyi/results/workers/name-property.html) | Pass | 6 / 6 | C F S |  |  |
-| [`nested_worker.worker.js`](https://wpt.fyi/results/workers/nested_worker.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`nested_worker_close_from_parent_worker.html`](https://wpt.fyi/results/workers/nested_worker_close_from_parent_worker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested_worker_close_self.worker.js`](https://wpt.fyi/results/workers/nested_worker_close_self.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`nested_worker_importScripts.worker.js`](https://wpt.fyi/results/workers/nested_worker_importScripts.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`nested_worker_sync_xhr.worker.js`](https://wpt.fyi/results/workers/nested_worker_sync_xhr.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`nested_worker_terminate_from_document.html`](https://wpt.fyi/results/workers/nested_worker_terminate_from_document.html) | Pass | 1 / 1 | C F S |  |  |
-| [`opaque-origin.html`](https://wpt.fyi/results/workers/opaque-origin.html) | Pass | 6 / 6 | C F S |  |  |
-| [`postMessage_DataCloneErr.htm`](https://wpt.fyi/results/workers/postMessage_DataCloneErr.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`postMessage_block.https.html`](https://wpt.fyi/results/workers/postMessage_block.https.html) | Pass | 1 / 1 | F S |  |  |
-| [`postMessage_clone_port.htm`](https://wpt.fyi/results/workers/postMessage_clone_port.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`postMessage_clone_port_error.htm`](https://wpt.fyi/results/workers/postMessage_clone_port_error.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`postMessage_event_properties.htm`](https://wpt.fyi/results/workers/postMessage_event_properties.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`postMessage_ports_readonly_array.htm`](https://wpt.fyi/results/workers/postMessage_ports_readonly_array.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`postMessage_target_source.htm`](https://wpt.fyi/results/workers/postMessage_target_source.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`same-origin-check.sub.html`](https://wpt.fyi/results/workers/same-origin-check.sub.html) | Pass | 16 / 16 | C F S |  |  |
-| [`semantics/encodings/001.html`](https://wpt.fyi/results/workers/semantics/encodings/001.html) | Pass | 1 / 1 | F S |  |  |
-| [`semantics/encodings/002.html`](https://wpt.fyi/results/workers/semantics/encodings/002.html) | Pass | 1 / 1 | F S |  |  |
-| [`semantics/encodings/003.html`](https://wpt.fyi/results/workers/semantics/encodings/003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/encodings/004.html`](https://wpt.fyi/results/workers/semantics/encodings/004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/encodings/004.worker.js`](https://wpt.fyi/results/workers/semantics/encodings/004.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/interface-objects/001.worker.js`](https://wpt.fyi/results/workers/semantics/interface-objects/001.worker.js) | Pass | 63 / 63 | C F S |  |  |
-| [`semantics/interface-objects/002.worker.js`](https://wpt.fyi/results/workers/semantics/interface-objects/002.worker.js) | Pass | 30 / 30 | C F S |  |  |
-| [`semantics/interface-objects/003.any.js`](https://wpt.fyi/results/workers/semantics/interface-objects/003.any.js) | Pass | 62 / 62 | F S |  |  |
-| [`semantics/interface-objects/004.any.js`](https://wpt.fyi/results/workers/semantics/interface-objects/004.any.js) | Pass | 27 / 27 | C F S |  |  |
-| [`semantics/multiple-workers/001.html`](https://wpt.fyi/results/workers/semantics/multiple-workers/001.html) | Pass | 2 / 2 | C F S |  |  |
-| [`semantics/multiple-workers/002.html`](https://wpt.fyi/results/workers/semantics/multiple-workers/002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/multiple-workers/003.html`](https://wpt.fyi/results/workers/semantics/multiple-workers/003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/multiple-workers/004.html`](https://wpt.fyi/results/workers/semantics/multiple-workers/004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/multiple-workers/008.html`](https://wpt.fyi/results/workers/semantics/multiple-workers/008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/multiple-workers/exposure.any.js`](https://wpt.fyi/results/workers/semantics/multiple-workers/exposure.any.js) | Pass | 6 / 6 | F S |  |  |
-| [`semantics/navigation/001.html`](https://wpt.fyi/results/workers/semantics/navigation/001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/navigation/002.html`](https://wpt.fyi/results/workers/semantics/navigation/002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/reporting-errors/001.html`](https://wpt.fyi/results/workers/semantics/reporting-errors/001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/reporting-errors/002.html`](https://wpt.fyi/results/workers/semantics/reporting-errors/002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/reporting-errors/003.html`](https://wpt.fyi/results/workers/semantics/reporting-errors/003.html) | Pass | 1 / 1 | C S |  |  |
-| [`semantics/reporting-errors/004.html`](https://wpt.fyi/results/workers/semantics/reporting-errors/004.html) | Pass | 1 / 1 | C S |  |  |
-| [`semantics/run-a-worker/001.html`](https://wpt.fyi/results/workers/semantics/run-a-worker/001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/run-a-worker/002.html`](https://wpt.fyi/results/workers/semantics/run-a-worker/002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/run-a-worker/003.html`](https://wpt.fyi/results/workers/semantics/run-a-worker/003.html) | Pass | 2 / 2 | C F S |  |  |
-| [`semantics/structured-clone/dedicated.html`](https://wpt.fyi/results/workers/semantics/structured-clone/dedicated.html) | Pass | 152 / 152 | C F S |  |  |
-| [`semantics/structured-clone/shared.html`](https://wpt.fyi/results/workers/semantics/structured-clone/shared.html) | Pass | 152 / 152 | C F |  |  |
-| [`semantics/xhr/001.html`](https://wpt.fyi/results/workers/semantics/xhr/001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/xhr/002.html`](https://wpt.fyi/results/workers/semantics/xhr/002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/xhr/003.html`](https://wpt.fyi/results/workers/semantics/xhr/003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/xhr/004.html`](https://wpt.fyi/results/workers/semantics/xhr/004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/xhr/005.html`](https://wpt.fyi/results/workers/semantics/xhr/005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`semantics/xhr/006.html`](https://wpt.fyi/results/workers/semantics/xhr/006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`shared-worker-from-blob-url.window.js`](https://wpt.fyi/results/workers/shared-worker-from-blob-url.window.js) | Pass | 4 / 4 | C F S |  |  |
+| [`modules/shared-worker-import-failure.html`](https://wpt.fyi/results/workers/modules/shared-worker-import-failure.html) | Pass | 6 / 6 | CFS |  |  |
+| [`modules/shared-worker-import-meta.html`](https://wpt.fyi/results/workers/modules/shared-worker-import-meta.html) | Pass | 3 / 3 | CFS |  |  |
+| [`modules/shared-worker-import-referrer.html`](https://wpt.fyi/results/workers/modules/shared-worker-import-referrer.html) | Pass | 15 / 15 | CFS |  |  |
+| [`modules/shared-worker-import.window.js`](https://wpt.fyi/results/workers/modules/shared-worker-import.window.js) | Pass | 9 / 9 | CFS |  |  |
+| [`modules/shared-worker-options-credentials.html`](https://wpt.fyi/results/workers/modules/shared-worker-options-credentials.html) | Pass | 33 / 33 | CFS |  |  |
+| [`modules/shared-worker-options-type.html`](https://wpt.fyi/results/workers/modules/shared-worker-options-type.html) | Pass | 5 / 5 | CFS |  |  |
+| [`modules/shared-worker-parse-error-failure.html`](https://wpt.fyi/results/workers/modules/shared-worker-parse-error-failure.html) | Pass | 2 / 2 | CFS |  |  |
+| [`multi-globals/url-parsing.html`](https://wpt.fyi/results/workers/multi-globals/url-parsing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`name-property.html`](https://wpt.fyi/results/workers/name-property.html) | Pass | 6 / 6 | CFS |  |  |
+| [`nested_worker.worker.js`](https://wpt.fyi/results/workers/nested_worker.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`nested_worker_close_from_parent_worker.html`](https://wpt.fyi/results/workers/nested_worker_close_from_parent_worker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested_worker_close_self.worker.js`](https://wpt.fyi/results/workers/nested_worker_close_self.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`nested_worker_importScripts.worker.js`](https://wpt.fyi/results/workers/nested_worker_importScripts.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`nested_worker_sync_xhr.worker.js`](https://wpt.fyi/results/workers/nested_worker_sync_xhr.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`nested_worker_terminate_from_document.html`](https://wpt.fyi/results/workers/nested_worker_terminate_from_document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`opaque-origin.html`](https://wpt.fyi/results/workers/opaque-origin.html) | Pass | 6 / 6 | CFS |  |  |
+| [`postMessage_DataCloneErr.htm`](https://wpt.fyi/results/workers/postMessage_DataCloneErr.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`postMessage_block.https.html`](https://wpt.fyi/results/workers/postMessage_block.https.html) | Pass | 1 / 1 | FS |  |  |
+| [`postMessage_clone_port.htm`](https://wpt.fyi/results/workers/postMessage_clone_port.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`postMessage_clone_port_error.htm`](https://wpt.fyi/results/workers/postMessage_clone_port_error.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`postMessage_event_properties.htm`](https://wpt.fyi/results/workers/postMessage_event_properties.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`postMessage_ports_readonly_array.htm`](https://wpt.fyi/results/workers/postMessage_ports_readonly_array.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`postMessage_target_source.htm`](https://wpt.fyi/results/workers/postMessage_target_source.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`same-origin-check.sub.html`](https://wpt.fyi/results/workers/same-origin-check.sub.html) | Pass | 16 / 16 | CFS |  |  |
+| [`semantics/encodings/001.html`](https://wpt.fyi/results/workers/semantics/encodings/001.html) | Pass | 1 / 1 | FS |  |  |
+| [`semantics/encodings/002.html`](https://wpt.fyi/results/workers/semantics/encodings/002.html) | Pass | 1 / 1 | FS |  |  |
+| [`semantics/encodings/003.html`](https://wpt.fyi/results/workers/semantics/encodings/003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/encodings/004.html`](https://wpt.fyi/results/workers/semantics/encodings/004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/encodings/004.worker.js`](https://wpt.fyi/results/workers/semantics/encodings/004.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/interface-objects/001.worker.js`](https://wpt.fyi/results/workers/semantics/interface-objects/001.worker.js) | Pass | 63 / 63 | CFS |  |  |
+| [`semantics/interface-objects/002.worker.js`](https://wpt.fyi/results/workers/semantics/interface-objects/002.worker.js) | Pass | 30 / 30 | CFS |  |  |
+| [`semantics/interface-objects/003.any.js`](https://wpt.fyi/results/workers/semantics/interface-objects/003.any.js) | Pass | 62 / 62 | FS |  |  |
+| [`semantics/interface-objects/004.any.js`](https://wpt.fyi/results/workers/semantics/interface-objects/004.any.js) | Pass | 27 / 27 | CFS |  |  |
+| [`semantics/multiple-workers/001.html`](https://wpt.fyi/results/workers/semantics/multiple-workers/001.html) | Pass | 2 / 2 | CFS |  |  |
+| [`semantics/multiple-workers/002.html`](https://wpt.fyi/results/workers/semantics/multiple-workers/002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/multiple-workers/003.html`](https://wpt.fyi/results/workers/semantics/multiple-workers/003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/multiple-workers/004.html`](https://wpt.fyi/results/workers/semantics/multiple-workers/004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/multiple-workers/008.html`](https://wpt.fyi/results/workers/semantics/multiple-workers/008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/multiple-workers/exposure.any.js`](https://wpt.fyi/results/workers/semantics/multiple-workers/exposure.any.js) | Pass | 6 / 6 | FS |  |  |
+| [`semantics/navigation/001.html`](https://wpt.fyi/results/workers/semantics/navigation/001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/navigation/002.html`](https://wpt.fyi/results/workers/semantics/navigation/002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/reporting-errors/001.html`](https://wpt.fyi/results/workers/semantics/reporting-errors/001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/reporting-errors/002.html`](https://wpt.fyi/results/workers/semantics/reporting-errors/002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/reporting-errors/003.html`](https://wpt.fyi/results/workers/semantics/reporting-errors/003.html) | Pass | 1 / 1 | CS |  |  |
+| [`semantics/reporting-errors/004.html`](https://wpt.fyi/results/workers/semantics/reporting-errors/004.html) | Pass | 1 / 1 | CS |  |  |
+| [`semantics/run-a-worker/001.html`](https://wpt.fyi/results/workers/semantics/run-a-worker/001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/run-a-worker/002.html`](https://wpt.fyi/results/workers/semantics/run-a-worker/002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/run-a-worker/003.html`](https://wpt.fyi/results/workers/semantics/run-a-worker/003.html) | Pass | 2 / 2 | CFS |  |  |
+| [`semantics/structured-clone/dedicated.html`](https://wpt.fyi/results/workers/semantics/structured-clone/dedicated.html) | Pass | 152 / 152 | CFS |  |  |
+| [`semantics/structured-clone/shared.html`](https://wpt.fyi/results/workers/semantics/structured-clone/shared.html) | Pass | 152 / 152 | CF |  |  |
+| [`semantics/xhr/001.html`](https://wpt.fyi/results/workers/semantics/xhr/001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/xhr/002.html`](https://wpt.fyi/results/workers/semantics/xhr/002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/xhr/003.html`](https://wpt.fyi/results/workers/semantics/xhr/003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/xhr/004.html`](https://wpt.fyi/results/workers/semantics/xhr/004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/xhr/005.html`](https://wpt.fyi/results/workers/semantics/xhr/005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`semantics/xhr/006.html`](https://wpt.fyi/results/workers/semantics/xhr/006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`shared-worker-from-blob-url.window.js`](https://wpt.fyi/results/workers/shared-worker-from-blob-url.window.js) | Pass | 4 / 4 | CFS |  |  |
 | [`shared-worker-in-data-url-context.window.js`](https://wpt.fyi/results/workers/shared-worker-in-data-url-context.window.js) | Pass | 2 / 2 | S |  |  |
-| [`shared-worker-name-via-options.html`](https://wpt.fyi/results/workers/shared-worker-name-via-options.html) | Pass | 1 / 1 | C F S |  |  |
+| [`shared-worker-name-via-options.html`](https://wpt.fyi/results/workers/shared-worker-name-via-options.html) | Pass | 1 / 1 | CFS |  |  |
 | [`shared-worker-options-mismatch.html`](https://wpt.fyi/results/workers/shared-worker-options-mismatch.html) | Pass | 32 / 32 | C |  |  |
-| [`shared-worker-parse-error-failure.html`](https://wpt.fyi/results/workers/shared-worker-parse-error-failure.html) | Pass | 2 / 2 | C F S |  |  |
+| [`shared-worker-parse-error-failure.html`](https://wpt.fyi/results/workers/shared-worker-parse-error-failure.html) | Pass | 2 / 2 | CFS |  |  |
 | [`shared-worker-runtime-error-is-not-parse-error.html`](https://wpt.fyi/results/workers/shared-worker-runtime-error-is-not-parse-error.html) | Pass | 3 / 3 | S |  |  |
-| [`worker-performance.worker.js`](https://wpt.fyi/results/workers/worker-performance.worker.js) | Pass | 14 / 14 | C F S |  |  |
-| [`worker-request-animation-frame.html`](https://wpt.fyi/results/workers/worker-request-animation-frame.html) | Pass | 1 / 1 | C F S |  |  |
-| [`worker-url-encoding.html`](https://wpt.fyi/results/workers/worker-url-encoding.html) | Pass | 1 / 1 | C F S |  |  |
+| [`worker-performance.worker.js`](https://wpt.fyi/results/workers/worker-performance.worker.js) | Pass | 14 / 14 | CFS |  |  |
+| [`worker-request-animation-frame.html`](https://wpt.fyi/results/workers/worker-request-animation-frame.html) | Pass | 1 / 1 | CFS |  |  |
+| [`worker-url-encoding.html`](https://wpt.fyi/results/workers/worker-url-encoding.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`same-site-cookies/first-party.all.tentative.https.window.js`](https://wpt.fyi/results/workers/same-site-cookies/first-party.all.tentative.https.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`same-site-cookies/first-party.default.tentative.https.window.js`](https://wpt.fyi/results/workers/same-site-cookies/first-party.default.tentative.https.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`same-site-cookies/first-party.all.tentative.https.window.js`](https://wpt.fyi/results/workers/same-site-cookies/first-party.all.tentative.https.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`same-site-cookies/first-party.default.tentative.https.window.js`](https://wpt.fyi/results/workers/same-site-cookies/first-party.default.tentative.https.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`same-site-cookies/first-party.none.tentative.https.window.js`](https://wpt.fyi/results/workers/same-site-cookies/first-party.none.tentative.https.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the `sameSiteCookies` option of `SharedWorker`: the worker always gets and sets the cookies of the `all` value in a first-party context, and starts in a third-party context |
 | [`same-site-cookies/third-party.all.tentative.sub.https.window.js`](https://wpt.fyi/results/workers/same-site-cookies/third-party.all.tentative.sub.https.window.js) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the `sameSiteCookies` option of `SharedWorker`: the worker always gets and sets the cookies of the `all` value in a first-party context, and starts in a third-party context |
 | [`same-site-cookies/third-party.default.tentative.sub.https.window.js`](https://wpt.fyi/results/workers/same-site-cookies/third-party.default.tentative.sub.https.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the `sameSiteCookies` option of `SharedWorker`: the worker always gets and sets the cookies of the `all` value in a first-party context, and starts in a third-party context |
 | [`same-site-cookies/third-party.none.tentative.sub.https.window.js`](https://wpt.fyi/results/workers/same-site-cookies/third-party.none.tentative.sub.https.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the `sameSiteCookies` option of `SharedWorker`: the worker always gets and sets the cookies of the `all` value in a first-party context, and starts in a third-party context |
 | [`shared-worker-partitioned-cookies.tentative.https.html`](https://wpt.fyi/results/workers/shared-worker-partitioned-cookies.tentative.https.html) | Fail | 2 / 3 | C | NOT IMPLEMENTED | the partitioned cookies (CHIPS): the third-party iframe gets the partitioned cookie of the top-level site over HTTP |
-| [`shared-worker-partitioned.tentative.html`](https://wpt.fyi/results/workers/shared-worker-partitioned.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`shared-worker-partitioned.tentative.html`](https://wpt.fyi/results/workers/shared-worker-partitioned.tentative.html) | Pass | 1 / 1 | CFS |  |  |

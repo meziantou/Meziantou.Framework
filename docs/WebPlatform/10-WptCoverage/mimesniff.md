@@ -25,14 +25,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`media/media-sniff.window.js`](https://wpt.fyi/results/mimesniff/media/media-sniff.window.js) | Pass | 42 / 42 | C F S |  |  |
+| [`media/media-sniff.window.js`](https://wpt.fyi/results/mimesniff/media/media-sniff.window.js) | Pass | 42 / 42 | CFS |  |  |
 | [`mime-types/charset-parameter.window.js`](https://wpt.fyi/results/mimesniff/mime-types/charset-parameter.window.js) | Pass | 42 / 42 | F |  |  |
 | [`mime-types/parsing.any.js`](https://wpt.fyi/results/mimesniff/mime-types/parsing.any.js) | Fail | 2,594 / 3,808 | none | TEST BUG | the `(Blob/File)` subtests expect the type of a `Blob` and of a `File` to be the parsed and serialized MIME type, as proposed by w3c/FileAPI#43; the File API Standard converts the type to ASCII lowercase, and makes it empty when it contains a character outside U+0020-U+007E (Chromium, Firefox and Safari fail them too). 2 `(Request/Response)` subtests (`x/x;,=x;bonus=x`, `x/x;x=,;bonus=x`) expect the whole header value to be parsed: extracting a MIME type (https://fetch.spec.whatwg.org/#concept-header-extract-mime-type) splits the `Content-Type` at the commas, which gives `x/x` (the browsers fail them too) |
-| [`sniffing/html.window.js`](https://wpt.fyi/results/mimesniff/sniffing/html.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`sniffing/html.window.js`](https://wpt.fyi/results/mimesniff/sniffing/html.window.js) | Pass | 2 / 2 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`sniffing/html-comment.tentative.window.js`](https://wpt.fyi/results/mimesniff/sniffing/html-comment.tentative.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`sniffing/html-comment.tentative.window.js`](https://wpt.fyi/results/mimesniff/sniffing/html-comment.tentative.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`sniffing/mislabeled-binary-resource.tentative.window.js`](https://wpt.fyi/results/mimesniff/sniffing/mislabeled-binary-resource.tentative.window.js) | Pass | 4 / 4 | F |  |  |

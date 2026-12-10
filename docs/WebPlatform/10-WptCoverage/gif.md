@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of gif, and why the tests th
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`reset-no-gce-1.html`](https://wpt.fyi/results/gif/reset-no-gce-1.html) | Pass | 1 / 1 | C F |  |  |
+| [`reset-no-gce-1.html`](https://wpt.fyi/results/gif/reset-no-gce-1.html) | Pass | 1 / 1 | CF |  |  |

@@ -26,32 +26,32 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`Highlight-iteration-with-modifications.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-iteration-with-modifications.html) | Pass | 6 / 6 | C F S |  |  |
-| [`Highlight-iteration.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-iteration.html) | Pass | 25 / 25 | C F S |  |  |
-| [`Highlight-multiple-type-attribute.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-multiple-type-attribute.html) | Pass | 1 / 1 | C F S |  |  |
-| [`Highlight-setlike-tampered-Set-prototype.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-setlike-tampered-Set-prototype.html) | Pass | 1 / 1 | C F S |  |  |
-| [`Highlight-setlike.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-setlike.html) | Pass | 29 / 29 | C F S |  |  |
-| [`HighlightRegistry-highlightsFromPoint-ranges.html`](https://wpt.fyi/results/css/css-highlight-api/HighlightRegistry-highlightsFromPoint-ranges.html) | Pass | 1 / 1 | C F S |  |  |
-| [`HighlightRegistry-highlightsFromPoint.html`](https://wpt.fyi/results/css/css-highlight-api/HighlightRegistry-highlightsFromPoint.html) | Pass | 8 / 8 | C F S |  |  |
-| [`HighlightRegistry-iteration-with-modifications.html`](https://wpt.fyi/results/css/css-highlight-api/HighlightRegistry-iteration-with-modifications.html) | Pass | 8 / 8 | C F S |  |  |
-| [`HighlightRegistry-iteration.html`](https://wpt.fyi/results/css/css-highlight-api/HighlightRegistry-iteration.html) | Pass | 15 / 15 | C F S |  |  |
-| [`HighlightRegistry-maplike-tampered-Map-prototype.html`](https://wpt.fyi/results/css/css-highlight-api/HighlightRegistry-maplike-tampered-Map-prototype.html) | Pass | 1 / 1 | C F |  |  |
-| [`HighlightRegistry-maplike.html`](https://wpt.fyi/results/css/css-highlight-api/HighlightRegistry-maplike.html) | Pass | 3 / 3 | C F S |  |  |
-| [`custom-highlight-universal-escaped-star.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-escaped-star.html) | Pass | 1 / 1 | C F S |  |  |
-| [`custom-highlight-universal-inheritance-computed.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-inheritance-computed.html) | Pass | 2 / 2 | C S |  |  |
-| [`custom-highlight-universal-parsing-and-computed-style.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-parsing-and-computed-style.html) | Pass | 10 / 10 | C F S |  |  |
-| [`highlight-priority.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-priority.html) | Pass | 1 / 1 | C F S |  |  |
-| [`highlight-pseudo-computed.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-pseudo-computed.html) | Pass | 12 / 12 | C F S |  |  |
-| [`highlight-pseudo-from-font-computed.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-pseudo-from-font-computed.html) | Pass | 3 / 3 | C F S |  |  |
-| [`highlight-pseudo-parsing.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-pseudo-parsing.html) | Pass | 16 / 16 | C F S |  |  |
-| [`historical.window.js`](https://wpt.fyi/results/css/css-highlight-api/historical.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/css/css-highlight-api/idlharness.window.js) | Pass | 34 / 34 | C F S |  |  |
+| [`Highlight-iteration-with-modifications.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-iteration-with-modifications.html) | Pass | 6 / 6 | CFS |  |  |
+| [`Highlight-iteration.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-iteration.html) | Pass | 25 / 25 | CFS |  |  |
+| [`Highlight-multiple-type-attribute.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-multiple-type-attribute.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Highlight-setlike-tampered-Set-prototype.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-setlike-tampered-Set-prototype.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Highlight-setlike.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-setlike.html) | Pass | 29 / 29 | CFS |  |  |
+| [`HighlightRegistry-highlightsFromPoint-ranges.html`](https://wpt.fyi/results/css/css-highlight-api/HighlightRegistry-highlightsFromPoint-ranges.html) | Pass | 1 / 1 | CFS |  |  |
+| [`HighlightRegistry-highlightsFromPoint.html`](https://wpt.fyi/results/css/css-highlight-api/HighlightRegistry-highlightsFromPoint.html) | Pass | 8 / 8 | CFS |  |  |
+| [`HighlightRegistry-iteration-with-modifications.html`](https://wpt.fyi/results/css/css-highlight-api/HighlightRegistry-iteration-with-modifications.html) | Pass | 8 / 8 | CFS |  |  |
+| [`HighlightRegistry-iteration.html`](https://wpt.fyi/results/css/css-highlight-api/HighlightRegistry-iteration.html) | Pass | 15 / 15 | CFS |  |  |
+| [`HighlightRegistry-maplike-tampered-Map-prototype.html`](https://wpt.fyi/results/css/css-highlight-api/HighlightRegistry-maplike-tampered-Map-prototype.html) | Pass | 1 / 1 | CF |  |  |
+| [`HighlightRegistry-maplike.html`](https://wpt.fyi/results/css/css-highlight-api/HighlightRegistry-maplike.html) | Pass | 3 / 3 | CFS |  |  |
+| [`custom-highlight-universal-escaped-star.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-escaped-star.html) | Pass | 1 / 1 | CFS |  |  |
+| [`custom-highlight-universal-inheritance-computed.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-inheritance-computed.html) | Pass | 2 / 2 | CS |  |  |
+| [`custom-highlight-universal-parsing-and-computed-style.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-parsing-and-computed-style.html) | Pass | 10 / 10 | CFS |  |  |
+| [`highlight-priority.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-priority.html) | Pass | 1 / 1 | CFS |  |  |
+| [`highlight-pseudo-computed.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-pseudo-computed.html) | Pass | 12 / 12 | CFS |  |  |
+| [`highlight-pseudo-from-font-computed.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-pseudo-from-font-computed.html) | Pass | 3 / 3 | CFS |  |  |
+| [`highlight-pseudo-parsing.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-pseudo-parsing.html) | Pass | 16 / 16 | CFS |  |  |
+| [`historical.window.js`](https://wpt.fyi/results/css/css-highlight-api/historical.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/css/css-highlight-api/idlharness.window.js) | Pass | 34 / 34 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`Highlight-type-attribute.tentative.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-type-attribute.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`Highlight-type-attribute.tentative.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-type-attribute.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`custom-highlight-animation-properties.tentative.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-animation-properties.tentative.html) | Fail | 0 / 66 | C | TEST BUG | expects the `animation-*`, `transition-*` and `opacity` declarations of the highlight pseudo-elements (`::highlight()`, `::selection`, `::target-text`, `::spelling-error`, `::grammar-error`, `::search-text`) in their computed style: only `color`, `background-color`, `text-decoration`, `text-shadow`, the stroke and fill properties and the custom properties apply to them (https://drafts.csswg.org/css-pseudo-4/#highlight-styling), the others are copied from the originating element, so the library ignores these declarations |
 | [`highlight-opacity-computed.tentative.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-opacity-computed.tentative.html) | Fail | 3 / 5 | C | NOT IMPLEMENTED | 2 of 5 subtests: the tentative `auto` value of `opacity` (Chromium, for the overlapping highlight pseudo-elements: `auto` computes to itself on a highlight pseudo-element and to `1` elsewhere), which no specification defines yet |
 | [`range-index-parsing.tentative.html`](https://wpt.fyi/results/css/css-highlight-api/range-index-parsing.tentative.html) | Fail | 7 / 10 | C | NOT IMPLEMENTED | 3 of 10 subtests: the tentative `range-index()` function (Chromium, the index of the range of a custom highlight being painted), which no specification defines yet |
@@ -61,127 +61,127 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`custom-highlight-escaped-star-001.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-escaped-star-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`custom-highlight-universal-deep-chain-001.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-deep-chain-001.html) | Pass | 1 / 1 | C S |  |  |
-| [`custom-highlight-universal-inheritance-001.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-inheritance-001.html) | Pass | 1 / 1 | C S |  |  |
-| [`custom-highlight-universal-no-named-rule-001.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-no-named-rule-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`custom-highlight-universal-no-named-rule-002.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-no-named-rule-002.html) | Pass | 1 / 1 | C S |  |  |
-| [`custom-highlight-universal-painting-001.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-painting-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`custom-highlight-universal-painting-002.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-painting-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`custom-highlight-universal-painting-003.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-painting-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`highlight-fallback-not-tinted.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-fallback-not-tinted.html) | Pass | 1 / 1 | C F S |  |  |
+| [`custom-highlight-escaped-star-001.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-escaped-star-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`custom-highlight-universal-deep-chain-001.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-deep-chain-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`custom-highlight-universal-inheritance-001.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-inheritance-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`custom-highlight-universal-no-named-rule-001.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-no-named-rule-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`custom-highlight-universal-no-named-rule-002.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-no-named-rule-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`custom-highlight-universal-painting-001.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-painting-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`custom-highlight-universal-painting-002.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-painting-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`custom-highlight-universal-painting-003.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-painting-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`highlight-fallback-not-tinted.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-fallback-not-tinted.html) | Pass | 1 / 1 | CFS |  |  |
 | [`highlight-image-currentcolor.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-image-currentcolor.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the highlight overlay of the replaced elements: the custom highlights whose range contains an image paint nothing over it (the highlights are only painted for the text fragments); only Chrome passes |
 | [`highlight-image-stacked.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-image-stacked.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the highlight overlay of the replaced elements: the custom highlights whose range contains an image paint nothing over it (the highlights are only painted for the text fragments); only Chrome passes |
-| [`highlight-image.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-image.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the highlight overlay of the replaced elements: a custom highlight whose range contains an image paints nothing over it (the highlights are only painted for the text fragments) |
-| [`highlight-priority-painting.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-priority-painting.html) | Pass | 1 / 1 | C F S |  |  |
-| [`highlight-text-across-elements.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-text-across-elements.html) | Pass | 1 / 1 | C F S |  |  |
-| [`highlight-text-cascade.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-text-cascade.html) | Pass | 1 / 1 | C S |  |  |
-| [`highlight-text-decorations.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-text-decorations.html) | Pass | 1 / 1 | C F S |  |  |
-| [`highlight-text-dynamic.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-text-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`highlight-text-replace.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-text-replace.html) | Pass | 1 / 1 | C F S |  |  |
-| [`highlight-text.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-text.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/css-highlight-painting-underline-offset-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/css-highlight-painting-underline-offset-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/css-target-text-decoration-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/css-target-text-decoration-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-container-metrics-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-container-metrics-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-container-metrics-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-container-metrics-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-container-metrics-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-container-metrics-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-container-metrics-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-container-metrics-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-container-metrics-005.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-container-metrics-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-container-metrics-006.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-container-metrics-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-dynamic-container-metrics-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-dynamic-container-metrics-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-dynamic-container-metrics-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-dynamic-container-metrics-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-dynamic-container-metrics-005.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-dynamic-font-metrics-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-font-metrics-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-dynamic-logical-metrics-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-logical-metrics-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-dynamic-viewport-metrics-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-viewport-metrics-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-dynamic-viewport-metrics-first-line-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-viewport-metrics-first-line-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-font-metrics-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-font-metrics-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-font-metrics-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-font-metrics-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-font-metrics-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-font-metrics-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-font-metrics-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-font-metrics-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-font-metrics-005.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-font-metrics-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-logical-metrics-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-logical-metrics-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-logical-metrics-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-logical-metrics-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-004-2.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-004-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-005.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-006.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-007.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-008.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-009.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-010.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-011.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-012.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-013.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-014.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-015.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-016.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-017.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-017.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-018.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-018.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-019.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-019.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-020.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-020.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-021.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-021.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-anonymous-block-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-anonymous-block-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-image.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-image.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the highlight overlay of the replaced elements: a custom highlight whose range contains an image paints nothing over it (the highlights are only painted for the text fragments) |
+| [`highlight-priority-painting.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-priority-painting.html) | Pass | 1 / 1 | CFS |  |  |
+| [`highlight-text-across-elements.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-text-across-elements.html) | Pass | 1 / 1 | CFS |  |  |
+| [`highlight-text-cascade.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-text-cascade.html) | Pass | 1 / 1 | CS |  |  |
+| [`highlight-text-decorations.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-text-decorations.html) | Pass | 1 / 1 | CFS |  |  |
+| [`highlight-text-dynamic.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-text-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`highlight-text-replace.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-text-replace.html) | Pass | 1 / 1 | CFS |  |  |
+| [`highlight-text.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/css-highlight-painting-underline-offset-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/css-highlight-painting-underline-offset-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/css-target-text-decoration-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/css-target-text-decoration-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-container-metrics-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-container-metrics-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-container-metrics-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-container-metrics-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-container-metrics-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-container-metrics-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-container-metrics-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-container-metrics-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-container-metrics-005.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-container-metrics-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-container-metrics-006.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-container-metrics-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-dynamic-container-metrics-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-dynamic-container-metrics-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-dynamic-container-metrics-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-dynamic-container-metrics-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-dynamic-container-metrics-005.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-dynamic-font-metrics-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-font-metrics-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-dynamic-logical-metrics-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-logical-metrics-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-dynamic-viewport-metrics-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-viewport-metrics-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-dynamic-viewport-metrics-first-line-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-dynamic-viewport-metrics-first-line-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-font-metrics-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-font-metrics-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-font-metrics-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-font-metrics-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-font-metrics-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-font-metrics-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-font-metrics-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-font-metrics-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-font-metrics-005.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-font-metrics-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-logical-metrics-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-logical-metrics-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-logical-metrics-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-logical-metrics-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-004-2.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-004-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-005.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-006.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-007.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-008.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-009.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-010.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-011.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-012.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-013.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-014.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-015.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-016.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-017.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-018.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-019.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-020.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-021.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-anonymous-block-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-anonymous-block-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/custom-highlight-painting-below-grammar.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-below-grammar.html) | Fail | 0 / 1 | S | NOT IMPLEMENTED | the spelling and grammar checking (`::spelling-error`, `::grammar-error`) |
-| [`painting/custom-highlight-painting-below-selection-transparency.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-below-selection-transparency.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-below-selection.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-below-selection.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-below-target-text.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-below-target-text.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-display-types.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-display-types.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-iframe-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-iframe-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-iframe-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-iframe-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-iframe-005.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-iframe-006.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-inheritance-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-inheritance-001.html) | Pass | 1 / 1 | C S |  |  |
-| [`painting/custom-highlight-painting-inheritance-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-inheritance-002.html) | Pass | 1 / 1 | C S |  |  |
-| [`painting/custom-highlight-painting-inheritance-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-inheritance-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-insert-node-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-insert-node-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-insert-node-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-insert-node-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-invalidation-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-invalidation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-invalidation-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-invalidation-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-invalidation-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-invalidation-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-invalidation-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-invalidation-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-invalidation-005.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-invalidation-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-invalidation-006.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-invalidation-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-invalidation-007.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-invalidation-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-line-wrap-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-line-wrap-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-overlapping-highlights-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-overlapping-highlights-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-overlapping-highlights-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-overlapping-highlights-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-overlapping-highlights-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-overlapping-highlights-003.html) | Pass | 1 / 1 | C F |  |  |
-| [`painting/custom-highlight-painting-prioritization-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-prioritization-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-prioritization-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-prioritization-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-prioritization-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-prioritization-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-prioritization-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-prioritization-004.html) | Pass | 1 / 1 | C F |  |  |
-| [`painting/custom-highlight-painting-priority-text-decoration-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-priority-text-decoration-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-selection-text-decoration-currentcolor.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-selection-text-decoration-currentcolor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-staticrange-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-staticrange-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-staticrange-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-staticrange-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-staticrange-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-staticrange-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-staticrange-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-staticrange-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-staticrange-005.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-staticrange-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-staticrange-006.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-staticrange-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-text-decoration-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-text-decoration-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-text-decoration-dynamic-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-text-decoration-dynamic-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-text-shadow-invalidation.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-text-shadow-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-text-shadow.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-text-shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-two-highlights-same-range-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-two-highlights-same-range-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-two-highlights-same-range-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-two-highlights-same-range-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-user-select-none.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-user-select-none.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/custom-highlight-painting-vertical-writing-mode-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-vertical-writing-mode-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/invalidation/css-highlight-invalidation-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/invalidation/css-highlight-invalidation-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`painting/custom-highlight-painting-below-selection-transparency.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-below-selection-transparency.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-below-selection.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-below-selection.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-below-target-text.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-below-target-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-display-types.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-display-types.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-iframe-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-iframe-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-iframe-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-iframe-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-iframe-005.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-iframe-006.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-inheritance-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-inheritance-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`painting/custom-highlight-painting-inheritance-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-inheritance-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`painting/custom-highlight-painting-inheritance-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-inheritance-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-insert-node-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-insert-node-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-insert-node-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-insert-node-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-invalidation-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-invalidation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-invalidation-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-invalidation-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-invalidation-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-invalidation-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-invalidation-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-invalidation-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-invalidation-005.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-invalidation-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-invalidation-006.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-invalidation-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-invalidation-007.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-invalidation-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-line-wrap-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-line-wrap-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-overlapping-highlights-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-overlapping-highlights-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-overlapping-highlights-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-overlapping-highlights-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-overlapping-highlights-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-overlapping-highlights-003.html) | Pass | 1 / 1 | CF |  |  |
+| [`painting/custom-highlight-painting-prioritization-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-prioritization-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-prioritization-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-prioritization-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-prioritization-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-prioritization-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-prioritization-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-prioritization-004.html) | Pass | 1 / 1 | CF |  |  |
+| [`painting/custom-highlight-painting-priority-text-decoration-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-priority-text-decoration-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-selection-text-decoration-currentcolor.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-selection-text-decoration-currentcolor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-staticrange-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-staticrange-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-staticrange-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-staticrange-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-staticrange-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-staticrange-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-staticrange-004.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-staticrange-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-staticrange-005.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-staticrange-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-staticrange-006.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-staticrange-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-text-decoration-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-text-decoration-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-text-decoration-dynamic-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-text-decoration-dynamic-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-text-shadow-invalidation.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-text-shadow-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-text-shadow.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-text-shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-two-highlights-same-range-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-two-highlights-same-range-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-two-highlights-same-range-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-two-highlights-same-range-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-user-select-none.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-user-select-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/custom-highlight-painting-vertical-writing-mode-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-vertical-writing-mode-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/invalidation/css-highlight-invalidation-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/invalidation/css-highlight-invalidation-001.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`Highlight-invalid-static-range-crash.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-invalid-static-range-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/firefox-bug-2088486.html`](https://wpt.fyi/results/css/css-highlight-api/crashtests/firefox-bug-2088486.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/highlight-first-letter-float-crash.html`](https://wpt.fyi/results/css/css-highlight-api/crashtests/highlight-first-letter-float-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/highlight-image-multiple-crash.html`](https://wpt.fyi/results/css/css-highlight-api/crashtests/highlight-image-multiple-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/highlight-overlap-with-aria-invalid-crash.html`](https://wpt.fyi/results/css/css-highlight-api/crashtests/highlight-overlap-with-aria-invalid-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`Highlight-invalid-static-range-crash.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-invalid-static-range-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/firefox-bug-2088486.html`](https://wpt.fyi/results/css/css-highlight-api/crashtests/firefox-bug-2088486.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/highlight-first-letter-float-crash.html`](https://wpt.fyi/results/css/css-highlight-api/crashtests/highlight-first-letter-float-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/highlight-image-multiple-crash.html`](https://wpt.fyi/results/css/css-highlight-api/crashtests/highlight-image-multiple-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/highlight-overlap-with-aria-invalid-crash.html`](https://wpt.fyi/results/css/css-highlight-api/crashtests/highlight-overlap-with-aria-invalid-crash.html) | Pass | 1 / 1 | CFS |  |  |

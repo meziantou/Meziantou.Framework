@@ -25,103 +25,103 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animation/margin-bottom-composition.html`](https://wpt.fyi/results/css/css-box/animation/margin-bottom-composition.html) | Pass | 50 / 50 | C F S |  |  |
-| [`animation/margin-interpolation.html`](https://wpt.fyi/results/css/css-box/animation/margin-interpolation.html) | Pass | 144 / 144 | C F S |  |  |
-| [`animation/margin-left-composition.html`](https://wpt.fyi/results/css/css-box/animation/margin-left-composition.html) | Pass | 50 / 50 | C F S |  |  |
-| [`animation/margin-right-composition.html`](https://wpt.fyi/results/css/css-box/animation/margin-right-composition.html) | Pass | 50 / 50 | C F S |  |  |
-| [`animation/margin-top-composition.html`](https://wpt.fyi/results/css/css-box/animation/margin-top-composition.html) | Pass | 50 / 50 | C F S |  |  |
-| [`animation/padding-bottom-composition.html`](https://wpt.fyi/results/css/css-box/animation/padding-bottom-composition.html) | Pass | 40 / 40 | C S |  |  |
-| [`animation/padding-interpolation.html`](https://wpt.fyi/results/css/css-box/animation/padding-interpolation.html) | Pass | 144 / 144 | C F S |  |  |
-| [`animation/padding-left-composition.html`](https://wpt.fyi/results/css/css-box/animation/padding-left-composition.html) | Pass | 40 / 40 | C F S |  |  |
-| [`animation/padding-right-composition.html`](https://wpt.fyi/results/css/css-box/animation/padding-right-composition.html) | Pass | 40 / 40 | C F S |  |  |
-| [`animation/padding-top-composition.html`](https://wpt.fyi/results/css/css-box/animation/padding-top-composition.html) | Pass | 40 / 40 | C S |  |  |
-| [`box-chrome-crash-001.html`](https://wpt.fyi/results/css/css-box/box-chrome-crash-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/css-box/inheritance.html) | Pass | 24 / 24 | C F S |  |  |
-| [`margin-trim/block-container-block-end-last-child-with-border.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-last-child-with-border.html) | Pass | 2 / 2 | C F S |  |  |
-| [`margin-trim/block-container-block-end-nested-last-child-with-border.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-nested-last-child-with-border.html) | Pass | 3 / 3 | C F S |  |  |
+| [`animation/margin-bottom-composition.html`](https://wpt.fyi/results/css/css-box/animation/margin-bottom-composition.html) | Pass | 50 / 50 | CFS |  |  |
+| [`animation/margin-interpolation.html`](https://wpt.fyi/results/css/css-box/animation/margin-interpolation.html) | Pass | 144 / 144 | CFS |  |  |
+| [`animation/margin-left-composition.html`](https://wpt.fyi/results/css/css-box/animation/margin-left-composition.html) | Pass | 50 / 50 | CFS |  |  |
+| [`animation/margin-right-composition.html`](https://wpt.fyi/results/css/css-box/animation/margin-right-composition.html) | Pass | 50 / 50 | CFS |  |  |
+| [`animation/margin-top-composition.html`](https://wpt.fyi/results/css/css-box/animation/margin-top-composition.html) | Pass | 50 / 50 | CFS |  |  |
+| [`animation/padding-bottom-composition.html`](https://wpt.fyi/results/css/css-box/animation/padding-bottom-composition.html) | Pass | 40 / 40 | CS |  |  |
+| [`animation/padding-interpolation.html`](https://wpt.fyi/results/css/css-box/animation/padding-interpolation.html) | Pass | 144 / 144 | CFS |  |  |
+| [`animation/padding-left-composition.html`](https://wpt.fyi/results/css/css-box/animation/padding-left-composition.html) | Pass | 40 / 40 | CFS |  |  |
+| [`animation/padding-right-composition.html`](https://wpt.fyi/results/css/css-box/animation/padding-right-composition.html) | Pass | 40 / 40 | CFS |  |  |
+| [`animation/padding-top-composition.html`](https://wpt.fyi/results/css/css-box/animation/padding-top-composition.html) | Pass | 40 / 40 | CS |  |  |
+| [`box-chrome-crash-001.html`](https://wpt.fyi/results/css/css-box/box-chrome-crash-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-box/inheritance.html) | Pass | 24 / 24 | CFS |  |  |
+| [`margin-trim/block-container-block-end-last-child-with-border.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-last-child-with-border.html) | Pass | 2 / 2 | CFS |  |  |
+| [`margin-trim/block-container-block-end-nested-last-child-with-border.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-nested-last-child-with-border.html) | Pass | 3 / 3 | CFS |  |  |
 | [`margin-trim/block-container-block-end-propagation-boundaries.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-propagation-boundaries.html) | Fail | 0 / 10 | F | TEST BUG | expects the computed `margin-block-end` of the boxes whose margins `margin-trim` truncated to be `0px` (the layout and the heights are as expected): the CSS Working Group resolved that `margin-trim` does not affect the resolved value of the margin properties (https://github.com/w3c/csswg-drafts/issues/11506), as `css/css-box/margin-trim/margin-trim-computed-value.html` expects. Firefox, the only browser that passes, reports the trimmed margins as `0px` |
-| [`margin-trim/block-container-block-end-self-collapsing-children-nested-at-bottom.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-children-nested-at-bottom.html) | Pass | 7 / 7 | C F S |  |  |
-| [`margin-trim/block-container-block-end-self-collapsing-children-nested-margin-trim.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-children-nested-margin-trim.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-end-self-collapsing-children-offsets-nested-multiple-times.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-children-offsets-nested-multiple-times.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-end-self-collapsing-children-offsets-nested-once.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-children-offsets-nested-once.html) | Pass | 3 / 3 | C F S |  |  |
-| [`margin-trim/block-container-block-end-self-collapsing-children-offsets-vert-lr.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-children-offsets-vert-lr.html) | Pass | 3 / 3 | C F S |  |  |
-| [`margin-trim/block-container-block-end-self-collapsing-children-offsets.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-children-offsets.html) | Pass | 3 / 3 | C F S |  |  |
+| [`margin-trim/block-container-block-end-self-collapsing-children-nested-at-bottom.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-children-nested-at-bottom.html) | Pass | 7 / 7 | CFS |  |  |
+| [`margin-trim/block-container-block-end-self-collapsing-children-nested-margin-trim.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-children-nested-margin-trim.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-end-self-collapsing-children-offsets-nested-multiple-times.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-children-offsets-nested-multiple-times.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-end-self-collapsing-children-offsets-nested-once.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-children-offsets-nested-once.html) | Pass | 3 / 3 | CFS |  |  |
+| [`margin-trim/block-container-block-end-self-collapsing-children-offsets-vert-lr.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-children-offsets-vert-lr.html) | Pass | 3 / 3 | CFS |  |  |
+| [`margin-trim/block-container-block-end-self-collapsing-children-offsets.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-children-offsets.html) | Pass | 3 / 3 | CFS |  |  |
 | [`margin-trim/computed-margin-values/block-container-style-change-triggers-layout-block.html`](https://wpt.fyi/results/css/css-box/margin-trim/computed-margin-values/block-container-style-change-triggers-layout-block.html) | Fail | 2 / 4 | F | TEST BUG | the test expects the computed `margin-top` and `margin-bottom` of the children of a block container whose margins `margin-trim` trimmed to be `0px`: the CSS Working Group resolved that `margin-trim` does not affect the resolved value of the margin properties (https://github.com/w3c/csswg-drafts/issues/11506), as `css/css-box/margin-trim/margin-trim-computed-value.html` expects. Firefox, the only browser that passes, reports the trimmed margins as `0px` |
-| [`margin-trim/margin-trim-computed-value.html`](https://wpt.fyi/results/css/css-box/margin-trim/margin-trim-computed-value.html) | Pass | 9 / 9 | C S |  |  |
-| [`negative-margin.html`](https://wpt.fyi/results/css/css-box/negative-margin.html) | Pass | 8 / 8 | C F S |  |  |
-| [`parsing/clear-computed.html`](https://wpt.fyi/results/css/css-box/parsing/clear-computed.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/clear-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/clear-invalid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/clear-valid.html`](https://wpt.fyi/results/css/css-box/parsing/clear-valid.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/float-computed.html`](https://wpt.fyi/results/css/css-box/parsing/float-computed.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/float-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/float-invalid.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/float-valid.html`](https://wpt.fyi/results/css/css-box/parsing/float-valid.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/height-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/height-invalid.html) | Pass | 10 / 10 | C F S |  |  |
-| [`parsing/height-valid.html`](https://wpt.fyi/results/css/css-box/parsing/height-valid.html) | Pass | 7 / 7 | C F S |  |  |
-| [`parsing/margin-computed.html`](https://wpt.fyi/results/css/css-box/parsing/margin-computed.html) | Pass | 8 / 8 | C S |  |  |
-| [`parsing/margin-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/margin-invalid.html) | Pass | 7 / 7 | C F S |  |  |
-| [`parsing/margin-shorthand.html`](https://wpt.fyi/results/css/css-box/parsing/margin-shorthand.html) | Pass | 20 / 20 | C F S |  |  |
-| [`parsing/margin-trim-computed.html`](https://wpt.fyi/results/css/css-box/parsing/margin-trim-computed.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/margin-trim.html`](https://wpt.fyi/results/css/css-box/parsing/margin-trim.html) | Pass | 21 / 21 | C F S |  |  |
-| [`parsing/margin-valid.html`](https://wpt.fyi/results/css/css-box/parsing/margin-valid.html) | Pass | 15 / 15 | C F S |  |  |
-| [`parsing/max-height-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/max-height-invalid.html) | Pass | 12 / 12 | C F S |  |  |
-| [`parsing/max-height-valid.html`](https://wpt.fyi/results/css/css-box/parsing/max-height-valid.html) | Pass | 7 / 7 | C F S |  |  |
-| [`parsing/max-width-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/max-width-invalid.html) | Pass | 12 / 12 | C F S |  |  |
-| [`parsing/max-width-valid.html`](https://wpt.fyi/results/css/css-box/parsing/max-width-valid.html) | Pass | 7 / 7 | C F S |  |  |
-| [`parsing/overflow-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/overflow-invalid.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/overflow-valid.html`](https://wpt.fyi/results/css/css-box/parsing/overflow-valid.html) | Pass | 8 / 8 | C F S |  |  |
-| [`parsing/padding-computed.html`](https://wpt.fyi/results/css/css-box/parsing/padding-computed.html) | Pass | 13 / 13 | C S |  |  |
-| [`parsing/padding-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/padding-invalid.html) | Pass | 10 / 10 | C F S |  |  |
-| [`parsing/padding-shorthand.html`](https://wpt.fyi/results/css/css-box/parsing/padding-shorthand.html) | Pass | 20 / 20 | C F S |  |  |
-| [`parsing/padding-valid.html`](https://wpt.fyi/results/css/css-box/parsing/padding-valid.html) | Pass | 11 / 11 | C F S |  |  |
-| [`parsing/visibility-computed.html`](https://wpt.fyi/results/css/css-box/parsing/visibility-computed.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/visibility-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/visibility-invalid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/visibility-valid.html`](https://wpt.fyi/results/css/css-box/parsing/visibility-valid.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/width-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/width-invalid.html) | Pass | 13 / 13 | C F S |  |  |
-| [`parsing/width-valid.html`](https://wpt.fyi/results/css/css-box/parsing/width-valid.html) | Pass | 7 / 7 | C F S |  |  |
+| [`margin-trim/margin-trim-computed-value.html`](https://wpt.fyi/results/css/css-box/margin-trim/margin-trim-computed-value.html) | Pass | 9 / 9 | CS |  |  |
+| [`negative-margin.html`](https://wpt.fyi/results/css/css-box/negative-margin.html) | Pass | 8 / 8 | CFS |  |  |
+| [`parsing/clear-computed.html`](https://wpt.fyi/results/css/css-box/parsing/clear-computed.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/clear-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/clear-invalid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/clear-valid.html`](https://wpt.fyi/results/css/css-box/parsing/clear-valid.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/float-computed.html`](https://wpt.fyi/results/css/css-box/parsing/float-computed.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/float-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/float-invalid.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/float-valid.html`](https://wpt.fyi/results/css/css-box/parsing/float-valid.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/height-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/height-invalid.html) | Pass | 10 / 10 | CFS |  |  |
+| [`parsing/height-valid.html`](https://wpt.fyi/results/css/css-box/parsing/height-valid.html) | Pass | 7 / 7 | CFS |  |  |
+| [`parsing/margin-computed.html`](https://wpt.fyi/results/css/css-box/parsing/margin-computed.html) | Pass | 8 / 8 | CS |  |  |
+| [`parsing/margin-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/margin-invalid.html) | Pass | 7 / 7 | CFS |  |  |
+| [`parsing/margin-shorthand.html`](https://wpt.fyi/results/css/css-box/parsing/margin-shorthand.html) | Pass | 20 / 20 | CFS |  |  |
+| [`parsing/margin-trim-computed.html`](https://wpt.fyi/results/css/css-box/parsing/margin-trim-computed.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/margin-trim.html`](https://wpt.fyi/results/css/css-box/parsing/margin-trim.html) | Pass | 21 / 21 | CFS |  |  |
+| [`parsing/margin-valid.html`](https://wpt.fyi/results/css/css-box/parsing/margin-valid.html) | Pass | 15 / 15 | CFS |  |  |
+| [`parsing/max-height-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/max-height-invalid.html) | Pass | 12 / 12 | CFS |  |  |
+| [`parsing/max-height-valid.html`](https://wpt.fyi/results/css/css-box/parsing/max-height-valid.html) | Pass | 7 / 7 | CFS |  |  |
+| [`parsing/max-width-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/max-width-invalid.html) | Pass | 12 / 12 | CFS |  |  |
+| [`parsing/max-width-valid.html`](https://wpt.fyi/results/css/css-box/parsing/max-width-valid.html) | Pass | 7 / 7 | CFS |  |  |
+| [`parsing/overflow-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/overflow-invalid.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/overflow-valid.html`](https://wpt.fyi/results/css/css-box/parsing/overflow-valid.html) | Pass | 8 / 8 | CFS |  |  |
+| [`parsing/padding-computed.html`](https://wpt.fyi/results/css/css-box/parsing/padding-computed.html) | Pass | 13 / 13 | CS |  |  |
+| [`parsing/padding-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/padding-invalid.html) | Pass | 10 / 10 | CFS |  |  |
+| [`parsing/padding-shorthand.html`](https://wpt.fyi/results/css/css-box/parsing/padding-shorthand.html) | Pass | 20 / 20 | CFS |  |  |
+| [`parsing/padding-valid.html`](https://wpt.fyi/results/css/css-box/parsing/padding-valid.html) | Pass | 11 / 11 | CFS |  |  |
+| [`parsing/visibility-computed.html`](https://wpt.fyi/results/css/css-box/parsing/visibility-computed.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/visibility-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/visibility-invalid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/visibility-valid.html`](https://wpt.fyi/results/css/css-box/parsing/visibility-valid.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/width-invalid.html`](https://wpt.fyi/results/css/css-box/parsing/width-invalid.html) | Pass | 13 / 13 | CFS |  |  |
+| [`parsing/width-valid.html`](https://wpt.fyi/results/css/css-box/parsing/width-valid.html) | Pass | 7 / 7 | CFS |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`margin-trim/block-container-block-001.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-002.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-end-001.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-end-002.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-end-collapsed-margins.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-collapsed-margins.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-end-self-collapsing-and-border.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-and-border.html) | Pass | 1 / 1 | C F |  |  |
-| [`margin-trim/block-container-block-end-self-collapsing-block-start-margin-nested.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-block-start-margin-nested.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-end-self-collapsing-block-start-margin.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-block-start-margin.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-end-self-collapsing-item-has-larger-block-end.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-item-has-larger-block-end.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-end-self-collapsing-item-has-larger-block-start.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-item-has-larger-block-start.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-end-start-margin.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-start-margin.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-in-inline-001.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-in-inline-002.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-in-inline-003.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-in-inline-004.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-in-inline-005.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-in-inline-006.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-in-inline-007.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-in-inline-008.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-in-inline-009.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-in-inline-010.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-start-001.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-start-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-start-002.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-start-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-start-003.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-start-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-start-004.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-start-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-start-collapsed-margins.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-start-collapsed-margins.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-start-self-collapsing-item-has-larger-block-end.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-start-self-collapsing-item-has-larger-block-end.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-block-start-self-collapsing-item-larger-block-start.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-start-self-collapsing-item-larger-block-start.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-non-adjoining-item.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-non-adjoining-item.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-replaced-block-end.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-replaced-block-end.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-replaced-block-start.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-replaced-block-start.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-replaced-block.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-replaced-block.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-style-change-triggers-layout-block-end.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-style-change-triggers-layout-block-end.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-style-change-triggers-layout-block-start.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-style-change-triggers-layout-block-start.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-trim/block-container-style-change-triggers-layout-block.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-style-change-triggers-layout-block.html) | Pass | 1 / 1 | C F S |  |  |
+| [`margin-trim/block-container-block-001.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-002.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-end-001.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-end-002.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-end-collapsed-margins.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-collapsed-margins.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-end-self-collapsing-and-border.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-and-border.html) | Pass | 1 / 1 | CF |  |  |
+| [`margin-trim/block-container-block-end-self-collapsing-block-start-margin-nested.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-block-start-margin-nested.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-end-self-collapsing-block-start-margin.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-block-start-margin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-end-self-collapsing-item-has-larger-block-end.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-item-has-larger-block-end.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-end-self-collapsing-item-has-larger-block-start.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-self-collapsing-item-has-larger-block-start.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-end-start-margin.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-end-start-margin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-in-inline-001.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-in-inline-002.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-in-inline-003.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-in-inline-004.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-in-inline-005.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-in-inline-006.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-in-inline-007.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-in-inline-008.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-in-inline-009.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-in-inline-010.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-in-inline-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-start-001.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-start-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-start-002.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-start-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-start-003.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-start-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-start-004.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-start-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-start-collapsed-margins.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-start-collapsed-margins.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-start-self-collapsing-item-has-larger-block-end.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-start-self-collapsing-item-has-larger-block-end.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-block-start-self-collapsing-item-larger-block-start.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-start-self-collapsing-item-larger-block-start.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-non-adjoining-item.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-non-adjoining-item.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-replaced-block-end.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-replaced-block-end.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-replaced-block-start.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-replaced-block-start.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-replaced-block.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-replaced-block.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-style-change-triggers-layout-block-end.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-style-change-triggers-layout-block-end.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-style-change-triggers-layout-block-start.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-style-change-triggers-layout-block-start.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-trim/block-container-style-change-triggers-layout-block.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-style-change-triggers-layout-block.html) | Pass | 1 / 1 | CFS |  |  |
 | [`margin-trim/multicol-spanner-001.html`](https://wpt.fyi/results/css/css-box/margin-trim/multicol-spanner-001.html) | Pass | 1 / 1 | C |  |  |
-| [`margin-trim/multicol-spanner-002.html`](https://wpt.fyi/results/css/css-box/margin-trim/multicol-spanner-002.html) | Pass | 1 / 1 | C S |  |  |
+| [`margin-trim/multicol-spanner-002.html`](https://wpt.fyi/results/css/css-box/margin-trim/multicol-spanner-002.html) | Pass | 1 / 1 | CS |  |  |
 | [`margin-trim/multicol-spanner-003.html`](https://wpt.fyi/results/css/css-box/margin-trim/multicol-spanner-003.html) | Pass | 1 / 1 | C |  |  |
 | [`margin-trim/multicol-spanner-004.html`](https://wpt.fyi/results/css/css-box/margin-trim/multicol-spanner-004.html) | Pass | 1 / 1 | C |  |  |
 | [`margin-trim/multicol-spanner-005.html`](https://wpt.fyi/results/css/css-box/margin-trim/multicol-spanner-005.html) | Pass | 1 / 1 | C |  |  |
-| [`margin-trim/multicol-spanner-006.html`](https://wpt.fyi/results/css/css-box/margin-trim/multicol-spanner-006.html) | Pass | 1 / 1 | C S |  |  |
+| [`margin-trim/multicol-spanner-006.html`](https://wpt.fyi/results/css/css-box/margin-trim/multicol-spanner-006.html) | Pass | 1 / 1 | CS |  |  |
 | [`margin-trim/multicol-spanner-007.html`](https://wpt.fyi/results/css/css-box/margin-trim/multicol-spanner-007.html) | Pass | 1 / 1 | C |  |  |

@@ -25,14 +25,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animation/fill-interpolation.html`](https://wpt.fyi/results/css/fill-stroke/animation/fill-interpolation.html) | Pass | 192 / 192 | C S |  |  |
+| [`animation/fill-interpolation.html`](https://wpt.fyi/results/css/fill-stroke/animation/fill-interpolation.html) | Pass | 192 / 192 | CS |  |  |
 | [`animation/stroke-color-interpolation.html`](https://wpt.fyi/results/css/fill-stroke/animation/stroke-color-interpolation.html) | Pass | 172 / 172 | S |  |  |
 | [`inheritance.html`](https://wpt.fyi/results/css/fill-stroke/inheritance.html) | Fail | 0 / 4 | none | NOT IMPLEMENTED | the `text-decoration-fill` and `text-decoration-stroke` properties |
-| [`text-decoration-fill/text-decoration-fill-invalid.svg`](https://wpt.fyi/results/css/fill-stroke/text-decoration-fill/text-decoration-fill-invalid.svg) | Pass | 5 / 5 | C F S |  |  |
+| [`text-decoration-fill/text-decoration-fill-invalid.svg`](https://wpt.fyi/results/css/fill-stroke/text-decoration-fill/text-decoration-fill-invalid.svg) | Pass | 5 / 5 | CFS |  |  |
 | [`text-decoration-fill/text-decoration-fill-valid.svg`](https://wpt.fyi/results/css/fill-stroke/text-decoration-fill/text-decoration-fill-valid.svg) | Fail | 0 / 7 | none | NOT IMPLEMENTED | the `text-decoration-fill` property |
-| [`text-decoration-stroke/text-decoration-stroke-invalid.svg`](https://wpt.fyi/results/css/fill-stroke/text-decoration-stroke/text-decoration-stroke-invalid.svg) | Pass | 5 / 5 | C F S |  |  |
+| [`text-decoration-stroke/text-decoration-stroke-invalid.svg`](https://wpt.fyi/results/css/fill-stroke/text-decoration-stroke/text-decoration-stroke-invalid.svg) | Pass | 5 / 5 | CFS |  |  |
 | [`text-decoration-stroke/text-decoration-stroke-valid.svg`](https://wpt.fyi/results/css/fill-stroke/text-decoration-stroke/text-decoration-stroke-valid.svg) | Fail | 0 / 7 | none | NOT IMPLEMENTED | the `text-decoration-stroke` property |
-| [`webkit-text-stroke-computed.html`](https://wpt.fyi/results/css/fill-stroke/webkit-text-stroke-computed.html) | Pass | 3 / 3 | C F S |  |  |
+| [`webkit-text-stroke-computed.html`](https://wpt.fyi/results/css/fill-stroke/webkit-text-stroke-computed.html) | Pass | 3 / 3 | CFS |  |  |
 
 ## Tentative tests
 
@@ -45,4 +45,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`paint-order-001.html`](https://wpt.fyi/results/css/fill-stroke/paint-order-001.html) | Pass | 1 / 1 | C S |  |  |
+| [`paint-order-001.html`](https://wpt.fyi/results/css/fill-stroke/paint-order-001.html) | Pass | 1 / 1 | CS |  |  |

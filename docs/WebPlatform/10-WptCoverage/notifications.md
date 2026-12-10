@@ -27,23 +27,23 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`constructor-basic.https.html`](https://wpt.fyi/results/notifications/constructor-basic.https.html) | Pass | 4 / 4 | S |  |  |
-| [`constructor-invalid.https.html`](https://wpt.fyi/results/notifications/constructor-invalid.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`constructor-non-secure.html`](https://wpt.fyi/results/notifications/constructor-non-secure.html) | Pass | 1 / 1 | C F S |  |  |
+| [`constructor-invalid.https.html`](https://wpt.fyi/results/notifications/constructor-invalid.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructor-non-secure.html`](https://wpt.fyi/results/notifications/constructor-non-secure.html) | Pass | 1 / 1 | CFS |  |  |
 | [`event-onclose.https.html`](https://wpt.fyi/results/notifications/event-onclose.https.html) | Pass | 2 / 2 | none |  |  |
 | [`event-onshow.https.html`](https://wpt.fyi/results/notifications/event-onshow.https.html) | Pass | 1 / 1 | C |  |  |
 | [`fetch-url-resolve.https.window.js`](https://wpt.fyi/results/notifications/fetch-url-resolve.https.window.js) | Pass | 2 / 2 | C |  |  |
 | [`getnotifications-across-processes.https.window.js`](https://wpt.fyi/results/notifications/getnotifications-across-processes.https.window.js) | Pass | 3 / 3 | C |  |  |
-| [`historical.any.js`](https://wpt.fyi/results/notifications/historical.any.js) | Pass | 4 / 4 | F S |  |  |
+| [`historical.any.js`](https://wpt.fyi/results/notifications/historical.any.js) | Pass | 4 / 4 | FS |  |  |
 | [`icon-fetch-blob-url.https.window.js`](https://wpt.fyi/results/notifications/icon-fetch-blob-url.https.window.js) | Pass | 8 / 8 | C |  |  |
-| [`icon-url-encoding-euc-kr.https.html`](https://wpt.fyi/results/notifications/icon-url-encoding-euc-kr.https.html) | Pass | 1 / 1 | F S |  |  |
+| [`icon-url-encoding-euc-kr.https.html`](https://wpt.fyi/results/notifications/icon-url-encoding-euc-kr.https.html) | Pass | 1 / 1 | FS |  |  |
 | [`idlharness.https.any.js`](https://wpt.fyi/results/notifications/idlharness.https.any.js) | Pass | 243 / 243 | none |  |  |
 | [`instance.https.window.js`](https://wpt.fyi/results/notifications/instance.https.window.js) | Timeout | 11 / 34 | none | TEST BUG | the window subtests construct a `Notification` with `actions`, which the constructor rejects with a `TypeError` (only the persistent notifications have actions); the `notificationclose` subtests of the service worker wait for a `notificationclose` event after `close()`, which the specification only fires when the user closes a persistent notification (the test notes that it times out in Blink and Gecko) |
 | [`lang.https.html`](https://wpt.fyi/results/notifications/lang.https.html) | Pass | 37 / 37 | none |  |  |
-| [`permission.html`](https://wpt.fyi/results/notifications/permission.html) | Pass | 1 / 1 | C F S |  |  |
-| [`permissions-non-secure.html`](https://wpt.fyi/results/notifications/permissions-non-secure.html) | Pass | 3 / 3 | C F S |  |  |
+| [`permission.html`](https://wpt.fyi/results/notifications/permission.html) | Pass | 1 / 1 | CFS |  |  |
+| [`permissions-non-secure.html`](https://wpt.fyi/results/notifications/permissions-non-secure.html) | Pass | 3 / 3 | CFS |  |  |
 | [`registration-association.https.window.js`](https://wpt.fyi/results/notifications/registration-association.https.window.js) | Disabled | – | C | TEST BUG | `prepareActiveServiceWorker()` awaits `navigator.serviceWorker.ready`, which is resolved once per container (https://w3c.github.io/ServiceWorker/#navigator-service-worker-ready): in the first subtest it is already resolved with the registration of the setup, so it does not wait for the new registration to be activated. The second subtest calls `showNotification()` on the new registration, which rejects with a `TypeError` while its active worker is null (https://notifications.spec.whatwg.org/#dom-serviceworkerregistration-shownotification), so the result depends on whether the activation ended first (it failed 2 runs of 5 locally) |
 | [`shownotification-window.https.html`](https://wpt.fyi/results/notifications/shownotification-window.https.html) | Pass | 1 / 1 | C |  |  |
-| [`shownotification-without-permission.https.window.js`](https://wpt.fyi/results/notifications/shownotification-without-permission.https.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`shownotification-without-permission.https.window.js`](https://wpt.fyi/results/notifications/shownotification-without-permission.https.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`shownotification.https.window.js`](https://wpt.fyi/results/notifications/shownotification.https.window.js) | Pass | 11 / 11 | none |  |  |
 | [`tag.https.html`](https://wpt.fyi/results/notifications/tag.https.html) | Pass | 2 / 2 | C |  |  |
 | [`worker-gc.https.window.js`](https://wpt.fyi/results/notifications/worker-gc.https.window.js) | Pass | 1 / 1 | C |  |  |
@@ -54,12 +54,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`cross-origin-nested.tentative.https.sub.html`](https://wpt.fyi/results/notifications/cross-origin-nested.tentative.https.sub.html) | Pass | 4 / 4 | F |  |  |
 | [`cross-origin-same-site-request.tentative.https.sub.html`](https://wpt.fyi/results/notifications/cross-origin-same-site-request.tentative.https.sub.html) | Pass | 1 / 1 | F |  |  |
-| [`cross-origin-serviceworker.tentative.https.sub.html`](https://wpt.fyi/results/notifications/cross-origin-serviceworker.tentative.https.sub.html) | Pass | 1 / 1 | C F |  |  |
+| [`cross-origin-serviceworker.tentative.https.sub.html`](https://wpt.fyi/results/notifications/cross-origin-serviceworker.tentative.https.sub.html) | Pass | 1 / 1 | CF |  |  |
 | [`icon-fetch.tentative.https.window.js`](https://wpt.fyi/results/notifications/icon-fetch.tentative.https.window.js) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the fetch steps of the notifications: the library does not display the notifications, so it does not fetch their icon, image and badge (the host fetches them if it displays them) |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/show-and-close.https.html`](https://wpt.fyi/results/notifications/crashtests/show-and-close.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`global-teardown-crash.html`](https://wpt.fyi/results/notifications/global-teardown-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/show-and-close.https.html`](https://wpt.fyi/results/notifications/crashtests/show-and-close.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`global-teardown-crash.html`](https://wpt.fyi/results/notifications/global-teardown-crash.html) | Pass | 1 / 1 | CFS |  |  |

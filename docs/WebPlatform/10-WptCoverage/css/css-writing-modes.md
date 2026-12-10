@@ -27,1292 +27,1292 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`bidi-line-break-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-line-break-001.html) | Pass | 11 / 11 | C F S |  |  |
-| [`forms/button-appearance-native-computed-style.html`](https://wpt.fyi/results/css/css-writing-modes/forms/button-appearance-native-computed-style.html) | Pass | 18 / 18 | C F S |  |  |
-| [`forms/color-input-appearance-native-computed-style.html`](https://wpt.fyi/results/css/css-writing-modes/forms/color-input-appearance-native-computed-style.html) | Pass | 3 / 3 | C F S |  |  |
-| [`forms/date-input-appearance-native-computed-style.html`](https://wpt.fyi/results/css/css-writing-modes/forms/date-input-appearance-native-computed-style.html) | Pass | 6 / 6 | C F S |  |  |
-| [`forms/file-input-computed-style.html`](https://wpt.fyi/results/css/css-writing-modes/forms/file-input-computed-style.html) | Pass | 5 / 5 | C F S |  |  |
-| [`forms/input-range-block-size.html`](https://wpt.fyi/results/css/css-writing-modes/forms/input-range-block-size.html) | Pass | 5 / 5 | C F S |  |  |
-| [`forms/input-range-inline-size.html`](https://wpt.fyi/results/css/css-writing-modes/forms/input-range-inline-size.html) | Pass | 5 / 5 | C F S |  |  |
-| [`forms/meter-appearance-native-computed-style.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/meter-appearance-native-computed-style.optional.html) | Pass | 3 / 3 | C F S |  |  |
-| [`forms/progress-appearance-native-computed-style.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-native-computed-style.optional.html) | Pass | 3 / 3 | C F S |  |  |
-| [`forms/select-appearance-native-computed-style.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-appearance-native-computed-style.html) | Pass | 3 / 3 | C F S |  |  |
+| [`bidi-line-break-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-line-break-001.html) | Pass | 11 / 11 | CFS |  |  |
+| [`forms/button-appearance-native-computed-style.html`](https://wpt.fyi/results/css/css-writing-modes/forms/button-appearance-native-computed-style.html) | Pass | 18 / 18 | CFS |  |  |
+| [`forms/color-input-appearance-native-computed-style.html`](https://wpt.fyi/results/css/css-writing-modes/forms/color-input-appearance-native-computed-style.html) | Pass | 3 / 3 | CFS |  |  |
+| [`forms/date-input-appearance-native-computed-style.html`](https://wpt.fyi/results/css/css-writing-modes/forms/date-input-appearance-native-computed-style.html) | Pass | 6 / 6 | CFS |  |  |
+| [`forms/file-input-computed-style.html`](https://wpt.fyi/results/css/css-writing-modes/forms/file-input-computed-style.html) | Pass | 5 / 5 | CFS |  |  |
+| [`forms/input-range-block-size.html`](https://wpt.fyi/results/css/css-writing-modes/forms/input-range-block-size.html) | Pass | 5 / 5 | CFS |  |  |
+| [`forms/input-range-inline-size.html`](https://wpt.fyi/results/css/css-writing-modes/forms/input-range-inline-size.html) | Pass | 5 / 5 | CFS |  |  |
+| [`forms/meter-appearance-native-computed-style.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/meter-appearance-native-computed-style.optional.html) | Pass | 3 / 3 | CFS |  |  |
+| [`forms/progress-appearance-native-computed-style.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-native-computed-style.optional.html) | Pass | 3 / 3 | CFS |  |  |
+| [`forms/select-appearance-native-computed-style.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-appearance-native-computed-style.html) | Pass | 3 / 3 | CFS |  |  |
 | [`forms/select-multiple-keyboard-selection.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-keyboard-selection.optional.html) | Pass | 5 / 5 | C |  |  |
-| [`forms/select-multiple-options-visual-order.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-options-visual-order.html) | Pass | 5 / 5 | C F S |  |  |
-| [`forms/select-multiple-scrolling.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-scrolling.optional.html) | Pass | 5 / 5 | C F S |  |  |
-| [`forms/select-size-scrolling-and-sizing.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-size-scrolling-and-sizing.optional.html) | Pass | 10 / 10 | C F S |  |  |
-| [`forms/text-input-baseline.html`](https://wpt.fyi/results/css/css-writing-modes/forms/text-input-baseline.html) | Pass | 21 / 21 | C F S |  |  |
-| [`forms/text-input-block-size.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/text-input-block-size.optional.html) | Pass | 28 / 28 | C F S |  |  |
-| [`forms/text-input-scroll-on-blur.html`](https://wpt.fyi/results/css/css-writing-modes/forms/text-input-scroll-on-blur.html) | Fail | 0 / 10 | C S | NOT IMPLEMENTED | `setSelectionRange()` on a focused text field does not scroll its value to reveal the caret (only the arrow keys, `Home` and `End` do), so `scrollLeft`/`scrollTop` is still 0 before the blur; the scroll back to the start of the value when the field loses the focus is not implemented either |
-| [`forms/text-input-vertical-overflow-no-scroll.html`](https://wpt.fyi/results/css/css-writing-modes/forms/text-input-vertical-overflow-no-scroll.html) | Pass | 16 / 16 | C F S |  |  |
-| [`forms/textarea-rows-cols-sizing.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-rows-cols-sizing.html) | Pass | 10 / 10 | C F S |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/css-writing-modes/inheritance.html) | Pass | 10 / 10 | C F S |  |  |
-| [`orthogonal-block-in-inline-block-axis-position-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-block-in-inline-block-axis-position-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-block-in-inline-inline-size-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-block-in-inline-inline-size-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-block-in-inline-inline-size-002.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-block-in-inline-inline-size-002.html) | Pass | 2 / 2 | C F S |  |  |
-| [`orthogonal-block-in-inline-line-height-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-block-in-inline-line-height-001.html) | Pass | 5 / 5 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001.html) | Pass | 24 / 24 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001a.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001b.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001b.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001c.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001c.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001d.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001d.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001e.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001e.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001f.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001f.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001g.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001g.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001h.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001h.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001i.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001i.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001j.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001j.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001k.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001k.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001l.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001l.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001m.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001m.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001n.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001n.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001o.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001o.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001p.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001p.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001q.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001q.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001r.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001r.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001s.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001s.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001t.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001t.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001u.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001u.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001v.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001v.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001w.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001w.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-001x.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001x.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-parent-shrink-to-fit-002.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-002.html) | Pass | 12 / 12 | C F S |  |  |
-| [`padding-percent-orthogonal-dynamic.html`](https://wpt.fyi/results/css/css-writing-modes/padding-percent-orthogonal-dynamic.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/direction-computed.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/direction-computed.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/direction-invalid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/direction-invalid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/direction-valid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/direction-valid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/text-combine-upright-computed.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/text-combine-upright-computed.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/text-combine-upright-invalid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/text-combine-upright-invalid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/text-combine-upright-valid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/text-combine-upright-valid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/text-orientation-computed.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/text-orientation-computed.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/text-orientation-invalid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/text-orientation-invalid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/text-orientation-valid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/text-orientation-valid.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/unicode-bidi-computed.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/unicode-bidi-computed.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/unicode-bidi-invalid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/unicode-bidi-invalid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/unicode-bidi-valid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/unicode-bidi-valid.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/writing-mode-computed.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/writing-mode-computed.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/writing-mode-invalid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/writing-mode-invalid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/writing-mode-valid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/writing-mode-valid.html) | Pass | 3 / 3 | C F S |  |  |
+| [`forms/select-multiple-options-visual-order.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-options-visual-order.html) | Pass | 5 / 5 | CFS |  |  |
+| [`forms/select-multiple-scrolling.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-scrolling.optional.html) | Pass | 5 / 5 | CFS |  |  |
+| [`forms/select-size-scrolling-and-sizing.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-size-scrolling-and-sizing.optional.html) | Pass | 10 / 10 | CFS |  |  |
+| [`forms/text-input-baseline.html`](https://wpt.fyi/results/css/css-writing-modes/forms/text-input-baseline.html) | Pass | 21 / 21 | CFS |  |  |
+| [`forms/text-input-block-size.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/text-input-block-size.optional.html) | Pass | 28 / 28 | CFS |  |  |
+| [`forms/text-input-scroll-on-blur.html`](https://wpt.fyi/results/css/css-writing-modes/forms/text-input-scroll-on-blur.html) | Fail | 0 / 10 | CS | NOT IMPLEMENTED | `setSelectionRange()` on a focused text field does not scroll its value to reveal the caret (only the arrow keys, `Home` and `End` do), so `scrollLeft`/`scrollTop` is still 0 before the blur; the scroll back to the start of the value when the field loses the focus is not implemented either |
+| [`forms/text-input-vertical-overflow-no-scroll.html`](https://wpt.fyi/results/css/css-writing-modes/forms/text-input-vertical-overflow-no-scroll.html) | Pass | 16 / 16 | CFS |  |  |
+| [`forms/textarea-rows-cols-sizing.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-rows-cols-sizing.html) | Pass | 10 / 10 | CFS |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-writing-modes/inheritance.html) | Pass | 10 / 10 | CFS |  |  |
+| [`orthogonal-block-in-inline-block-axis-position-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-block-in-inline-block-axis-position-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-block-in-inline-inline-size-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-block-in-inline-inline-size-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-block-in-inline-inline-size-002.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-block-in-inline-inline-size-002.html) | Pass | 2 / 2 | CFS |  |  |
+| [`orthogonal-block-in-inline-line-height-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-block-in-inline-line-height-001.html) | Pass | 5 / 5 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001.html) | Pass | 24 / 24 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001a.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001b.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001c.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001d.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001d.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001e.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001e.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001f.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001f.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001g.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001g.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001h.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001h.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001i.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001i.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001j.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001j.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001k.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001k.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001l.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001l.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001m.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001m.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001n.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001n.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001o.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001o.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001p.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001p.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001q.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001q.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001r.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001r.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001s.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001s.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001t.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001t.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001u.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001u.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001v.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001v.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001w.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001w.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-001x.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-001x.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-parent-shrink-to-fit-002.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-parent-shrink-to-fit-002.html) | Pass | 12 / 12 | CFS |  |  |
+| [`padding-percent-orthogonal-dynamic.html`](https://wpt.fyi/results/css/css-writing-modes/padding-percent-orthogonal-dynamic.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/direction-computed.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/direction-computed.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/direction-invalid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/direction-invalid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/direction-valid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/direction-valid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/text-combine-upright-computed.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/text-combine-upright-computed.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/text-combine-upright-invalid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/text-combine-upright-invalid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/text-combine-upright-valid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/text-combine-upright-valid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/text-orientation-computed.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/text-orientation-computed.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/text-orientation-invalid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/text-orientation-invalid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/text-orientation-valid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/text-orientation-valid.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/unicode-bidi-computed.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/unicode-bidi-computed.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/unicode-bidi-invalid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/unicode-bidi-invalid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/unicode-bidi-valid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/unicode-bidi-valid.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/writing-mode-computed.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/writing-mode-computed.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/writing-mode-invalid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/writing-mode-invalid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/writing-mode-valid.html`](https://wpt.fyi/results/css/css-writing-modes/parsing/writing-mode-valid.html) | Pass | 3 / 3 | CFS |  |  |
 | [`text-combine-upright-parsing-digits-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-parsing-digits-001.html) | Pass | 10 / 10 | none |  |  |
 | [`text-combine-upright-parsing-digits-002.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-parsing-digits-002.html) | Fail | 11 / 12 | none | TEST BUG | two rules use the id `#valid_digits_calc_4_dividedby_2`, the later `calc(6 / 2)` correctly wins, the test expects `digits 2` |
-| [`text-combine-upright-parsing-invalid-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-parsing-invalid-001.html) | Pass | 15 / 15 | C F S |  |  |
-| [`text-combine-upright-parsing-invalid-002.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-parsing-invalid-002.html) | Fail | 4 / 11 | C F S | TEST BUG | the test expects `digits calc(3 * 1.0)` (a math function that resolves to a `<number>`) to be invalid; "math functions that resolve to <number> can be used in any place that only accepts <integer>; the computed value [...] is rounded to the nearest integer" (https://drafts.csswg.org/css-values-4/#calc-type-checking): the value is `digits 3`; the browsers pass because they do not support `digits` (every value is `none`) |
-| [`text-combine-upright-parsing-valid-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-parsing-valid-001.html) | Pass | 5 / 5 | C F S |  |  |
-| [`text-orientation-parsing-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-parsing-001.html) | Pass | 8 / 8 | C F S |  |  |
-| [`text-orientation-parsing-sideways-right-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-parsing-sideways-right-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`unicode-bidi-parsing-001.html`](https://wpt.fyi/results/css/css-writing-modes/unicode-bidi-parsing-001.html) | Pass | 5 / 5 | C F S |  |  |
-| [`unicode-bidi-parsing-002.html`](https://wpt.fyi/results/css/css-writing-modes/unicode-bidi-parsing-002.html) | Pass | 3 / 3 | C F S |  |  |
-| [`wm-propagation-body-computed-direction-001.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-computed-direction-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-computed-direction-002.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-computed-direction-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-computed-root.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-computed-root.html) | Pass | 3 / 3 | C F S |  |  |
-| [`wm-propagation-body-computed-writing-mode.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-computed-writing-mode.html) | Pass | 25 / 25 | C F |  |  |
-| [`wm-propagation-body-scroll-offset-htb-rtl.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-scroll-offset-htb-rtl.html) | Pass | 3 / 3 | C F S |  |  |
-| [`wm-propagation-body-scroll-offset-vertical-lr.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-scroll-offset-vertical-lr.html) | Pass | 3 / 3 | C F S |  |  |
-| [`wm-propagation-body-scroll-offset-vertical-rl.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-scroll-offset-vertical-rl.html) | Pass | 3 / 3 | C F S |  |  |
-| [`writing-mode-parsing-001.html`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-parsing-001.html) | Pass | 9 / 9 | C F S |  |  |
-| [`writing-mode-parsing-sideways-lr-001.html`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-parsing-sideways-lr-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`writing-mode-parsing-sideways-rl-001.html`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-parsing-sideways-rl-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`writing-mode-parsing-svg1-001.html`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-parsing-svg1-001.html) | Pass | 6 / 6 | C F S |  |  |
+| [`text-combine-upright-parsing-invalid-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-parsing-invalid-001.html) | Pass | 15 / 15 | CFS |  |  |
+| [`text-combine-upright-parsing-invalid-002.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-parsing-invalid-002.html) | Fail | 4 / 11 | CFS | TEST BUG | the test expects `digits calc(3 * 1.0)` (a math function that resolves to a `<number>`) to be invalid; "math functions that resolve to <number> can be used in any place that only accepts <integer>; the computed value [...] is rounded to the nearest integer" (https://drafts.csswg.org/css-values-4/#calc-type-checking): the value is `digits 3`; the browsers pass because they do not support `digits` (every value is `none`) |
+| [`text-combine-upright-parsing-valid-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-parsing-valid-001.html) | Pass | 5 / 5 | CFS |  |  |
+| [`text-orientation-parsing-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-parsing-001.html) | Pass | 8 / 8 | CFS |  |  |
+| [`text-orientation-parsing-sideways-right-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-parsing-sideways-right-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`unicode-bidi-parsing-001.html`](https://wpt.fyi/results/css/css-writing-modes/unicode-bidi-parsing-001.html) | Pass | 5 / 5 | CFS |  |  |
+| [`unicode-bidi-parsing-002.html`](https://wpt.fyi/results/css/css-writing-modes/unicode-bidi-parsing-002.html) | Pass | 3 / 3 | CFS |  |  |
+| [`wm-propagation-body-computed-direction-001.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-computed-direction-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-computed-direction-002.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-computed-direction-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-computed-root.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-computed-root.html) | Pass | 3 / 3 | CFS |  |  |
+| [`wm-propagation-body-computed-writing-mode.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-computed-writing-mode.html) | Pass | 25 / 25 | CF |  |  |
+| [`wm-propagation-body-scroll-offset-htb-rtl.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-scroll-offset-htb-rtl.html) | Pass | 3 / 3 | CFS |  |  |
+| [`wm-propagation-body-scroll-offset-vertical-lr.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-scroll-offset-vertical-lr.html) | Pass | 3 / 3 | CFS |  |  |
+| [`wm-propagation-body-scroll-offset-vertical-rl.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-scroll-offset-vertical-rl.html) | Pass | 3 / 3 | CFS |  |  |
+| [`writing-mode-parsing-001.html`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-parsing-001.html) | Pass | 9 / 9 | CFS |  |  |
+| [`writing-mode-parsing-sideways-lr-001.html`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-parsing-sideways-lr-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`writing-mode-parsing-sideways-rl-001.html`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-parsing-sideways-rl-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`writing-mode-parsing-svg1-001.html`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-parsing-svg1-001.html) | Pass | 6 / 6 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`forms/checkbox-switch-input-computed-style.tentative.html`](https://wpt.fyi/results/css/css-writing-modes/forms/checkbox-switch-input-computed-style.tentative.html) | Pass | 3 / 3 | C S |  |  |
+| [`forms/checkbox-switch-input-computed-style.tentative.html`](https://wpt.fyi/results/css/css-writing-modes/forms/checkbox-switch-input-computed-style.tentative.html) | Pass | 3 / 3 | CS |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`abs-pos-border-offset-001.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-border-offset-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-border-offset-002.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-border-offset-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-border-offset-003.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-border-offset-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-015.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-017.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-017.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-019.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-019.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-021.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-021.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-023.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-025.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-025.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-027.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-027.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-029.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-029.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-031.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-031.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vlr-033.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-033.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-014.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-014.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-018.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-018.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-020.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-020.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-022.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-022.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-024.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-024.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-026.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-026.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-028.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-028.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-030.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-030.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-icb-vrl-032.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-032.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-015.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-017.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-017.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-019.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-019.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-021.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-021.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-023.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-025.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-025.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-027.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-027.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-029.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-029.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-031.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-031.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-033.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-033.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-035.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-035.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-037.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-037.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-039.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-039.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-041.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-041.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-043.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-043.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-045.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-045.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-047.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-047.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-049.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-049.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-051.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-051.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-053.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-053.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-055.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-055.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-057.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-057.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-059.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-059.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-061.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-061.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-063.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-063.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-065.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-065.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-067.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-067.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-069.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-069.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-071.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-071.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-073.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-073.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-075.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-075.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-077.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-077.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-079.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-079.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-081.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-081.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-083.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-083.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-085.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-085.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-087.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-087.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-089.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-089.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-091.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-091.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-093.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-093.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-095.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-095.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-097.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-097.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-103.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-103.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-105.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-105.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-107.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-107.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-109.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-109.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-111.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-111.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-113.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-113.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-115.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-115.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-117.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-117.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-119.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-119.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-121.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-121.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-123.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-123.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-125.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-125.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-127.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-127.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-129.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-129.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-131.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-131.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-133.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-133.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-135.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-135.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-137.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-137.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-139.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-139.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-141.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-141.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-143.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-143.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-145.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-145.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-147.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-147.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-149.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-149.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-151.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-151.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-153.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-153.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-155.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-155.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-157.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-157.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-159.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-159.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-161.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-161.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-163.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-163.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-165.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-165.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-167.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-167.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-169.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-169.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-171.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-171.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-173.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-173.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-175.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-175.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-177.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-177.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-179.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-179.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-181.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-181.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-183.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-183.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-185.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-185.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-187.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-187.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-189.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-189.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-191.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-191.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-193.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-193.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-195.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-195.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-197.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-197.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-199.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-199.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-201.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-201.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-203.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-203.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-205.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-205.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-207.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-207.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-209.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-209.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-211.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-211.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-213.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-213.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-215.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-215.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-217.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-217.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-219.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-219.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-221.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-221.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-223.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-223.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-225.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-225.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-227.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-227.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vlr-229.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-229.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-014.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-014.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-018.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-018.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-020.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-020.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-022.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-022.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-024.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-024.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-026.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-026.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-028.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-028.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-030.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-030.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-032.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-032.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-034.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-034.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-036.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-036.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-038.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-038.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-040.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-040.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-042.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-042.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-044.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-044.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-046.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-046.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-048.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-048.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-050.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-050.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-052.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-052.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-054.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-054.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-056.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-056.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-058.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-058.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-060.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-060.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-062.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-062.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-064.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-064.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-066.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-066.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-068.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-068.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-070.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-070.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-072.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-072.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-074.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-074.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-076.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-076.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-078.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-078.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-080.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-080.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-082.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-082.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-084.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-084.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-086.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-086.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-088.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-088.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-090.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-090.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-092.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-092.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-094.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-094.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-096.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-096.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-102.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-102.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-104.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-104.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-106.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-106.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-108.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-108.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-110.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-110.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-112.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-112.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-114.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-114.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-116.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-116.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-118.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-118.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-120.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-120.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-122.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-122.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-124.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-124.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-126.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-126.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-128.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-128.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-130.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-130.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-132.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-132.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-134.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-134.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-136.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-136.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-138.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-138.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-140.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-140.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-142.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-142.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-144.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-144.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-146.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-146.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-148.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-148.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-150.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-150.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-152.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-152.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-154.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-154.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-156.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-156.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-158.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-158.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-160.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-160.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-162.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-162.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-164.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-164.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-166.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-166.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-168.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-168.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-170.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-170.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-172.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-172.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-174.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-174.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-176.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-176.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-178.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-178.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-180.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-180.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-182.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-182.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-184.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-184.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-186.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-186.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-188.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-188.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-190.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-190.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-192.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-192.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-194.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-194.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-196.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-196.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-198.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-198.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-200.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-200.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-202.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-202.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-204.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-204.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-206.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-206.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-208.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-208.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-210.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-210.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-212.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-212.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-214.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-214.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-216.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-216.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-218.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-218.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-220.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-220.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-222.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-222.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-224.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-224.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-226.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-226.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-non-replaced-vrl-228.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-228.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-replaced-vrl-001.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-replaced-vrl-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-vlr-border-001.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-vlr-border-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-vlr-padding-001.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-vlr-padding-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-pos-with-replaced-child.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-with-replaced-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`astral-bidi/adlam-anti-ref.html`](https://wpt.fyi/results/css/css-writing-modes/astral-bidi/adlam-anti-ref.html) | Pass | 1 / 1 | C F S |  |  |
-| [`astral-bidi/adlam.html`](https://wpt.fyi/results/css/css-writing-modes/astral-bidi/adlam.html) | Pass | 1 / 1 | C F S |  |  |
-| [`astral-bidi/cypriot-anti-ref.html`](https://wpt.fyi/results/css/css-writing-modes/astral-bidi/cypriot-anti-ref.html) | Pass | 1 / 1 | C F S |  |  |
-| [`astral-bidi/cypriot.html`](https://wpt.fyi/results/css/css-writing-modes/astral-bidi/cypriot.html) | Pass | 1 / 1 | C F S |  |  |
-| [`available-size-001.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`available-size-002.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`abs-pos-border-offset-001.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-border-offset-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-border-offset-002.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-border-offset-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-border-offset-003.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-border-offset-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-015.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-017.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-017.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-019.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-019.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-021.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-021.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-023.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-025.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-025.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-027.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-027.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-029.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-029.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-031.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-031.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vlr-033.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vlr-033.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-014.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-014.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-018.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-018.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-020.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-020.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-022.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-022.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-024.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-024.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-026.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-026.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-028.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-028.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-030.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-030.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-icb-vrl-032.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-icb-vrl-032.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-015.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-017.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-017.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-019.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-019.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-021.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-021.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-023.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-025.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-025.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-027.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-027.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-029.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-029.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-031.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-031.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-033.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-033.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-035.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-035.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-037.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-037.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-039.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-039.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-041.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-041.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-043.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-043.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-045.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-045.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-047.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-047.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-049.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-049.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-051.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-051.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-053.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-053.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-055.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-055.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-057.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-057.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-059.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-059.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-061.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-061.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-063.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-063.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-065.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-065.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-067.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-067.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-069.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-069.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-071.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-071.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-073.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-073.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-075.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-075.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-077.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-077.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-079.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-079.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-081.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-081.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-083.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-083.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-085.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-085.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-087.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-087.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-089.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-089.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-091.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-091.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-093.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-093.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-095.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-095.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-097.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-097.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-103.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-103.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-105.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-105.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-107.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-107.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-109.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-109.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-111.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-111.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-113.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-113.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-115.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-115.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-117.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-117.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-119.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-119.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-121.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-121.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-123.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-123.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-125.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-125.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-127.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-127.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-129.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-129.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-131.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-131.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-133.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-133.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-135.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-135.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-137.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-137.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-139.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-139.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-141.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-141.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-143.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-143.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-145.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-145.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-147.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-147.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-149.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-149.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-151.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-151.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-153.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-153.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-155.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-155.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-157.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-157.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-159.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-159.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-161.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-161.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-163.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-163.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-165.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-165.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-167.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-167.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-169.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-169.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-171.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-171.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-173.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-173.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-175.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-175.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-177.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-177.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-179.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-179.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-181.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-181.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-183.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-183.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-185.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-185.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-187.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-187.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-189.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-189.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-191.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-191.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-193.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-193.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-195.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-195.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-197.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-197.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-199.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-199.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-201.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-201.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-203.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-203.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-205.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-205.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-207.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-207.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-209.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-209.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-211.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-211.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-213.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-213.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-215.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-215.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-217.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-217.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-219.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-219.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-221.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-221.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-223.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-223.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-225.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-225.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-227.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-227.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vlr-229.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vlr-229.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-014.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-014.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-018.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-018.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-020.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-020.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-022.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-022.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-024.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-024.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-026.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-026.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-028.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-028.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-030.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-030.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-032.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-032.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-034.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-034.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-036.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-036.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-038.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-038.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-040.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-040.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-042.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-042.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-044.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-044.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-046.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-046.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-048.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-048.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-050.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-050.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-052.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-052.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-054.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-054.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-056.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-056.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-058.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-058.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-060.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-060.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-062.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-062.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-064.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-064.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-066.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-066.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-068.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-068.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-070.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-070.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-072.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-072.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-074.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-074.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-076.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-076.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-078.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-078.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-080.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-080.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-082.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-082.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-084.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-084.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-086.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-086.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-088.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-088.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-090.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-090.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-092.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-092.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-094.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-094.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-096.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-096.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-102.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-102.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-104.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-104.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-106.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-106.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-108.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-108.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-110.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-110.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-112.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-112.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-114.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-114.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-116.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-116.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-118.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-118.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-120.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-120.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-122.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-122.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-124.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-124.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-126.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-126.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-128.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-128.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-130.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-130.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-132.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-132.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-134.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-134.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-136.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-136.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-138.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-138.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-140.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-140.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-142.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-142.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-144.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-144.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-146.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-146.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-148.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-148.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-150.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-150.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-152.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-152.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-154.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-154.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-156.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-156.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-158.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-158.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-160.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-160.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-162.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-162.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-164.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-164.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-166.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-166.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-168.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-168.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-170.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-170.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-172.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-172.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-174.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-174.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-176.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-176.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-178.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-178.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-180.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-180.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-182.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-182.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-184.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-184.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-186.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-186.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-188.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-188.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-190.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-190.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-192.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-192.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-194.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-194.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-196.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-196.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-198.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-198.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-200.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-200.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-202.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-202.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-204.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-204.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-206.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-206.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-208.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-208.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-210.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-210.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-212.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-212.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-214.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-214.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-216.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-216.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-218.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-218.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-220.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-220.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-222.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-222.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-224.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-224.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-226.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-226.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-non-replaced-vrl-228.xht`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-non-replaced-vrl-228.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-replaced-vrl-001.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-replaced-vrl-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-vlr-border-001.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-vlr-border-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-vlr-padding-001.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-vlr-padding-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-pos-with-replaced-child.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-with-replaced-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`astral-bidi/adlam-anti-ref.html`](https://wpt.fyi/results/css/css-writing-modes/astral-bidi/adlam-anti-ref.html) | Pass | 1 / 1 | CFS |  |  |
+| [`astral-bidi/adlam.html`](https://wpt.fyi/results/css/css-writing-modes/astral-bidi/adlam.html) | Pass | 1 / 1 | CFS |  |  |
+| [`astral-bidi/cypriot-anti-ref.html`](https://wpt.fyi/results/css/css-writing-modes/astral-bidi/cypriot-anti-ref.html) | Pass | 1 / 1 | CFS |  |  |
+| [`astral-bidi/cypriot.html`](https://wpt.fyi/results/css/css-writing-modes/astral-bidi/cypriot.html) | Pass | 1 / 1 | CFS |  |  |
+| [`available-size-001.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`available-size-002.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`available-size-003.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-003.html) | Pass | 1 / 1 | F |  |  |
-| [`available-size-004.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`available-size-004.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`available-size-005.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-005.html) | Pass | 1 / 1 | F |  |  |
-| [`available-size-006.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`available-size-007.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`available-size-008.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`available-size-009.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`available-size-010.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`available-size-011.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`available-size-012.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-012.html) | Pass | 1 / 1 | C F S |  |  |
+| [`available-size-006.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`available-size-007.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`available-size-008.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`available-size-009.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`available-size-010.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`available-size-011.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`available-size-012.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-012.html) | Pass | 1 / 1 | CFS |  |  |
 | [`available-size-013.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-013.html) | Pass | 1 / 1 | F |  |  |
 | [`available-size-014.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-014.html) | Pass | 1 / 1 | F |  |  |
-| [`available-size-015.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`available-size-016.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`available-size-017.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-017.html) | Pass | 1 / 1 | C F |  |  |
-| [`available-size-018.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-018.html) | Pass | 1 / 1 | C F S |  |  |
-| [`available-size-019.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-019.html) | Pass | 1 / 1 | C F S |  |  |
-| [`available-size-020.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-020.html) | Pass | 1 / 1 | C F |  |  |
-| [`available-size-021.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-021.html) | Pass | 1 / 1 | C F |  |  |
+| [`available-size-015.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`available-size-016.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`available-size-017.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-017.html) | Pass | 1 / 1 | CF |  |  |
+| [`available-size-018.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`available-size-019.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`available-size-020.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-020.html) | Pass | 1 / 1 | CF |  |  |
+| [`available-size-021.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-021.html) | Pass | 1 / 1 | CF |  |  |
 | [`available-size-022.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-022.html) | Pass | 1 / 1 | F |  |  |
 | [`available-size-023.html`](https://wpt.fyi/results/css/css-writing-modes/available-size-023.html) | Pass | 1 / 1 | F |  |  |
-| [`background-position-vrl-018.xht`](https://wpt.fyi/results/css/css-writing-modes/background-position-vrl-018.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`background-position-vrl-020.xht`](https://wpt.fyi/results/css/css-writing-modes/background-position-vrl-020.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`background-position-vrl-022.xht`](https://wpt.fyi/results/css/css-writing-modes/background-position-vrl-022.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-document-root-vrl-002.html`](https://wpt.fyi/results/css/css-writing-modes/background-size-document-root-vrl-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-document-root-vrl-004.html`](https://wpt.fyi/results/css/css-writing-modes/background-size-document-root-vrl-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-document-root-vrl-006.html`](https://wpt.fyi/results/css/css-writing-modes/background-size-document-root-vrl-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-document-root-vrl-008.html`](https://wpt.fyi/results/css/css-writing-modes/background-size-document-root-vrl-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-inline-non-replaced-002.xht`](https://wpt.fyi/results/css/css-writing-modes/baseline-inline-non-replaced-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-inline-non-replaced-003.xht`](https://wpt.fyi/results/css/css-writing-modes/baseline-inline-non-replaced-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-inline-non-replaced-004.xht`](https://wpt.fyi/results/css/css-writing-modes/baseline-inline-non-replaced-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-inline-non-replaced-005.xht`](https://wpt.fyi/results/css/css-writing-modes/baseline-inline-non-replaced-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-inline-replaced-002.xht`](https://wpt.fyi/results/css/css-writing-modes/baseline-inline-replaced-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-inline-replaced-003.xht`](https://wpt.fyi/results/css/css-writing-modes/baseline-inline-replaced-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-with-orthogonal-flow-001.html`](https://wpt.fyi/results/css/css-writing-modes/baseline-with-orthogonal-flow-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-dynamic-iframe-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-dynamic-iframe-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-embed-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-embed-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-embed-003.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-embed-004.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-embed-005.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-embed-006.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-embed-007.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-embed-008.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-embed-009.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-embed-010.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-embed-011.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-003.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-004.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-005.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-006.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-007.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-008.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-009.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-010.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-011.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-override-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-override-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-override-003.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-override-004.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-override-005.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-override-006.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-override-007.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-override-008.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-override-009.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-override-010.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-override-011.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-isolate-override-012.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-nested-inline-padding-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-nested-inline-padding-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-nested-inline-padding-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-nested-inline-padding-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-normal-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-normal-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-normal-003.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-normal-004.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-normal-005.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-normal-006.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-normal-007.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-normal-008.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-normal-009.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-normal-010.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-normal-011.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-override-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-override-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-override-003.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-override-004.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-override-005.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-override-006.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-override-007.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-override-008.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-override-009.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-override-010.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-override-011.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-override-012.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-plaintext-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-plaintext-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-plaintext-003.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-plaintext-004.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-plaintext-005.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-plaintext-006.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-plaintext-007.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-plaintext-008.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-plaintext-009.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-plaintext-010.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-plaintext-011.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-plaintext-br-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-br-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-plaintext-br-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-br-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-table-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-table-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-unset-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-unset-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-unset-003.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-unset-004.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-unset-005.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-unset-006.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-unset-007.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-unset-008.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-unset-009.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bidi-unset-010.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-embed-001.html`](https://wpt.fyi/results/css/css-writing-modes/block-embed-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-embed-002.html`](https://wpt.fyi/results/css/css-writing-modes/block-embed-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-embed-003.html`](https://wpt.fyi/results/css/css-writing-modes/block-embed-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-004.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-htb-001.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-htb-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-slr-043.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-043.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-slr-047.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-047.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-slr-048.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-048.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-slr-050.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-050.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-slr-054.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-054.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-slr-055.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-055.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-slr-056.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-056.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-slr-058.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-058.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-slr-060.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-060.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-slr-062.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-062.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-slr-063.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-063.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-slr-066.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-066.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-srl-042.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-042.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-srl-045.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-045.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-srl-046.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-046.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-srl-049.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-049.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-srl-051.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-051.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-srl-052.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-052.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-srl-053.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-053.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-srl-057.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-057.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-srl-059.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-059.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-srl-061.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-061.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-srl-064.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-064.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-srl-065.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-065.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vlr-008.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vlr-010.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vlr-014.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-014.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-015.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vlr-016.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vlr-018.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-018.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vlr-020.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-020.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vlr-022.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-022.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vlr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-023.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vrl-005.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vrl-009.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vrl-011.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vrl-013.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vrl-017.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-017.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vrl-019.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-019.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vrl-021.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-021.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vrl-024.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-024.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vrl-025.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-025.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-flow-direction-vrl-026.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-026.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`block-override-001.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-override-002.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-override-003.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-override-004.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-override-isolate-001.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-isolate-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-override-isolate-002.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-isolate-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-override-isolate-003.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-isolate-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-override-isolate-004.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-isolate-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-plaintext-001.html`](https://wpt.fyi/results/css/css-writing-modes/block-plaintext-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-plaintext-002.html`](https://wpt.fyi/results/css/css-writing-modes/block-plaintext-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-plaintext-003.html`](https://wpt.fyi/results/css/css-writing-modes/block-plaintext-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-plaintext-004.html`](https://wpt.fyi/results/css/css-writing-modes/block-plaintext-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-plaintext-006.html`](https://wpt.fyi/results/css/css-writing-modes/block-plaintext-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-plaintext-paragraph-after-block-level-box.html`](https://wpt.fyi/results/css/css-writing-modes/block-plaintext-paragraph-after-block-level-box.html) | Pass | 1 / 1 | F S |  |  |
-| [`border-conflict-element-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-conflict-element-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-conflict-element-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-conflict-element-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-conflict-element-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vlr-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-conflict-element-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vlr-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-conflict-element-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-conflict-element-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-conflict-element-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-conflict-element-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-conflict-element-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vrl-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-conflict-element-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vrl-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-slice-001.html`](https://wpt.fyi/results/css/css-writing-modes/border-slice-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`border-spacing-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/border-spacing-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-spacing-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/border-spacing-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-spacing-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/border-spacing-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-spacing-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/border-spacing-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/border-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`border-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/border-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`box-offsets-rel-pos-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/box-offsets-rel-pos-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`box-offsets-rel-pos-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/box-offsets-rel-pos-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`box-offsets-rel-pos-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/box-offsets-rel-pos-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`box-offsets-rel-pos-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/box-offsets-rel-pos-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`caption-side-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/caption-side-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`caption-side-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/caption-side-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`caption-side-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/caption-side-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`caption-side-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/caption-side-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`central-baseline-alignment-002.xht`](https://wpt.fyi/results/css/css-writing-modes/central-baseline-alignment-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`central-baseline-alignment-003.xht`](https://wpt.fyi/results/css/css-writing-modes/central-baseline-alignment-003.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`background-position-vrl-018.xht`](https://wpt.fyi/results/css/css-writing-modes/background-position-vrl-018.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`background-position-vrl-020.xht`](https://wpt.fyi/results/css/css-writing-modes/background-position-vrl-020.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`background-position-vrl-022.xht`](https://wpt.fyi/results/css/css-writing-modes/background-position-vrl-022.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-document-root-vrl-002.html`](https://wpt.fyi/results/css/css-writing-modes/background-size-document-root-vrl-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-document-root-vrl-004.html`](https://wpt.fyi/results/css/css-writing-modes/background-size-document-root-vrl-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-document-root-vrl-006.html`](https://wpt.fyi/results/css/css-writing-modes/background-size-document-root-vrl-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-document-root-vrl-008.html`](https://wpt.fyi/results/css/css-writing-modes/background-size-document-root-vrl-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-inline-non-replaced-002.xht`](https://wpt.fyi/results/css/css-writing-modes/baseline-inline-non-replaced-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-inline-non-replaced-003.xht`](https://wpt.fyi/results/css/css-writing-modes/baseline-inline-non-replaced-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-inline-non-replaced-004.xht`](https://wpt.fyi/results/css/css-writing-modes/baseline-inline-non-replaced-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-inline-non-replaced-005.xht`](https://wpt.fyi/results/css/css-writing-modes/baseline-inline-non-replaced-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-inline-replaced-002.xht`](https://wpt.fyi/results/css/css-writing-modes/baseline-inline-replaced-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-inline-replaced-003.xht`](https://wpt.fyi/results/css/css-writing-modes/baseline-inline-replaced-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-with-orthogonal-flow-001.html`](https://wpt.fyi/results/css/css-writing-modes/baseline-with-orthogonal-flow-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-dynamic-iframe-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-dynamic-iframe-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-embed-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-embed-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-embed-003.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-embed-004.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-embed-005.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-embed-006.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-embed-007.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-embed-008.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-embed-009.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-embed-010.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-embed-011.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-embed-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-003.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-004.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-005.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-006.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-007.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-008.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-009.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-010.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-011.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-override-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-override-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-override-003.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-override-004.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-override-005.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-override-006.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-override-007.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-override-008.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-override-009.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-override-010.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-override-011.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-isolate-override-012.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-isolate-override-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-nested-inline-padding-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-nested-inline-padding-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-nested-inline-padding-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-nested-inline-padding-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-normal-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-normal-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-normal-003.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-normal-004.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-normal-005.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-normal-006.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-normal-007.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-normal-008.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-normal-009.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-normal-010.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-normal-011.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-normal-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-override-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-override-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-override-003.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-override-004.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-override-005.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-override-006.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-override-007.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-override-008.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-override-009.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-override-010.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-override-011.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-override-012.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-override-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-plaintext-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-plaintext-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-plaintext-003.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-plaintext-004.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-plaintext-005.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-plaintext-006.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-plaintext-007.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-plaintext-008.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-plaintext-009.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-plaintext-010.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-plaintext-011.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-plaintext-br-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-br-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-plaintext-br-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-plaintext-br-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-table-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-table-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-unset-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-unset-002.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-unset-003.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-unset-004.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-unset-005.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-unset-006.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-unset-007.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-unset-008.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-unset-009.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bidi-unset-010.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-unset-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-embed-001.html`](https://wpt.fyi/results/css/css-writing-modes/block-embed-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-embed-002.html`](https://wpt.fyi/results/css/css-writing-modes/block-embed-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-embed-003.html`](https://wpt.fyi/results/css/css-writing-modes/block-embed-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-004.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-htb-001.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-htb-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-slr-043.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-043.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-slr-047.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-047.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-slr-048.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-048.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-slr-050.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-050.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-slr-054.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-054.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-slr-055.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-055.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-slr-056.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-056.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-slr-058.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-058.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-slr-060.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-060.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-slr-062.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-062.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-slr-063.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-063.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-slr-066.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-slr-066.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-srl-042.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-042.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-srl-045.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-045.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-srl-046.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-046.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-srl-049.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-049.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-srl-051.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-051.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-srl-052.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-052.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-srl-053.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-053.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-srl-057.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-057.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-srl-059.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-059.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-srl-061.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-061.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-srl-064.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-064.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-srl-065.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-srl-065.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vlr-008.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vlr-010.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vlr-014.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-014.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-015.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vlr-016.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vlr-018.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-018.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vlr-020.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-020.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vlr-022.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-022.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vlr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vlr-023.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vrl-005.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vrl-009.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vrl-011.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vrl-013.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vrl-017.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-017.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vrl-019.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-019.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vrl-021.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-021.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vrl-024.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-024.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vrl-025.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-025.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-flow-direction-vrl-026.xht`](https://wpt.fyi/results/css/css-writing-modes/block-flow-direction-vrl-026.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`block-override-001.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-override-002.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-override-003.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-override-004.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-override-isolate-001.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-isolate-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-override-isolate-002.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-isolate-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-override-isolate-003.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-isolate-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-override-isolate-004.html`](https://wpt.fyi/results/css/css-writing-modes/block-override-isolate-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-plaintext-001.html`](https://wpt.fyi/results/css/css-writing-modes/block-plaintext-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-plaintext-002.html`](https://wpt.fyi/results/css/css-writing-modes/block-plaintext-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-plaintext-003.html`](https://wpt.fyi/results/css/css-writing-modes/block-plaintext-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-plaintext-004.html`](https://wpt.fyi/results/css/css-writing-modes/block-plaintext-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-plaintext-006.html`](https://wpt.fyi/results/css/css-writing-modes/block-plaintext-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-plaintext-paragraph-after-block-level-box.html`](https://wpt.fyi/results/css/css-writing-modes/block-plaintext-paragraph-after-block-level-box.html) | Pass | 1 / 1 | FS |  |  |
+| [`border-conflict-element-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-conflict-element-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-conflict-element-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-conflict-element-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-conflict-element-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vlr-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-conflict-element-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vlr-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-conflict-element-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-conflict-element-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-conflict-element-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-conflict-element-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-conflict-element-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vrl-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-conflict-element-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/border-conflict-element-vrl-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-slice-001.html`](https://wpt.fyi/results/css/css-writing-modes/border-slice-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`border-spacing-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/border-spacing-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-spacing-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/border-spacing-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-spacing-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/border-spacing-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-spacing-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/border-spacing-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/border-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`border-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/border-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`box-offsets-rel-pos-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/box-offsets-rel-pos-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`box-offsets-rel-pos-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/box-offsets-rel-pos-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`box-offsets-rel-pos-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/box-offsets-rel-pos-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`box-offsets-rel-pos-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/box-offsets-rel-pos-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`caption-side-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/caption-side-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`caption-side-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/caption-side-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`caption-side-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/caption-side-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`caption-side-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/caption-side-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`central-baseline-alignment-002.xht`](https://wpt.fyi/results/css/css-writing-modes/central-baseline-alignment-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`central-baseline-alignment-003.xht`](https://wpt.fyi/results/css/css-writing-modes/central-baseline-alignment-003.xht) | Pass | 1 / 1 | CFS |  |  |
 | [`ch-units-vrl-001.html`](https://wpt.fyi/results/css/css-writing-modes/ch-units-vrl-001.html) | Pass | 1 / 1 | F |  |  |
 | [`ch-units-vrl-002.html`](https://wpt.fyi/results/css/css-writing-modes/ch-units-vrl-002.html) | Pass | 1 / 1 | F |  |  |
-| [`ch-units-vrl-003.html`](https://wpt.fyi/results/css/css-writing-modes/ch-units-vrl-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ch-units-vrl-004.html`](https://wpt.fyi/results/css/css-writing-modes/ch-units-vrl-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`ch-units-vrl-003.html`](https://wpt.fyi/results/css/css-writing-modes/ch-units-vrl-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ch-units-vrl-004.html`](https://wpt.fyi/results/css/css-writing-modes/ch-units-vrl-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ch-units-vrl-005.html`](https://wpt.fyi/results/css/css-writing-modes/ch-units-vrl-005.html) | Pass | 1 / 1 | F |  |  |
 | [`ch-units-vrl-006.html`](https://wpt.fyi/results/css/css-writing-modes/ch-units-vrl-006.html) | Pass | 1 / 1 | F |  |  |
 | [`ch-units-vrl-007.html`](https://wpt.fyi/results/css/css-writing-modes/ch-units-vrl-007.html) | Fail | 0 / 1 | none | TEST BUG | the test expects `height: 5ch` of a cell with `writing-mode: vertical-rl; text-orientation: upright` to be 5 advances of the horizontal `0` (a 50px square); the advance measure of `ch` "is its advance width or height, whichever is in the inline axis of the element" (https://drafts.csswg.org/css-values-4/#ch): the vertical advance of the upright `0` is 1em, so the cell is 100px tall, as in all the browsers (which fail the test) |
 | [`ch-units-vrl-008.html`](https://wpt.fyi/results/css/css-writing-modes/ch-units-vrl-008.html) | Fail | 0 / 1 | none | TEST BUG | the test expects `height: 5ch` of a cell with `writing-mode: vertical-rl; text-orientation: upright` to be 5 advances of the horizontal `0` (a 50px square); the advance measure of `ch` "is its advance width or height, whichever is in the inline axis of the element" (https://drafts.csswg.org/css-values-4/#ch): the vertical advance of the upright `0` is 1em, so the cell is 100px tall, as in all the browsers (which fail the test) |
-| [`clearance-calculations-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/clearance-calculations-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clearance-calculations-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/clearance-calculations-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clearance-calculations-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/clearance-calculations-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clearance-calculations-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/clearance-calculations-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-015.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vlr-017.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-017.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vrl-014.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-014.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-rect-vrl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`contiguous-floated-table-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`contiguous-floated-table-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`contiguous-floated-table-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`contiguous-floated-table-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`contiguous-floated-table-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`contiguous-floated-table-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`contiguous-floated-table-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`contiguous-floated-table-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`different-block-flow-dir-001.xht`](https://wpt.fyi/results/css/css-writing-modes/different-block-flow-dir-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`different-block-flow-dir-002.xht`](https://wpt.fyi/results/css/css-writing-modes/different-block-flow-dir-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`direction-propagation-body-contain-root.html`](https://wpt.fyi/results/css/css-writing-modes/direction-propagation-body-contain-root.html) | Pass | 1 / 1 | C F S |  |  |
+| [`clearance-calculations-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/clearance-calculations-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clearance-calculations-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/clearance-calculations-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clearance-calculations-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/clearance-calculations-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clearance-calculations-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/clearance-calculations-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-015.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vlr-017.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vlr-017.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vrl-014.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-014.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-rect-vrl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/clip-rect-vrl-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`contiguous-floated-table-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`contiguous-floated-table-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`contiguous-floated-table-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`contiguous-floated-table-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`contiguous-floated-table-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`contiguous-floated-table-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`contiguous-floated-table-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`contiguous-floated-table-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/contiguous-floated-table-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`different-block-flow-dir-001.xht`](https://wpt.fyi/results/css/css-writing-modes/different-block-flow-dir-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`different-block-flow-dir-002.xht`](https://wpt.fyi/results/css/css-writing-modes/different-block-flow-dir-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`direction-propagation-body-contain-root.html`](https://wpt.fyi/results/css/css-writing-modes/direction-propagation-body-contain-root.html) | Pass | 1 / 1 | CFS |  |  |
 | [`direction-upright-001.html`](https://wpt.fyi/results/css/css-writing-modes/direction-upright-001.html) | Pass | 1 / 1 | F |  |  |
 | [`direction-upright-002.html`](https://wpt.fyi/results/css/css-writing-modes/direction-upright-002.html) | Pass | 1 / 1 | F |  |  |
-| [`direction-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/direction-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`direction-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/direction-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`direction-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/direction-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`direction-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/direction-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`dynamic-min-content-001.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-min-content-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`dynamic-min-content-002.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-min-content-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`dynamic-min-content-003.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-min-content-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`dynamic-min-content-004.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-min-content-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`dynamic-min-content-005.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-min-content-005.html) | Pass | 1 / 1 | C F |  |  |
-| [`dynamic-offset-rtl-001.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-offset-rtl-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`dynamic-offset-rtl-002.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-offset-rtl-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`dynamic-offset-vrl-001.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-offset-vrl-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`dynamic-offset-vrl-002.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-offset-vrl-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`dynamic-offset-vrl-rtl-001.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-offset-vrl-rtl-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`dynamic-offset-vrl-rtl-002.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-offset-vrl-rtl-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`flexbox_align-items-stretch-writing-modes.html`](https://wpt.fyi/results/css/css-writing-modes/flexbox_align-items-stretch-writing-modes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`float-clear-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-clear-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-clear-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-clear-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-clear-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-clear-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-clear-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-clear-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-contiguous-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-contiguous-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-contiguous-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-contiguous-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-contiguous-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vlr-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-contiguous-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vlr-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-contiguous-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-contiguous-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-contiguous-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-contiguous-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-contiguous-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vrl-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-contiguous-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vrl-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-in-htb-in-vrl.html`](https://wpt.fyi/results/css/css-writing-modes/float-in-htb-in-vrl.html) | Pass | 1 / 1 | C F S |  |  |
-| [`float-lft-orthog-htb-in-vlr-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-lft-orthog-htb-in-vlr-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-lft-orthog-htb-in-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-lft-orthog-htb-in-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-lft-orthog-vlr-in-htb-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-lft-orthog-vlr-in-htb-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-lft-orthog-vrl-in-htb-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-lft-orthog-vrl-in-htb-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-rgt-orthog-htb-in-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-rgt-orthog-htb-in-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-rgt-orthog-htb-in-vrl-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-rgt-orthog-htb-in-vrl-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-rgt-orthog-vlr-in-htb-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-rgt-orthog-vlr-in-htb-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-rgt-orthog-vrl-in-htb-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-rgt-orthog-vrl-in-htb-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-shrink-to-fit-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-shrink-to-fit-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-shrink-to-fit-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-shrink-to-fit-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-shrink-to-fit-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-shrink-to-fit-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-shrink-to-fit-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-shrink-to-fit-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-shrink-to-fit-vrl-vlr-016.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vrl-vlr-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vlr-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vlr-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-vlr-014.html`](https://wpt.fyi/results/css/css-writing-modes/float-vlr-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`float-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vrl-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`float-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vrl-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/button-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/button-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/button-appearance-native-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/button-appearance-native-vertical.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/button-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/button-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/button-appearance-none-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/button-appearance-none-vertical.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/checkbox-appearance-native-vertical-lr-baseline.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/checkbox-appearance-native-vertical-lr-baseline.optional.html) | Pass | 1 / 1 | C F |  |  |
-| [`forms/checkbox-appearance-native-vertical-rl-baseline.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/checkbox-appearance-native-vertical-rl-baseline.optional.html) | Pass | 1 / 1 | C F |  |  |
-| [`forms/color-input-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/color-input-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/color-input-appearance-native-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/color-input-appearance-native-vertical.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/color-input-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/color-input-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/color-input-appearance-none-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/color-input-appearance-none-vertical.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/date-input-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/date-input-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/date-input-appearance-native-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/date-input-appearance-native-vertical.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/date-input-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/date-input-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/date-input-appearance-none-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/date-input-appearance-none-vertical.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/file-input-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/file-input-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/file-input-vertical-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/file-input-vertical-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/file-input-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/file-input-vertical.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/input-range-zero-inline-size.html`](https://wpt.fyi/results/css/css-writing-modes/forms/input-range-zero-inline-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/meter-appearance-native-horizontal-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/meter-appearance-native-horizontal-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/meter-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/meter-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/meter-appearance-native-sideways-lr-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/meter-appearance-native-sideways-lr-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/meter-appearance-native-sideways-lr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/meter-appearance-native-sideways-lr.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/meter-appearance-native-vertical-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/meter-appearance-native-vertical-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/meter-appearance-native-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/meter-appearance-native-vertical.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/number-input-vertical-overflow.html`](https://wpt.fyi/results/css/css-writing-modes/forms/number-input-vertical-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/progress-appearance-native-horizontal-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-native-horizontal-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/progress-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/progress-appearance-native-sideways-lr-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-native-sideways-lr-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/progress-appearance-native-sideways-lr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-native-sideways-lr.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/progress-appearance-native-vertical-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-native-vertical-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/progress-appearance-native-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-native-vertical.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/progress-appearance-none-horizontal-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-none-horizontal-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/progress-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/progress-appearance-none-sideways-lr-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-none-sideways-lr-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/progress-appearance-none-sideways-lr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-none-sideways-lr.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/progress-appearance-none-vertical-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-none-vertical-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/progress-appearance-none-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-none-vertical.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/radio-appearance-native-vertical-lr-baseline.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/radio-appearance-native-vertical-lr-baseline.optional.html) | Pass | 1 / 1 | C F |  |  |
-| [`forms/radio-appearance-native-vertical-rl-baseline.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/radio-appearance-native-vertical-rl-baseline.optional.html) | Pass | 1 / 1 | C F |  |  |
-| [`forms/range-input-appearance-native-horizontal-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-native-horizontal-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/range-input-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/range-input-appearance-native-sideways-lr-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-native-sideways-lr-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/range-input-appearance-native-sideways-lr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-native-sideways-lr.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/range-input-appearance-native-vertical-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-native-vertical-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/range-input-appearance-native-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-native-vertical.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/range-input-appearance-none-horizontal-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-none-horizontal-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/range-input-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/range-input-appearance-none-sideways-lr-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-none-sideways-lr-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/range-input-appearance-none-sideways-lr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-none-sideways-lr.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/range-input-appearance-none-vertical-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-none-vertical-rtl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/range-input-appearance-none-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-none-vertical.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/range-input-vertical-ltr-painting.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-vertical-ltr-painting.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/range-input-vertical-rtl-painting.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-vertical-rtl-painting.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/select-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/select-appearance-native-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-appearance-native-vertical.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/select-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/select-appearance-none-vertical-lr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-appearance-none-vertical-lr.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/select-appearance-none-vertical-rl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-appearance-none-vertical-rl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/select-multiple-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/select-multiple-appearance-native-vlr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-appearance-native-vlr.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/select-multiple-appearance-native-vrl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-appearance-native-vrl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/select-multiple-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/select-multiple-appearance-none-vlr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-appearance-none-vlr.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/select-multiple-appearance-none-vrl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-appearance-none-vrl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/textarea-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/textarea-appearance-native-vlr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-appearance-native-vlr.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/textarea-appearance-native-vrl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-appearance-native-vrl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/textarea-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/textarea-appearance-none-vlr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-appearance-none-vlr.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`forms/textarea-appearance-none-vrl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-appearance-none-vrl.optional.html) | Pass | 1 / 1 | C F S |  |  |
-| [`full-width-001.html`](https://wpt.fyi/results/css/css-writing-modes/full-width-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`full-width-002.html`](https://wpt.fyi/results/css/css-writing-modes/full-width-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`direction-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/direction-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`direction-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/direction-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`direction-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/direction-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`direction-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/direction-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-min-content-001.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-min-content-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`dynamic-min-content-002.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-min-content-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`dynamic-min-content-003.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-min-content-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-min-content-004.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-min-content-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-min-content-005.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-min-content-005.html) | Pass | 1 / 1 | CF |  |  |
+| [`dynamic-offset-rtl-001.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-offset-rtl-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-offset-rtl-002.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-offset-rtl-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-offset-vrl-001.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-offset-vrl-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-offset-vrl-002.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-offset-vrl-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-offset-vrl-rtl-001.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-offset-vrl-rtl-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-offset-vrl-rtl-002.html`](https://wpt.fyi/results/css/css-writing-modes/dynamic-offset-vrl-rtl-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`flexbox_align-items-stretch-writing-modes.html`](https://wpt.fyi/results/css/css-writing-modes/flexbox_align-items-stretch-writing-modes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`float-clear-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-clear-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-clear-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-clear-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-clear-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-clear-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-clear-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-clear-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/float-clear-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-contiguous-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-contiguous-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-contiguous-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-contiguous-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-contiguous-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vlr-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-contiguous-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vlr-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-contiguous-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-contiguous-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-contiguous-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-contiguous-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-contiguous-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vrl-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-contiguous-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/float-contiguous-vrl-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-in-htb-in-vrl.html`](https://wpt.fyi/results/css/css-writing-modes/float-in-htb-in-vrl.html) | Pass | 1 / 1 | CFS |  |  |
+| [`float-lft-orthog-htb-in-vlr-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-lft-orthog-htb-in-vlr-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-lft-orthog-htb-in-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-lft-orthog-htb-in-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-lft-orthog-vlr-in-htb-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-lft-orthog-vlr-in-htb-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-lft-orthog-vrl-in-htb-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-lft-orthog-vrl-in-htb-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-rgt-orthog-htb-in-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-rgt-orthog-htb-in-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-rgt-orthog-htb-in-vrl-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-rgt-orthog-htb-in-vrl-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-rgt-orthog-vlr-in-htb-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-rgt-orthog-vlr-in-htb-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-rgt-orthog-vrl-in-htb-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-rgt-orthog-vrl-in-htb-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-shrink-to-fit-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-shrink-to-fit-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-shrink-to-fit-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-shrink-to-fit-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-shrink-to-fit-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-shrink-to-fit-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-shrink-to-fit-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-shrink-to-fit-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-shrink-to-fit-vrl-vlr-016.xht`](https://wpt.fyi/results/css/css-writing-modes/float-shrink-to-fit-vrl-vlr-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vlr-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vlr-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-vlr-014.html`](https://wpt.fyi/results/css/css-writing-modes/float-vlr-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`float-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vrl-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`float-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/float-vrl-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/button-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/button-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/button-appearance-native-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/button-appearance-native-vertical.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/button-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/button-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/button-appearance-none-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/button-appearance-none-vertical.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/checkbox-appearance-native-vertical-lr-baseline.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/checkbox-appearance-native-vertical-lr-baseline.optional.html) | Pass | 1 / 1 | CF |  |  |
+| [`forms/checkbox-appearance-native-vertical-rl-baseline.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/checkbox-appearance-native-vertical-rl-baseline.optional.html) | Pass | 1 / 1 | CF |  |  |
+| [`forms/color-input-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/color-input-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/color-input-appearance-native-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/color-input-appearance-native-vertical.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/color-input-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/color-input-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/color-input-appearance-none-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/color-input-appearance-none-vertical.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/date-input-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/date-input-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/date-input-appearance-native-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/date-input-appearance-native-vertical.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/date-input-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/date-input-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/date-input-appearance-none-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/date-input-appearance-none-vertical.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/file-input-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/file-input-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/file-input-vertical-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/file-input-vertical-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/file-input-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/file-input-vertical.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/input-range-zero-inline-size.html`](https://wpt.fyi/results/css/css-writing-modes/forms/input-range-zero-inline-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/meter-appearance-native-horizontal-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/meter-appearance-native-horizontal-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/meter-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/meter-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/meter-appearance-native-sideways-lr-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/meter-appearance-native-sideways-lr-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/meter-appearance-native-sideways-lr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/meter-appearance-native-sideways-lr.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/meter-appearance-native-vertical-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/meter-appearance-native-vertical-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/meter-appearance-native-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/meter-appearance-native-vertical.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/number-input-vertical-overflow.html`](https://wpt.fyi/results/css/css-writing-modes/forms/number-input-vertical-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/progress-appearance-native-horizontal-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-native-horizontal-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/progress-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/progress-appearance-native-sideways-lr-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-native-sideways-lr-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/progress-appearance-native-sideways-lr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-native-sideways-lr.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/progress-appearance-native-vertical-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-native-vertical-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/progress-appearance-native-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-native-vertical.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/progress-appearance-none-horizontal-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-none-horizontal-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/progress-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/progress-appearance-none-sideways-lr-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-none-sideways-lr-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/progress-appearance-none-sideways-lr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-none-sideways-lr.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/progress-appearance-none-vertical-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-none-vertical-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/progress-appearance-none-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/progress-appearance-none-vertical.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/radio-appearance-native-vertical-lr-baseline.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/radio-appearance-native-vertical-lr-baseline.optional.html) | Pass | 1 / 1 | CF |  |  |
+| [`forms/radio-appearance-native-vertical-rl-baseline.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/radio-appearance-native-vertical-rl-baseline.optional.html) | Pass | 1 / 1 | CF |  |  |
+| [`forms/range-input-appearance-native-horizontal-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-native-horizontal-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/range-input-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/range-input-appearance-native-sideways-lr-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-native-sideways-lr-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/range-input-appearance-native-sideways-lr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-native-sideways-lr.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/range-input-appearance-native-vertical-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-native-vertical-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/range-input-appearance-native-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-native-vertical.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/range-input-appearance-none-horizontal-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-none-horizontal-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/range-input-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/range-input-appearance-none-sideways-lr-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-none-sideways-lr-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/range-input-appearance-none-sideways-lr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-none-sideways-lr.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/range-input-appearance-none-vertical-rtl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-none-vertical-rtl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/range-input-appearance-none-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-appearance-none-vertical.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/range-input-vertical-ltr-painting.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-vertical-ltr-painting.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/range-input-vertical-rtl-painting.html`](https://wpt.fyi/results/css/css-writing-modes/forms/range-input-vertical-rtl-painting.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/select-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/select-appearance-native-vertical.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-appearance-native-vertical.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/select-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/select-appearance-none-vertical-lr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-appearance-none-vertical-lr.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/select-appearance-none-vertical-rl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-appearance-none-vertical-rl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/select-multiple-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/select-multiple-appearance-native-vlr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-appearance-native-vlr.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/select-multiple-appearance-native-vrl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-appearance-native-vrl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/select-multiple-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/select-multiple-appearance-none-vlr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-appearance-none-vlr.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/select-multiple-appearance-none-vrl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-multiple-appearance-none-vrl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/textarea-appearance-native-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-appearance-native-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/textarea-appearance-native-vlr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-appearance-native-vlr.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/textarea-appearance-native-vrl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-appearance-native-vrl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/textarea-appearance-none-horizontal.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-appearance-none-horizontal.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/textarea-appearance-none-vlr.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-appearance-none-vlr.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`forms/textarea-appearance-none-vrl.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-appearance-none-vrl.optional.html) | Pass | 1 / 1 | CFS |  |  |
+| [`full-width-001.html`](https://wpt.fyi/results/css/css-writing-modes/full-width-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`full-width-002.html`](https://wpt.fyi/results/css/css-writing-modes/full-width-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`full-width-003.html`](https://wpt.fyi/results/css/css-writing-modes/full-width-003.html) | Pass | 1 / 1 | none |  |  |
-| [`height-width-inline-non-replaced-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/height-width-inline-non-replaced-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`height-width-inline-non-replaced-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/height-width-inline-non-replaced-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`horizontal-rule-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/horizontal-rule-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`horizontal-rule-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/horizontal-rule-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`horizontal-rule-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/horizontal-rule-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`horizontal-rule-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/horizontal-rule-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`img-intrinsic-size-contribution-001.html`](https://wpt.fyi/results/css/css-writing-modes/img-intrinsic-size-contribution-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`img-intrinsic-size-contribution-002.html`](https://wpt.fyi/results/css/css-writing-modes/img-intrinsic-size-contribution-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-block-alignment-002.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-block-alignment-003.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-block-alignment-004.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-block-alignment-005.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-block-alignment-006.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-block-alignment-007.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-block-alignment-orthogonal-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-orthogonal-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-block-alignment-orthogonal-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-orthogonal-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-block-alignment-orthogonal-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-orthogonal-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-block-alignment-orthogonal-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-orthogonal-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-block-alignment-slr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-slr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-block-alignment-srl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-srl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-box-border-vlr-001.html`](https://wpt.fyi/results/css/css-writing-modes/inline-box-border-vlr-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-box-orthogonal-child-with-margins.html`](https://wpt.fyi/results/css/css-writing-modes/inline-box-orthogonal-child-with-margins.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-replaced-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-replaced-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-replaced-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-replaced-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-replaced-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-replaced-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-replaced-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-replaced-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-table-alignment-002.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-table-alignment-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-table-alignment-003.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-table-alignment-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-table-alignment-004.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-table-alignment-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-table-alignment-005.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-table-alignment-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-htb-001.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-htb-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-slr-043.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-043.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-slr-047.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-047.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-slr-048.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-048.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-slr-050.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-050.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-slr-053.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-053.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-slr-054.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-054.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-slr-056.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-056.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-slr-058.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-058.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-slr-060.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-060.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-srl-042.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-042.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-srl-045.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-045.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-srl-046.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-046.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-srl-049.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-049.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-srl-051.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-051.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-srl-052.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-052.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-srl-055.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-055.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-srl-057.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-057.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-srl-059.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-059.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vlr-008.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vlr-010.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vlr-014.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-014.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vlr-016.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vlr-018.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-018.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vlr-020.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-020.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vrl-005.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vrl-009.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vrl-011.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vrl-015.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-015.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vrl-017.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-017.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-direction-vrl-019.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-019.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-height-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-height-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-height-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-height-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-height-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-height-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-height-vlr-021.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-021.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-height-vlr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-023.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-height-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-height-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-height-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-height-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-height-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vrl-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`line-box-height-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vrl-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`logical-physical-mapping-001.html`](https://wpt.fyi/results/css/css-writing-modes/logical-physical-mapping-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`logical-props-001.html`](https://wpt.fyi/results/css/css-writing-modes/logical-props-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`logical-props-002.html`](https://wpt.fyi/results/css/css-writing-modes/logical-props-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`logical-props-003.html`](https://wpt.fyi/results/css/css-writing-modes/logical-props-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`logical-props-004.html`](https://wpt.fyi/results/css/css-writing-modes/logical-props-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-015.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vlr-017.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-017.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vlr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-023.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vlr-025.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-025.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vlr-031.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-031.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vlr-035.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-035.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vlr-037.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-037.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vrl-014.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-014.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vrl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vrl-022.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-022.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vrl-024.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-024.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vrl-030.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-030.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vrl-034.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-034.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-collapse-vrl-036.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-036.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`margin-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`height-width-inline-non-replaced-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/height-width-inline-non-replaced-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`height-width-inline-non-replaced-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/height-width-inline-non-replaced-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`horizontal-rule-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/horizontal-rule-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`horizontal-rule-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/horizontal-rule-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`horizontal-rule-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/horizontal-rule-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`horizontal-rule-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/horizontal-rule-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`img-intrinsic-size-contribution-001.html`](https://wpt.fyi/results/css/css-writing-modes/img-intrinsic-size-contribution-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`img-intrinsic-size-contribution-002.html`](https://wpt.fyi/results/css/css-writing-modes/img-intrinsic-size-contribution-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-block-alignment-002.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-block-alignment-003.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-block-alignment-004.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-block-alignment-005.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-block-alignment-006.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-block-alignment-007.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-block-alignment-orthogonal-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-orthogonal-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-block-alignment-orthogonal-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-orthogonal-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-block-alignment-orthogonal-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-orthogonal-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-block-alignment-orthogonal-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-orthogonal-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-block-alignment-slr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-slr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-block-alignment-srl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-block-alignment-srl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-box-border-vlr-001.html`](https://wpt.fyi/results/css/css-writing-modes/inline-box-border-vlr-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-box-orthogonal-child-with-margins.html`](https://wpt.fyi/results/css/css-writing-modes/inline-box-orthogonal-child-with-margins.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-replaced-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-replaced-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-replaced-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-replaced-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-replaced-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-replaced-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-replaced-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-replaced-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-table-alignment-002.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-table-alignment-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-table-alignment-003.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-table-alignment-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-table-alignment-004.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-table-alignment-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-table-alignment-005.xht`](https://wpt.fyi/results/css/css-writing-modes/inline-table-alignment-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-htb-001.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-htb-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-slr-043.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-043.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-slr-047.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-047.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-slr-048.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-048.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-slr-050.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-050.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-slr-053.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-053.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-slr-054.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-054.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-slr-056.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-056.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-slr-058.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-058.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-slr-060.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-slr-060.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-srl-042.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-042.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-srl-045.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-045.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-srl-046.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-046.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-srl-049.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-049.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-srl-051.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-051.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-srl-052.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-052.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-srl-055.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-055.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-srl-057.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-057.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-srl-059.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-srl-059.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vlr-008.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vlr-010.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vlr-014.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-014.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vlr-016.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vlr-018.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-018.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vlr-020.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vlr-020.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vrl-005.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vrl-009.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vrl-011.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vrl-015.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-015.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vrl-017.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-017.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-direction-vrl-019.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-direction-vrl-019.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-height-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-height-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-height-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-height-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-height-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-height-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-height-vlr-021.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-021.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-height-vlr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vlr-023.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-height-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-height-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-height-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-height-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-height-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vrl-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`line-box-height-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/line-box-height-vrl-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`logical-physical-mapping-001.html`](https://wpt.fyi/results/css/css-writing-modes/logical-physical-mapping-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`logical-props-001.html`](https://wpt.fyi/results/css/css-writing-modes/logical-props-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`logical-props-002.html`](https://wpt.fyi/results/css/css-writing-modes/logical-props-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`logical-props-003.html`](https://wpt.fyi/results/css/css-writing-modes/logical-props-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`logical-props-004.html`](https://wpt.fyi/results/css/css-writing-modes/logical-props-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-015.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vlr-017.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-017.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vlr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-023.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vlr-025.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-025.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vlr-031.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-031.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vlr-035.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-035.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vlr-037.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vlr-037.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vrl-014.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-014.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vrl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vrl-022.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-022.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vrl-024.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-024.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vrl-030.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-030.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vrl-034.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-034.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-vrl-036.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-collapse-vrl-036.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/margin-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
 | [`mongolian-orientation-001.html`](https://wpt.fyi/results/css/css-writing-modes/mongolian-orientation-001.html) | Pass | 1 / 1 | F |  |  |
 | [`mongolian-orientation-002.html`](https://wpt.fyi/results/css/css-writing-modes/mongolian-orientation-002.html) | Pass | 1 / 1 | F |  |  |
-| [`mongolian-span-001.html`](https://wpt.fyi/results/css/css-writing-modes/mongolian-span-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested-orthogonal-001.html`](https://wpt.fyi/results/css/css-writing-modes/nested-orthogonal-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`normal-flow-overconstrained-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/normal-flow-overconstrained-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`normal-flow-overconstrained-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/normal-flow-overconstrained-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`normal-flow-overconstrained-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/normal-flow-overconstrained-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`normal-flow-overconstrained-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/normal-flow-overconstrained-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`ortho-htb-alongside-vrl-floats-002.xht`](https://wpt.fyi/results/css/css-writing-modes/ortho-htb-alongside-vrl-floats-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`ortho-htb-alongside-vrl-floats-006.xht`](https://wpt.fyi/results/css/css-writing-modes/ortho-htb-alongside-vrl-floats-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`ortho-htb-alongside-vrl-floats-010.xht`](https://wpt.fyi/results/css/css-writing-modes/ortho-htb-alongside-vrl-floats-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`ortho-htb-alongside-vrl-floats-014.xht`](https://wpt.fyi/results/css/css-writing-modes/ortho-htb-alongside-vrl-floats-014.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-cell-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-cell-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-cell-rowspan-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-cell-rowspan-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-cell-rowspan-002.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-cell-rowspan-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-cell-rowspan-003.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-cell-rowspan-003.html) | Pass | 1 / 1 | C F |  |  |
-| [`orthogonal-cell-rowspan-004.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-cell-rowspan-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-child-with-border.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-child-with-border.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-child-with-padding.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-child-with-padding.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-container-query-in-shrink-to-fit-flex.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-container-query-in-shrink-to-fit-flex.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-containing-block-height-changes.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-containing-block-height-changes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-dynamic-size-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-dynamic-size-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-root-resize-icb-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-root-resize-icb-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-root-resize-icb-002.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-root-resize-icb-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-root-resize-icb-003.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-root-resize-icb-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-root-resize-icb-004.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-root-resize-icb-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-root-resize-icb-005.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-root-resize-icb-005.html) | Pass | 1 / 1 | C F |  |  |
-| [`orthogonal-root-resize-icb-006.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-root-resize-icb-006.html) | Pass | 1 / 1 | C F |  |  |
-| [`orthogonal-root-resize-icb-007.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-root-resize-icb-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orthogonal-static-position-margin.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-static-position-margin.html) | Pass | 1 / 1 | C F S |  |  |
-| [`outline-inline-block-vrl-006.html`](https://wpt.fyi/results/css/css-writing-modes/outline-inline-block-vrl-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`outline-inline-vlr-006.html`](https://wpt.fyi/results/css/css-writing-modes/outline-inline-vlr-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`outline-inline-vrl-006.html`](https://wpt.fyi/results/css/css-writing-modes/outline-inline-vrl-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`overconstrained-rel-pos-ltr-left-right-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-ltr-left-right-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`overconstrained-rel-pos-ltr-left-right-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-ltr-left-right-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`overconstrained-rel-pos-ltr-top-bottom-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-ltr-top-bottom-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`overconstrained-rel-pos-ltr-top-bottom-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-ltr-top-bottom-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`overconstrained-rel-pos-rtl-left-right-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-rtl-left-right-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`overconstrained-rel-pos-rtl-left-right-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-rtl-left-right-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`overconstrained-rel-pos-rtl-top-bottom-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-rtl-top-bottom-vlr-007.xht) | Pass | 1 / 1 | C F |  |  |
-| [`overconstrained-rel-pos-rtl-top-bottom-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-rtl-top-bottom-vrl-006.xht) | Pass | 1 / 1 | C F |  |  |
-| [`padding-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/padding-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`padding-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/padding-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`percent-margin-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-margin-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`percent-margin-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-margin-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`percent-margin-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-margin-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`percent-margin-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-margin-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`percent-margin-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-margin-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`percent-margin-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-margin-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`percent-padding-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-padding-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`percent-padding-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-padding-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`percent-padding-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-padding-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`percent-padding-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-padding-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`percent-padding-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-padding-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`percent-padding-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-padding-vrl-006.xht) | Pass | 1 / 1 | C F |  |  |
-| [`percentage-padding-in-shrink-to-fit.html`](https://wpt.fyi/results/css/css-writing-modes/percentage-padding-in-shrink-to-fit.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relpos-inline-overflowing-block-vrl.html`](https://wpt.fyi/results/css/css-writing-modes/relpos-inline-overflowing-block-vrl.html) | Pass | 1 / 1 | C F |  |  |
-| [`replaced-content-image-004.html`](https://wpt.fyi/results/css/css-writing-modes/replaced-content-image-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`row-progression-slr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-slr-023.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`row-progression-slr-029.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-slr-029.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`row-progression-srl-022.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-srl-022.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`row-progression-srl-028.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-srl-028.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`row-progression-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`row-progression-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`row-progression-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`row-progression-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`row-progression-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`row-progression-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`row-progression-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`row-progression-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`scrollbar-vertical-rl.html`](https://wpt.fyi/results/css/css-writing-modes/scrollbar-vertical-rl.html) | Pass | 1 / 1 | C F |  |  |
-| [`sideways-inline-001.html`](https://wpt.fyi/results/css/css-writing-modes/sideways-inline-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`mongolian-span-001.html`](https://wpt.fyi/results/css/css-writing-modes/mongolian-span-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested-orthogonal-001.html`](https://wpt.fyi/results/css/css-writing-modes/nested-orthogonal-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`normal-flow-overconstrained-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/normal-flow-overconstrained-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`normal-flow-overconstrained-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/normal-flow-overconstrained-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`normal-flow-overconstrained-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/normal-flow-overconstrained-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`normal-flow-overconstrained-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/normal-flow-overconstrained-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`ortho-htb-alongside-vrl-floats-002.xht`](https://wpt.fyi/results/css/css-writing-modes/ortho-htb-alongside-vrl-floats-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`ortho-htb-alongside-vrl-floats-006.xht`](https://wpt.fyi/results/css/css-writing-modes/ortho-htb-alongside-vrl-floats-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`ortho-htb-alongside-vrl-floats-010.xht`](https://wpt.fyi/results/css/css-writing-modes/ortho-htb-alongside-vrl-floats-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`ortho-htb-alongside-vrl-floats-014.xht`](https://wpt.fyi/results/css/css-writing-modes/ortho-htb-alongside-vrl-floats-014.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-cell-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-cell-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-cell-rowspan-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-cell-rowspan-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-cell-rowspan-002.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-cell-rowspan-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-cell-rowspan-003.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-cell-rowspan-003.html) | Pass | 1 / 1 | CF |  |  |
+| [`orthogonal-cell-rowspan-004.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-cell-rowspan-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-child-with-border.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-child-with-border.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-child-with-padding.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-child-with-padding.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-container-query-in-shrink-to-fit-flex.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-container-query-in-shrink-to-fit-flex.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-containing-block-height-changes.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-containing-block-height-changes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-dynamic-size-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-dynamic-size-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-root-resize-icb-001.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-root-resize-icb-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-root-resize-icb-002.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-root-resize-icb-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-root-resize-icb-003.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-root-resize-icb-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-root-resize-icb-004.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-root-resize-icb-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-root-resize-icb-005.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-root-resize-icb-005.html) | Pass | 1 / 1 | CF |  |  |
+| [`orthogonal-root-resize-icb-006.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-root-resize-icb-006.html) | Pass | 1 / 1 | CF |  |  |
+| [`orthogonal-root-resize-icb-007.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-root-resize-icb-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-static-position-margin.html`](https://wpt.fyi/results/css/css-writing-modes/orthogonal-static-position-margin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`outline-inline-block-vrl-006.html`](https://wpt.fyi/results/css/css-writing-modes/outline-inline-block-vrl-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`outline-inline-vlr-006.html`](https://wpt.fyi/results/css/css-writing-modes/outline-inline-vlr-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`outline-inline-vrl-006.html`](https://wpt.fyi/results/css/css-writing-modes/outline-inline-vrl-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`overconstrained-rel-pos-ltr-left-right-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-ltr-left-right-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`overconstrained-rel-pos-ltr-left-right-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-ltr-left-right-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`overconstrained-rel-pos-ltr-top-bottom-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-ltr-top-bottom-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`overconstrained-rel-pos-ltr-top-bottom-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-ltr-top-bottom-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`overconstrained-rel-pos-rtl-left-right-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-rtl-left-right-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`overconstrained-rel-pos-rtl-left-right-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-rtl-left-right-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`overconstrained-rel-pos-rtl-top-bottom-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-rtl-top-bottom-vlr-007.xht) | Pass | 1 / 1 | CF |  |  |
+| [`overconstrained-rel-pos-rtl-top-bottom-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/overconstrained-rel-pos-rtl-top-bottom-vrl-006.xht) | Pass | 1 / 1 | CF |  |  |
+| [`padding-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/padding-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`padding-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/padding-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`percent-margin-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-margin-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`percent-margin-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-margin-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`percent-margin-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-margin-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`percent-margin-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-margin-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`percent-margin-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-margin-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`percent-margin-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-margin-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`percent-padding-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-padding-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`percent-padding-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-padding-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`percent-padding-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-padding-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`percent-padding-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-padding-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`percent-padding-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-padding-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`percent-padding-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/percent-padding-vrl-006.xht) | Pass | 1 / 1 | CF |  |  |
+| [`percentage-padding-in-shrink-to-fit.html`](https://wpt.fyi/results/css/css-writing-modes/percentage-padding-in-shrink-to-fit.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relpos-inline-overflowing-block-vrl.html`](https://wpt.fyi/results/css/css-writing-modes/relpos-inline-overflowing-block-vrl.html) | Pass | 1 / 1 | CF |  |  |
+| [`replaced-content-image-004.html`](https://wpt.fyi/results/css/css-writing-modes/replaced-content-image-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`row-progression-slr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-slr-023.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`row-progression-slr-029.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-slr-029.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`row-progression-srl-022.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-srl-022.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`row-progression-srl-028.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-srl-028.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`row-progression-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`row-progression-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`row-progression-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`row-progression-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`row-progression-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`row-progression-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`row-progression-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`row-progression-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/row-progression-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`scrollbar-vertical-rl.html`](https://wpt.fyi/results/css/css-writing-modes/scrollbar-vertical-rl.html) | Pass | 1 / 1 | CF |  |  |
+| [`sideways-inline-001.html`](https://wpt.fyi/results/css/css-writing-modes/sideways-inline-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`sideways-inline-002.html`](https://wpt.fyi/results/css/css-writing-modes/sideways-inline-002.html) | Fail | 0 / 1 | S | TEST BUG | the image `4color.png` does not exist in WPT, so the `img` of the test and of the reference is broken: the reference, which rotates the image, only matches the sideways layout of a square image, and the broken image is narrower than it is tall |
-| [`sideways-inline-003.html`](https://wpt.fyi/results/css/css-writing-modes/sideways-inline-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`sideways-inline-004.html`](https://wpt.fyi/results/css/css-writing-modes/sideways-inline-004.html) | Pass | 1 / 1 | C S |  |  |
-| [`sideways-lr-main-axis.html`](https://wpt.fyi/results/css/css-writing-modes/sideways-lr-main-axis.html) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-010.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-012.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-015.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-016.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-018.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-018.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-019.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-019.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-020.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-020.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-021.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-021.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-022.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-022.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-023.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vlr-024.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-024.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-009.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-011.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-013.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-015.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-015.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-018.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-018.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-019.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-019.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-020.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-020.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-021.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-021.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-022.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-022.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-023.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-023.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-htb-in-vrl-024.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-024.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vlr-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vlr-002.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vlr-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vlr-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vlr-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vrl-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vrl-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vrl-005.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vrl-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-htb-in-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vlr-in-htb-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vlr-in-htb-002.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vlr-in-htb-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vlr-in-htb-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vlr-in-htb-005.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vlr-in-htb-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vlr-in-htb-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vlr-in-htb-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vrl-in-htb-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-001.xht) | Pass | 1 / 1 | C F |  |  |
-| [`sizing-orthog-prct-vrl-in-htb-002.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vrl-in-htb-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vrl-in-htb-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vrl-in-htb-005.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vrl-in-htb-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vrl-in-htb-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-prct-vrl-in-htb-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-009.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-010.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-011.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-012.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-013.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-015.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-015.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-016.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-018.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-018.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-019.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-019.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-020.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-020.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-021.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-021.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-022.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-022.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-023.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-023.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vlr-in-htb-024.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-024.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-001.xht) | Pass | 1 / 1 | C F |  |  |
-| [`sizing-orthog-vrl-in-htb-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-004.xht) | Pass | 1 / 1 | C F |  |  |
-| [`sizing-orthog-vrl-in-htb-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-008.xht) | Pass | 1 / 1 | C F |  |  |
-| [`sizing-orthog-vrl-in-htb-009.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-010.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-011.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-012.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-013.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-015.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-015.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-016.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-018.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-018.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-019.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-019.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-020.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-020.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-021.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-021.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-022.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-022.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-023.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-023.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthog-vrl-in-htb-024.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-024.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthogonal-percentage-margin-001.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthogonal-percentage-margin-002.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthogonal-percentage-margin-003.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthogonal-percentage-margin-004.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthogonal-percentage-margin-005.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthogonal-percentage-margin-006.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthogonal-percentage-margin-007.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-orthogonal-percentage-margin-008.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`sizing-percentages-replaced-orthogonal-001.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-percentages-replaced-orthogonal-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slr-alongside-vlr-floats.html`](https://wpt.fyi/results/css/css-writing-modes/slr-alongside-vlr-floats.html) | Pass | 1 / 1 | C F S |  |  |
-| [`srl-alongside-vrl-floats.html`](https://wpt.fyi/results/css/css-writing-modes/srl-alongside-vrl-floats.html) | Pass | 1 / 1 | C F S |  |  |
-| [`svg-aliasing-001.html`](https://wpt.fyi/results/css/css-writing-modes/svg-aliasing-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`svg-aliasing-002.html`](https://wpt.fyi/results/css/css-writing-modes/svg-aliasing-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-cell-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-cell-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-cell-align-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-align-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-cell-align-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-align-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-cell-align-003.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-align-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-cell-align-004.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-align-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-cell-align-005.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-align-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-cell-align-006.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-align-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-cell-valign-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-valign-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-cell-valign-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-valign-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-cell-valign-003.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-valign-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-cell-valign-004.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-valign-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-column-order-002.xht`](https://wpt.fyi/results/css/css-writing-modes/table-column-order-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`table-column-order-003.xht`](https://wpt.fyi/results/css/css-writing-modes/table-column-order-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`table-column-order-004.xht`](https://wpt.fyi/results/css/css-writing-modes/table-column-order-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`table-column-order-005.xht`](https://wpt.fyi/results/css/css-writing-modes/table-column-order-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`table-column-order-slr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/table-column-order-slr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`table-column-order-srl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/table-column-order-srl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`table-progression-htb-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-htb-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-progression-htb-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-htb-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-progression-slr-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-slr-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-progression-slr-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-slr-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-progression-srl-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-srl-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-progression-srl-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-srl-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-progression-vlr-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-vlr-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-progression-vlr-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-vlr-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`sideways-inline-003.html`](https://wpt.fyi/results/css/css-writing-modes/sideways-inline-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sideways-inline-004.html`](https://wpt.fyi/results/css/css-writing-modes/sideways-inline-004.html) | Pass | 1 / 1 | CS |  |  |
+| [`sideways-lr-main-axis.html`](https://wpt.fyi/results/css/css-writing-modes/sideways-lr-main-axis.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-010.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-012.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-015.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-016.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-018.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-018.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-019.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-019.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-020.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-020.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-021.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-021.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-022.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-022.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-023.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vlr-024.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vlr-024.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-009.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-011.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-013.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-015.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-015.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-018.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-018.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-019.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-019.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-020.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-020.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-021.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-021.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-022.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-022.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-023.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-023.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-htb-in-vrl-024.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-htb-in-vrl-024.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vlr-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vlr-002.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vlr-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vlr-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vlr-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vlr-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vrl-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vrl-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vrl-005.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vrl-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-htb-in-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-htb-in-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vlr-in-htb-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vlr-in-htb-002.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vlr-in-htb-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vlr-in-htb-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vlr-in-htb-005.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vlr-in-htb-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vlr-in-htb-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vlr-in-htb-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vlr-in-htb-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vrl-in-htb-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-001.xht) | Pass | 1 / 1 | CF |  |  |
+| [`sizing-orthog-prct-vrl-in-htb-002.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vrl-in-htb-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vrl-in-htb-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vrl-in-htb-005.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vrl-in-htb-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vrl-in-htb-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-prct-vrl-in-htb-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-prct-vrl-in-htb-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-009.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-010.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-011.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-012.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-013.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-015.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-015.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-016.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-018.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-018.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-019.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-019.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-020.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-020.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-021.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-021.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-022.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-022.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-023.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-023.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vlr-in-htb-024.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vlr-in-htb-024.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-001.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-001.xht) | Pass | 1 / 1 | CF |  |  |
+| [`sizing-orthog-vrl-in-htb-003.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-004.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-004.xht) | Pass | 1 / 1 | CF |  |  |
+| [`sizing-orthog-vrl-in-htb-006.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-007.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-008.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-008.xht) | Pass | 1 / 1 | CF |  |  |
+| [`sizing-orthog-vrl-in-htb-009.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-010.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-011.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-012.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-013.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-015.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-015.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-016.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-018.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-018.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-019.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-019.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-020.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-020.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-021.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-021.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-022.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-022.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-023.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-023.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthog-vrl-in-htb-024.xht`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthog-vrl-in-htb-024.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthogonal-percentage-margin-001.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthogonal-percentage-margin-002.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthogonal-percentage-margin-003.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthogonal-percentage-margin-004.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthogonal-percentage-margin-005.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthogonal-percentage-margin-006.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthogonal-percentage-margin-007.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-orthogonal-percentage-margin-008.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-orthogonal-percentage-margin-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sizing-percentages-replaced-orthogonal-001.html`](https://wpt.fyi/results/css/css-writing-modes/sizing-percentages-replaced-orthogonal-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slr-alongside-vlr-floats.html`](https://wpt.fyi/results/css/css-writing-modes/slr-alongside-vlr-floats.html) | Pass | 1 / 1 | CFS |  |  |
+| [`srl-alongside-vrl-floats.html`](https://wpt.fyi/results/css/css-writing-modes/srl-alongside-vrl-floats.html) | Pass | 1 / 1 | CFS |  |  |
+| [`svg-aliasing-001.html`](https://wpt.fyi/results/css/css-writing-modes/svg-aliasing-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`svg-aliasing-002.html`](https://wpt.fyi/results/css/css-writing-modes/svg-aliasing-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-cell-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-cell-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-cell-align-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-align-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-cell-align-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-align-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-cell-align-003.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-align-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-cell-align-004.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-align-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-cell-align-005.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-align-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-cell-align-006.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-align-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-cell-valign-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-valign-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-cell-valign-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-valign-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-cell-valign-003.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-valign-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-cell-valign-004.html`](https://wpt.fyi/results/css/css-writing-modes/table-cell-valign-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-column-order-002.xht`](https://wpt.fyi/results/css/css-writing-modes/table-column-order-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`table-column-order-003.xht`](https://wpt.fyi/results/css/css-writing-modes/table-column-order-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`table-column-order-004.xht`](https://wpt.fyi/results/css/css-writing-modes/table-column-order-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`table-column-order-005.xht`](https://wpt.fyi/results/css/css-writing-modes/table-column-order-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`table-column-order-slr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/table-column-order-slr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`table-column-order-srl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/table-column-order-srl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`table-progression-htb-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-htb-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-progression-htb-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-htb-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-progression-slr-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-slr-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-progression-slr-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-slr-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-progression-srl-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-srl-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-progression-srl-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-srl-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-progression-vlr-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-vlr-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-progression-vlr-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-vlr-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`table-progression-vlr-003.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-vlr-003.html) | Pass | 1 / 1 | F |  |  |
 | [`table-progression-vlr-004.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-vlr-004.html) | Pass | 1 / 1 | F |  |  |
-| [`table-progression-vrl-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-vrl-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-progression-vrl-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-vrl-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`table-progression-vrl-001.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-vrl-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-progression-vrl-002.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-vrl-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`table-progression-vrl-003.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-vrl-003.html) | Pass | 1 / 1 | F |  |  |
 | [`table-progression-vrl-004.html`](https://wpt.fyi/results/css/css-writing-modes/table-progression-vrl-004.html) | Pass | 1 / 1 | F |  |  |
 | [`tcy-white-space-processing-001.html`](https://wpt.fyi/results/css/css-writing-modes/tcy-white-space-processing-001.html) | Pass | 1 / 1 | C |  |  |
-| [`tcy-white-space-processing-002.html`](https://wpt.fyi/results/css/css-writing-modes/tcy-white-space-processing-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`tcy-white-space-processing-003.html`](https://wpt.fyi/results/css/css-writing-modes/tcy-white-space-processing-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-015.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vlr-017.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-017.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vlr-019.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-019.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vrl-014.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-014.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vrl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-align-vrl-018.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-018.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-baseline-slr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-slr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-baseline-srl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-srl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-baseline-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-baseline-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-baseline-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-baseline-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-baseline-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-baseline-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-upright-break-inside-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-break-inside-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-upright-break-inside-001a.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-break-inside-001a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-upright-compression-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-combine-upright-compression-002.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-combine-upright-compression-003.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-003.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-combine-upright-compression-004.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-004.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-combine-upright-compression-005.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-upright-compression-005a.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-005a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-upright-compression-006.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-006.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-combine-upright-compression-006a.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-006a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-combine-upright-compression-007.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-007.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-combine-upright-decorations-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-decorations-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`tcy-white-space-processing-002.html`](https://wpt.fyi/results/css/css-writing-modes/tcy-white-space-processing-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`tcy-white-space-processing-003.html`](https://wpt.fyi/results/css/css-writing-modes/tcy-white-space-processing-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-015.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vlr-017.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-017.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vlr-019.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vlr-019.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vrl-014.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-014.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vrl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-align-vrl-018.xht`](https://wpt.fyi/results/css/css-writing-modes/text-align-vrl-018.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-baseline-slr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-slr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-baseline-srl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-srl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-baseline-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-baseline-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-baseline-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-baseline-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-baseline-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-baseline-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/text-baseline-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-upright-break-inside-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-break-inside-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-upright-break-inside-001a.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-break-inside-001a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-upright-compression-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-combine-upright-compression-002.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-combine-upright-compression-003.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-003.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-combine-upright-compression-004.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-004.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-combine-upright-compression-005.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-upright-compression-005a.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-005a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-upright-compression-006.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-006.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-combine-upright-compression-006a.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-006a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-combine-upright-compression-007.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-compression-007.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-combine-upright-decorations-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-decorations-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-combine-upright-gen-con-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-gen-con-001.html) | Pass | 1 / 1 | C |  |  |
-| [`text-combine-upright-generated-content-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-generated-content-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-upright-inherit-all-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-inherit-all-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-upright-inherit-all-002.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-inherit-all-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-upright-layout-rules-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-layout-rules-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-combine-upright-letter-spacing-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-letter-spacing-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-upright-line-breaking-rules-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-line-breaking-rules-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-upright-rtl-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-rtl-001.html) | Pass | 1 / 1 | F S |  |  |
+| [`text-combine-upright-generated-content-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-generated-content-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-upright-inherit-all-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-inherit-all-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-upright-inherit-all-002.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-inherit-all-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-upright-layout-rules-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-layout-rules-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-combine-upright-letter-spacing-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-letter-spacing-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-upright-line-breaking-rules-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-line-breaking-rules-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-upright-rtl-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-rtl-001.html) | Pass | 1 / 1 | FS |  |  |
 | [`text-combine-upright-rtl-002.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-rtl-002.html) | Pass | 1 / 1 | F |  |  |
-| [`text-combine-upright-shadow.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-upright-sideways-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-sideways-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-upright-sideways-002.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-sideways-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-combine-upright-shadow.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-upright-sideways-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-sideways-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-upright-sideways-002.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-sideways-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-combine-upright-value-all-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-all-001.html) | Fail | 0 / 1 | S | BUG | the composition and the upright glyph of the reference are 0.4px apart in both axes (592 antialiased pixels on the edges of the 80px glyph, by up to 175): the composition is placed as a horizontal line of 1em with the rounded ascent and descent of the font (70 and 10 for 70.4 and 9.6, like the inline-block of the `text-combine-upright-compression-*` tests), the upright glyph of vertical text is centered on the central baseline with the unrounded metrics; Chrome and Firefox fail the test too |
 | [`text-combine-upright-value-all-002.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-all-002.html) | Pass | 1 / 1 | F |  |  |
 | [`text-combine-upright-value-all-003.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-all-003.html) | Pass | 1 / 1 | F |  |  |
 | [`text-combine-upright-value-digits2-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-digits2-001.html) | Fail | 0 / 1 | none | BUG | the composition and the upright glyph of the reference are 0.4px apart in both axes (592 antialiased pixels on the edges of the 80px glyph, by up to 175): the composition is placed as a horizontal line of 1em with the rounded ascent and descent of the font (70 and 10 for 70.4 and 9.6, like the inline-block of the `text-combine-upright-compression-*` tests), the upright glyph of vertical text is centered on the central baseline with the unrounded metrics; Chrome and Firefox fail the test too |
 | [`text-combine-upright-value-digits2-002.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-digits2-002.html) | Pass | 1 / 1 | none |  |  |
-| [`text-combine-upright-value-digits2-003.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-digits2-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-combine-upright-value-digits2-003.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-digits2-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-combine-upright-value-digits3-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-digits3-001.html) | Pass | 1 / 1 | none |  |  |
 | [`text-combine-upright-value-digits3-002.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-digits3-002.html) | Pass | 1 / 1 | none |  |  |
-| [`text-combine-upright-value-digits3-003.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-digits3-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-combine-upright-value-digits3-003.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-digits3-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-combine-upright-value-digits4-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-digits4-001.html) | Pass | 1 / 1 | none |  |  |
 | [`text-combine-upright-value-digits4-002.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-digits4-002.html) | Pass | 1 / 1 | none |  |  |
-| [`text-combine-upright-value-digits4-003.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-digits4-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-upright-value-none-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-none-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-015.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vlr-017.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-017.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vrl-014.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-014.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-indent-vrl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-orientation-016.xht`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-orientation-020.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-020.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-orientation-021.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-021.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-orientation-initial.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-initial.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-orientation-mixed-srl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-mixed-srl-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-orientation-mixed-vlr-100.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-mixed-vlr-100.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-orientation-mixed-vrl-100.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-mixed-vrl-100.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-orientation-sideways-vlr-100.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-sideways-vlr-100.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-orientation-sideways-vrl-100.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-sideways-vrl-100.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-orientation-upright-directionality-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-upright-directionality-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-orientation-upright-srl-018.xht`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-upright-srl-018.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-orientation-upright-vlr-100.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-upright-vlr-100.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-orientation-upright-vrl-100.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-upright-vrl-100.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-shadow-orientation-upright-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-shadow-orientation-upright-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow-sideways-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-shadow-sideways-001.html) | Pass | 1 / 1 | F S |  |  |
-| [`three-levels-of-orthogonal-flows.html`](https://wpt.fyi/results/css/css-writing-modes/three-levels-of-orthogonal-flows.html) | Pass | 1 / 1 | C F S |  |  |
-| [`two-levels-of-orthogonal-flows-fixed.html`](https://wpt.fyi/results/css/css-writing-modes/two-levels-of-orthogonal-flows-fixed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`two-levels-of-orthogonal-flows-percentage.html`](https://wpt.fyi/results/css/css-writing-modes/two-levels-of-orthogonal-flows-percentage.html) | Pass | 1 / 1 | C F S |  |  |
-| [`two-levels-of-orthogonal-flows.html`](https://wpt.fyi/results/css/css-writing-modes/two-levels-of-orthogonal-flows.html) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-002.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-003.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-004.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-005.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-006.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-007.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-008.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-009.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-slr-029.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-slr-029.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-slr-031.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-slr-031.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-slr-033.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-slr-033.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-slr-035.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-slr-035.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-slr-041.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-slr-041.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-srl-028.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-srl-028.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-srl-030.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-srl-030.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-srl-032.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-srl-032.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-srl-034.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-srl-034.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-srl-040.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-srl-040.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-vlr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-vlr-023.xht) | Pass | 1 / 1 | C S |  |  |
-| [`vertical-alignment-vlr-025.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-vlr-025.xht) | Pass | 1 / 1 | C S |  |  |
-| [`vertical-alignment-vlr-027.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-vlr-027.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-alignment-vrl-022.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-vrl-022.xht) | Pass | 1 / 1 | C S |  |  |
-| [`vertical-alignment-vrl-024.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-vrl-024.xht) | Pass | 1 / 1 | C S |  |  |
-| [`vertical-alignment-vrl-026.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-vrl-026.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-containing-block-width-changes.html`](https://wpt.fyi/results/css/css-writing-modes/vertical-containing-block-width-changes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-space-glyph-001.html`](https://wpt.fyi/results/css/css-writing-modes/vertical-space-glyph-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`vlr-text-orientation-sideways-alongside-vlr-floats.html`](https://wpt.fyi/results/css/css-writing-modes/vlr-text-orientation-sideways-alongside-vlr-floats.html) | Pass | 1 / 1 | C F S |  |  |
-| [`vrl-inline-paint-invalidation.html`](https://wpt.fyi/results/css/css-writing-modes/vrl-inline-paint-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`vrl-text-orientation-sideways-alongside-vrl-floats.html`](https://wpt.fyi/results/css/css-writing-modes/vrl-text-orientation-sideways-alongside-vrl-floats.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-001.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-001.html) | Pass | 1 / 1 | C S |  |  |
-| [`wm-propagation-002.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-032.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-032.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-033.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-033.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-034.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-034.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-035.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-035.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-036.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-036.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-037.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-037.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-038.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-038.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-039.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-039.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-040.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-040.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-041.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-041.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-combine-upright-value-digits4-003.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-digits4-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-upright-value-none-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-value-none-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vlr-003.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vlr-005.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vlr-007.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vlr-009.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vlr-011.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vlr-013.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vlr-015.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-015.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vlr-017.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vlr-017.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vrl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vrl-004.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vrl-006.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vrl-008.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vrl-010.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vrl-012.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vrl-014.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-014.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-indent-vrl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/text-indent-vrl-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-orientation-016.xht`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-orientation-020.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-orientation-021.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-orientation-initial.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-initial.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-orientation-mixed-srl-016.xht`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-mixed-srl-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-orientation-mixed-vlr-100.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-mixed-vlr-100.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-orientation-mixed-vrl-100.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-mixed-vrl-100.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-orientation-sideways-vlr-100.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-sideways-vlr-100.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-orientation-sideways-vrl-100.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-sideways-vrl-100.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-orientation-upright-directionality-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-upright-directionality-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-orientation-upright-srl-018.xht`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-upright-srl-018.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-orientation-upright-vlr-100.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-upright-vlr-100.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-orientation-upright-vrl-100.html`](https://wpt.fyi/results/css/css-writing-modes/text-orientation-upright-vrl-100.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-shadow-orientation-upright-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-shadow-orientation-upright-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow-sideways-001.html`](https://wpt.fyi/results/css/css-writing-modes/text-shadow-sideways-001.html) | Pass | 1 / 1 | FS |  |  |
+| [`three-levels-of-orthogonal-flows.html`](https://wpt.fyi/results/css/css-writing-modes/three-levels-of-orthogonal-flows.html) | Pass | 1 / 1 | CFS |  |  |
+| [`two-levels-of-orthogonal-flows-fixed.html`](https://wpt.fyi/results/css/css-writing-modes/two-levels-of-orthogonal-flows-fixed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`two-levels-of-orthogonal-flows-percentage.html`](https://wpt.fyi/results/css/css-writing-modes/two-levels-of-orthogonal-flows-percentage.html) | Pass | 1 / 1 | CFS |  |  |
+| [`two-levels-of-orthogonal-flows.html`](https://wpt.fyi/results/css/css-writing-modes/two-levels-of-orthogonal-flows.html) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-002.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-003.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-004.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-005.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-006.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-007.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-008.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-009.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-slr-029.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-slr-029.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-slr-031.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-slr-031.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-slr-033.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-slr-033.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-slr-035.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-slr-035.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-slr-041.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-slr-041.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-srl-028.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-srl-028.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-srl-030.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-srl-030.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-srl-032.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-srl-032.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-srl-034.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-srl-034.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-srl-040.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-srl-040.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-vlr-023.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-vlr-023.xht) | Pass | 1 / 1 | CS |  |  |
+| [`vertical-alignment-vlr-025.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-vlr-025.xht) | Pass | 1 / 1 | CS |  |  |
+| [`vertical-alignment-vlr-027.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-vlr-027.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-alignment-vrl-022.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-vrl-022.xht) | Pass | 1 / 1 | CS |  |  |
+| [`vertical-alignment-vrl-024.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-vrl-024.xht) | Pass | 1 / 1 | CS |  |  |
+| [`vertical-alignment-vrl-026.xht`](https://wpt.fyi/results/css/css-writing-modes/vertical-alignment-vrl-026.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-containing-block-width-changes.html`](https://wpt.fyi/results/css/css-writing-modes/vertical-containing-block-width-changes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-space-glyph-001.html`](https://wpt.fyi/results/css/css-writing-modes/vertical-space-glyph-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`vlr-text-orientation-sideways-alongside-vlr-floats.html`](https://wpt.fyi/results/css/css-writing-modes/vlr-text-orientation-sideways-alongside-vlr-floats.html) | Pass | 1 / 1 | CFS |  |  |
+| [`vrl-inline-paint-invalidation.html`](https://wpt.fyi/results/css/css-writing-modes/vrl-inline-paint-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`vrl-text-orientation-sideways-alongside-vrl-floats.html`](https://wpt.fyi/results/css/css-writing-modes/vrl-text-orientation-sideways-alongside-vrl-floats.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-001.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`wm-propagation-002.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-032.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-032.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-033.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-033.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-034.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-034.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-035.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-035.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-036.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-036.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-037.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-037.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-038.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-038.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-039.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-039.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-040.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-040.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-041.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-041.html) | Pass | 1 / 1 | CFS |  |  |
 | [`wm-propagation-body-042.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-042.html) | Fail | 0 / 1 | none | TEST BUG | the test expects the text of `html::after` to be typeset in the principal writing mode propagated from `body` (sideways for `sideways-*`, upright for `vertical-*` with `text-orientation: upright`); the propagation only changes the used value of the root element (https://drafts.csswg.org/css-writing-modes-4/#principal-flow: "this does not affect the computed values of writing-mode, direction, or text-orientation of the root element itself"): the pseudo-element inherits the computed `writing-mode` of `html`, so its text has the typographic mode of that value (upright in 042 and 047, sideways in 049 and 054), as in all the browsers (which fail the tests) |
-| [`wm-propagation-body-043.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-043.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-044.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-044.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-045.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-045.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-046.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-046.html) | Pass | 1 / 1 | C F S |  |  |
+| [`wm-propagation-body-043.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-043.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-044.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-044.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-045.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-045.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-046.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-046.html) | Pass | 1 / 1 | CFS |  |  |
 | [`wm-propagation-body-047.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-047.html) | Fail | 0 / 1 | none | TEST BUG | the test expects the text of `html::after` to be typeset in the principal writing mode propagated from `body` (sideways for `sideways-*`, upright for `vertical-*` with `text-orientation: upright`); the propagation only changes the used value of the root element (https://drafts.csswg.org/css-writing-modes-4/#principal-flow: "this does not affect the computed values of writing-mode, direction, or text-orientation of the root element itself"): the pseudo-element inherits the computed `writing-mode` of `html`, so its text has the typographic mode of that value (upright in 042 and 047, sideways in 049 and 054), as in all the browsers (which fail the tests) |
-| [`wm-propagation-body-048.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-048.html) | Pass | 1 / 1 | C F S |  |  |
+| [`wm-propagation-body-048.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-048.html) | Pass | 1 / 1 | CFS |  |  |
 | [`wm-propagation-body-049.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-049.html) | Fail | 0 / 1 | none | TEST BUG | the test expects the text of `html::after` to be typeset in the principal writing mode propagated from `body` (sideways for `sideways-*`, upright for `vertical-*` with `text-orientation: upright`); the propagation only changes the used value of the root element (https://drafts.csswg.org/css-writing-modes-4/#principal-flow: "this does not affect the computed values of writing-mode, direction, or text-orientation of the root element itself"): the pseudo-element inherits the computed `writing-mode` of `html`, so its text has the typographic mode of that value (upright in 042 and 047, sideways in 049 and 054), as in all the browsers (which fail the tests) |
-| [`wm-propagation-body-050.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-050.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-051.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-051.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-052.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-052.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-053.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-053.html) | Pass | 1 / 1 | C F S |  |  |
+| [`wm-propagation-body-050.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-050.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-051.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-051.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-052.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-052.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-053.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-053.html) | Pass | 1 / 1 | CFS |  |  |
 | [`wm-propagation-body-054.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-054.html) | Fail | 0 / 1 | none | TEST BUG | the test expects the text of `html::after` to be typeset in the principal writing mode propagated from `body` (sideways for `sideways-*`, upright for `vertical-*` with `text-orientation: upright`); the propagation only changes the used value of the root element (https://drafts.csswg.org/css-writing-modes-4/#principal-flow: "this does not affect the computed values of writing-mode, direction, or text-orientation of the root element itself"): the pseudo-element inherits the computed `writing-mode` of `html`, so its text has the typographic mode of that value (upright in 042 and 047, sideways in 049 and 054), as in all the browsers (which fail the tests) |
-| [`wm-propagation-body-055.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-055.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-contain-root.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-contain-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-dynamic-change-001.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-dynamic-change-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-dynamic-change-002.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-dynamic-change-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-body-dynamic-change-003.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-dynamic-change-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wm-propagation-svg-root-scrollbar.svg`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-svg-root-scrollbar.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`writing-mode-horizontal-001l.html`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-horizontal-001l.html) | Pass | 1 / 1 | C F S |  |  |
-| [`writing-mode-horizontal-001r.html`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-horizontal-001r.html) | Pass | 1 / 1 | C F S |  |  |
-| [`writing-mode-initial.html`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-initial.html) | Pass | 1 / 1 | C F S |  |  |
-| [`writing-mode-vertical-lr-002.xht`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-vertical-lr-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`writing-mode-vertical-rl-001.xht`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-vertical-rl-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`writing-mode-vertical-rl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-vertical-rl-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`writing-mode-vertical-rl-003.htm`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-vertical-rl-003.htm) | Pass | 1 / 1 | C F S |  |  |
+| [`wm-propagation-body-055.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-055.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-contain-root.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-contain-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-dynamic-change-001.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-dynamic-change-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-dynamic-change-002.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-dynamic-change-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-body-dynamic-change-003.html`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-body-dynamic-change-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wm-propagation-svg-root-scrollbar.svg`](https://wpt.fyi/results/css/css-writing-modes/wm-propagation-svg-root-scrollbar.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`writing-mode-horizontal-001l.html`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-horizontal-001l.html) | Pass | 1 / 1 | CFS |  |  |
+| [`writing-mode-horizontal-001r.html`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-horizontal-001r.html) | Pass | 1 / 1 | CFS |  |  |
+| [`writing-mode-initial.html`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-initial.html) | Pass | 1 / 1 | CFS |  |  |
+| [`writing-mode-vertical-lr-002.xht`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-vertical-lr-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`writing-mode-vertical-rl-001.xht`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-vertical-rl-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`writing-mode-vertical-rl-002.xht`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-vertical-rl-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`writing-mode-vertical-rl-003.htm`](https://wpt.fyi/results/css/css-writing-modes/writing-mode-vertical-rl-003.htm) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`bidi-inline-fragment-crash.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-inline-fragment-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/bidi-inline-continuation-first-in-flow.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/bidi-inline-continuation-first-in-flow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-bug-1512988.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/chrome-bug-1512988.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/orthogonal-percent-height-multicol-crash.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/orthogonal-percent-height-multicol-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/orthogonal-scroll-percent-height-crash.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/orthogonal-scroll-percent-height-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/orthogonal-table-in-flex-crash.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/orthogonal-table-in-flex-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/table-root-direction-propagation-crash.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/table-root-direction-propagation-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/unicode-bidi-select-crash.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/unicode-bidi-select-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/wm-body-propagation-crash.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/wm-body-propagation-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`link-writing-mode-dependency-crash.html`](https://wpt.fyi/results/css/css-writing-modes/link-writing-mode-dependency-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`placeholder-sideways-crash.html`](https://wpt.fyi/results/css/css-writing-modes/placeholder-sideways-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-upright-sideways-crash.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-sideways-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-combine-webkit-crash.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-webkit-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`bidi-inline-fragment-crash.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-inline-fragment-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/bidi-inline-continuation-first-in-flow.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/bidi-inline-continuation-first-in-flow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-bug-1512988.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/chrome-bug-1512988.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/orthogonal-percent-height-multicol-crash.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/orthogonal-percent-height-multicol-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/orthogonal-scroll-percent-height-crash.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/orthogonal-scroll-percent-height-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/orthogonal-table-in-flex-crash.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/orthogonal-table-in-flex-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/table-root-direction-propagation-crash.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/table-root-direction-propagation-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/unicode-bidi-select-crash.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/unicode-bidi-select-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/wm-body-propagation-crash.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/wm-body-propagation-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`link-writing-mode-dependency-crash.html`](https://wpt.fyi/results/css/css-writing-modes/link-writing-mode-dependency-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`placeholder-sideways-crash.html`](https://wpt.fyi/results/css/css-writing-modes/placeholder-sideways-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-upright-sideways-crash.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-upright-sideways-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-combine-webkit-crash.html`](https://wpt.fyi/results/css/css-writing-modes/text-combine-webkit-crash.html) | Pass | 1 / 1 | CFS |  |  |

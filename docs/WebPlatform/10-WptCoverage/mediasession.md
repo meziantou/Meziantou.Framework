@@ -25,12 +25,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`artwork-url-encoding-euc-kr.html`](https://wpt.fyi/results/mediasession/artwork-url-encoding-euc-kr.html) | Pass | 1 / 1 | F S |  |  |
+| [`artwork-url-encoding-euc-kr.html`](https://wpt.fyi/results/mediasession/artwork-url-encoding-euc-kr.html) | Pass | 1 / 1 | FS |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/mediasession/idlharness.window.js) | Pass | 70 / 70 | none |  |  |
-| [`media-session-artwork-fetch.https.html`](https://wpt.fyi/results/mediasession/media-session-artwork-fetch.https.html) | Timeout | 2 / 4 | C F S | NOT IMPLEMENTED | the images of the artwork of the media session are not fetched (the host gets their URLs, `MediaSessionOptions.SessionChanged`), so the service worker sees no request |
+| [`media-session-artwork-fetch.https.html`](https://wpt.fyi/results/mediasession/media-session-artwork-fetch.https.html) | Timeout | 2 / 4 | CFS | NOT IMPLEMENTED | the images of the artwork of the media session are not fetched (the host gets their URLs, `MediaSessionOptions.SessionChanged`), so the service worker sees no request |
 | [`mediametadata.html`](https://wpt.fyi/results/mediasession/mediametadata.html) | Pass | 20 / 20 | C |  |  |
-| [`playbackstate.html`](https://wpt.fyi/results/mediasession/playbackstate.html) | Pass | 3 / 3 | C F S |  |  |
-| [`positionstate.html`](https://wpt.fyi/results/mediasession/positionstate.html) | Pass | 12 / 12 | C F S |  |  |
+| [`playbackstate.html`](https://wpt.fyi/results/mediasession/playbackstate.html) | Pass | 3 / 3 | CFS |  |  |
+| [`positionstate.html`](https://wpt.fyi/results/mediasession/positionstate.html) | Pass | 12 / 12 | CFS |  |  |
 | [`setactionhandler.html`](https://wpt.fyi/results/mediasession/setactionhandler.html) | Pass | 18 / 18 | none |  |  |
 | [`setcameraactive.html`](https://wpt.fyi/results/mediasession/setcameraactive.html) | Pass | 1 / 1 | C |  |  |
 | [`setmicrophoneactive.html`](https://wpt.fyi/results/mediasession/setmicrophoneactive.html) | Pass | 1 / 1 | C |  |  |

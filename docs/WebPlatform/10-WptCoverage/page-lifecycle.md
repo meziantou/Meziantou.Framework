@@ -40,4 +40,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`set-composited-layer-position.html`](https://wpt.fyi/results/page-lifecycle/set-composited-layer-position.html) | Pass | 1 / 1 | C F S |  |  |
+| [`set-composited-layer-position.html`](https://wpt.fyi/results/page-lifecycle/set-composited-layer-position.html) | Pass | 1 / 1 | CFS |  |  |

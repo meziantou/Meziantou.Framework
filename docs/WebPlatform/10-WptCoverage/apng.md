@@ -19,10 +19,10 @@ description: "The results of the web-platform-tests of apng, and why the tests t
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`supported-in-source-type.html`](https://wpt.fyi/results/apng/supported-in-source-type.html) | Pass | 1 / 1 | C F S |  |  |
+| [`supported-in-source-type.html`](https://wpt.fyi/results/apng/supported-in-source-type.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animated-png-timeout.html`](https://wpt.fyi/results/apng/animated-png-timeout.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animated-png-timeout.html`](https://wpt.fyi/results/apng/animated-png-timeout.html) | Pass | 1 / 1 | CFS |  |  |

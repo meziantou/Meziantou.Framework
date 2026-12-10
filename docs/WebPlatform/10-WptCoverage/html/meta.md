@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of html/meta, and why the te
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`refresh-time.html`](https://wpt.fyi/results/html/meta/refresh-time.html) | Pass | 3 / 3 | C F S |  |  |
+| [`refresh-time.html`](https://wpt.fyi/results/html/meta/refresh-time.html) | Pass | 3 / 3 | CFS |  |  |

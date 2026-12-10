@@ -28,646 +28,646 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.window.js`](https://wpt.fyi/results/mathml/idlharness.window.js) | Pass | 89 / 89 | F |  |  |
-| [`presentation-markup/direction/direction.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/default-mfrac-padding-style.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/default-mfrac-padding-style.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-1.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-1.html) | Pass | 5 / 5 | C F S |  |  |
-| [`presentation-markup/fractions/frac-linethickness-002.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-002.html) | Pass | 6 / 6 | C F |  |  |
-| [`presentation-markup/fractions/frac-parameters-1.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-parameters-1.html) | Pass | 20 / 20 | C F S |  |  |
-| [`presentation-markup/fractions/frac-parameters-2.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-parameters-2.html) | Pass | 13 / 13 | C F S |  |  |
-| [`presentation-markup/fractions/frac-parameters-3.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-parameters-3.html) | Pass | 4 / 4 | C S |  |  |
-| [`presentation-markup/mpadded/legacy-orthogonal-pseudo-units.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/legacy-orthogonal-pseudo-units.html) | Pass | 7 / 7 | C S |  |  |
-| [`presentation-markup/mpadded/mpadded-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-001.html) | Pass | 9 / 9 | C F S |  |  |
-| [`presentation-markup/mpadded/mpadded-002.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-002.html) | Pass | 10 / 10 | C S |  |  |
-| [`presentation-markup/mpadded/mpadded-003.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-003.html) | Pass | 5 / 5 | C S |  |  |
-| [`presentation-markup/mpadded/mpadded-percentage-002.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-percentage-002.html) | Pass | 5 / 5 | C S |  |  |
-| [`presentation-markup/mpadded/mpadded-rendering-from-in-flow.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-rendering-from-in-flow.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/mrow/inferred-mrow-baseline.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/inferred-mrow-baseline.html) | Pass | 14 / 14 | C F S |  |  |
+| [`presentation-markup/direction/direction.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/default-mfrac-padding-style.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/default-mfrac-padding-style.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-1.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-1.html) | Pass | 5 / 5 | CFS |  |  |
+| [`presentation-markup/fractions/frac-linethickness-002.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-002.html) | Pass | 6 / 6 | CF |  |  |
+| [`presentation-markup/fractions/frac-parameters-1.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-parameters-1.html) | Pass | 20 / 20 | CFS |  |  |
+| [`presentation-markup/fractions/frac-parameters-2.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-parameters-2.html) | Pass | 13 / 13 | CFS |  |  |
+| [`presentation-markup/fractions/frac-parameters-3.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-parameters-3.html) | Pass | 4 / 4 | CS |  |  |
+| [`presentation-markup/mpadded/legacy-orthogonal-pseudo-units.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/legacy-orthogonal-pseudo-units.html) | Pass | 7 / 7 | CS |  |  |
+| [`presentation-markup/mpadded/mpadded-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-001.html) | Pass | 9 / 9 | CFS |  |  |
+| [`presentation-markup/mpadded/mpadded-002.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-002.html) | Pass | 10 / 10 | CS |  |  |
+| [`presentation-markup/mpadded/mpadded-003.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-003.html) | Pass | 5 / 5 | CS |  |  |
+| [`presentation-markup/mpadded/mpadded-percentage-002.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-percentage-002.html) | Pass | 5 / 5 | CS |  |  |
+| [`presentation-markup/mpadded/mpadded-rendering-from-in-flow.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-rendering-from-in-flow.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/mrow/inferred-mrow-baseline.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/inferred-mrow-baseline.html) | Pass | 14 / 14 | CFS |  |  |
 | [`presentation-markup/mrow/inferred-mrow-stretchy.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/inferred-mrow-stretchy.html) | Pass | 14 / 14 | C |  |  |
 | [`presentation-markup/mrow/legacy-mrow-like-elements-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/legacy-mrow-like-elements-001.html) | Pass | 16 / 16 | C |  |  |
-| [`presentation-markup/mrow/legacy-mstyle-attributes.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/legacy-mstyle-attributes.html) | Pass | 9 / 9 | C F S |  |  |
-| [`presentation-markup/mrow/merror-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/merror-001.html) | Pass | 2 / 2 | C F S |  |  |
-| [`presentation-markup/mrow/mphantom-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/mphantom-001.html) | Pass | 2 / 2 | C F S |  |  |
-| [`presentation-markup/mrow/mrow-fallback-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/mrow-fallback-001.html) | Pass | 47 / 47 | C S |  |  |
-| [`presentation-markup/mrow/mrow-fallback-002.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/mrow-fallback-002.html) | Pass | 47 / 47 | C F S |  |  |
-| [`presentation-markup/mrow/mrow-preferred-width.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/mrow-preferred-width.html) | Pass | 3 / 3 | C F |  |  |
+| [`presentation-markup/mrow/legacy-mstyle-attributes.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/legacy-mstyle-attributes.html) | Pass | 9 / 9 | CFS |  |  |
+| [`presentation-markup/mrow/merror-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/merror-001.html) | Pass | 2 / 2 | CFS |  |  |
+| [`presentation-markup/mrow/mphantom-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/mphantom-001.html) | Pass | 2 / 2 | CFS |  |  |
+| [`presentation-markup/mrow/mrow-fallback-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/mrow-fallback-001.html) | Pass | 47 / 47 | CS |  |  |
+| [`presentation-markup/mrow/mrow-fallback-002.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/mrow-fallback-002.html) | Pass | 47 / 47 | CFS |  |  |
+| [`presentation-markup/mrow/mrow-preferred-width.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/mrow-preferred-width.html) | Pass | 3 / 3 | CF |  |  |
 | [`presentation-markup/mrow/no-spacing.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/no-spacing.html) | Pass | 54 / 54 | none |  |  |
-| [`presentation-markup/mrow/spacing-002.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/spacing-002.html) | Pass | 4 / 4 | C F |  |  |
-| [`presentation-markup/mrow/spacing.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/spacing.html) | Pass | 12 / 12 | C S |  |  |
+| [`presentation-markup/mrow/spacing-002.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/spacing-002.html) | Pass | 4 / 4 | CF |  |  |
+| [`presentation-markup/mrow/spacing.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/spacing.html) | Pass | 12 / 12 | CS |  |  |
 | [`presentation-markup/mrow/stretch-along-block-axis-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/stretch-along-block-axis-001.html) | Pass | 5 / 5 | C |  |  |
-| [`presentation-markup/operators/character-level-mirroring.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/character-level-mirroring.html) | Pass | 3 / 3 | C F S |  |  |
+| [`presentation-markup/operators/character-level-mirroring.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/character-level-mirroring.html) | Pass | 3 / 3 | CFS |  |  |
 | [`presentation-markup/operators/display-operator-min-height-default-font.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/display-operator-min-height-default-font.html) | Pass | 1 / 1 | S |  |  |
-| [`presentation-markup/operators/display-operator-min-height-no-workaround.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/display-operator-min-height-no-workaround.html) | Pass | 1 / 1 | C F S |  |  |
+| [`presentation-markup/operators/display-operator-min-height-no-workaround.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/display-operator-min-height-no-workaround.html) | Pass | 1 / 1 | CFS |  |  |
 | [`presentation-markup/operators/embellished-operator-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-operator-001.html) | Pass | 40 / 40 | C |  |  |
 | [`presentation-markup/operators/embellished-operator-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-operator-002.html) | Pass | 32 / 32 | C |  |  |
 | [`presentation-markup/operators/embellished-operator-003.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-operator-003.html) | Pass | 14 / 14 | C |  |  |
-| [`presentation-markup/operators/embellished-operator-004.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-operator-004.html) | Pass | 10 / 10 | C S |  |  |
+| [`presentation-markup/operators/embellished-operator-004.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-operator-004.html) | Pass | 10 / 10 | CS |  |  |
 | [`presentation-markup/operators/embellished-operator-dynamic-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-operator-dynamic-002.html) | Pass | 8 / 8 | C |  |  |
-| [`presentation-markup/operators/largeop-hit-testing.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/largeop-hit-testing.html) | Pass | 1 / 1 | C F S |  |  |
+| [`presentation-markup/operators/largeop-hit-testing.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/largeop-hit-testing.html) | Pass | 1 / 1 | CFS |  |  |
 | [`presentation-markup/operators/mo-axis-height-1.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-axis-height-1.html) | Pass | 9 / 9 | C |  |  |
-| [`presentation-markup/operators/mo-font-relative-lengths-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-font-relative-lengths-001.html) | Pass | 4 / 4 | C S |  |  |
+| [`presentation-markup/operators/mo-font-relative-lengths-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-font-relative-lengths-001.html) | Pass | 4 / 4 | CS |  |  |
 | [`presentation-markup/operators/mo-lspace-rspace-5.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace-5.html) | Pass | 48 / 48 | C |  |  |
-| [`presentation-markup/operators/mo-lspace-rspace-with-positive-scriptlevel.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace-with-positive-scriptlevel.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-minsize-maxsize-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-minsize-maxsize-001.html) | Pass | 6 / 6 | C S |  |  |
-| [`presentation-markup/operators/mo-no-vertical-adjustment-for-basic-binary-operators.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-no-vertical-adjustment-for-basic-binary-operators.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-stretch-properties-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-stretch-properties-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/operators/mo-stretch-properties-dynamic-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-stretch-properties-dynamic-001.html) | Pass | 5 / 5 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-combining-default.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-combining-default.html) | Pass | 2 / 2 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-combining.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-combining.html) | Pass | 8 / 8 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-largeop-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-largeop-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-largeop-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-largeop-002.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-largeop-003.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-largeop-003.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-largeop-004.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-largeop-004.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-largeop-005.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-largeop-005.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-largeop-006.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-largeop-006.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-movablelimits-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-movablelimits-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-movablelimits-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-movablelimits-002.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-movablelimits-003.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-movablelimits-003.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-movablelimits-004.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-movablelimits-004.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-movablelimits-005.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-movablelimits-005.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-movablelimits-006.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-movablelimits-006.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-multi-char.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-multi-char.html) | Pass | 20 / 20 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-spacing-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-spacing-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-002.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-spacing-003.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-003.html) | Fail | 3 / 4 | C F S | TEST BUG | `support/operator-dictionary.json` gives the infix `/` an lspace and an rspace of 4/18em; the operator dictionary of MathML Core puts it in the category K (0) since https://github.com/w3c/mathml-core/issues/260 (https://w3c.github.io/mathml-core/#operator-dictionary); the browsers pass because they still use the former dictionary (4/18em) |
-| [`presentation-markup/operators/operator-dictionary-spacing-004.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-004.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-spacing-005.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-005.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-spacing-006.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-006.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-stretchy-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-stretchy-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-stretchy-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-stretchy-002.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-stretchy-003.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-stretchy-003.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-stretchy-004.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-stretchy-004.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-stretchy-005.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-stretchy-005.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-stretchy-006.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-stretchy-006.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-symmetric-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-symmetric-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-symmetric-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-symmetric-002.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-symmetric-003.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-symmetric-003.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-symmetric-004.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-symmetric-004.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-symmetric-005.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-symmetric-005.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-symmetric-006.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-symmetric-006.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/operators/size-and-position-of-stretchy-fences-with-default-font-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/size-and-position-of-stretchy-fences-with-default-font-001.html) | Fail | 1 / 2 | C F | TEST BUG | the result depends on the default math font: with the bundled STIX Two Math, the inner fences around `x + y` (the descender of `y`, stretched symmetrically around the math axis) need a size variant, the ones around `x` do not; Chrome and Firefox pass because the wpt.fyi Linux runners have no font with a MATH table (no size variants), while Safari, whose macOS has STIX Two Math, fails like the library |
-| [`presentation-markup/operators/stretchy-largeop-with-default-font-1.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/stretchy-largeop-with-default-font-1.html) | Pass | 1 / 1 | F S |  |  |
+| [`presentation-markup/operators/mo-lspace-rspace-with-positive-scriptlevel.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace-with-positive-scriptlevel.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-minsize-maxsize-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-minsize-maxsize-001.html) | Pass | 6 / 6 | CS |  |  |
+| [`presentation-markup/operators/mo-no-vertical-adjustment-for-basic-binary-operators.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-no-vertical-adjustment-for-basic-binary-operators.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-stretch-properties-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-stretch-properties-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/operators/mo-stretch-properties-dynamic-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-stretch-properties-dynamic-001.html) | Pass | 5 / 5 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-combining-default.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-combining-default.html) | Pass | 2 / 2 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-combining.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-combining.html) | Pass | 8 / 8 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-largeop-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-largeop-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-largeop-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-largeop-002.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-largeop-003.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-largeop-003.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-largeop-004.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-largeop-004.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-largeop-005.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-largeop-005.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-largeop-006.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-largeop-006.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-movablelimits-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-movablelimits-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-movablelimits-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-movablelimits-002.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-movablelimits-003.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-movablelimits-003.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-movablelimits-004.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-movablelimits-004.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-movablelimits-005.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-movablelimits-005.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-movablelimits-006.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-movablelimits-006.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-multi-char.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-multi-char.html) | Pass | 20 / 20 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-spacing-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-spacing-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-002.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-spacing-003.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-003.html) | Fail | 3 / 4 | CFS | TEST BUG | `support/operator-dictionary.json` gives the infix `/` an lspace and an rspace of 4/18em; the operator dictionary of MathML Core puts it in the category K (0) since https://github.com/w3c/mathml-core/issues/260 (https://w3c.github.io/mathml-core/#operator-dictionary); the browsers pass because they still use the former dictionary (4/18em) |
+| [`presentation-markup/operators/operator-dictionary-spacing-004.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-004.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-spacing-005.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-005.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-spacing-006.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-006.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-stretchy-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-stretchy-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-stretchy-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-stretchy-002.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-stretchy-003.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-stretchy-003.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-stretchy-004.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-stretchy-004.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-stretchy-005.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-stretchy-005.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-stretchy-006.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-stretchy-006.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-symmetric-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-symmetric-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-symmetric-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-symmetric-002.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-symmetric-003.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-symmetric-003.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-symmetric-004.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-symmetric-004.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-symmetric-005.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-symmetric-005.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-symmetric-006.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-symmetric-006.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/operators/size-and-position-of-stretchy-fences-with-default-font-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/size-and-position-of-stretchy-fences-with-default-font-001.html) | Fail | 1 / 2 | CF | TEST BUG | the result depends on the default math font: with the bundled STIX Two Math, the inner fences around `x + y` (the descender of `y`, stretched symmetrically around the math axis) need a size variant, the ones around `x` do not; Chrome and Firefox pass because the wpt.fyi Linux runners have no font with a MATH table (no size variants), while Safari, whose macOS has STIX Two Math, fails like the library |
+| [`presentation-markup/operators/stretchy-largeop-with-default-font-1.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/stretchy-largeop-with-default-font-1.html) | Pass | 1 / 1 | FS |  |  |
 | [`presentation-markup/operators/stretchy-largeop-with-default-font-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/stretchy-largeop-with-default-font-2.html) | Fail | 0 / 1 | F | TEST BUG | the test expects every large operator to be wider in display style than in text style; MathML Core only requires the display glyph to be stretched in the block direction to `DisplayOperatorMinHeight` (https://w3c.github.io/mathml-core/#layout-of-operators), so the width depends on the default math font: in the bundled STIX Two Math, the size variants of U+2AFC are taller (up to 1404 units) but all have the advance of the base glyph (665 units). Firefox passes because, when its math font has no variant tall enough for a large operator in display style (or no MATH table), its non-standard fallback scales the base glyph by √2 in both directions (`kLargeOpFactor` in `nsMathMLChar.cpp`); Chrome and Safari fail |
-| [`presentation-markup/operators/stretchy-largeop-with-default-font-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/stretchy-largeop-with-default-font-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/symmetric-largeop.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/symmetric-largeop.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/radicals/glyph-level-mirroring.html`](https://wpt.fyi/results/mathml/presentation-markup/radicals/glyph-level-mirroring.html) | Pass | 2 / 2 | C F |  |  |
-| [`presentation-markup/radicals/root-parameters-1.html`](https://wpt.fyi/results/mathml/presentation-markup/radicals/root-parameters-1.html) | Pass | 7 / 7 | C F S |  |  |
-| [`presentation-markup/radicals/root-parameters-2.html`](https://wpt.fyi/results/mathml/presentation-markup/radicals/root-parameters-2.html) | Pass | 2 / 2 | C F S |  |  |
-| [`presentation-markup/scripts/cramped-001.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/cramped-001.html) | Pass | 15 / 15 | C F S |  |  |
-| [`presentation-markup/scripts/empty-underover.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/empty-underover.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/scripts-rendering-from-in-flow.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/scripts-rendering-from-in-flow.html) | Pass | 7 / 7 | C S |  |  |
-| [`presentation-markup/scripts/subsup-1.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-1.html) | Pass | 5 / 5 | C F S |  |  |
-| [`presentation-markup/scripts/subsup-2.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-2.html) | Pass | 6 / 6 | F S |  |  |
+| [`presentation-markup/operators/stretchy-largeop-with-default-font-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/stretchy-largeop-with-default-font-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/symmetric-largeop.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/symmetric-largeop.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/radicals/glyph-level-mirroring.html`](https://wpt.fyi/results/mathml/presentation-markup/radicals/glyph-level-mirroring.html) | Pass | 2 / 2 | CF |  |  |
+| [`presentation-markup/radicals/root-parameters-1.html`](https://wpt.fyi/results/mathml/presentation-markup/radicals/root-parameters-1.html) | Pass | 7 / 7 | CFS |  |  |
+| [`presentation-markup/radicals/root-parameters-2.html`](https://wpt.fyi/results/mathml/presentation-markup/radicals/root-parameters-2.html) | Pass | 2 / 2 | CFS |  |  |
+| [`presentation-markup/scripts/cramped-001.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/cramped-001.html) | Pass | 15 / 15 | CFS |  |  |
+| [`presentation-markup/scripts/empty-underover.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/empty-underover.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/scripts-rendering-from-in-flow.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/scripts-rendering-from-in-flow.html) | Pass | 7 / 7 | CS |  |  |
+| [`presentation-markup/scripts/subsup-1.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-1.html) | Pass | 5 / 5 | CFS |  |  |
+| [`presentation-markup/scripts/subsup-2.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-2.html) | Pass | 6 / 6 | FS |  |  |
 | [`presentation-markup/scripts/subsup-3.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-3.html) | Pass | 5 / 5 | F |  |  |
-| [`presentation-markup/scripts/subsup-4.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-4.html) | Pass | 2 / 2 | C F S |  |  |
-| [`presentation-markup/scripts/subsup-5.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-5.html) | Pass | 3 / 3 | C F S |  |  |
-| [`presentation-markup/scripts/subsup-6-rtl.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-6-rtl.html) | Pass | 5 / 5 | C F S |  |  |
-| [`presentation-markup/scripts/subsup-6.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-6.html) | Pass | 5 / 5 | C F S |  |  |
-| [`presentation-markup/scripts/subsup-parameters-1.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-parameters-1.html) | Pass | 10 / 10 | C F S |  |  |
+| [`presentation-markup/scripts/subsup-4.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-4.html) | Pass | 2 / 2 | CFS |  |  |
+| [`presentation-markup/scripts/subsup-5.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-5.html) | Pass | 3 / 3 | CFS |  |  |
+| [`presentation-markup/scripts/subsup-6-rtl.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-6-rtl.html) | Pass | 5 / 5 | CFS |  |  |
+| [`presentation-markup/scripts/subsup-6.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-6.html) | Pass | 5 / 5 | CFS |  |  |
+| [`presentation-markup/scripts/subsup-parameters-1.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-parameters-1.html) | Pass | 10 / 10 | CFS |  |  |
 | [`presentation-markup/scripts/subsup-parameters-2.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-parameters-2.html) | Pass | 3 / 3 | C |  |  |
-| [`presentation-markup/scripts/underover-1.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-1.html) | Pass | 5 / 5 | C F S |  |  |
-| [`presentation-markup/scripts/underover-parameters-1.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-parameters-1.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/scripts/underover-parameters-2.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-parameters-2.html) | Pass | 4 / 4 | C S |  |  |
-| [`presentation-markup/scripts/underover-parameters-3.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-parameters-3.html) | Pass | 8 / 8 | C S |  |  |
-| [`presentation-markup/scripts/underover-parameters-and-embellished-operator-1.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-parameters-and-embellished-operator-1.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/scripts/underover-parameters-and-embellished-operator-2.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-parameters-and-embellished-operator-2.html) | Pass | 4 / 4 | C S |  |  |
-| [`presentation-markup/spaces/mspace-width-height-001.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/mspace-width-height-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`presentation-markup/spaces/space-1.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/space-1.html) | Pass | 9 / 9 | C F S |  |  |
+| [`presentation-markup/scripts/underover-1.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-1.html) | Pass | 5 / 5 | CFS |  |  |
+| [`presentation-markup/scripts/underover-parameters-1.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-parameters-1.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/scripts/underover-parameters-2.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-parameters-2.html) | Pass | 4 / 4 | CS |  |  |
+| [`presentation-markup/scripts/underover-parameters-3.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-parameters-3.html) | Pass | 8 / 8 | CS |  |  |
+| [`presentation-markup/scripts/underover-parameters-and-embellished-operator-1.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-parameters-and-embellished-operator-1.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/scripts/underover-parameters-and-embellished-operator-2.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-parameters-and-embellished-operator-2.html) | Pass | 4 / 4 | CS |  |  |
+| [`presentation-markup/spaces/mspace-width-height-001.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/mspace-width-height-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`presentation-markup/spaces/space-1.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/space-1.html) | Pass | 9 / 9 | CFS |  |  |
 | [`presentation-markup/spaces/space-like-001.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/space-like-001.html) | Pass | 14 / 14 | C |  |  |
-| [`presentation-markup/spaces/space-like-002.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/space-like-002.html) | Pass | 6 / 6 | C F |  |  |
-| [`presentation-markup/spaces/space-like-003.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/space-like-003.html) | Pass | 15 / 15 | C F S |  |  |
+| [`presentation-markup/spaces/space-like-002.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/space-like-002.html) | Pass | 6 / 6 | CF |  |  |
+| [`presentation-markup/spaces/space-like-003.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/space-like-003.html) | Pass | 15 / 15 | CFS |  |  |
 | [`presentation-markup/spaces/space-like-004.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/space-like-004.html) | Pass | 4 / 4 | C |  |  |
-| [`presentation-markup/tables/dynamic-table-001.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-table-001.html) | Pass | 9 / 9 | C F S |  |  |
-| [`presentation-markup/tables/table-001.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/table-001.html) | Pass | 6 / 6 | C F S |  |  |
-| [`presentation-markup/tables/table-002.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/table-002.html) | Pass | 2 / 2 | C F |  |  |
-| [`presentation-markup/tables/table-003.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/table-003.html) | Pass | 2 / 2 | C F |  |  |
-| [`presentation-markup/tables/table-axis-height.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/table-axis-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/tables/table-cell-mrow-layout.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/table-cell-mrow-layout.html) | Pass | 2 / 2 | C F S |  |  |
+| [`presentation-markup/tables/dynamic-table-001.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-table-001.html) | Pass | 9 / 9 | CFS |  |  |
+| [`presentation-markup/tables/table-001.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/table-001.html) | Pass | 6 / 6 | CFS |  |  |
+| [`presentation-markup/tables/table-002.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/table-002.html) | Pass | 2 / 2 | CF |  |  |
+| [`presentation-markup/tables/table-003.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/table-003.html) | Pass | 2 / 2 | CF |  |  |
+| [`presentation-markup/tables/table-axis-height.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/table-axis-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/tables/table-cell-mrow-layout.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/table-cell-mrow-layout.html) | Pass | 2 / 2 | CFS |  |  |
 | [`presentation-markup/tables/table-default-styles-001.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/table-default-styles-001.html) | Pass | 10 / 10 | S |  |  |
-| [`presentation-markup/tokens/mtext-non-text-child-ink-overflow.html`](https://wpt.fyi/results/mathml/presentation-markup/tokens/mtext-non-text-child-ink-overflow.html) | Pass | 5 / 5 | C F S |  |  |
-| [`presentation-markup/tokens/tokens-rendering-from-in-flow.html`](https://wpt.fyi/results/mathml/presentation-markup/tokens/tokens-rendering-from-in-flow.html) | Pass | 5 / 5 | C S |  |  |
+| [`presentation-markup/tokens/mtext-non-text-child-ink-overflow.html`](https://wpt.fyi/results/mathml/presentation-markup/tokens/mtext-non-text-child-ink-overflow.html) | Pass | 5 / 5 | CFS |  |  |
+| [`presentation-markup/tokens/tokens-rendering-from-in-flow.html`](https://wpt.fyi/results/mathml/presentation-markup/tokens/tokens-rendering-from-in-flow.html) | Pass | 5 / 5 | CS |  |  |
 | [`relations/css-styling/animated-display-mtd.html`](https://wpt.fyi/results/mathml/relations/css-styling/animated-display-mtd.html) | Pass | 6 / 6 | C |  |  |
-| [`relations/css-styling/attribute-mapping-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/attribute-mapping-001.html) | Pass | 165 / 165 | C F |  |  |
-| [`relations/css-styling/attribute-mapping-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/attribute-mapping-002.html) | Pass | 132 / 132 | C F |  |  |
-| [`relations/css-styling/default-font-family.html`](https://wpt.fyi/results/mathml/relations/css-styling/default-font-family.html) | Pass | 2 / 2 | C F S |  |  |
-| [`relations/css-styling/default-properties-on-semantics-and-maction.html`](https://wpt.fyi/results/mathml/relations/css-styling/default-properties-on-semantics-and-maction.html) | Pass | 2 / 2 | C F |  |  |
-| [`relations/css-styling/default-properties-on-the-math-root.html`](https://wpt.fyi/results/mathml/relations/css-styling/default-properties-on-the-math-root.html) | Pass | 8 / 8 | C F S |  |  |
+| [`relations/css-styling/attribute-mapping-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/attribute-mapping-001.html) | Pass | 165 / 165 | CF |  |  |
+| [`relations/css-styling/attribute-mapping-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/attribute-mapping-002.html) | Pass | 132 / 132 | CF |  |  |
+| [`relations/css-styling/default-font-family.html`](https://wpt.fyi/results/mathml/relations/css-styling/default-font-family.html) | Pass | 2 / 2 | CFS |  |  |
+| [`relations/css-styling/default-properties-on-semantics-and-maction.html`](https://wpt.fyi/results/mathml/relations/css-styling/default-properties-on-semantics-and-maction.html) | Pass | 2 / 2 | CF |  |  |
+| [`relations/css-styling/default-properties-on-the-math-root.html`](https://wpt.fyi/results/mathml/relations/css-styling/default-properties-on-the-math-root.html) | Pass | 8 / 8 | CFS |  |  |
 | [`relations/css-styling/display-2.html`](https://wpt.fyi/results/mathml/relations/css-styling/display-2.html) | Fail | 15 / 17 | none | NOT IMPLEMENTED | the math layout of an `mrow` whose children are `display: inline-block` boxes in a multi-column container: the browsers lay them out as the `div` of the reference (they wrap in the columns) |
-| [`relations/css-styling/display-contents.html`](https://wpt.fyi/results/mathml/relations/css-styling/display-contents.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relations/css-styling/display-contents.html`](https://wpt.fyi/results/mathml/relations/css-styling/display-contents.html) | Pass | 1 / 1 | CFS |  |  |
 | [`relations/css-styling/display-with-overflow-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/display-with-overflow-002.html) | Pass | 2 / 2 | C |  |  |
-| [`relations/css-styling/displaystyle-1.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-1.html) | Pass | 36 / 36 | C F S |  |  |
-| [`relations/css-styling/displaystyle-2.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-2.html) | Pass | 27 / 27 | C F S |  |  |
-| [`relations/css-styling/displaystyle-3.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-3.html) | Pass | 6 / 6 | C F S |  |  |
+| [`relations/css-styling/displaystyle-1.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-1.html) | Pass | 36 / 36 | CFS |  |  |
+| [`relations/css-styling/displaystyle-2.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-2.html) | Pass | 27 / 27 | CFS |  |  |
+| [`relations/css-styling/displaystyle-3.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-3.html) | Pass | 6 / 6 | CFS |  |  |
 | [`relations/css-styling/floats/not-floating-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/floats/not-floating-001.html) | Pass | 24 / 24 | C |  |  |
-| [`relations/css-styling/ignored-properties-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/ignored-properties-001.html) | Pass | 260 / 260 | C F |  |  |
-| [`relations/css-styling/lengths-2.html`](https://wpt.fyi/results/mathml/relations/css-styling/lengths-2.html) | Pass | 6 / 6 | C F |  |  |
+| [`relations/css-styling/ignored-properties-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/ignored-properties-001.html) | Pass | 260 / 260 | CF |  |  |
+| [`relations/css-styling/lengths-2.html`](https://wpt.fyi/results/mathml/relations/css-styling/lengths-2.html) | Pass | 6 / 6 | CF |  |  |
 | [`relations/css-styling/lengths-vi-vb-units.html`](https://wpt.fyi/results/mathml/relations/css-styling/lengths-vi-vb-units.html) | Fail | 1 / 2 | none | TEST BUG | the test expects the `vi`/`vb` of the `width` attribute of an `mspace` to follow the writing mode of the root element (`vertical-rl`), but they resolve against the writing mode of the element itself (https://drafts.csswg.org/css-values-4/#viewport-relative-lengths, WPT `css/css-values/viewport-units-writing-mode.html`: "The writing-mode of the document element does not matter"), which MathML Core forces to `horizontal-tb` on every MathML element (https://w3c.github.io/mathml-core/#user-agent-stylesheet, WPT `mathml/relations/css-styling/writing-mode/force-horizontal-tb.html`): `vi` is the width and `vb` the height of the viewport in both cases |
 | [`relations/css-styling/mathvariant-auto-selection.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathvariant-auto-selection.html) | Pass | 112 / 112 | C |  |  |
-| [`relations/css-styling/min-max-width-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/min-max-width-001.html) | Pass | 6 / 6 | C S |  |  |
+| [`relations/css-styling/min-max-width-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/min-max-width-001.html) | Pass | 6 / 6 | CS |  |  |
 | [`relations/css-styling/min-max-width-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/min-max-width-002.html) | Pass | 128 / 128 | C |  |  |
-| [`relations/css-styling/multi-column-layout.html`](https://wpt.fyi/results/mathml/relations/css-styling/multi-column-layout.html) | Pass | 2 / 2 | C F S |  |  |
-| [`relations/css-styling/not-participating-to-parent-layout.html`](https://wpt.fyi/results/mathml/relations/css-styling/not-participating-to-parent-layout.html) | Pass | 166 / 166 | C S |  |  |
-| [`relations/css-styling/out-of-flow/absolutely-positioned-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/out-of-flow/absolutely-positioned-002.html) | Pass | 26 / 26 | C S |  |  |
+| [`relations/css-styling/multi-column-layout.html`](https://wpt.fyi/results/mathml/relations/css-styling/multi-column-layout.html) | Pass | 2 / 2 | CFS |  |  |
+| [`relations/css-styling/not-participating-to-parent-layout.html`](https://wpt.fyi/results/mathml/relations/css-styling/not-participating-to-parent-layout.html) | Pass | 166 / 166 | CS |  |  |
+| [`relations/css-styling/out-of-flow/absolutely-positioned-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/out-of-flow/absolutely-positioned-002.html) | Pass | 26 / 26 | CS |  |  |
 | [`relations/css-styling/out-of-flow/absolutely-positioned-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/out-of-flow/absolutely-positioned-003.html) | Pass | 40 / 40 | C |  |  |
 | [`relations/css-styling/out-of-flow/absolutely-positioned-004.html`](https://wpt.fyi/results/mathml/relations/css-styling/out-of-flow/absolutely-positioned-004.html) | Fail | 272 / 296 | C | TEST RUNNER | 24 of 296 subtests: the bundled fonts of the runner for `sans-serif` (Arimo), `serif` and `monospace` have no glyph for U+221A, and MathML Core takes the radical glyph from the first available font only (https://w3c.github.io/mathml-core/#radical-symbol): with `math { font: 20px/1 sans-serif }`, `msqrt` and `mroot` have no radical symbol, so `MathMLFeatureDetection.has_msqrt()` (an `msqrt` wider than an `mrow` by 5px) returns false and the `mroot` and `msqrt` subtests fail their `is supported` assertion |
 | [`relations/css-styling/out-of-flow/all-mathml-containers.html`](https://wpt.fyi/results/mathml/relations/css-styling/out-of-flow/all-mathml-containers.html) | Pass | 50 / 50 | C |  |  |
-| [`relations/css-styling/overflow/computed-value-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/overflow/computed-value-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/css-styling/padding-border-margin/border-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/border-001.html) | Pass | 6 / 6 | C F S |  |  |
-| [`relations/css-styling/padding-border-margin/border-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/border-002.html) | Pass | 51 / 51 | C F S |  |  |
-| [`relations/css-styling/padding-border-margin/margin-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/margin-001.html) | Pass | 6 / 6 | C F S |  |  |
-| [`relations/css-styling/padding-border-margin/margin-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/margin-002.html) | Pass | 76 / 76 | C S |  |  |
-| [`relations/css-styling/padding-border-margin/margin-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/margin-003.html) | Pass | 17 / 17 | C F S |  |  |
-| [`relations/css-styling/padding-border-margin/padding-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-001.html) | Pass | 6 / 6 | C F S |  |  |
-| [`relations/css-styling/padding-border-margin/padding-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-002.html) | Pass | 51 / 51 | C F S |  |  |
+| [`relations/css-styling/overflow/computed-value-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/overflow/computed-value-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/css-styling/padding-border-margin/border-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/border-001.html) | Pass | 6 / 6 | CFS |  |  |
+| [`relations/css-styling/padding-border-margin/border-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/border-002.html) | Pass | 51 / 51 | CFS |  |  |
+| [`relations/css-styling/padding-border-margin/margin-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/margin-001.html) | Pass | 6 / 6 | CFS |  |  |
+| [`relations/css-styling/padding-border-margin/margin-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/margin-002.html) | Pass | 76 / 76 | CS |  |  |
+| [`relations/css-styling/padding-border-margin/margin-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/margin-003.html) | Pass | 17 / 17 | CFS |  |  |
+| [`relations/css-styling/padding-border-margin/padding-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-001.html) | Pass | 6 / 6 | CFS |  |  |
+| [`relations/css-styling/padding-border-margin/padding-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-002.html) | Pass | 51 / 51 | CFS |  |  |
 | [`relations/css-styling/padding-border-margin/padding-border-block-math-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-block-math-001.html) | Pass | 8 / 8 | F |  |  |
-| [`relations/css-styling/padding-border-margin/padding-border-mpadded-baseline.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-mpadded-baseline.html) | Pass | 3 / 3 | C F S |  |  |
-| [`relations/css-styling/parsing/math-depth-computed.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-depth-computed.html) | Pass | 5 / 5 | C F S |  |  |
-| [`relations/css-styling/parsing/math-depth-invalid.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-depth-invalid.html) | Pass | 10 / 10 | C F S |  |  |
-| [`relations/css-styling/parsing/math-depth-valid.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-depth-valid.html) | Pass | 5 / 5 | C F S |  |  |
-| [`relations/css-styling/parsing/math-shift-computed.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-shift-computed.html) | Pass | 2 / 2 | C F S |  |  |
-| [`relations/css-styling/parsing/math-shift-invalid.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-shift-invalid.html) | Pass | 3 / 3 | C F S |  |  |
-| [`relations/css-styling/parsing/math-shift-valid.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-shift-valid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`relations/css-styling/parsing/math-style-computed.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-style-computed.html) | Pass | 2 / 2 | C F S |  |  |
-| [`relations/css-styling/parsing/math-style-invalid.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-style-invalid.html) | Pass | 3 / 3 | C F S |  |  |
-| [`relations/css-styling/parsing/math-style-valid.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-style-valid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`relations/css-styling/scriptlevel-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/scriptlevel-001.html) | Pass | 16 / 16 | C S |  |  |
-| [`relations/css-styling/width-height-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/width-height-001.html) | Pass | 103 / 103 | C F S |  |  |
-| [`relations/css-styling/width-height-004.html`](https://wpt.fyi/results/mathml/relations/css-styling/width-height-004.html) | Pass | 20 / 20 | C F S |  |  |
-| [`relations/css-styling/width-height-005.html`](https://wpt.fyi/results/mathml/relations/css-styling/width-height-005.html) | Pass | 40 / 40 | C F S |  |  |
-| [`relations/css-styling/width-height-006.html`](https://wpt.fyi/results/mathml/relations/css-styling/width-height-006.html) | Pass | 26 / 26 | C F S |  |  |
-| [`relations/css-styling/writing-mode/force-horizontal-tb.html`](https://wpt.fyi/results/mathml/relations/css-styling/writing-mode/force-horizontal-tb.html) | Pass | 68 / 68 | C F S |  |  |
-| [`relations/css-styling/writing-mode/writing-mode-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/writing-mode/writing-mode-001.html) | Pass | 2 / 2 | C F S |  |  |
+| [`relations/css-styling/padding-border-margin/padding-border-mpadded-baseline.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-mpadded-baseline.html) | Pass | 3 / 3 | CFS |  |  |
+| [`relations/css-styling/parsing/math-depth-computed.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-depth-computed.html) | Pass | 5 / 5 | CFS |  |  |
+| [`relations/css-styling/parsing/math-depth-invalid.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-depth-invalid.html) | Pass | 10 / 10 | CFS |  |  |
+| [`relations/css-styling/parsing/math-depth-valid.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-depth-valid.html) | Pass | 5 / 5 | CFS |  |  |
+| [`relations/css-styling/parsing/math-shift-computed.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-shift-computed.html) | Pass | 2 / 2 | CFS |  |  |
+| [`relations/css-styling/parsing/math-shift-invalid.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-shift-invalid.html) | Pass | 3 / 3 | CFS |  |  |
+| [`relations/css-styling/parsing/math-shift-valid.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-shift-valid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`relations/css-styling/parsing/math-style-computed.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-style-computed.html) | Pass | 2 / 2 | CFS |  |  |
+| [`relations/css-styling/parsing/math-style-invalid.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-style-invalid.html) | Pass | 3 / 3 | CFS |  |  |
+| [`relations/css-styling/parsing/math-style-valid.html`](https://wpt.fyi/results/mathml/relations/css-styling/parsing/math-style-valid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`relations/css-styling/scriptlevel-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/scriptlevel-001.html) | Pass | 16 / 16 | CS |  |  |
+| [`relations/css-styling/width-height-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/width-height-001.html) | Pass | 103 / 103 | CFS |  |  |
+| [`relations/css-styling/width-height-004.html`](https://wpt.fyi/results/mathml/relations/css-styling/width-height-004.html) | Pass | 20 / 20 | CFS |  |  |
+| [`relations/css-styling/width-height-005.html`](https://wpt.fyi/results/mathml/relations/css-styling/width-height-005.html) | Pass | 40 / 40 | CFS |  |  |
+| [`relations/css-styling/width-height-006.html`](https://wpt.fyi/results/mathml/relations/css-styling/width-height-006.html) | Pass | 26 / 26 | CFS |  |  |
+| [`relations/css-styling/writing-mode/force-horizontal-tb.html`](https://wpt.fyi/results/mathml/relations/css-styling/writing-mode/force-horizontal-tb.html) | Pass | 68 / 68 | CFS |  |  |
+| [`relations/css-styling/writing-mode/writing-mode-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/writing-mode/writing-mode-001.html) | Pass | 2 / 2 | CFS |  |  |
 | [`relations/css-styling/writing-mode/writing-mode-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/writing-mode/writing-mode-002.html) | Pass | 30 / 30 | C |  |  |
-| [`relations/html5-tree/a-hreflang-getter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-hreflang-getter.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/a-hreflang-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-hreflang-setter.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/a-keydown-enter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-keydown-enter.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relations/html5-tree/a-hreflang-getter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-hreflang-getter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/a-hreflang-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-hreflang-setter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/a-keydown-enter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-keydown-enter.html) | Pass | 1 / 1 | CFS |  |  |
 | [`relations/html5-tree/a-ping.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-ping.html) | Fail | 2 / 3 | C | NOT IMPLEMENTED | the `ping` IDL attribute of `MathMLAnchorElement`, which is not in its interface in MathML Core (https://w3c.github.io/mathml-core/#the-a-element, proposed in w3c/mathml-core#325); the pings of the `ping` content attribute are sent |
-| [`relations/html5-tree/a-referrerpolicy-getter-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-referrerpolicy-getter-setter.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the `referrerPolicy` IDL attribute of `MathMLAnchorElement`, which is not in its interface in MathML Core (https://w3c.github.io/mathml-core/#the-a-element, proposed in w3c/mathml-core#325) |
-| [`relations/html5-tree/a-rel-getter-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-rel-getter-setter.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the `rel`/`relList` IDL attributes of `MathMLAnchorElement`, which are not in its interface in MathML Core (https://w3c.github.io/mathml-core/#the-a-element, proposed in w3c/mathml-core#325) |
-| [`relations/html5-tree/a-rel-policy.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-rel-policy.html) | Pass | 8 / 8 | C F S |  |  |
-| [`relations/html5-tree/a-type-getter-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-type-getter-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/a-type-getter-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-type-getter-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/a-type-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-type-setter.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/anchor-hyperlinkutils-getter-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/anchor-hyperlinkutils-getter-setter.html) | Pass | 15 / 15 | C F S |  |  |
-| [`relations/html5-tree/anchor-hyperlinkutils-getter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/anchor-hyperlinkutils-getter.html) | Pass | 10 / 10 | C F S |  |  |
-| [`relations/html5-tree/anchor-visited-privacy.html`](https://wpt.fyi/results/mathml/relations/html5-tree/anchor-visited-privacy.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/attribute-overflow.html`](https://wpt.fyi/results/mathml/relations/html5-tree/attribute-overflow.html) | Pass | 3 / 3 | C F S |  |  |
-| [`relations/html5-tree/attributeStyleMap-getter-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/attributeStyleMap-getter-setter.html) | Pass | 32 / 32 | C F S |  |  |
-| [`relations/html5-tree/attributeStyleMap-getter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/attributeStyleMap-getter.html) | Pass | 32 / 32 | C F S |  |  |
-| [`relations/html5-tree/autofocus-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/autofocus-001.html) | Pass | 1 / 1 | F S |  |  |
-| [`relations/html5-tree/autofocus-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/autofocus-002.html) | Pass | 1 / 1 | F S |  |  |
-| [`relations/html5-tree/autofocus-003.html`](https://wpt.fyi/results/mathml/relations/html5-tree/autofocus-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/autofocus-004.html`](https://wpt.fyi/results/mathml/relations/html5-tree/autofocus-004.html) | Pass | 2 / 2 | F S |  |  |
-| [`relations/html5-tree/canvas-visited-privacy.html`](https://wpt.fyi/results/mathml/relations/html5-tree/canvas-visited-privacy.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/class-2.html`](https://wpt.fyi/results/mathml/relations/html5-tree/class-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/clipboard-event-handlers.html`](https://wpt.fyi/results/mathml/relations/html5-tree/clipboard-event-handlers.html) | Pass | 9 / 9 | C F S |  |  |
-| [`relations/html5-tree/content-editable.html`](https://wpt.fyi/results/mathml/relations/html5-tree/content-editable.html) | Pass | 2 / 2 | C F S |  |  |
-| [`relations/html5-tree/css-inline-style-interface.html`](https://wpt.fyi/results/mathml/relations/html5-tree/css-inline-style-interface.html) | Pass | 33 / 33 | C F S |  |  |
-| [`relations/html5-tree/display-1.html`](https://wpt.fyi/results/mathml/relations/html5-tree/display-1.html) | Pass | 11 / 11 | C F S |  |  |
-| [`relations/html5-tree/dynamic-childlist-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/dynamic-childlist-001.html) | Pass | 44 / 44 | C S |  |  |
-| [`relations/html5-tree/dynamic-childlist-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/dynamic-childlist-002.html) | Pass | 26 / 26 | C F |  |  |
-| [`relations/html5-tree/dynamic-href-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/dynamic-href-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/focus-blur-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/focus-blur-001.html) | Pass | 33 / 33 | C F S |  |  |
-| [`relations/html5-tree/href-click-003.html`](https://wpt.fyi/results/mathml/relations/html5-tree/href-click-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/href-click-004.html`](https://wpt.fyi/results/mathml/relations/html5-tree/href-click-004.html) | Pass | 28 / 28 | C F |  |  |
-| [`relations/html5-tree/href-navigation.html`](https://wpt.fyi/results/mathml/relations/html5-tree/href-navigation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/href-target-base.html`](https://wpt.fyi/results/mathml/relations/html5-tree/href-target-base.html) | Pass | 1 / 1 | F S |  |  |
-| [`relations/html5-tree/html-or-svg-or-mathml-element-interfaces.html`](https://wpt.fyi/results/mathml/relations/html5-tree/html-or-svg-or-mathml-element-interfaces.html) | Pass | 5 / 5 | C F S |  |  |
-| [`relations/html5-tree/integration-point-4.html`](https://wpt.fyi/results/mathml/relations/html5-tree/integration-point-4.html) | Pass | 2 / 2 | C F S |  |  |
-| [`relations/html5-tree/integration-point-5.html`](https://wpt.fyi/results/mathml/relations/html5-tree/integration-point-5.html) | Pass | 2 / 2 | C F S |  |  |
+| [`relations/html5-tree/a-referrerpolicy-getter-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-referrerpolicy-getter-setter.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the `referrerPolicy` IDL attribute of `MathMLAnchorElement`, which is not in its interface in MathML Core (https://w3c.github.io/mathml-core/#the-a-element, proposed in w3c/mathml-core#325) |
+| [`relations/html5-tree/a-rel-getter-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-rel-getter-setter.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the `rel`/`relList` IDL attributes of `MathMLAnchorElement`, which are not in its interface in MathML Core (https://w3c.github.io/mathml-core/#the-a-element, proposed in w3c/mathml-core#325) |
+| [`relations/html5-tree/a-rel-policy.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-rel-policy.html) | Pass | 8 / 8 | CFS |  |  |
+| [`relations/html5-tree/a-type-getter-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-type-getter-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/a-type-getter-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-type-getter-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/a-type-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-type-setter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/anchor-hyperlinkutils-getter-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/anchor-hyperlinkutils-getter-setter.html) | Pass | 15 / 15 | CFS |  |  |
+| [`relations/html5-tree/anchor-hyperlinkutils-getter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/anchor-hyperlinkutils-getter.html) | Pass | 10 / 10 | CFS |  |  |
+| [`relations/html5-tree/anchor-visited-privacy.html`](https://wpt.fyi/results/mathml/relations/html5-tree/anchor-visited-privacy.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/attribute-overflow.html`](https://wpt.fyi/results/mathml/relations/html5-tree/attribute-overflow.html) | Pass | 3 / 3 | CFS |  |  |
+| [`relations/html5-tree/attributeStyleMap-getter-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/attributeStyleMap-getter-setter.html) | Pass | 32 / 32 | CFS |  |  |
+| [`relations/html5-tree/attributeStyleMap-getter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/attributeStyleMap-getter.html) | Pass | 32 / 32 | CFS |  |  |
+| [`relations/html5-tree/autofocus-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/autofocus-001.html) | Pass | 1 / 1 | FS |  |  |
+| [`relations/html5-tree/autofocus-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/autofocus-002.html) | Pass | 1 / 1 | FS |  |  |
+| [`relations/html5-tree/autofocus-003.html`](https://wpt.fyi/results/mathml/relations/html5-tree/autofocus-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/autofocus-004.html`](https://wpt.fyi/results/mathml/relations/html5-tree/autofocus-004.html) | Pass | 2 / 2 | FS |  |  |
+| [`relations/html5-tree/canvas-visited-privacy.html`](https://wpt.fyi/results/mathml/relations/html5-tree/canvas-visited-privacy.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/class-2.html`](https://wpt.fyi/results/mathml/relations/html5-tree/class-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/clipboard-event-handlers.html`](https://wpt.fyi/results/mathml/relations/html5-tree/clipboard-event-handlers.html) | Pass | 9 / 9 | CFS |  |  |
+| [`relations/html5-tree/content-editable.html`](https://wpt.fyi/results/mathml/relations/html5-tree/content-editable.html) | Pass | 2 / 2 | CFS |  |  |
+| [`relations/html5-tree/css-inline-style-interface.html`](https://wpt.fyi/results/mathml/relations/html5-tree/css-inline-style-interface.html) | Pass | 33 / 33 | CFS |  |  |
+| [`relations/html5-tree/display-1.html`](https://wpt.fyi/results/mathml/relations/html5-tree/display-1.html) | Pass | 11 / 11 | CFS |  |  |
+| [`relations/html5-tree/dynamic-childlist-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/dynamic-childlist-001.html) | Pass | 44 / 44 | CS |  |  |
+| [`relations/html5-tree/dynamic-childlist-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/dynamic-childlist-002.html) | Pass | 26 / 26 | CF |  |  |
+| [`relations/html5-tree/dynamic-href-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/dynamic-href-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/focus-blur-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/focus-blur-001.html) | Pass | 33 / 33 | CFS |  |  |
+| [`relations/html5-tree/href-click-003.html`](https://wpt.fyi/results/mathml/relations/html5-tree/href-click-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/href-click-004.html`](https://wpt.fyi/results/mathml/relations/html5-tree/href-click-004.html) | Pass | 28 / 28 | CF |  |  |
+| [`relations/html5-tree/href-navigation.html`](https://wpt.fyi/results/mathml/relations/html5-tree/href-navigation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/href-target-base.html`](https://wpt.fyi/results/mathml/relations/html5-tree/href-target-base.html) | Pass | 1 / 1 | FS |  |  |
+| [`relations/html5-tree/html-or-svg-or-mathml-element-interfaces.html`](https://wpt.fyi/results/mathml/relations/html5-tree/html-or-svg-or-mathml-element-interfaces.html) | Pass | 5 / 5 | CFS |  |  |
+| [`relations/html5-tree/integration-point-4.html`](https://wpt.fyi/results/mathml/relations/html5-tree/integration-point-4.html) | Pass | 2 / 2 | CFS |  |  |
+| [`relations/html5-tree/integration-point-5.html`](https://wpt.fyi/results/mathml/relations/html5-tree/integration-point-5.html) | Pass | 2 / 2 | CFS |  |  |
 | [`relations/html5-tree/math-global-event-handlers.html`](https://wpt.fyi/results/mathml/relations/html5-tree/math-global-event-handlers.html) | Pass | 375 / 375 | F |  |  |
-| [`relations/html5-tree/style-src-attr-meta.html`](https://wpt.fyi/results/mathml/relations/html5-tree/style-src-attr-meta.html) | Pass | 288 / 288 | C F S |  |  |
-| [`relations/html5-tree/style-src-elem-meta.html`](https://wpt.fyi/results/mathml/relations/html5-tree/style-src-elem-meta.html) | Pass | 320 / 320 | C F S |  |  |
-| [`relations/html5-tree/tabindex-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/tabindex-001.html) | Pass | 64 / 64 | C F S |  |  |
-| [`relations/html5-tree/tabindex-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/tabindex-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/tabindex-003.html`](https://wpt.fyi/results/mathml/relations/html5-tree/tabindex-003.html) | Pass | 224 / 224 | C F S |  |  |
-| [`relations/html5-tree/tabindex-focus-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/tabindex-focus-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/html5-tree/unique-identifier-2.html`](https://wpt.fyi/results/mathml/relations/html5-tree/unique-identifier-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/text-and-math/basic-mathematical-alphanumeric-symbols-with-default-font.html`](https://wpt.fyi/results/mathml/relations/text-and-math/basic-mathematical-alphanumeric-symbols-with-default-font.html) | Pass | 3 / 3 | C S |  |  |
+| [`relations/html5-tree/style-src-attr-meta.html`](https://wpt.fyi/results/mathml/relations/html5-tree/style-src-attr-meta.html) | Pass | 288 / 288 | CFS |  |  |
+| [`relations/html5-tree/style-src-elem-meta.html`](https://wpt.fyi/results/mathml/relations/html5-tree/style-src-elem-meta.html) | Pass | 320 / 320 | CFS |  |  |
+| [`relations/html5-tree/tabindex-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/tabindex-001.html) | Pass | 64 / 64 | CFS |  |  |
+| [`relations/html5-tree/tabindex-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/tabindex-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/tabindex-003.html`](https://wpt.fyi/results/mathml/relations/html5-tree/tabindex-003.html) | Pass | 224 / 224 | CFS |  |  |
+| [`relations/html5-tree/tabindex-focus-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/tabindex-focus-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/html5-tree/unique-identifier-2.html`](https://wpt.fyi/results/mathml/relations/html5-tree/unique-identifier-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/text-and-math/basic-mathematical-alphanumeric-symbols-with-default-font.html`](https://wpt.fyi/results/mathml/relations/text-and-math/basic-mathematical-alphanumeric-symbols-with-default-font.html) | Pass | 3 / 3 | CS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`presentation-markup/scripts/underover-parameters-4.tentative.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-parameters-4.tentative.html) | Fail | 3 / 6 | S | TEST BUG | tentative: the overscripts are accents because of the `accent` property of the operator dictionary of MathML 3; MathML Core only uses the `accent`/`accentunder` attributes |
-| [`relations/css-styling/size-containment-001.tentative.html`](https://wpt.fyi/results/mathml/relations/css-styling/size-containment-001.tentative.html) | Pass | 44 / 44 | C S |  |  |
+| [`relations/css-styling/size-containment-001.tentative.html`](https://wpt.fyi/results/mathml/relations/css-styling/size-containment-001.tentative.html) | Pass | 44 / 44 | CS |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`presentation-markup/direction/direction-006.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/direction/direction-007.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/direction/direction-008.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-008.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/direction/direction-010.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/direction/direction-mpadded.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-mpadded.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/direction/direction-overall-002.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-overall-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/direction/direction-overall-003.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-overall-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/direction/direction-overall.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-overall.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/direction/direction-token.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-token.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-bar-001.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-bar-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-bar-002.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-bar-002.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/fractions/frac-bar-003.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-bar-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-color-001.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-color-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-color-002.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-color-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-created-dynamically-2.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-created-dynamically-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-created-dynamically-3.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-created-dynamically-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-created-dynamically-4.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-created-dynamically-4.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-created-dynamically.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-created-dynamically.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-default-padding.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-default-padding.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-invalid-2.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-invalid-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-invalid-3.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-invalid-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-invalid.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-invalid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-legacy-bevelled-attribute.tentative.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-legacy-bevelled-attribute.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-linethickness-001.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/fractions/frac-linethickness-003.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-linethickness-004.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-linethickness-005.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-linethickness-006.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-linethickness-007.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-linethickness-008.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-mrow-001.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-mrow-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/fractions/frac-numalign-denomalign-001.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-numalign-denomalign-001.html) | Pass | 1 / 1 | C F |  |  |
+| [`presentation-markup/direction/direction-006.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/direction/direction-007.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/direction/direction-008.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-008.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/direction/direction-010.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/direction/direction-mpadded.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-mpadded.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/direction/direction-overall-002.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-overall-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/direction/direction-overall-003.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-overall-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/direction/direction-overall.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-overall.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/direction/direction-token.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-token.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-bar-001.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-bar-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-bar-002.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-bar-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/fractions/frac-bar-003.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-bar-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-color-001.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-color-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-color-002.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-color-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-created-dynamically-2.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-created-dynamically-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-created-dynamically-3.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-created-dynamically-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-created-dynamically-4.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-created-dynamically-4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-created-dynamically.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-created-dynamically.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-default-padding.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-default-padding.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-invalid-2.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-invalid-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-invalid-3.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-invalid-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-invalid.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-invalid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-legacy-bevelled-attribute.tentative.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-legacy-bevelled-attribute.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-linethickness-001.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/fractions/frac-linethickness-003.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-linethickness-004.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-linethickness-005.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-linethickness-006.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-linethickness-007.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-linethickness-008.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-linethickness-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-mrow-001.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-mrow-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/fractions/frac-numalign-denomalign-001.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-numalign-denomalign-001.html) | Pass | 1 / 1 | CF |  |  |
 | [`presentation-markup/fractions/frac-parameters-gap-001.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-parameters-gap-001.html) | Pass | 1 / 1 | C |  |  |
 | [`presentation-markup/fractions/frac-parameters-gap-002.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-parameters-gap-002.html) | Pass | 1 / 1 | C |  |  |
 | [`presentation-markup/fractions/frac-parameters-gap-003.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-parameters-gap-003.html) | Pass | 1 / 1 | C |  |  |
 | [`presentation-markup/fractions/frac-parameters-gap-004.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-parameters-gap-004.html) | Pass | 1 / 1 | C |  |  |
 | [`presentation-markup/fractions/frac-parameters-gap-005.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-parameters-gap-005.html) | Pass | 1 / 1 | C |  |  |
 | [`presentation-markup/fractions/frac-parameters-gap-006.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-parameters-gap-006.html) | Pass | 1 / 1 | C |  |  |
-| [`presentation-markup/fractions/frac-rendering-from-in-flow.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-rendering-from-in-flow.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/fractions/frac-visibility-001.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-visibility-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/menclose/legacy-menclose-radical-notation.html`](https://wpt.fyi/results/mathml/presentation-markup/menclose/legacy-menclose-radical-notation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/mpadded/mpadded-010.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/mpadded/mpadded-011.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/mpadded/mpadded-012.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/mpadded/mpadded-013.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/mpadded/mpadded-percentage-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-percentage-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/mrow/dynamic-mrow-like-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/dynamic-mrow-like-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/mrow/legacy-mfenced-element-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/legacy-mfenced-element-001.html) | Pass | 1 / 1 | C F |  |  |
+| [`presentation-markup/fractions/frac-rendering-from-in-flow.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-rendering-from-in-flow.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/fractions/frac-visibility-001.html`](https://wpt.fyi/results/mathml/presentation-markup/fractions/frac-visibility-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/menclose/legacy-menclose-radical-notation.html`](https://wpt.fyi/results/mathml/presentation-markup/menclose/legacy-menclose-radical-notation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/mpadded/mpadded-010.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/mpadded/mpadded-011.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/mpadded/mpadded-012.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/mpadded/mpadded-013.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/mpadded/mpadded-percentage-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mpadded/mpadded-percentage-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/mrow/dynamic-mrow-like-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/dynamic-mrow-like-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/mrow/legacy-mfenced-element-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/legacy-mfenced-element-001.html) | Pass | 1 / 1 | CF |  |  |
 | [`presentation-markup/mrow/legacy-mrow-like-elements-002.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/legacy-mrow-like-elements-002.html) | Fail | 0 / 1 | C | TEST BUG | the squares that the HTML parser moves out of `math` (the `span` child of `annotation` in the test, of `mrow` in the reference) and the ones it keeps in a token element are swapped between the test and the reference, and a line that contains an `mtext` or `annotation-xml` with the 50px inline-block is 56px tall (the strut of the bundled math font, STIX Two Math, has a 6px descent) while a line with the bare inline-block is 54px tall: the second square is 2px higher than in the reference; the test assumes a math font whose strut is not deeper than the one of the default font, only Chrome passes; the trees differ because of the HTML parser (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inforeign: a `span` start tag in foreign content pops the elements up to a MathML text integration point, an HTML integration point or an HTML element), and the height of a line depends on the strut of the font of its block container (CSS 2 section 10.8.1: "each line box starts with a zero-width inline box with the element's font and line height properties"; MathML Core user agent style sheet: `math { font-family: math; line-height: normal }`) |
-| [`presentation-markup/mrow/mrow-painting-order.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/mrow-painting-order.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/mrow/semantics-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/semantics-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/mrow/semantics-002.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/semantics-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/mrow/semantics-003.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/semantics-003.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/mrow/semantics-004.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/semantics-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/mrow/semantics-005.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/semantics-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/embellished-op-1-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-1-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/embellished-op-1-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-1-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/embellished-op-1-4.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-1-4.html) | Pass | 1 / 1 | F S |  |  |
+| [`presentation-markup/mrow/mrow-painting-order.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/mrow-painting-order.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/mrow/semantics-001.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/semantics-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/mrow/semantics-002.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/semantics-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/mrow/semantics-003.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/semantics-003.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/mrow/semantics-004.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/semantics-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/mrow/semantics-005.html`](https://wpt.fyi/results/mathml/presentation-markup/mrow/semantics-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/embellished-op-1-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-1-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/embellished-op-1-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-1-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/embellished-op-1-4.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-1-4.html) | Pass | 1 / 1 | FS |  |  |
 | [`presentation-markup/operators/embellished-op-1-5.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-1-5.html) | Pass | 1 / 1 | F |  |  |
-| [`presentation-markup/operators/embellished-op-2-1.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-2-1.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/operators/embellished-op-2-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-2-2.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/operators/embellished-op-2-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-2-3.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/operators/embellished-op-2-4.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-2-4.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/operators/embellished-op-3-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-3-2.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/operators/embellished-op-3-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-3-3.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/operators/embellished-op-3-4.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-3-4.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/operators/embellished-op-3-5.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-3-5.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/operators/embellished-op-4-1.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-4-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/embellished-op-4-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-4-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/embellished-op-4-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-4-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/embellished-op-5-1.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-5-1.html) | Pass | 1 / 1 | F S |  |  |
-| [`presentation-markup/operators/embellished-op-5-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-5-2.html) | Pass | 1 / 1 | F S |  |  |
-| [`presentation-markup/operators/embellished-operator-dynamic-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-operator-dynamic-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-boolean-attributes-case-insensitive.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-boolean-attributes-case-insensitive.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-dynamic-mozilla-347348.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-dynamic-mozilla-347348.xhtml) | Pass | 1 / 1 | C F S |  |  |
+| [`presentation-markup/operators/embellished-op-2-1.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-2-1.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/operators/embellished-op-2-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-2-2.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/operators/embellished-op-2-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-2-3.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/operators/embellished-op-2-4.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-2-4.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/operators/embellished-op-3-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-3-2.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/operators/embellished-op-3-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-3-3.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/operators/embellished-op-3-4.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-3-4.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/operators/embellished-op-3-5.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-3-5.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/operators/embellished-op-4-1.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-4-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/embellished-op-4-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-4-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/embellished-op-4-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-4-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/embellished-op-5-1.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-5-1.html) | Pass | 1 / 1 | FS |  |  |
+| [`presentation-markup/operators/embellished-op-5-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-op-5-2.html) | Pass | 1 / 1 | FS |  |  |
+| [`presentation-markup/operators/embellished-operator-dynamic-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-operator-dynamic-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-boolean-attributes-case-insensitive.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-boolean-attributes-case-insensitive.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-dynamic-mozilla-347348.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-dynamic-mozilla-347348.xhtml) | Pass | 1 / 1 | CFS |  |  |
 | [`presentation-markup/operators/mo-fallback-font.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-fallback-font.html) | Fail | 0 / 1 | S | NOT IMPLEMENTED | the rendering of the U+002D HYPHEN-MINUS content of an `mo` with the glyph of U+2212 MINUS SIGN (a WebKit behavior: the hyphen of the primary font is painted, 16.8px wide instead of 20.5px); only Safari passes |
-| [`presentation-markup/operators/mo-form-dynamic-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-form-dynamic-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-form-dynamic.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-form-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-form-fallback.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-form-fallback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-form-minus-plus.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-form-minus-plus.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-form.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-form.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/operators/mo-invisibleoperators-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-invisibleoperators-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-invisibleoperators.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-invisibleoperators.html) | Pass | 1 / 1 | C F S |  |  |
+| [`presentation-markup/operators/mo-form-dynamic-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-form-dynamic-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-form-dynamic.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-form-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-form-fallback.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-form-fallback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-form-minus-plus.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-form-minus-plus.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-form.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-form.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/operators/mo-invisibleoperators-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-invisibleoperators-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-invisibleoperators.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-invisibleoperators.html) | Pass | 1 / 1 | CFS |  |  |
 | [`presentation-markup/operators/mo-lspace-rspace-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace-2.html) | Pass | 1 / 1 | none |  |  |
-| [`presentation-markup/operators/mo-lspace-rspace-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace-3.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/operators/mo-lspace-rspace-4.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace-4.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-lspace-rspace-dynamic.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-lspace-rspace.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace.html) | Fail | 0 / 1 | F S | TEST BUG | the test expects the spacing of the MathML 3 operator dictionary for U+223F SINE WAVE (lspace and rspace of 3/18em); this character is not in the operator dictionary of MathML Core, so it gets the default 5/18em (the `mo` is 1.8px further and the row 3.6px wider); Chrome fails too; MathML Core: the category of an operator that is not in the dictionary is Default, whose lspace and rspace are 0.2777777777777778em (https://w3c.github.io/mathml-core/#dfn-algorithm-for-determining-the-properties-of-an-embellished-operator, https://w3c.github.io/mathml-core/#operator-dictionary); Firefox and Safari pass with the MathML 3 dictionary |
-| [`presentation-markup/operators/mo-movablelimits-and-embellished-operator.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-movablelimits-and-embellished-operator.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-movablelimits-default.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-movablelimits-default.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-movablelimits-dynamic.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-movablelimits-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-movablelimits-from-in-flow.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-movablelimits-from-in-flow.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/operators/mo-movablelimits.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-movablelimits.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-not-in-dictionary-lspace-rspace.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-not-in-dictionary-lspace-rspace.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-not-in-dictionary-movablelimits.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-not-in-dictionary-movablelimits.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-paint-lspace-rspace.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-paint-lspace-rspace.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/mo-single-char-and-children.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-single-char-and-children.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/operators/munderover-accent-dynamic-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/munderover-accent-dynamic-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/munderover-accentunder-dynamic-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/munderover-accentunder-dynamic-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/non-spacing-accent-1.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/operators/non-spacing-accent-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/op-dict-1.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/op-dict-12.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-12.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/op-dict-13.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-13.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/op-dict-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/op-dict-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/op-dict-4.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-4.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/op-dict-5.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-5.html) | Pass | 1 / 1 | F S |  |  |
-| [`presentation-markup/operators/op-dict-6.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-6.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/op-dict-7.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-7.html) | Pass | 1 / 1 | F S |  |  |
-| [`presentation-markup/operators/op-dict-8.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-8.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/op-dict-9.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-9.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/operator-dictionary-arabic-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-arabic-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`presentation-markup/operators/mo-lspace-rspace-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace-3.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/operators/mo-lspace-rspace-4.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace-4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-lspace-rspace-dynamic.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-lspace-rspace.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace.html) | Fail | 0 / 1 | FS | TEST BUG | the test expects the spacing of the MathML 3 operator dictionary for U+223F SINE WAVE (lspace and rspace of 3/18em); this character is not in the operator dictionary of MathML Core, so it gets the default 5/18em (the `mo` is 1.8px further and the row 3.6px wider); Chrome fails too; MathML Core: the category of an operator that is not in the dictionary is Default, whose lspace and rspace are 0.2777777777777778em (https://w3c.github.io/mathml-core/#dfn-algorithm-for-determining-the-properties-of-an-embellished-operator, https://w3c.github.io/mathml-core/#operator-dictionary); Firefox and Safari pass with the MathML 3 dictionary |
+| [`presentation-markup/operators/mo-movablelimits-and-embellished-operator.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-movablelimits-and-embellished-operator.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-movablelimits-default.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-movablelimits-default.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-movablelimits-dynamic.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-movablelimits-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-movablelimits-from-in-flow.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-movablelimits-from-in-flow.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/operators/mo-movablelimits.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-movablelimits.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-not-in-dictionary-lspace-rspace.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-not-in-dictionary-lspace-rspace.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-not-in-dictionary-movablelimits.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-not-in-dictionary-movablelimits.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-paint-lspace-rspace.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-paint-lspace-rspace.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/mo-single-char-and-children.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-single-char-and-children.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/operators/munderover-accent-dynamic-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/munderover-accent-dynamic-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/munderover-accentunder-dynamic-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/munderover-accentunder-dynamic-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/non-spacing-accent-1.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/operators/non-spacing-accent-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/op-dict-1.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/op-dict-12.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-12.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/op-dict-13.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-13.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/op-dict-2.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/op-dict-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/op-dict-4.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/op-dict-5.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-5.html) | Pass | 1 / 1 | FS |  |  |
+| [`presentation-markup/operators/op-dict-6.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-6.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/op-dict-7.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-7.html) | Pass | 1 / 1 | FS |  |  |
+| [`presentation-markup/operators/op-dict-8.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-8.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/op-dict-9.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/op-dict-9.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/operator-dictionary-arabic-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-arabic-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`presentation-markup/operators/operator-dictionary-arabic-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-arabic-002.html) | Pass | 1 / 1 | C |  |  |
-| [`presentation-markup/operators/operator-dictionary-empty-and-three-chars.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-empty-and-three-chars.html) | Pass | 1 / 1 | C F S |  |  |
+| [`presentation-markup/operators/operator-dictionary-empty-and-three-chars.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-empty-and-three-chars.html) | Pass | 1 / 1 | CFS |  |  |
 | [`presentation-markup/operators/painting-stretchy-operator-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/painting-stretchy-operator-001.html) | Pass | 1 / 1 | C |  |  |
-| [`presentation-markup/operators/painting-stretchy-operator-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/painting-stretchy-operator-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/stretchy-underbar-1.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/operators/stretchy-underbar-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/radicals/dynamic-radical-abspos-child-move.html`](https://wpt.fyi/results/mathml/presentation-markup/radicals/dynamic-radical-abspos-child-move.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/radicals/dynamic-radical-paint-invalidation-001.html`](https://wpt.fyi/results/mathml/presentation-markup/radicals/dynamic-radical-paint-invalidation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/radicals/empty-msqrt.html`](https://wpt.fyi/results/mathml/presentation-markup/radicals/empty-msqrt.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/radicals/radical-rendering-from-in-flow.html`](https://wpt.fyi/results/mathml/presentation-markup/radicals/radical-rendering-from-in-flow.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/scripts/mmultiscript-001.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/mmultiscript-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/mmultiscript-002.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/mmultiscript-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/mmultiscript-003.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/mmultiscript-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/mover-accent-dynamic-change.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/mover-accent-dynamic-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/mprescripts-001.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/mprescripts-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/munder-mover-align-accent-false.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/munder-mover-align-accent-false.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/scripts/munder-mover-align-accent-true.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/munder-mover-align-accent-true.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/scripts/munderover-align-accent-false.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/munderover-align-accent-false.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/scripts/munderover-align-accent-true.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/munderover-align-accent-true.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/scripts/none-001.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/none-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/none-002.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/none-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-mover-1a.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-mover-1a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-mover-1b.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-mover-1b.html) | Pass | 1 / 1 | C F S |  |  |
+| [`presentation-markup/operators/painting-stretchy-operator-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/painting-stretchy-operator-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/stretchy-underbar-1.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/operators/stretchy-underbar-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/radicals/dynamic-radical-abspos-child-move.html`](https://wpt.fyi/results/mathml/presentation-markup/radicals/dynamic-radical-abspos-child-move.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/radicals/dynamic-radical-paint-invalidation-001.html`](https://wpt.fyi/results/mathml/presentation-markup/radicals/dynamic-radical-paint-invalidation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/radicals/empty-msqrt.html`](https://wpt.fyi/results/mathml/presentation-markup/radicals/empty-msqrt.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/radicals/radical-rendering-from-in-flow.html`](https://wpt.fyi/results/mathml/presentation-markup/radicals/radical-rendering-from-in-flow.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/scripts/mmultiscript-001.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/mmultiscript-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/mmultiscript-002.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/mmultiscript-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/mmultiscript-003.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/mmultiscript-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/mover-accent-dynamic-change.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/mover-accent-dynamic-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/mprescripts-001.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/mprescripts-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/munder-mover-align-accent-false.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/munder-mover-align-accent-false.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/scripts/munder-mover-align-accent-true.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/munder-mover-align-accent-true.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/scripts/munderover-align-accent-false.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/munderover-align-accent-false.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/scripts/munderover-align-accent-true.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/munderover-align-accent-true.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/scripts/none-001.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/none-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/none-002.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/none-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-mover-1a.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-mover-1a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-mover-1b.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-mover-1b.html) | Pass | 1 / 1 | CFS |  |  |
 | [`presentation-markup/scripts/stretchy-mover-2a.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-mover-2a.html) | Fail | 0 / 1 | S | TEST BUG | the test expects the stretchy operator of the `mover` not to be stretched; with the algorithm for stretching operators along the block axis of MathML Core, the embellished operator is the only child of its row, so it is stretched to its own ink extent, which includes the overscript: the arrow is 50px tall instead of 25px; Chrome and Firefox fail too, only Safari passes; MathML Core (https://w3c.github.io/mathml-core/#dfn-algorithm-for-stretching-operators-along-the-block-axis): "If LNotToStretch is empty, perform layout with block stretch size constraint (0, 0) for all the items of LToStretch. Calculate the unconstrained target sizes Uascent and Udescent as respectively the maximum ink ascent and maximum ink descent of the margin boxes of in-flow children that have been laid out in the previous step. Lay out or relayout all the elements of LToStretch with block stretch size constraint (Uascent, Udescent)" |
-| [`presentation-markup/scripts/stretchy-mover-2b.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-mover-2b.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-mover-3.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-mover-3.html) | Fail | 0 / 1 | F S | TEST BUG | the test expects the stretchy operator of the `mover` not to be stretched; with the algorithm for stretching operators along the block axis of MathML Core, the embellished operator is the only child of its row, so it is stretched to its own ink extent, which includes the overscript: the double bar is stretched below the overscript instead of keeping its 25px; Chrome fails too; MathML Core (https://w3c.github.io/mathml-core/#dfn-algorithm-for-stretching-operators-along-the-block-axis): "If LNotToStretch is empty, perform layout with block stretch size constraint (0, 0) for all the items of LToStretch. Calculate the unconstrained target sizes Uascent and Udescent as respectively the maximum ink ascent and maximum ink descent of the margin boxes of in-flow children that have been laid out in the previous step. Lay out or relayout all the elements of LToStretch with block stretch size constraint (Uascent, Udescent)" |
-| [`presentation-markup/scripts/stretchy-msup-1a.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-msup-1a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-msup-1b.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-msup-1b.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-msup-1c.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-msup-1c.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-msup-1d.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-msup-1d.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-munderover-1a.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-1a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-munderover-1b.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-1b.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-munderover-1c.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-1c.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-munderover-1d.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-1d.html) | Pass | 1 / 1 | C F S |  |  |
+| [`presentation-markup/scripts/stretchy-mover-2b.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-mover-2b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-mover-3.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-mover-3.html) | Fail | 0 / 1 | FS | TEST BUG | the test expects the stretchy operator of the `mover` not to be stretched; with the algorithm for stretching operators along the block axis of MathML Core, the embellished operator is the only child of its row, so it is stretched to its own ink extent, which includes the overscript: the double bar is stretched below the overscript instead of keeping its 25px; Chrome fails too; MathML Core (https://w3c.github.io/mathml-core/#dfn-algorithm-for-stretching-operators-along-the-block-axis): "If LNotToStretch is empty, perform layout with block stretch size constraint (0, 0) for all the items of LToStretch. Calculate the unconstrained target sizes Uascent and Udescent as respectively the maximum ink ascent and maximum ink descent of the margin boxes of in-flow children that have been laid out in the previous step. Lay out or relayout all the elements of LToStretch with block stretch size constraint (Uascent, Udescent)" |
+| [`presentation-markup/scripts/stretchy-msup-1a.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-msup-1a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-msup-1b.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-msup-1b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-msup-1c.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-msup-1c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-msup-1d.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-msup-1d.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-munderover-1a.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-1a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-munderover-1b.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-1b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-munderover-1c.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-1c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-munderover-1d.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-1d.html) | Pass | 1 / 1 | CFS |  |  |
 | [`presentation-markup/scripts/stretchy-munderover-1e.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-1e.html) | Fail | 0 / 1 | F | TEST BUG | the reference `math > mrow > munderover > mo` is an embellished operator, around which the `math` row adds the lspace and rspace of the arrow (5/18em = 6.9px, MathML Core: add-space is true for the `math` element), while the test sets `lspace="0em" rspace="0em"`: the reference is 6.9px to the right of the test; Chrome and Safari fail too, only Firefox passes; MathML Core (https://w3c.github.io/mathml-core/#layout-of-mrow): "Set add-space to true if the box corresponds to a math element or is not an embellished operator" and "If the child is an embellished operator and add-space is true then increment inline-offset by its lspace property" |
-| [`presentation-markup/scripts/stretchy-munderover-2a.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-2a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-munderover-2b.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-2b.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-munderover-2c.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-2c.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-munderover-2d.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-2d.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-munderover-2e.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-2e.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-munderover-2f.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-2f.html) | Pass | 1 / 1 | C F S |  |  |
+| [`presentation-markup/scripts/stretchy-munderover-2a.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-2a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-munderover-2b.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-2b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-munderover-2c.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-2c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-munderover-2d.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-2d.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-munderover-2e.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-2e.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-munderover-2f.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-2f.html) | Pass | 1 / 1 | CFS |  |  |
 | [`presentation-markup/scripts/stretchy-munderover-2g.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-2g.html) | Fail | 0 / 1 | F | TEST BUG | the reference `math > mrow > msup > munderover > mo` is an embellished operator, around which the `math` row adds the lspace and rspace of the arrow (5/18em = 6.9px, MathML Core: add-space is true for the `math` element), while the test sets `lspace="0em" rspace="0em"`: the reference is 6.9px to the right of the test; Chrome and Safari fail too, only Firefox passes; MathML Core (https://w3c.github.io/mathml-core/#layout-of-mrow): "Set add-space to true if the box corresponds to a math element or is not an embellished operator" and "If the child is an embellished operator and add-space is true then increment inline-offset by its lspace property" |
-| [`presentation-markup/scripts/stretchy-munderover-3a.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-3a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-munderover-3b.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-3b.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-munderover-3c.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-3c.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/stretchy-munderover-3d.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-3d.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/sub-vs-sup-mozilla-345563.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/scripts/sub-vs-sup-mozilla-345563.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/subsup-legacy-scriptshift-attributes-001.tentative.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-legacy-scriptshift-attributes-001.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/scripts/underover-legacy-align-attribute-001.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-legacy-align-attribute-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/scripts/underover-stretchy-001.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-stretchy-001.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/scripts/underover-stretchy-002.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-stretchy-002.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/scripts/underover-stretchy-003.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-stretchy-003.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/spaces/mspace-children.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/mspace-children.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/spaces/mspace-percentage-001.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/mspace-percentage-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/spaces/space-2.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/space-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/spaces/space-3.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/space-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/spaces/space-vertical-align.tentative.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/space-vertical-align.tentative.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/tables/columnspan-rowspan-001.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/columnspan-rowspan-001.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/tables/columnspan-rowspan-002.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/columnspan-rowspan-002.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/tables/columnspan-rowspan-003.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/columnspan-rowspan-003.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/tables/columnspan-rowspan-004.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/columnspan-rowspan-004.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/tables/columnspan-rowspan-005.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/columnspan-rowspan-005.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/tables/columnspan-rowspan-006.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/columnspan-rowspan-006.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/tables/dynamic-columnspan-rowspan-001a.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-columnspan-rowspan-001a.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/tables/dynamic-columnspan-rowspan-001b.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-columnspan-rowspan-001b.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/tables/dynamic-columnspan-rowspan-001c.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-columnspan-rowspan-001c.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/tables/dynamic-columnspan-rowspan-002a.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-columnspan-rowspan-002a.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/tables/dynamic-columnspan-rowspan-002b.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-columnspan-rowspan-002b.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/tables/dynamic-columnspan-rowspan-002c.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-columnspan-rowspan-002c.html) | Pass | 1 / 1 | C S |  |  |
-| [`presentation-markup/tables/dynamic-rowspan-mozilla-370692.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-rowspan-mozilla-370692.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/tokens/dynamic-mi-mozilla-409125.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/tokens/dynamic-mi-mozilla-409125.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/tokens/dynamic-mi-mozilla-414123.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/tokens/dynamic-mi-mozilla-414123.xhtml) | Pass | 1 / 1 | C F |  |  |
-| [`presentation-markup/tokens/dynamic-mtext-like-001.html`](https://wpt.fyi/results/mathml/presentation-markup/tokens/dynamic-mtext-like-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/tokens/dynamic-mtext-like-002.html`](https://wpt.fyi/results/mathml/presentation-markup/tokens/dynamic-mtext-like-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/tokens/mi-mathvariant-1.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/tokens/mi-mathvariant-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/tokens/mi-mathvariant-2.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/tokens/mi-mathvariant-2.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/tokens/ms-001.html`](https://wpt.fyi/results/mathml/presentation-markup/tokens/ms-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/anchor-displaystyle-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/anchor-displaystyle-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/anchor-mathbackground-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/anchor-mathbackground-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/anchor-mathcolor-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/anchor-mathcolor-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/anchor-mathsize-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/anchor-mathsize-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/blur-filter.html`](https://wpt.fyi/results/mathml/relations/css-styling/blur-filter.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/clip-path.html`](https://wpt.fyi/results/mathml/relations/css-styling/clip-path.html) | Pass | 1 / 1 | C S |  |  |
-| [`relations/css-styling/clip.html`](https://wpt.fyi/results/mathml/relations/css-styling/clip.html) | Pass | 1 / 1 | C S |  |  |
-| [`relations/css-styling/color-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/color-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/color-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/color-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/color-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/color-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/color-004.tentative.html`](https://wpt.fyi/results/mathml/relations/css-styling/color-004.tentative.html) | Pass | 1 / 1 | C S |  |  |
-| [`relations/css-styling/color-005.html`](https://wpt.fyi/results/mathml/relations/css-styling/color-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/display-1.html`](https://wpt.fyi/results/mathml/relations/css-styling/display-1.html) | Pass | 1 / 1 | C F S |  |  |
+| [`presentation-markup/scripts/stretchy-munderover-3a.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-3a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-munderover-3b.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-3b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-munderover-3c.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-3c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/stretchy-munderover-3d.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/stretchy-munderover-3d.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/sub-vs-sup-mozilla-345563.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/scripts/sub-vs-sup-mozilla-345563.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/subsup-legacy-scriptshift-attributes-001.tentative.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/subsup-legacy-scriptshift-attributes-001.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/scripts/underover-legacy-align-attribute-001.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-legacy-align-attribute-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/scripts/underover-stretchy-001.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-stretchy-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/scripts/underover-stretchy-002.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-stretchy-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/scripts/underover-stretchy-003.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-stretchy-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/spaces/mspace-children.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/mspace-children.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/spaces/mspace-percentage-001.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/mspace-percentage-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/spaces/space-2.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/space-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/spaces/space-3.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/space-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/spaces/space-vertical-align.tentative.html`](https://wpt.fyi/results/mathml/presentation-markup/spaces/space-vertical-align.tentative.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/tables/columnspan-rowspan-001.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/columnspan-rowspan-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/tables/columnspan-rowspan-002.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/columnspan-rowspan-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/tables/columnspan-rowspan-003.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/columnspan-rowspan-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/tables/columnspan-rowspan-004.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/columnspan-rowspan-004.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/tables/columnspan-rowspan-005.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/columnspan-rowspan-005.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/tables/columnspan-rowspan-006.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/columnspan-rowspan-006.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/tables/dynamic-columnspan-rowspan-001a.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-columnspan-rowspan-001a.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/tables/dynamic-columnspan-rowspan-001b.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-columnspan-rowspan-001b.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/tables/dynamic-columnspan-rowspan-001c.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-columnspan-rowspan-001c.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/tables/dynamic-columnspan-rowspan-002a.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-columnspan-rowspan-002a.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/tables/dynamic-columnspan-rowspan-002b.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-columnspan-rowspan-002b.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/tables/dynamic-columnspan-rowspan-002c.html`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-columnspan-rowspan-002c.html) | Pass | 1 / 1 | CS |  |  |
+| [`presentation-markup/tables/dynamic-rowspan-mozilla-370692.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/tables/dynamic-rowspan-mozilla-370692.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/tokens/dynamic-mi-mozilla-409125.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/tokens/dynamic-mi-mozilla-409125.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/tokens/dynamic-mi-mozilla-414123.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/tokens/dynamic-mi-mozilla-414123.xhtml) | Pass | 1 / 1 | CF |  |  |
+| [`presentation-markup/tokens/dynamic-mtext-like-001.html`](https://wpt.fyi/results/mathml/presentation-markup/tokens/dynamic-mtext-like-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/tokens/dynamic-mtext-like-002.html`](https://wpt.fyi/results/mathml/presentation-markup/tokens/dynamic-mtext-like-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/tokens/mi-mathvariant-1.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/tokens/mi-mathvariant-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/tokens/mi-mathvariant-2.xhtml`](https://wpt.fyi/results/mathml/presentation-markup/tokens/mi-mathvariant-2.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/tokens/ms-001.html`](https://wpt.fyi/results/mathml/presentation-markup/tokens/ms-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/anchor-displaystyle-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/anchor-displaystyle-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/anchor-mathbackground-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/anchor-mathbackground-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/anchor-mathcolor-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/anchor-mathcolor-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/anchor-mathsize-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/anchor-mathsize-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/blur-filter.html`](https://wpt.fyi/results/mathml/relations/css-styling/blur-filter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/clip-path.html`](https://wpt.fyi/results/mathml/relations/css-styling/clip-path.html) | Pass | 1 / 1 | CS |  |  |
+| [`relations/css-styling/clip.html`](https://wpt.fyi/results/mathml/relations/css-styling/clip.html) | Pass | 1 / 1 | CS |  |  |
+| [`relations/css-styling/color-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/color-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/color-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/color-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/color-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/color-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/color-004.tentative.html`](https://wpt.fyi/results/mathml/relations/css-styling/color-004.tentative.html) | Pass | 1 / 1 | CS |  |  |
+| [`relations/css-styling/color-005.html`](https://wpt.fyi/results/mathml/relations/css-styling/color-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/display-1.html`](https://wpt.fyi/results/mathml/relations/css-styling/display-1.html) | Pass | 1 / 1 | CFS |  |  |
 | [`relations/css-styling/display-with-overflow.html`](https://wpt.fyi/results/mathml/relations/css-styling/display-with-overflow.html) | Pass | 1 / 1 | C |  |  |
-| [`relations/css-styling/displaystyle-011.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/displaystyle-012.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/displaystyle-013.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/displaystyle-014.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/displaystyle-015.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/dynamic-dir-1.html`](https://wpt.fyi/results/mathml/relations/css-styling/dynamic-dir-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/first-line-first-letter-pseudo-elements-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/first-line-first-letter-pseudo-elements-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/css-styling/first-line-first-letter-pseudo-elements-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/first-line-first-letter-pseudo-elements-002.html) | Fail | 0 / 1 | F S | TEST BUG | expects `::first-line` and `::first-letter` on a `div` with `display: inline math`, which computes to `inline` on an element that is not a MathML element (https://w3c.github.io/mathml-core/#new-display-math-value): an inline box has neither (they apply to block containers); Chromium 152 renders the same as the library (the items 1 and 2 are not green) |
+| [`relations/css-styling/displaystyle-011.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/displaystyle-012.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/displaystyle-013.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/displaystyle-014.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/displaystyle-015.html`](https://wpt.fyi/results/mathml/relations/css-styling/displaystyle-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/dynamic-dir-1.html`](https://wpt.fyi/results/mathml/relations/css-styling/dynamic-dir-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/first-line-first-letter-pseudo-elements-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/first-line-first-letter-pseudo-elements-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/css-styling/first-line-first-letter-pseudo-elements-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/first-line-first-letter-pseudo-elements-002.html) | Fail | 0 / 1 | FS | TEST BUG | expects `::first-line` and `::first-letter` on a `div` with `display: inline math`, which computes to `inline` on an element that is not a MathML element (https://w3c.github.io/mathml-core/#new-display-math-value): an inline box has neither (they apply to block containers); Chromium 152 renders the same as the library (the items 1 and 2 are not green) |
 | [`relations/css-styling/first-line-first-letter-pseudo-elements-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/first-line-first-letter-pseudo-elements-003.html) | Fail | 0 / 1 | none | TEST BUG | the test expects no red, but the `math` element is an atomic inline of the first line of the block: the background of the `::first-line` of the block is painted behind it, as in the browsers (the test fails in Chrome, Firefox and Safari) |
 | [`relations/css-styling/first-line-first-letter-pseudo-elements-004.html`](https://wpt.fyi/results/mathml/relations/css-styling/first-line-first-letter-pseudo-elements-004.html) | Pass | 1 / 1 | C |  |  |
 | [`relations/css-styling/floats/floating-inside-mathml-with-block-display.html`](https://wpt.fyi/results/mathml/relations/css-styling/floats/floating-inside-mathml-with-block-display.html) | Pass | 1 / 1 | C |  |  |
-| [`relations/css-styling/floats/floating-math.html`](https://wpt.fyi/results/mathml/relations/css-styling/floats/floating-math.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/legacy-scriptminsize-attribute.html`](https://wpt.fyi/results/mathml/relations/css-styling/legacy-scriptminsize-attribute.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/legacy-scriptsizemultiplier-attribute.html`](https://wpt.fyi/results/mathml/relations/css-styling/legacy-scriptsizemultiplier-attribute.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/lengths-1.html`](https://wpt.fyi/results/mathml/relations/css-styling/lengths-1.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/css-styling/mathbackground-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathbackground-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/mathbackground-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathbackground-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/mathbackground-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathbackground-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/mathbackground-004.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathbackground-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/mathcolor-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathcolor-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/mathcolor-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathcolor-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/mathcolor-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathcolor-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/mathcolor-004.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathcolor-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/mathcolor-mathbackground-css.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathcolor-mathbackground-css.html) | Pass | 1 / 1 | C S |  |  |
-| [`relations/css-styling/mathsize-attribute-css-keywords.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathsize-attribute-css-keywords.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/css-styling/mathsize-attribute-legacy-values.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathsize-attribute-legacy-values.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/css-styling/mathsize-attribute.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathsize-attribute.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/mathvariant-auto.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathvariant-auto.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/mathvariant-font-style-font-weight.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathvariant-font-style-font-weight.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/mi-fontstyle-fontweight.html`](https://wpt.fyi/results/mathml/relations/css-styling/mi-fontstyle-fontweight.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/css-styling/mozilla-393760-1.xml`](https://wpt.fyi/results/mathml/relations/css-styling/mozilla-393760-1.xml) | Fail | 0 / 1 | C F S | TEST BUG | the italic `Y` of the `mi` (STIX Two Math) has an italic correction of 1.76px, which https://w3c.github.io/mathml-core/#layout-of-mrow adds to the inline size of the `mstyle` laid out as an mrow (11.47px) but not to the one of the `mi` (9.71px): the `mathbackground` and the CSS background of the `mi` of the test end at x=18, the `mathbackground` of the `mstyle` of the reference at x=19 (22 pixels of the column x=18, by up to 111). The test assumes that the background of an `mi` covers the same area as the one of an `mstyle` around it |
-| [`relations/css-styling/mozilla-393760-2.xml`](https://wpt.fyi/results/mathml/relations/css-styling/mozilla-393760-2.xml) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/non-mathml-namespace-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/non-mathml-namespace-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/out-of-flow/absolutely-positioned-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/out-of-flow/absolutely-positioned-001.html) | Pass | 1 / 1 | C S |  |  |
+| [`relations/css-styling/floats/floating-math.html`](https://wpt.fyi/results/mathml/relations/css-styling/floats/floating-math.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/legacy-scriptminsize-attribute.html`](https://wpt.fyi/results/mathml/relations/css-styling/legacy-scriptminsize-attribute.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/legacy-scriptsizemultiplier-attribute.html`](https://wpt.fyi/results/mathml/relations/css-styling/legacy-scriptsizemultiplier-attribute.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/lengths-1.html`](https://wpt.fyi/results/mathml/relations/css-styling/lengths-1.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/css-styling/mathbackground-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathbackground-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/mathbackground-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathbackground-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/mathbackground-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathbackground-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/mathbackground-004.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathbackground-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/mathcolor-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathcolor-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/mathcolor-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathcolor-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/mathcolor-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathcolor-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/mathcolor-004.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathcolor-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/mathcolor-mathbackground-css.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathcolor-mathbackground-css.html) | Pass | 1 / 1 | CS |  |  |
+| [`relations/css-styling/mathsize-attribute-css-keywords.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathsize-attribute-css-keywords.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/css-styling/mathsize-attribute-legacy-values.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathsize-attribute-legacy-values.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/css-styling/mathsize-attribute.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathsize-attribute.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/mathvariant-auto.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathvariant-auto.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/mathvariant-font-style-font-weight.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathvariant-font-style-font-weight.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/mi-fontstyle-fontweight.html`](https://wpt.fyi/results/mathml/relations/css-styling/mi-fontstyle-fontweight.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/css-styling/mozilla-393760-1.xml`](https://wpt.fyi/results/mathml/relations/css-styling/mozilla-393760-1.xml) | Fail | 0 / 1 | CFS | TEST BUG | the italic `Y` of the `mi` (STIX Two Math) has an italic correction of 1.76px, which https://w3c.github.io/mathml-core/#layout-of-mrow adds to the inline size of the `mstyle` laid out as an mrow (11.47px) but not to the one of the `mi` (9.71px): the `mathbackground` and the CSS background of the `mi` of the test end at x=18, the `mathbackground` of the `mstyle` of the reference at x=19 (22 pixels of the column x=18, by up to 111). The test assumes that the background of an `mi` covers the same area as the one of an `mstyle` around it |
+| [`relations/css-styling/mozilla-393760-2.xml`](https://wpt.fyi/results/mathml/relations/css-styling/mozilla-393760-2.xml) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/non-mathml-namespace-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/non-mathml-namespace-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/out-of-flow/absolutely-positioned-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/out-of-flow/absolutely-positioned-001.html) | Pass | 1 / 1 | CS |  |  |
 | [`relations/css-styling/out-of-flow/absolutely-positioned-005.html`](https://wpt.fyi/results/mathml/relations/css-styling/out-of-flow/absolutely-positioned-005.html) | Pass | 1 / 1 | C |  |  |
-| [`relations/css-styling/out-of-flow/fixed-positioned-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/out-of-flow/fixed-positioned-001.html) | Pass | 1 / 1 | C S |  |  |
-| [`relations/css-styling/padding-border-margin/padding-border-margin-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-margin-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/padding-border-margin/padding-border-margin-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-margin-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/padding-border-margin/padding-border-margin-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-margin-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/padding-border-margin/padding-border-margin-004.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-margin-004.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/css-styling/padding-border-margin/padding-border-margin-005.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-margin-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/padding-border-margin/padding-border-margin-006.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-margin-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/padding-border-margin/padding-border-margin-007.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-margin-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/presentational-hints-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/presentational-hints-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/presentational-hints-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/presentational-hints-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/radical-overbar-translucent-color.html`](https://wpt.fyi/results/mathml/relations/css-styling/radical-overbar-translucent-color.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/css-styling/table-width-1.xhtml`](https://wpt.fyi/results/mathml/relations/css-styling/table-width-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/table-width-2.html`](https://wpt.fyi/results/mathml/relations/css-styling/table-width-2.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relations/css-styling/out-of-flow/fixed-positioned-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/out-of-flow/fixed-positioned-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`relations/css-styling/padding-border-margin/padding-border-margin-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-margin-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/padding-border-margin/padding-border-margin-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-margin-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/padding-border-margin/padding-border-margin-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-margin-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/padding-border-margin/padding-border-margin-004.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-margin-004.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/css-styling/padding-border-margin/padding-border-margin-005.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-margin-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/padding-border-margin/padding-border-margin-006.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-margin-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/padding-border-margin/padding-border-margin-007.html`](https://wpt.fyi/results/mathml/relations/css-styling/padding-border-margin/padding-border-margin-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/presentational-hints-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/presentational-hints-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/presentational-hints-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/presentational-hints-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/radical-overbar-translucent-color.html`](https://wpt.fyi/results/mathml/relations/css-styling/radical-overbar-translucent-color.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/css-styling/table-width-1.xhtml`](https://wpt.fyi/results/mathml/relations/css-styling/table-width-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/table-width-2.html`](https://wpt.fyi/results/mathml/relations/css-styling/table-width-2.html) | Pass | 1 / 1 | CFS |  |  |
 | [`relations/css-styling/table-width-3.html`](https://wpt.fyi/results/mathml/relations/css-styling/table-width-3.html) | Fail | 0 / 1 | F | TEST BUG | the test expects the cell to contain the ink of the italic `f` glyphs (Gecko includes the italic overhang of the glyphs in the inline size of a token element); the 48px italic `f` overflows its `mi`/`mtext` box and the `td` by about 10px on the right, as in Chrome and Safari; only Firefox passes; MathML Core (https://w3c.github.io/mathml-core/#layout-of-mtext): "The min-content inline size, max-content inline size and inline size of the math content box are equal to the one of the anonymous child" (the advances of the text, not its ink) |
-| [`relations/css-styling/table-width-4.html`](https://wpt.fyi/results/mathml/relations/css-styling/table-width-4.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relations/css-styling/table-width-4.html`](https://wpt.fyi/results/mathml/relations/css-styling/table-width-4.html) | Pass | 1 / 1 | CFS |  |  |
 | [`relations/css-styling/transform.html`](https://wpt.fyi/results/mathml/relations/css-styling/transform.html) | Pass | 1 / 1 | C |  |  |
-| [`relations/css-styling/visibility-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/visibility-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/visibility-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/visibility-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/visibility-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/visibility-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/visibility-004.tentative.html`](https://wpt.fyi/results/mathml/relations/css-styling/visibility-004.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/visibility-005.html`](https://wpt.fyi/results/mathml/relations/css-styling/visibility-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/width-height-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/width-height-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/css-styling/width-height-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/width-height-003.html) | Pass | 1 / 1 | C S |  |  |
-| [`relations/css-styling/writing-mode/reset-and-logicial-property.html`](https://wpt.fyi/results/mathml/relations/css-styling/writing-mode/reset-and-logicial-property.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/class-1.html`](https://wpt.fyi/results/mathml/relations/html5-tree/class-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/color-attributes-1.html`](https://wpt.fyi/results/mathml/relations/html5-tree/color-attributes-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/css-inline-style-dynamic.html`](https://wpt.fyi/results/mathml/relations/html5-tree/css-inline-style-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/display-2.html`](https://wpt.fyi/results/mathml/relations/html5-tree/display-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/dynamic-1.html`](https://wpt.fyi/results/mathml/relations/html5-tree/dynamic-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/dynamic-2.html`](https://wpt.fyi/results/mathml/relations/html5-tree/dynamic-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/dynamic-href-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/dynamic-href-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/dynamic-mozilla-162063.xhtml`](https://wpt.fyi/results/mathml/relations/html5-tree/dynamic-mozilla-162063.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/href-click-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/href-click-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/html5-tree/href-click-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/href-click-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/html5-tree/integration-point-1.html`](https://wpt.fyi/results/mathml/relations/html5-tree/integration-point-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/integration-point-2.html`](https://wpt.fyi/results/mathml/relations/html5-tree/integration-point-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/integration-point-3.html`](https://wpt.fyi/results/mathml/relations/html5-tree/integration-point-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/link-color-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/link-color-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/link-color-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/link-color-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/html5-tree/maction-click.html`](https://wpt.fyi/results/mathml/relations/html5-tree/maction-click.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/html5-tree/required-extensions-2.html`](https://wpt.fyi/results/mathml/relations/html5-tree/required-extensions-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/shadow-dom-mozilla-1066554.html`](https://wpt.fyi/results/mathml/relations/html5-tree/shadow-dom-mozilla-1066554.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/html5-tree/unique-identifier-1.html`](https://wpt.fyi/results/mathml/relations/html5-tree/unique-identifier-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/html5-tree/unique-identifier-3.html`](https://wpt.fyi/results/mathml/relations/html5-tree/unique-identifier-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/text-and-math/mi-automatic-italic-with-default-font.html`](https://wpt.fyi/results/mathml/relations/text-and-math/mi-automatic-italic-with-default-font.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/text-and-math/mo-glyph-height-with-default-font.html`](https://wpt.fyi/results/mathml/relations/text-and-math/mo-glyph-height-with-default-font.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relations/text-and-math/non-mathml-children-in-annotation.tentative.html`](https://wpt.fyi/results/mathml/relations/text-and-math/non-mathml-children-in-annotation.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`relations/text-and-math/use-typo-metrics-1.html`](https://wpt.fyi/results/mathml/relations/text-and-math/use-typo-metrics-1.html) | Pass | 1 / 1 | C F |  |  |
+| [`relations/css-styling/visibility-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/visibility-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/visibility-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/visibility-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/visibility-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/visibility-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/visibility-004.tentative.html`](https://wpt.fyi/results/mathml/relations/css-styling/visibility-004.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/visibility-005.html`](https://wpt.fyi/results/mathml/relations/css-styling/visibility-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/width-height-002.html`](https://wpt.fyi/results/mathml/relations/css-styling/width-height-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/css-styling/width-height-003.html`](https://wpt.fyi/results/mathml/relations/css-styling/width-height-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`relations/css-styling/writing-mode/reset-and-logicial-property.html`](https://wpt.fyi/results/mathml/relations/css-styling/writing-mode/reset-and-logicial-property.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/class-1.html`](https://wpt.fyi/results/mathml/relations/html5-tree/class-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/color-attributes-1.html`](https://wpt.fyi/results/mathml/relations/html5-tree/color-attributes-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/css-inline-style-dynamic.html`](https://wpt.fyi/results/mathml/relations/html5-tree/css-inline-style-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/display-2.html`](https://wpt.fyi/results/mathml/relations/html5-tree/display-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/dynamic-1.html`](https://wpt.fyi/results/mathml/relations/html5-tree/dynamic-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/dynamic-2.html`](https://wpt.fyi/results/mathml/relations/html5-tree/dynamic-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/dynamic-href-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/dynamic-href-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/dynamic-mozilla-162063.xhtml`](https://wpt.fyi/results/mathml/relations/html5-tree/dynamic-mozilla-162063.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/href-click-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/href-click-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/html5-tree/href-click-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/href-click-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/html5-tree/integration-point-1.html`](https://wpt.fyi/results/mathml/relations/html5-tree/integration-point-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/integration-point-2.html`](https://wpt.fyi/results/mathml/relations/html5-tree/integration-point-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/integration-point-3.html`](https://wpt.fyi/results/mathml/relations/html5-tree/integration-point-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/link-color-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/link-color-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/link-color-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/link-color-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/html5-tree/maction-click.html`](https://wpt.fyi/results/mathml/relations/html5-tree/maction-click.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/html5-tree/required-extensions-2.html`](https://wpt.fyi/results/mathml/relations/html5-tree/required-extensions-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/shadow-dom-mozilla-1066554.html`](https://wpt.fyi/results/mathml/relations/html5-tree/shadow-dom-mozilla-1066554.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/html5-tree/unique-identifier-1.html`](https://wpt.fyi/results/mathml/relations/html5-tree/unique-identifier-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/unique-identifier-3.html`](https://wpt.fyi/results/mathml/relations/html5-tree/unique-identifier-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/text-and-math/mi-automatic-italic-with-default-font.html`](https://wpt.fyi/results/mathml/relations/text-and-math/mi-automatic-italic-with-default-font.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/text-and-math/mo-glyph-height-with-default-font.html`](https://wpt.fyi/results/mathml/relations/text-and-math/mo-glyph-height-with-default-font.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/text-and-math/non-mathml-children-in-annotation.tentative.html`](https://wpt.fyi/results/mathml/relations/text-and-math/non-mathml-children-in-annotation.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`relations/text-and-math/use-typo-metrics-1.html`](https://wpt.fyi/results/mathml/relations/text-and-math/use-typo-metrics-1.html) | Pass | 1 / 1 | CF |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/children-with-negative-block-sizes.html`](https://wpt.fyi/results/mathml/crashtests/children-with-negative-block-sizes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/children-with-negative-inline-sizes.html`](https://wpt.fyi/results/mathml/crashtests/children-with-negative-inline-sizes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-bug-1287843.html`](https://wpt.fyi/results/mathml/crashtests/chrome-bug-1287843.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/display-and-column-properties.html`](https://wpt.fyi/results/mathml/crashtests/display-and-column-properties.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/dynamic-height-within-table-cell.html`](https://wpt.fyi/results/mathml/crashtests/dynamic-height-within-table-cell.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/first-letter-contributed-to-ancestor.html`](https://wpt.fyi/results/mathml/crashtests/first-letter-contributed-to-ancestor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/fixed-pos-children.html`](https://wpt.fyi/results/mathml/crashtests/fixed-pos-children.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/math-depth-overflow.html`](https://wpt.fyi/results/mathml/crashtests/math-depth-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mathml-in-svg-001.html`](https://wpt.fyi/results/mathml/crashtests/mathml-in-svg-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mmultiscripts-with-two-prescripts.html`](https://wpt.fyi/results/mathml/crashtests/mmultiscripts-with-two-prescripts.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1028521-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/1028521-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1061027.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1061027.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1092053.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1092053.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1140268-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1140268-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1221888-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1221888-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1373767-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1373767-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1376158.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1376158.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1397439-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1397439-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1403465.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1403465.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1435015.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1435015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/151054-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/151054-1.xml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1555757-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1555757-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1555757-2.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1555757-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1600635.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1600635.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1701975-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1701975-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/1993534-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1993534-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/243159-2.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/243159-2.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/289180-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/289180-1.xml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/306902-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/306902-1.xml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/307826-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/307826-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/307839-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/307839-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/307839-2.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/307839-2.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/323733-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/323733-1.xml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/323737-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/323737-1.xml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/323738-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/323738-1.xml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/323741-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/323741-1.xml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/323742-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/323742-1.xml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/336074-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/336074-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/347355-1-inner.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/347355-1-inner.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/347355-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/347355-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/347495-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/347495-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/347506-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/347506-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/347507-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/347507-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/348492-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/348492-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/348709-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/348709-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/348811-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/348811-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/348811-2.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/348811-2.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/353612-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/353612-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/355986-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/355986-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/355993-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/355993-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/364685-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/364685-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/364686-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/364686-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/366012-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/366012-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/366564-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/366564-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/367107-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/367107-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/368430-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/368430-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/368461-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/368461-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/370791-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/370791-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/370862-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/370862-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/370884-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/370884-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/372483-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/372483-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/373472-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/373472-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/373472-2.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/373472-2.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/373533-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/373533-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/373533-2.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/373533-2.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/373533-3.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/373533-3.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/375562-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/375562-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/377824-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/377824-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/379418-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/379418-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/382208-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/382208-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/382396-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/382396-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/384649-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/384649-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/385226-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/385226-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/385265-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/385265-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/385289-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/385289-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/393760-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/393760-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/394150-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/394150-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/395450-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/395450-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/397518-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/397518-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/398038-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/398038-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/399676-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/399676-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/400445-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/400445-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/400475-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/400475-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/400904-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/400904-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/402400-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/402400-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/403156-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/403156-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/404485-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/404485-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/405187-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/405187-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/405271-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/405271-1.xml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/410728-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/410728-1.xml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/411603-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/411603-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/412237-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/412237-1.xml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/413063-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/413063-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/413274-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/413274-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/416907-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/416907-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/418007-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/418007-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/420420-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/420420-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/431072-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/431072-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/443089-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/443089-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/462929-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/462929-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/463763-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/463763-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/463763-2.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/463763-2.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/467914-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/467914-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/476547-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/476547-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/541620-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/541620-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/547843-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/547843-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/557474-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/557474-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/654928-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/654928-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/655451-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/655451-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/700031.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/700031.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/713606-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/713606-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/716349-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/716349-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/767251.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/767251.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/770710-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/770710-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/848725-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/848725-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/848725-2.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/848725-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/947557-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/947557-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mozilla/973322-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/973322-1.xhtml) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mspace-mpadded-negative-dimensions.html`](https://wpt.fyi/results/mathml/crashtests/mspace-mpadded-negative-dimensions.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mtd-as-multicol.html`](https://wpt.fyi/results/mathml/crashtests/mtd-as-multicol.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/mtd-blockify-children.html`](https://wpt.fyi/results/mathml/crashtests/mtd-blockify-children.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/multicol-inside-ms.html`](https://wpt.fyi/results/mathml/crashtests/multicol-inside-ms.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/multicol-on-token-elements.html`](https://wpt.fyi/results/mathml/crashtests/multicol-on-token-elements.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/operator-and-first-letter.html`](https://wpt.fyi/results/mathml/crashtests/operator-and-first-letter.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/scrollbar-caching-assert.html`](https://wpt.fyi/results/mathml/crashtests/scrollbar-caching-assert.html) | Pass | 1 / 1 | C F S |  |  |
-| [`presentation-markup/operators/embellished-operator-001-crash.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-operator-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/children-with-negative-block-sizes.html`](https://wpt.fyi/results/mathml/crashtests/children-with-negative-block-sizes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/children-with-negative-inline-sizes.html`](https://wpt.fyi/results/mathml/crashtests/children-with-negative-inline-sizes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-bug-1287843.html`](https://wpt.fyi/results/mathml/crashtests/chrome-bug-1287843.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/display-and-column-properties.html`](https://wpt.fyi/results/mathml/crashtests/display-and-column-properties.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/dynamic-height-within-table-cell.html`](https://wpt.fyi/results/mathml/crashtests/dynamic-height-within-table-cell.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/first-letter-contributed-to-ancestor.html`](https://wpt.fyi/results/mathml/crashtests/first-letter-contributed-to-ancestor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/fixed-pos-children.html`](https://wpt.fyi/results/mathml/crashtests/fixed-pos-children.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/math-depth-overflow.html`](https://wpt.fyi/results/mathml/crashtests/math-depth-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mathml-in-svg-001.html`](https://wpt.fyi/results/mathml/crashtests/mathml-in-svg-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mmultiscripts-with-two-prescripts.html`](https://wpt.fyi/results/mathml/crashtests/mmultiscripts-with-two-prescripts.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1028521-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/1028521-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1061027.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1061027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1092053.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1092053.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1140268-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1140268-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1221888-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1221888-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1373767-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1373767-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1376158.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1376158.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1397439-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1397439-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1403465.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1403465.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1435015.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1435015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/151054-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/151054-1.xml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1555757-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1555757-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1555757-2.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1555757-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1600635.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1600635.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1701975-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1701975-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/1993534-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/1993534-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/243159-2.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/243159-2.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/289180-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/289180-1.xml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/306902-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/306902-1.xml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/307826-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/307826-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/307839-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/307839-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/307839-2.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/307839-2.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/323733-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/323733-1.xml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/323737-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/323737-1.xml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/323738-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/323738-1.xml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/323741-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/323741-1.xml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/323742-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/323742-1.xml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/336074-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/336074-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/347355-1-inner.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/347355-1-inner.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/347355-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/347355-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/347495-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/347495-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/347506-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/347506-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/347507-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/347507-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/348492-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/348492-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/348709-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/348709-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/348811-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/348811-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/348811-2.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/348811-2.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/353612-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/353612-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/355986-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/355986-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/355993-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/355993-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/364685-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/364685-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/364686-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/364686-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/366012-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/366012-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/366564-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/366564-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/367107-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/367107-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/368430-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/368430-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/368461-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/368461-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/370791-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/370791-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/370862-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/370862-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/370884-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/370884-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/372483-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/372483-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/373472-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/373472-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/373472-2.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/373472-2.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/373533-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/373533-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/373533-2.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/373533-2.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/373533-3.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/373533-3.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/375562-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/375562-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/377824-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/377824-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/379418-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/379418-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/382208-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/382208-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/382396-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/382396-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/384649-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/384649-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/385226-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/385226-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/385265-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/385265-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/385289-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/385289-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/393760-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/393760-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/394150-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/394150-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/395450-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/395450-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/397518-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/397518-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/398038-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/398038-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/399676-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/399676-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/400445-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/400445-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/400475-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/400475-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/400904-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/400904-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/402400-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/402400-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/403156-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/403156-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/404485-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/404485-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/405187-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/405187-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/405271-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/405271-1.xml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/410728-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/410728-1.xml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/411603-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/411603-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/412237-1.xml`](https://wpt.fyi/results/mathml/crashtests/mozilla/412237-1.xml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/413063-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/413063-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/413274-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/413274-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/416907-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/416907-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/418007-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/418007-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/420420-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/420420-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/431072-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/431072-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/443089-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/443089-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/462929-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/462929-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/463763-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/463763-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/463763-2.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/463763-2.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/467914-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/467914-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/476547-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/476547-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/541620-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/541620-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/547843-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/547843-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/557474-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/557474-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/654928-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/654928-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/655451-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/655451-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/700031.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/700031.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/713606-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/713606-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/716349-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/716349-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/767251.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/767251.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/770710-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/770710-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/848725-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/848725-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/848725-2.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/848725-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/947557-1.html`](https://wpt.fyi/results/mathml/crashtests/mozilla/947557-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mozilla/973322-1.xhtml`](https://wpt.fyi/results/mathml/crashtests/mozilla/973322-1.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mspace-mpadded-negative-dimensions.html`](https://wpt.fyi/results/mathml/crashtests/mspace-mpadded-negative-dimensions.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mtd-as-multicol.html`](https://wpt.fyi/results/mathml/crashtests/mtd-as-multicol.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/mtd-blockify-children.html`](https://wpt.fyi/results/mathml/crashtests/mtd-blockify-children.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/multicol-inside-ms.html`](https://wpt.fyi/results/mathml/crashtests/multicol-inside-ms.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/multicol-on-token-elements.html`](https://wpt.fyi/results/mathml/crashtests/multicol-on-token-elements.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/operator-and-first-letter.html`](https://wpt.fyi/results/mathml/crashtests/operator-and-first-letter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/scrollbar-caching-assert.html`](https://wpt.fyi/results/mathml/crashtests/scrollbar-caching-assert.html) | Pass | 1 / 1 | CFS |  |  |
+| [`presentation-markup/operators/embellished-operator-001-crash.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/embellished-operator-001-crash.html) | Pass | 1 / 1 | CFS |  |  |

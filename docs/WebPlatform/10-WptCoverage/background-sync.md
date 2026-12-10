@@ -31,4 +31,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/detached-frame.https.html`](https://wpt.fyi/results/background-sync/crashtests/detached-frame.https.html) | Timeout | 0 / 1 | C F S | NOT IMPLEMENTED | Background Synchronization |
+| [`crashtests/detached-frame.https.html`](https://wpt.fyi/results/background-sync/crashtests/detached-frame.https.html) | Timeout | 0 / 1 | CFS | NOT IMPLEMENTED | Background Synchronization |

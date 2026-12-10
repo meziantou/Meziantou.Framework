@@ -27,5 +27,5 @@ description: "The results of the web-platform-tests of ambient-light, and why th
 | [`AmbientLightSensor-iframe-access.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-iframe-access.https.html) | Pass | 4 / 4 | C |  |  |
 | [`AmbientLightSensor-supported-by-permissions-policy.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-supported-by-permissions-policy.html) | Pass | 1 / 1 | C |  |  |
 | [`AmbientLightSensor.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor.https.html) | Pass | 19 / 19 | C |  |  |
-| [`AmbientLightSensor_insecure_context.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor_insecure_context.html) | Pass | 1 / 1 | C F S |  |  |
+| [`AmbientLightSensor_insecure_context.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor_insecure_context.html) | Pass | 1 / 1 | CFS |  |  |
 | [`idlharness.https.window.js`](https://wpt.fyi/results/ambient-light/idlharness.https.window.js) | Pass | 12 / 12 | C |  |  |

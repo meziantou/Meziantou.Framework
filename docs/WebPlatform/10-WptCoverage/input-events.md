@@ -27,24 +27,24 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`contenteditable-insertfrompaste-type-inputevent-data.html`](https://wpt.fyi/results/input-events/contenteditable-insertfrompaste-type-inputevent-data.html) | Pass | 1 / 1 | C F S |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/input-events/idlharness.window.js) | Pass | 13 / 13 | C F S |  |  |
-| [`input-events-arrow-key-on-number-input-delete-document.html`](https://wpt.fyi/results/input-events/input-events-arrow-key-on-number-input-delete-document.html) | Pass | 1 / 1 | C F S |  |  |
-| [`input-events-arrow-key-on-number-input-prevent-default.html`](https://wpt.fyi/results/input-events/input-events-arrow-key-on-number-input-prevent-default.html) | Pass | 1 / 1 | C S |  |  |
-| [`input-events-arrow-key-on-number-input.html`](https://wpt.fyi/results/input-events/input-events-arrow-key-on-number-input.html) | Pass | 1 / 1 | C F S |  |  |
-| [`input-events-cut-paste.html`](https://wpt.fyi/results/input-events/input-events-cut-paste.html) | Pass | 3 / 3 | C F |  |  |
-| [`input-events-delete-selection.html`](https://wpt.fyi/results/input-events/input-events-delete-selection.html) | Pass | 6 / 6 | C F |  |  |
+| [`contenteditable-insertfrompaste-type-inputevent-data.html`](https://wpt.fyi/results/input-events/contenteditable-insertfrompaste-type-inputevent-data.html) | Pass | 1 / 1 | CFS |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/input-events/idlharness.window.js) | Pass | 13 / 13 | CFS |  |  |
+| [`input-events-arrow-key-on-number-input-delete-document.html`](https://wpt.fyi/results/input-events/input-events-arrow-key-on-number-input-delete-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`input-events-arrow-key-on-number-input-prevent-default.html`](https://wpt.fyi/results/input-events/input-events-arrow-key-on-number-input-prevent-default.html) | Pass | 1 / 1 | CS |  |  |
+| [`input-events-arrow-key-on-number-input.html`](https://wpt.fyi/results/input-events/input-events-arrow-key-on-number-input.html) | Pass | 1 / 1 | CFS |  |  |
+| [`input-events-cut-paste.html`](https://wpt.fyi/results/input-events/input-events-cut-paste.html) | Pass | 3 / 3 | CF |  |  |
+| [`input-events-delete-selection.html`](https://wpt.fyi/results/input-events/input-events-delete-selection.html) | Pass | 6 / 6 | CF |  |  |
 | [`input-events-exec-command.html`](https://wpt.fyi/results/input-events/input-events-exec-command.html) | Fail | 298 / 307 | none | TEST BUG | 3 of the 9 failing subtests: the commands `foreColor`, `backColor` and `hiliteColor` with the value `CurrentColor` are expected to fire `input`, but the action of these commands returns false for `currentColor` as the specification says, and editing/data/forecolor.js (editing/run/forecolor.html) expects `forecolor` with `currentColor` to do nothing and return false, which the library passes; 6 of the 9 failing subtests. 3 fail in every browser: the value `Reset` of foreColor, backColor and hiliteColor is expected as `reset` in the `data` of the event, but `reset` is not a CSS-wide keyword and the test expects the other invalid values as they were given (`Invalid-Value`). 1 passes in Chrome and Safari: `justifyLeft` on text whose alignment is already left is expected to wrap it in `<div style="text-align: left;">`; the justify algorithm only changes the elements whose alignment value differs from the new one, so nothing is wrapped. 2 pass in Chrome only: `removeFormat` is expected to keep the `<div>` whose style it removes (`<div style="">abc</div>`), and `indent` then `outdent` to restore that tree |
 | [`input-events-get-target-ranges-shadow-dom.html`](https://wpt.fyi/results/input-events/input-events-get-target-ranges-shadow-dom.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | the user edits of an editing host in a shadow tree fire no `beforeinput` (the selection of the document cannot be in a shadow tree, so there is no active range to edit), and the target ranges of a synthetic `InputEvent` are not retargeted out of the shadow trees |
 | [`input-events-get-target-ranges.html`](https://wpt.fyi/results/input-events/input-events-get-target-ranges.html) | Pass | 3 / 3 | C |  |  |
-| [`input-events-spin-button-click-on-number-input-delete-document.html`](https://wpt.fyi/results/input-events/input-events-spin-button-click-on-number-input-delete-document.html) | Pass | 1 / 1 | C S |  |  |
-| [`input-events-spin-button-click-on-number-input-prevent-default.html`](https://wpt.fyi/results/input-events/input-events-spin-button-click-on-number-input-prevent-default.html) | Pass | 1 / 1 | C S |  |  |
-| [`input-events-spin-button-click-on-number-input.html`](https://wpt.fyi/results/input-events/input-events-spin-button-click-on-number-input.html) | Pass | 1 / 1 | C F S |  |  |
+| [`input-events-spin-button-click-on-number-input-delete-document.html`](https://wpt.fyi/results/input-events/input-events-spin-button-click-on-number-input-delete-document.html) | Pass | 1 / 1 | CS |  |  |
+| [`input-events-spin-button-click-on-number-input-prevent-default.html`](https://wpt.fyi/results/input-events/input-events-spin-button-click-on-number-input-prevent-default.html) | Pass | 1 / 1 | CS |  |  |
+| [`input-events-spin-button-click-on-number-input.html`](https://wpt.fyi/results/input-events/input-events-spin-button-click-on-number-input.html) | Pass | 1 / 1 | CFS |  |  |
 | [`input-events-typing.html`](https://wpt.fyi/results/input-events/input-events-typing.html) | Pass | 13 / 13 | none |  |  |
-| [`select-event-drag-remove.html`](https://wpt.fyi/results/input-events/select-event-drag-remove.html) | Pass | 1 / 1 | C F S |  |  |
-| [`textarea-insertfrompaste-type-inputevent-data-withnewline-atend.html`](https://wpt.fyi/results/input-events/textarea-insertfrompaste-type-inputevent-data-withnewline-atend.html) | Pass | 1 / 1 | C F S |  |  |
-| [`textarea-insertfrompaste-type-inputevent-data-withnewline-atstart.html`](https://wpt.fyi/results/input-events/textarea-insertfrompaste-type-inputevent-data-withnewline-atstart.html) | Pass | 1 / 1 | C F S |  |  |
-| [`textarea-insertfrompaste-type-inputevent-data.html`](https://wpt.fyi/results/input-events/textarea-insertfrompaste-type-inputevent-data.html) | Pass | 1 / 1 | C F S |  |  |
+| [`select-event-drag-remove.html`](https://wpt.fyi/results/input-events/select-event-drag-remove.html) | Pass | 1 / 1 | CFS |  |  |
+| [`textarea-insertfrompaste-type-inputevent-data-withnewline-atend.html`](https://wpt.fyi/results/input-events/textarea-insertfrompaste-type-inputevent-data-withnewline-atend.html) | Pass | 1 / 1 | CFS |  |  |
+| [`textarea-insertfrompaste-type-inputevent-data-withnewline-atstart.html`](https://wpt.fyi/results/input-events/textarea-insertfrompaste-type-inputevent-data-withnewline-atstart.html) | Pass | 1 / 1 | CFS |  |  |
+| [`textarea-insertfrompaste-type-inputevent-data.html`](https://wpt.fyi/results/input-events/textarea-insertfrompaste-type-inputevent-data.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
@@ -64,4 +64,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`table-selection-crash.html`](https://wpt.fyi/results/input-events/table-selection-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`table-selection-crash.html`](https://wpt.fyi/results/input-events/table-selection-crash.html) | Pass | 1 / 1 | CFS |  |  |

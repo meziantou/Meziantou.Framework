@@ -26,20 +26,20 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`env-fallback-braces.html`](https://wpt.fyi/results/css/css-env/env-fallback-braces.html) | Pass | 6 / 6 | F |  |  |
-| [`env-fallback-substitution.html`](https://wpt.fyi/results/css/css-env/env-fallback-substitution.html) | Pass | 11 / 11 | C F |  |  |
+| [`env-fallback-substitution.html`](https://wpt.fyi/results/css/css-env/env-fallback-substitution.html) | Pass | 11 / 11 | CF |  |  |
 | [`env-parsing.html`](https://wpt.fyi/results/css/css-env/env-parsing.html) | Fail | 10 / 15 | F | NOT IMPLEMENTED | the `<declaration-value>` argument of `env()` (https://drafts.csswg.org/css-env-1/#funcdef-env): the name and the indices are validated at parse time (`<custom-ident> <integer [0,∞]>*`) instead of at substitution time, so `env(10px)` or `env(test1 test2, green)` are invalid |
-| [`env-revert-rule.html`](https://wpt.fyi/results/css/css-env/env-revert-rule.html) | Pass | 1 / 1 | C F S |  |  |
+| [`env-revert-rule.html`](https://wpt.fyi/results/css/css-env/env-revert-rule.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`at-supports.tentative.html`](https://wpt.fyi/results/css/css-env/at-supports.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`env-in-custom-properties.tentative.html`](https://wpt.fyi/results/css/css-env/env-in-custom-properties.tentative.html) | Pass | 2 / 2 | C F S |  |  |
-| [`fallback-nested-var.tentative.html`](https://wpt.fyi/results/css/css-env/fallback-nested-var.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`indexed-env-fallback.tentative.html`](https://wpt.fyi/results/css/css-env/indexed-env-fallback.tentative.html) | Pass | 5 / 5 | C F |  |  |
+| [`at-supports.tentative.html`](https://wpt.fyi/results/css/css-env/at-supports.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`env-in-custom-properties.tentative.html`](https://wpt.fyi/results/css/css-env/env-in-custom-properties.tentative.html) | Pass | 2 / 2 | CFS |  |  |
+| [`fallback-nested-var.tentative.html`](https://wpt.fyi/results/css/css-env/fallback-nested-var.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`indexed-env-fallback.tentative.html`](https://wpt.fyi/results/css/css-env/indexed-env-fallback.tentative.html) | Pass | 5 / 5 | CF |  |  |
 | [`indexed-env.tentative.html`](https://wpt.fyi/results/css/css-env/indexed-env.tentative.html) | Fail | 7 / 11 | F | NOT IMPLEMENTED | the `<declaration-value>` argument of `env()` (https://drafts.csswg.org/css-env-1/#funcdef-env): the name and the indices are validated at parse time (`<custom-ident> <integer [0,∞]>*`) instead of at substitution time, so `env(10px)` or `env(test1 test2, green)` are invalid |
-| [`seralization-round-tripping.tentative.html`](https://wpt.fyi/results/css/css-env/seralization-round-tripping.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`supports-script.tentative.html`](https://wpt.fyi/results/css/css-env/supports-script.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`seralization-round-tripping.tentative.html`](https://wpt.fyi/results/css/css-env/seralization-round-tripping.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`supports-script.tentative.html`](https://wpt.fyi/results/css/css-env/supports-script.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`syntax.tentative.html`](https://wpt.fyi/results/css/css-env/syntax.tentative.html) | Fail | 23 / 25 | F | NOT IMPLEMENTED | the `<declaration-value>` argument of `env()` (https://drafts.csswg.org/css-env-1/#funcdef-env): the name and the indices are validated at parse time (`<custom-ident> <integer [0,∞]>*`) instead of at substitution time, so `env(10px)` or `env(test1 test2, green)` are invalid |
-| [`unknown-env-names-override-previous.tentative.html`](https://wpt.fyi/results/css/css-env/unknown-env-names-override-previous.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`unknown-env-names-override-previous.tentative.html`](https://wpt.fyi/results/css/css-env/unknown-env-names-override-previous.tentative.html) | Pass | 1 / 1 | CFS |  |  |

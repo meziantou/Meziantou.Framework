@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`MediaStreamTrack-contentHint.html`](https://wpt.fyi/results/mst-content-hint/MediaStreamTrack-contentHint.html) | Pass | 7 / 7 | C S |  |  |
-| [`RTCRtpSendParameters-degradationEffect.html`](https://wpt.fyi/results/mst-content-hint/RTCRtpSendParameters-degradationEffect.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | the `degradationPreference` of `RTCRtpSendParameters`, and the adaptation of the encoding of WebRTC to the bandwidth |
+| [`MediaStreamTrack-contentHint.html`](https://wpt.fyi/results/mst-content-hint/MediaStreamTrack-contentHint.html) | Pass | 7 / 7 | CS |  |  |
+| [`RTCRtpSendParameters-degradationEffect.html`](https://wpt.fyi/results/mst-content-hint/RTCRtpSendParameters-degradationEffect.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the `degradationPreference` of `RTCRtpSendParameters`, and the adaptation of the encoding of WebRTC to the bandwidth |
 | [`RTCRtpSendParameters-degradationPreference.html`](https://wpt.fyi/results/mst-content-hint/RTCRtpSendParameters-degradationPreference.html) | Fail | 2 / 6 | C | NOT IMPLEMENTED | the `degradationPreference` of `RTCRtpSendParameters`, and the adaptation of the encoding of WebRTC to the bandwidth |
-| [`idlharness.window.js`](https://wpt.fyi/results/mst-content-hint/idlharness.window.js) | Pass | 9 / 9 | C S |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/mst-content-hint/idlharness.window.js) | Pass | 9 / 9 | CS |  |  |

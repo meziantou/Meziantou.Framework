@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of hsts, and why the tests t
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`third-party-subframe-hsts-upgrade.tentative.sub.html`](https://wpt.fyi/results/hsts/third-party-subframe-hsts-upgrade.tentative.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`third-party-subframe-hsts-upgrade.tentative.sub.html`](https://wpt.fyi/results/hsts/third-party-subframe-hsts-upgrade.tentative.sub.html) | Pass | 1 / 1 | CFS |  |  |

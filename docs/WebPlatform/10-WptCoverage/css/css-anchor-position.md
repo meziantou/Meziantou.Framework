@@ -26,151 +26,151 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`anchor-animation-dynamic-default.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-animation-dynamic-default.html) | Pass | 1 / 1 | C S |  |  |
-| [`anchor-animation-dynamic-name.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-animation-dynamic-name.html) | Pass | 1 / 1 | C S |  |  |
-| [`anchor-animation-iacvt.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-animation-iacvt.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-animation.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-animation.html) | Pass | 1 / 1 | C S |  |  |
-| [`anchor-center-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-center-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-004.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-center-fallback-transition-behavior.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-fallback-transition-behavior.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-htb-htb.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-htb-htb.html) | Pass | 10 / 10 | C F S |  |  |
-| [`anchor-center-htb-vrl.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-htb-vrl.html) | Pass | 10 / 10 | C F S |  |  |
-| [`anchor-center-offset-change.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-offset-change.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-center-vrl-htb.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-vrl-htb.html) | Pass | 10 / 10 | C F S |  |  |
-| [`anchor-center-vrl-vrl.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-vrl-vrl.html) | Pass | 10 / 10 | C F S |  |  |
-| [`anchor-fallback-invalidation.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-fallback-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-fallback-scroll-axis.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-fallback-scroll-axis.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-function-chain.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-function-chain.html) | Pass | 5 / 5 | C F S |  |  |
-| [`anchor-function-pseudo-element-basic.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-function-pseudo-element-basic.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-function-pseudo-element-implicit-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-function-pseudo-element-implicit-anchor.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-function-zero-fallback.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-function-zero-fallback.html) | Pass | 6 / 6 | C F S |  |  |
-| [`anchor-getComputedStyle-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-getComputedStyle-001.html) | Pass | 3 / 3 | C F S |  |  |
-| [`anchor-getComputedStyle-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-getComputedStyle-002.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-getComputedStyle-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-getComputedStyle-003.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-getComputedStyle-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-getComputedStyle-004.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-ident-function.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-ident-function.html) | Pass | 13 / 13 | C F |  |  |
-| [`anchor-in-anchor-positioned.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-in-anchor-positioned.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-in-popover.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-in-popover.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-in-scroller-with-left-side-scrollbar.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-in-scroller-with-left-side-scrollbar.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-inherited.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-inherited.html) | Pass | 1 / 1 | C S |  |  |
-| [`anchor-inline-box-vrl.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-inline-box-vrl.html) | Pass | 5 / 5 | C F S |  |  |
-| [`anchor-inside-outside.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-inside-outside.html) | Pass | 16 / 16 | C F S |  |  |
-| [`anchor-invalid-fallback.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-invalid-fallback.html) | Pass | 39 / 39 | C F S |  |  |
-| [`anchor-name-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-001.html) | Fail | 2 / 3 | C F S | TEST BUG | expects the last anchor element in tree order; https://drafts.csswg.org/css-anchor-position-1/#target now chooses the nearest ancestor of the positioned box that is an acceptable anchor element first (w3c/csswg-drafts#13364, resolved in January 2026); the browsers implement the previous rule |
-| [`anchor-name-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-002.html) | Pass | 6 / 6 | C F S |  |  |
-| [`anchor-name-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-003.html) | Pass | 39 / 39 | C F S |  |  |
-| [`anchor-name-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-004.html) | Pass | 3 / 3 | C F S |  |  |
-| [`anchor-name-008.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-name-basics.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-basics.html) | Pass | 54 / 54 | C F S |  |  |
-| [`anchor-name-cross-shadow.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-cross-shadow.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-name-in-shadow-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-in-shadow-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-name-in-shadow.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-in-shadow.html) | Fail | 1 / 2 | C F S | TEST BUG | expects an `anchor()` reference of a shadow tree not to match the `anchor-name` of its host declared in the outer tree; since w3c/csswg-drafts#9408 (resolved in November 2025), anchor names are loosely matched tree-scoped names, which a reference of a descendant tree matches (https://drafts.csswg.org/css-shadow-1/#tree-scoped-name, https://drafts.csswg.org/css-anchor-position-1/#target); the browsers implement the previous strict matching |
-| [`anchor-name-inline-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-inline-001.html) | Pass | 7 / 7 | C F S |  |  |
-| [`anchor-name-multicol-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-multicol-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-name-multicol-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-multicol-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-name-mutation.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-mutation.html) | Pass | 15 / 15 | C F S |  |  |
+| [`anchor-animation-dynamic-default.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-animation-dynamic-default.html) | Pass | 1 / 1 | CS |  |  |
+| [`anchor-animation-dynamic-name.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-animation-dynamic-name.html) | Pass | 1 / 1 | CS |  |  |
+| [`anchor-animation-iacvt.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-animation-iacvt.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-animation.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-animation.html) | Pass | 1 / 1 | CS |  |  |
+| [`anchor-center-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-center-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-004.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-center-fallback-transition-behavior.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-fallback-transition-behavior.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-htb-htb.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-htb-htb.html) | Pass | 10 / 10 | CFS |  |  |
+| [`anchor-center-htb-vrl.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-htb-vrl.html) | Pass | 10 / 10 | CFS |  |  |
+| [`anchor-center-offset-change.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-offset-change.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-center-vrl-htb.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-vrl-htb.html) | Pass | 10 / 10 | CFS |  |  |
+| [`anchor-center-vrl-vrl.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-vrl-vrl.html) | Pass | 10 / 10 | CFS |  |  |
+| [`anchor-fallback-invalidation.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-fallback-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-fallback-scroll-axis.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-fallback-scroll-axis.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-function-chain.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-function-chain.html) | Pass | 5 / 5 | CFS |  |  |
+| [`anchor-function-pseudo-element-basic.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-function-pseudo-element-basic.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-function-pseudo-element-implicit-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-function-pseudo-element-implicit-anchor.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-function-zero-fallback.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-function-zero-fallback.html) | Pass | 6 / 6 | CFS |  |  |
+| [`anchor-getComputedStyle-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-getComputedStyle-001.html) | Pass | 3 / 3 | CFS |  |  |
+| [`anchor-getComputedStyle-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-getComputedStyle-002.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-getComputedStyle-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-getComputedStyle-003.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-getComputedStyle-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-getComputedStyle-004.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-ident-function.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-ident-function.html) | Pass | 13 / 13 | CF |  |  |
+| [`anchor-in-anchor-positioned.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-in-anchor-positioned.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-in-popover.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-in-popover.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-in-scroller-with-left-side-scrollbar.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-in-scroller-with-left-side-scrollbar.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-inherited.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-inherited.html) | Pass | 1 / 1 | CS |  |  |
+| [`anchor-inline-box-vrl.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-inline-box-vrl.html) | Pass | 5 / 5 | CFS |  |  |
+| [`anchor-inside-outside.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-inside-outside.html) | Pass | 16 / 16 | CFS |  |  |
+| [`anchor-invalid-fallback.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-invalid-fallback.html) | Pass | 39 / 39 | CFS |  |  |
+| [`anchor-name-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-001.html) | Fail | 2 / 3 | CFS | TEST BUG | expects the last anchor element in tree order; https://drafts.csswg.org/css-anchor-position-1/#target now chooses the nearest ancestor of the positioned box that is an acceptable anchor element first (w3c/csswg-drafts#13364, resolved in January 2026); the browsers implement the previous rule |
+| [`anchor-name-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-002.html) | Pass | 6 / 6 | CFS |  |  |
+| [`anchor-name-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-003.html) | Pass | 39 / 39 | CFS |  |  |
+| [`anchor-name-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-004.html) | Pass | 3 / 3 | CFS |  |  |
+| [`anchor-name-008.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-name-basics.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-basics.html) | Pass | 54 / 54 | CFS |  |  |
+| [`anchor-name-cross-shadow.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-cross-shadow.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-name-in-shadow-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-in-shadow-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-name-in-shadow.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-in-shadow.html) | Fail | 1 / 2 | CFS | TEST BUG | expects an `anchor()` reference of a shadow tree not to match the `anchor-name` of its host declared in the outer tree; since w3c/csswg-drafts#9408 (resolved in November 2025), anchor names are loosely matched tree-scoped names, which a reference of a descendant tree matches (https://drafts.csswg.org/css-shadow-1/#tree-scoped-name, https://drafts.csswg.org/css-anchor-position-1/#target); the browsers implement the previous strict matching |
+| [`anchor-name-inline-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-inline-001.html) | Pass | 7 / 7 | CFS |  |  |
+| [`anchor-name-multicol-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-multicol-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-name-multicol-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-multicol-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-name-mutation.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-mutation.html) | Pass | 15 / 15 | CFS |  |  |
 | [`anchor-name-shadow-higher-tree.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-shadow-higher-tree.html) | Pass | 1 / 1 | none |  |  |
-| [`anchor-name-shadow-lower-tree.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-shadow-lower-tree.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-parse-invalid.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-parse-invalid.html) | Pass | 25 / 25 | C F S |  |  |
-| [`anchor-parse-valid.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-parse-valid.html) | Pass | 2,359 / 2,359 | C F S |  |  |
-| [`anchor-position-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-002.html) | Pass | 3 / 3 | C F S |  |  |
-| [`anchor-position-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-003.html) | Fail | 4 / 5 | C F S | TEST BUG | expects the last anchor element in tree order; https://drafts.csswg.org/css-anchor-position-1/#target now chooses the nearest ancestor of the positioned box that is an acceptable anchor element first (w3c/csswg-drafts#13364, resolved in January 2026); the browsers implement the previous rule |
-| [`anchor-position-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-004.html) | Pass | 32 / 32 | C F S |  |  |
-| [`anchor-position-borders-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-borders-001.html) | Pass | 12 / 12 | C F S |  |  |
-| [`anchor-position-borders-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-borders-002.html) | Pass | 5 / 5 | C F S |  |  |
-| [`anchor-position-dynamic-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-dynamic-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-dynamic-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-dynamic-002.html) | Pass | 8 / 8 | C F S |  |  |
-| [`anchor-position-dynamic-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-dynamic-003.html) | Pass | 10 / 10 | C F S |  |  |
-| [`anchor-position-dynamic-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-dynamic-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-flip-sibling-index.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-flip-sibling-index.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-in-offset-inline-containing-block.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-in-offset-inline-containing-block.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-inline-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-position-inline-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-002.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-position-inline-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-003.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-position-multicol-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-position-multicol-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-multicol-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-006.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-position-multicol-colspan-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-colspan-001.html) | Pass | 5 / 5 | C F S |  |  |
-| [`anchor-position-multicol-colspan-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-colspan-002.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-position-multicol-inline-containing-block.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-inline-containing-block.html) | Pass | 2 / 2 | C F |  |  |
-| [`anchor-position-principal-box.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-principal-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-sibling-index.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-sibling-index.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-top-layer-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-top-layer-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-writing-modes-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-writing-modes-001.html) | Pass | 1,296 / 1,296 | C F S |  |  |
-| [`anchor-position-writing-modes-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-writing-modes-002.html) | Pass | 48 / 48 | C F S |  |  |
-| [`anchor-positioned-containing-block-resize.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-positioned-containing-block-resize.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-query-custom-property-registration.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-query-custom-property-registration.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-query-fallback.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-query-fallback.html) | Pass | 16 / 16 | C F S |  |  |
-| [`anchor-scope-basic.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-basic.html) | Pass | 12 / 12 | C F S |  |  |
-| [`anchor-scope-dynamic.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-dynamic.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-scope-shadow-all.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-shadow-all.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scope-shadow-flat-tree.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-shadow-flat-tree.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scope-shadow-names.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-shadow-names.html) | Pass | 5 / 5 | C F S |  |  |
-| [`anchor-scroll-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-002.html) | Pass | 3 / 3 | C F S |  |  |
-| [`anchor-scroll-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-004.html) | Pass | 3 / 3 | C F S |  |  |
-| [`anchor-scroll-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-006.html) | Pass | 3 / 3 | C F S |  |  |
-| [`anchor-scroll-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-010.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-010.html) | Pass | 1 / 1 | C F S |  |  |
+| [`anchor-name-shadow-lower-tree.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-shadow-lower-tree.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-parse-invalid.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-parse-invalid.html) | Pass | 25 / 25 | CFS |  |  |
+| [`anchor-parse-valid.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-parse-valid.html) | Pass | 2,359 / 2,359 | CFS |  |  |
+| [`anchor-position-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-002.html) | Pass | 3 / 3 | CFS |  |  |
+| [`anchor-position-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-003.html) | Fail | 4 / 5 | CFS | TEST BUG | expects the last anchor element in tree order; https://drafts.csswg.org/css-anchor-position-1/#target now chooses the nearest ancestor of the positioned box that is an acceptable anchor element first (w3c/csswg-drafts#13364, resolved in January 2026); the browsers implement the previous rule |
+| [`anchor-position-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-004.html) | Pass | 32 / 32 | CFS |  |  |
+| [`anchor-position-borders-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-borders-001.html) | Pass | 12 / 12 | CFS |  |  |
+| [`anchor-position-borders-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-borders-002.html) | Pass | 5 / 5 | CFS |  |  |
+| [`anchor-position-dynamic-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-dynamic-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-dynamic-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-dynamic-002.html) | Pass | 8 / 8 | CFS |  |  |
+| [`anchor-position-dynamic-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-dynamic-003.html) | Pass | 10 / 10 | CFS |  |  |
+| [`anchor-position-dynamic-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-dynamic-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-flip-sibling-index.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-flip-sibling-index.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-in-offset-inline-containing-block.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-in-offset-inline-containing-block.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-inline-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-position-inline-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-002.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-position-inline-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-003.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-position-multicol-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-position-multicol-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-multicol-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-006.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-position-multicol-colspan-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-colspan-001.html) | Pass | 5 / 5 | CFS |  |  |
+| [`anchor-position-multicol-colspan-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-colspan-002.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-position-multicol-inline-containing-block.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-inline-containing-block.html) | Pass | 2 / 2 | CF |  |  |
+| [`anchor-position-principal-box.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-principal-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-sibling-index.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-sibling-index.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-top-layer-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-top-layer-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-writing-modes-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-writing-modes-001.html) | Pass | 1,296 / 1,296 | CFS |  |  |
+| [`anchor-position-writing-modes-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-writing-modes-002.html) | Pass | 48 / 48 | CFS |  |  |
+| [`anchor-positioned-containing-block-resize.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-positioned-containing-block-resize.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-query-custom-property-registration.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-query-custom-property-registration.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-query-fallback.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-query-fallback.html) | Pass | 16 / 16 | CFS |  |  |
+| [`anchor-scope-basic.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-basic.html) | Pass | 12 / 12 | CFS |  |  |
+| [`anchor-scope-dynamic.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-dynamic.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-scope-shadow-all.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-shadow-all.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scope-shadow-flat-tree.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-shadow-flat-tree.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scope-shadow-names.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-shadow-names.html) | Pass | 5 / 5 | CFS |  |  |
+| [`anchor-scroll-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-002.html) | Pass | 3 / 3 | CFS |  |  |
+| [`anchor-scroll-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-004.html) | Pass | 3 / 3 | CFS |  |  |
+| [`anchor-scroll-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-006.html) | Pass | 3 / 3 | CFS |  |  |
+| [`anchor-scroll-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-010.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-010.html) | Pass | 1 / 1 | CFS |  |  |
 | [`anchor-scroll-011.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-011.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the end of a scroll as an anchor recalculation point (w3c/csswg-drafts#14112): once scrolling stops, the positioned element is not laid out again with the current scroll offsets (only the default scroll shift is applied). The CSS Working Group resolved it ("Once the UA is confident that the scroll operation has stopped, MUST ensure the layout is consistent with a full relayout"), but the specification is not edited yet (the issue has the Needs Edits label) |
 | [`anchor-scroll-012.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-012.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the end of a scroll as an anchor recalculation point (w3c/csswg-drafts#14112): once scrolling stops, the positioned element is not laid out again with the current scroll offsets (only the default scroll shift is applied). The CSS Working Group resolved it ("Once the UA is confident that the scroll operation has stopped, MUST ensure the layout is consistent with a full relayout"), but the specification is not edited yet (the issue has the Needs Edits label) |
-| [`anchor-scroll-013.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-014.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-014.html) | Pass | 1 / 1 | C F |  |  |
-| [`anchor-scroll-cleanup.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-cleanup.html) | Pass | 3 / 3 | C F S |  |  |
-| [`anchor-scroll-js-expose.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-js-expose.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-scroll-position-try-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-001.html) | Pass | 6 / 6 | C F S |  |  |
-| [`anchor-scroll-position-try-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-002.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-scroll-position-try-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-003.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-scroll-position-try-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-004.html) | Pass | 3 / 3 | C F S |  |  |
-| [`anchor-scroll-position-try-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-005.html) | Pass | 2 / 2 | C F S |  |  |
-| [`anchor-scroll-position-try-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-006.html) | Pass | 6 / 6 | C F S |  |  |
-| [`anchor-scroll-position-try-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-007.html) | Pass | 5 / 5 | C F S |  |  |
-| [`anchor-scroll-position-try-008.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-008.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-scroll-position-try-009.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-009.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-scroll-position-try-010.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-010.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-scroll-position-try-011.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-011.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-scroll-position-try-013.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-013.html) | Pass | 3 / 3 | C F S |  |  |
-| [`anchor-scroll-position-try-014.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-014.html) | Pass | 3 / 3 | C F |  |  |
-| [`anchor-scroll-position-try-016.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-016.html) | Pass | 3 / 3 | C S |  |  |
+| [`anchor-scroll-013.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-014.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-014.html) | Pass | 1 / 1 | CF |  |  |
+| [`anchor-scroll-cleanup.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-cleanup.html) | Pass | 3 / 3 | CFS |  |  |
+| [`anchor-scroll-js-expose.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-js-expose.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-scroll-position-try-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-001.html) | Pass | 6 / 6 | CFS |  |  |
+| [`anchor-scroll-position-try-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-002.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-scroll-position-try-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-003.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-scroll-position-try-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-004.html) | Pass | 3 / 3 | CFS |  |  |
+| [`anchor-scroll-position-try-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-005.html) | Pass | 2 / 2 | CFS |  |  |
+| [`anchor-scroll-position-try-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-006.html) | Pass | 6 / 6 | CFS |  |  |
+| [`anchor-scroll-position-try-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-007.html) | Pass | 5 / 5 | CFS |  |  |
+| [`anchor-scroll-position-try-008.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-008.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-scroll-position-try-009.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-009.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-scroll-position-try-010.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-010.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-scroll-position-try-011.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-011.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-scroll-position-try-013.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-013.html) | Pass | 3 / 3 | CFS |  |  |
+| [`anchor-scroll-position-try-014.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-014.html) | Pass | 3 / 3 | CF |  |  |
+| [`anchor-scroll-position-try-016.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-016.html) | Pass | 3 / 3 | CS |  |  |
 | [`anchor-scroll-single-axis-default-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-single-axis-default-anchor.html) | Pass | 3 / 3 | C |  |  |
 | [`anchor-scroll-single-axis-mixed-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-single-axis-mixed-anchor.html) | Pass | 3 / 3 | C |  |  |
 | [`anchor-scroll-single-axis.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-single-axis.html) | Pass | 3 / 3 | C |  |  |
-| [`anchor-size-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-001.html) | Pass | 28 / 28 | C F S |  |  |
-| [`anchor-size-animation.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-animation.html) | Pass | 1 / 1 | C S |  |  |
-| [`anchor-size-function-chain.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-function-chain.html) | Pass | 5 / 5 | C F S |  |  |
-| [`anchor-size-minmax-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-minmax-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`anchor-size-parse-invalid.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-parse-invalid.html) | Pass | 22 / 22 | C F S |  |  |
-| [`anchor-size-parse-valid.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-parse-valid.html) | Pass | 4,305 / 4,305 | C F S |  |  |
-| [`anchor-size-replaced-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-replaced-001.html) | Pass | 12 / 12 | C F S |  |  |
-| [`anchor-size-writing-modes-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-writing-modes-001.html) | Pass | 24 / 24 | C F S |  |  |
-| [`anchor-sticky-fixed-drift.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-sticky-fixed-drift.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-transition-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-001.html) | Pass | 2 / 2 | C S |  |  |
-| [`anchor-transition-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-002.html) | Pass | 1 / 1 | C S |  |  |
-| [`anchor-transition-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-003.html) | Pass | 1 / 1 | C S |  |  |
-| [`anchor-transition-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-transition-default.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-default.html) | Pass | 1 / 1 | C S |  |  |
-| [`anchor-transition-eval.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-eval.html) | Pass | 2 / 2 | C S |  |  |
-| [`anchor-transition-focus.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-focus.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-transition-name.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-name.html) | Pass | 1 / 1 | C S |  |  |
-| [`anchor-typed-om.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-typed-om.html) | Pass | 2 / 2 | C S |  |  |
-| [`anchored-child-transition-with-selection.html`](https://wpt.fyi/results/css/css-anchor-position/anchored-child-transition-with-selection.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-position-try-allowed-declarations.html`](https://wpt.fyi/results/css/css-anchor-position/at-position-try-allowed-declarations.html) | Pass | 56 / 56 | C F S |  |  |
-| [`at-position-try-cssom.html`](https://wpt.fyi/results/css/css-anchor-position/at-position-try-cssom.html) | Pass | 265 / 265 | C F S |  |  |
-| [`at-position-try-invalidation-shadow-dom.html`](https://wpt.fyi/results/css/css-anchor-position/at-position-try-invalidation-shadow-dom.html) | Pass | 4 / 4 | C F S |  |  |
-| [`at-position-try-invalidation.html`](https://wpt.fyi/results/css/css-anchor-position/at-position-try-invalidation.html) | Pass | 4 / 4 | C F S |  |  |
-| [`at-position-try-parse.html`](https://wpt.fyi/results/css/css-anchor-position/at-position-try-parse.html) | Pass | 12 / 12 | C F S |  |  |
-| [`auto-inset-margin-getComputedStyle.html`](https://wpt.fyi/results/css/css-anchor-position/auto-inset-margin-getComputedStyle.html) | Pass | 12 / 12 | C F S |  |  |
-| [`base-style-invalidation.html`](https://wpt.fyi/results/css/css-anchor-position/base-style-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chained-anchor-scrolled.html`](https://wpt.fyi/results/css/css-anchor-position/chained-anchor-scrolled.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-443261872.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-443261872.html) | Pass | 1 / 1 | C F S |  |  |
+| [`anchor-size-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-001.html) | Pass | 28 / 28 | CFS |  |  |
+| [`anchor-size-animation.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-animation.html) | Pass | 1 / 1 | CS |  |  |
+| [`anchor-size-function-chain.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-function-chain.html) | Pass | 5 / 5 | CFS |  |  |
+| [`anchor-size-minmax-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-minmax-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`anchor-size-parse-invalid.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-parse-invalid.html) | Pass | 22 / 22 | CFS |  |  |
+| [`anchor-size-parse-valid.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-parse-valid.html) | Pass | 4,305 / 4,305 | CFS |  |  |
+| [`anchor-size-replaced-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-replaced-001.html) | Pass | 12 / 12 | CFS |  |  |
+| [`anchor-size-writing-modes-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-writing-modes-001.html) | Pass | 24 / 24 | CFS |  |  |
+| [`anchor-sticky-fixed-drift.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-sticky-fixed-drift.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-transition-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-001.html) | Pass | 2 / 2 | CS |  |  |
+| [`anchor-transition-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`anchor-transition-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`anchor-transition-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-transition-default.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-default.html) | Pass | 1 / 1 | CS |  |  |
+| [`anchor-transition-eval.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-eval.html) | Pass | 2 / 2 | CS |  |  |
+| [`anchor-transition-focus.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-focus.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-transition-name.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-transition-name.html) | Pass | 1 / 1 | CS |  |  |
+| [`anchor-typed-om.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-typed-om.html) | Pass | 2 / 2 | CS |  |  |
+| [`anchored-child-transition-with-selection.html`](https://wpt.fyi/results/css/css-anchor-position/anchored-child-transition-with-selection.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-position-try-allowed-declarations.html`](https://wpt.fyi/results/css/css-anchor-position/at-position-try-allowed-declarations.html) | Pass | 56 / 56 | CFS |  |  |
+| [`at-position-try-cssom.html`](https://wpt.fyi/results/css/css-anchor-position/at-position-try-cssom.html) | Pass | 265 / 265 | CFS |  |  |
+| [`at-position-try-invalidation-shadow-dom.html`](https://wpt.fyi/results/css/css-anchor-position/at-position-try-invalidation-shadow-dom.html) | Pass | 4 / 4 | CFS |  |  |
+| [`at-position-try-invalidation.html`](https://wpt.fyi/results/css/css-anchor-position/at-position-try-invalidation.html) | Pass | 4 / 4 | CFS |  |  |
+| [`at-position-try-parse.html`](https://wpt.fyi/results/css/css-anchor-position/at-position-try-parse.html) | Pass | 12 / 12 | CFS |  |  |
+| [`auto-inset-margin-getComputedStyle.html`](https://wpt.fyi/results/css/css-anchor-position/auto-inset-margin-getComputedStyle.html) | Pass | 12 / 12 | CFS |  |  |
+| [`base-style-invalidation.html`](https://wpt.fyi/results/css/css-anchor-position/base-style-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chained-anchor-scrolled.html`](https://wpt.fyi/results/css/css-anchor-position/chained-anchor-scrolled.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-443261872.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-443261872.html) | Pass | 1 / 1 | CFS |  |  |
 | [`container-queries/anchored-child-transition.html`](https://wpt.fyi/results/css/css-anchor-position/container-queries/anchored-child-transition.html) | Pass | 2 / 2 | C |  |  |
 | [`container-queries/anchored-fallback-basic.html`](https://wpt.fyi/results/css/css-anchor-position/container-queries/anchored-fallback-basic.html) | Pass | 2 / 2 | C |  |  |
 | [`container-queries/anchored-fallback-display-change.html`](https://wpt.fyi/results/css/css-anchor-position/container-queries/anchored-fallback-display-change.html) | Pass | 2 / 2 | C |  |  |
 | [`container-queries/anchored-fallback-implicit-any.html`](https://wpt.fyi/results/css/css-anchor-position/container-queries/anchored-fallback-implicit-any.html) | Pass | 1 / 1 | C |  |  |
-| [`container-queries/anchored-fallback-merge-anonymous-blocks.html`](https://wpt.fyi/results/css/css-anchor-position/container-queries/anchored-fallback-merge-anonymous-blocks.html) | Pass | 1 / 1 | C F S |  |  |
+| [`container-queries/anchored-fallback-merge-anonymous-blocks.html`](https://wpt.fyi/results/css/css-anchor-position/container-queries/anchored-fallback-merge-anonymous-blocks.html) | Pass | 1 / 1 | CFS |  |  |
 | [`container-queries/anchored-fallback-name.html`](https://wpt.fyi/results/css/css-anchor-position/container-queries/anchored-fallback-name.html) | Pass | 2 / 2 | C |  |  |
 | [`container-queries/anchored-fallback-position-area-any.html`](https://wpt.fyi/results/css/css-anchor-position/container-queries/anchored-fallback-position-area-any.html) | Pass | 1 / 1 | C |  |  |
 | [`container-queries/anchored-fallback-position-area-wm.html`](https://wpt.fyi/results/css/css-anchor-position/container-queries/anchored-fallback-position-area-wm.html) | Pass | 2 / 2 | C |  |  |
@@ -183,124 +183,124 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`container-queries/at-container-anchored-serialization.html`](https://wpt.fyi/results/css/css-anchor-position/container-queries/at-container-anchored-serialization.html) | Pass | 5 / 5 | C |  |  |
 | [`container-queries/container-type-anchored-computed.html`](https://wpt.fyi/results/css/css-anchor-position/container-queries/container-type-anchored-computed.html) | Pass | 3 / 3 | C |  |  |
 | [`container-queries/container-type-anchored-parsing.html`](https://wpt.fyi/results/css/css-anchor-position/container-queries/container-type-anchored-parsing.html) | Pass | 5 / 5 | C |  |  |
-| [`idlharness.html`](https://wpt.fyi/results/css/css-anchor-position/idlharness.html) | Pass | 86 / 86 | C F S |  |  |
-| [`last-successful-animation.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-animation.html) | Pass | 3 / 3 | C F S |  |  |
-| [`last-successful-basic.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-basic.html) | Pass | 3 / 3 | C F S |  |  |
-| [`last-successful-change-fallbacks-position-area.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-change-fallbacks-position-area.html) | Pass | 3 / 3 | C F S |  |  |
-| [`last-successful-change-fallbacks.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-change-fallbacks.html) | Pass | 3 / 3 | C F S |  |  |
-| [`last-successful-change-try-rule.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-change-try-rule.html) | Pass | 3 / 3 | C F S |  |  |
-| [`last-successful-fallback-to-base-style.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-fallback-to-base-style.html) | Pass | 3 / 3 | C F S |  |  |
-| [`last-successful-iframe.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-iframe.html) | Pass | 3 / 3 | C F S |  |  |
-| [`last-successful-intermediate-ignored.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-intermediate-ignored.html) | Pass | 2 / 2 | C F S |  |  |
-| [`last-successful-pseudo-element-basic.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-pseudo-element-basic.html) | Pass | 3 / 3 | C F S |  |  |
-| [`last-successful-pseudo-element-fallbacks.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-pseudo-element-fallbacks.html) | Pass | 3 / 3 | C F S |  |  |
-| [`mixed-dependency-chain.html`](https://wpt.fyi/results/css/css-anchor-position/mixed-dependency-chain.html) | Pass | 10 / 10 | C F S |  |  |
-| [`parsing/anchor-scope-computed.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/anchor-scope-computed.html) | Pass | 10 / 10 | C F S |  |  |
-| [`parsing/anchor-scope-parsing.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/anchor-scope-parsing.html) | Pass | 17 / 17 | C F S |  |  |
-| [`parsing/position-try-computed.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-try-computed.html) | Pass | 9 / 9 | C F S |  |  |
-| [`parsing/position-try-fallbacks-computed.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-try-fallbacks-computed.html) | Pass | 24 / 24 | C F S |  |  |
-| [`parsing/position-try-fallbacks-parsing.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-try-fallbacks-parsing.html) | Pass | 57 / 57 | C F S |  |  |
-| [`parsing/position-try-order-computed.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-try-order-computed.html) | Pass | 7 / 7 | C F S |  |  |
-| [`parsing/position-try-order-parsing.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-try-order-parsing.html) | Pass | 12 / 12 | C F S |  |  |
-| [`parsing/position-try-parsing.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-try-parsing.html) | Pass | 35 / 35 | C F S |  |  |
-| [`parsing/position-visibility-computed.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-visibility-computed.html) | Pass | 19 / 19 | C F S |  |  |
-| [`parsing/position-visibility-parsing.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-visibility-parsing.html) | Pass | 30 / 30 | C F S |  |  |
-| [`popover-anchor-backdrop-transition.html`](https://wpt.fyi/results/css/css-anchor-position/popover-anchor-backdrop-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`popover-implicit-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/popover-implicit-anchor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-003.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-basics.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-basics.html) | Pass | 58 / 58 | C F S |  |  |
+| [`idlharness.html`](https://wpt.fyi/results/css/css-anchor-position/idlharness.html) | Pass | 86 / 86 | CFS |  |  |
+| [`last-successful-animation.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-animation.html) | Pass | 3 / 3 | CFS |  |  |
+| [`last-successful-basic.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-basic.html) | Pass | 3 / 3 | CFS |  |  |
+| [`last-successful-change-fallbacks-position-area.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-change-fallbacks-position-area.html) | Pass | 3 / 3 | CFS |  |  |
+| [`last-successful-change-fallbacks.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-change-fallbacks.html) | Pass | 3 / 3 | CFS |  |  |
+| [`last-successful-change-try-rule.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-change-try-rule.html) | Pass | 3 / 3 | CFS |  |  |
+| [`last-successful-fallback-to-base-style.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-fallback-to-base-style.html) | Pass | 3 / 3 | CFS |  |  |
+| [`last-successful-iframe.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-iframe.html) | Pass | 3 / 3 | CFS |  |  |
+| [`last-successful-intermediate-ignored.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-intermediate-ignored.html) | Pass | 2 / 2 | CFS |  |  |
+| [`last-successful-pseudo-element-basic.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-pseudo-element-basic.html) | Pass | 3 / 3 | CFS |  |  |
+| [`last-successful-pseudo-element-fallbacks.html`](https://wpt.fyi/results/css/css-anchor-position/last-successful-pseudo-element-fallbacks.html) | Pass | 3 / 3 | CFS |  |  |
+| [`mixed-dependency-chain.html`](https://wpt.fyi/results/css/css-anchor-position/mixed-dependency-chain.html) | Pass | 10 / 10 | CFS |  |  |
+| [`parsing/anchor-scope-computed.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/anchor-scope-computed.html) | Pass | 10 / 10 | CFS |  |  |
+| [`parsing/anchor-scope-parsing.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/anchor-scope-parsing.html) | Pass | 17 / 17 | CFS |  |  |
+| [`parsing/position-try-computed.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-try-computed.html) | Pass | 9 / 9 | CFS |  |  |
+| [`parsing/position-try-fallbacks-computed.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-try-fallbacks-computed.html) | Pass | 24 / 24 | CFS |  |  |
+| [`parsing/position-try-fallbacks-parsing.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-try-fallbacks-parsing.html) | Pass | 57 / 57 | CFS |  |  |
+| [`parsing/position-try-order-computed.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-try-order-computed.html) | Pass | 7 / 7 | CFS |  |  |
+| [`parsing/position-try-order-parsing.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-try-order-parsing.html) | Pass | 12 / 12 | CFS |  |  |
+| [`parsing/position-try-parsing.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-try-parsing.html) | Pass | 35 / 35 | CFS |  |  |
+| [`parsing/position-visibility-computed.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-visibility-computed.html) | Pass | 19 / 19 | CFS |  |  |
+| [`parsing/position-visibility-parsing.html`](https://wpt.fyi/results/css/css-anchor-position/parsing/position-visibility-parsing.html) | Pass | 30 / 30 | CFS |  |  |
+| [`popover-anchor-backdrop-transition.html`](https://wpt.fyi/results/css/css-anchor-position/popover-anchor-backdrop-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`popover-implicit-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/popover-implicit-anchor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-003.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-basics.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-basics.html) | Pass | 58 / 58 | CFS |  |  |
 | [`position-anchor-match-parent.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-match-parent.html) | Pass | 2 / 2 | none |  |  |
-| [`position-area-align-justify-wm-dir.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-align-justify-wm-dir.html) | Pass | 56 / 56 | C F S |  |  |
-| [`position-area-align-justify.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-align-justify.html) | Pass | 14 / 14 | C F S |  |  |
-| [`position-area-ambiguous-self.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-ambiguous-self.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-anchor-getComputedStyle.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-anchor-getComputedStyle.html) | Pass | 4 / 4 | C F S |  |  |
-| [`position-area-anchor-outside.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-anchor-outside.html) | Pass | 11 / 11 | C F S |  |  |
-| [`position-area-anchor-partially-outside.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-anchor-partially-outside.html) | Pass | 11 / 11 | C F S |  |  |
-| [`position-area-basic.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-basic.html) | Pass | 47 / 47 | C F S |  |  |
-| [`position-area-chain.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-chain.html) | Pass | 5 / 5 | C F S |  |  |
-| [`position-area-computed-insets.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-computed-insets.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-computed.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-computed.html) | Pass | 633 / 633 | C F S |  |  |
-| [`position-area-fixed.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-fixed.html) | Pass | 7 / 7 | C F S |  |  |
-| [`position-area-in-grid.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-in-grid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`position-area-in-position-try.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-in-position-try.html) | Pass | 64 / 64 | C F S |  |  |
-| [`position-area-interpolation.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-interpolation.html) | Pass | 42 / 42 | C F S |  |  |
-| [`position-area-parsing.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-parsing.html) | Pass | 2,125 / 2,125 | C F S |  |  |
+| [`position-area-align-justify-wm-dir.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-align-justify-wm-dir.html) | Pass | 56 / 56 | CFS |  |  |
+| [`position-area-align-justify.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-align-justify.html) | Pass | 14 / 14 | CFS |  |  |
+| [`position-area-ambiguous-self.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-ambiguous-self.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-anchor-getComputedStyle.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-anchor-getComputedStyle.html) | Pass | 4 / 4 | CFS |  |  |
+| [`position-area-anchor-outside.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-anchor-outside.html) | Pass | 11 / 11 | CFS |  |  |
+| [`position-area-anchor-partially-outside.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-anchor-partially-outside.html) | Pass | 11 / 11 | CFS |  |  |
+| [`position-area-basic.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-basic.html) | Pass | 47 / 47 | CFS |  |  |
+| [`position-area-chain.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-chain.html) | Pass | 5 / 5 | CFS |  |  |
+| [`position-area-computed-insets.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-computed-insets.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-computed.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-computed.html) | Pass | 633 / 633 | CFS |  |  |
+| [`position-area-fixed.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-fixed.html) | Pass | 7 / 7 | CFS |  |  |
+| [`position-area-in-grid.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-in-grid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`position-area-in-position-try.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-in-position-try.html) | Pass | 64 / 64 | CFS |  |  |
+| [`position-area-interpolation.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-interpolation.html) | Pass | 42 / 42 | CFS |  |  |
+| [`position-area-parsing.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-parsing.html) | Pass | 2,125 / 2,125 | CFS |  |  |
 | [`position-area-scrolling-005.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-005.html) | Fail | 5 / 7 | C | NOT IMPLEMENTED | the end of a scroll as an anchor recalculation point (w3c/csswg-drafts#14112): once scrolling stops, the positioned element is not laid out again with the current scroll offsets (only the default scroll shift is applied). The CSS Working Group resolved it ("Once the UA is confident that the scroll operation has stopped, MUST ensure the layout is consistent with a full relayout"), but the specification is not edited yet (the issue has the Needs Edits label) |
-| [`position-area-scrolling-006.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-006.html) | Pass | 5 / 5 | C S |  |  |
-| [`position-area-scrolling-007.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-007.html) | Pass | 4 / 4 | C F S |  |  |
-| [`position-area-scrolling-008.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-008.html) | Fail | 1 / 4 | C S | NOT IMPLEMENTED | the end of a scroll as an anchor recalculation point (w3c/csswg-drafts#14112): once scrolling stops, the positioned element is not laid out again with the current scroll offsets (only the default scroll shift is applied). The CSS Working Group resolved it ("Once the UA is confident that the scroll operation has stopped, MUST ensure the layout is consistent with a full relayout"), but the specification is not edited yet (the issue has the Needs Edits label) |
-| [`position-area-value.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-value.html) | Pass | 7 / 7 | C F S |  |  |
-| [`position-area-with-insets.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-with-insets.html) | Pass | 5 / 5 | C F S |  |  |
-| [`position-area-wm-dir.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-wm-dir.html) | Pass | 44 / 44 | C F S |  |  |
-| [`position-try-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-001.html) | Pass | 6 / 6 | C F S |  |  |
-| [`position-try-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-003.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-003.html) | Pass | 3 / 3 | C F S |  |  |
-| [`position-try-004.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-004.html) | Pass | 2 / 2 | C F S |  |  |
-| [`position-try-backdrop.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-backdrop.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-cascade-layer-reorder.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-cascade-layer-reorder.html) | Pass | 2 / 2 | C F S |  |  |
-| [`position-try-cascade.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-cascade.html) | Pass | 6 / 6 | C F S |  |  |
-| [`position-try-container-query.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-container-query.html) | Pass | 2 / 2 | C F S |  |  |
-| [`position-try-custom-property.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-custom-property.html) | Pass | 2 / 2 | C F S |  |  |
-| [`position-try-dynamic.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-dynamic.html) | Pass | 2 / 2 | C F S |  |  |
+| [`position-area-scrolling-006.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-006.html) | Pass | 5 / 5 | CS |  |  |
+| [`position-area-scrolling-007.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-007.html) | Pass | 4 / 4 | CFS |  |  |
+| [`position-area-scrolling-008.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-008.html) | Fail | 1 / 4 | CS | NOT IMPLEMENTED | the end of a scroll as an anchor recalculation point (w3c/csswg-drafts#14112): once scrolling stops, the positioned element is not laid out again with the current scroll offsets (only the default scroll shift is applied). The CSS Working Group resolved it ("Once the UA is confident that the scroll operation has stopped, MUST ensure the layout is consistent with a full relayout"), but the specification is not edited yet (the issue has the Needs Edits label) |
+| [`position-area-value.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-value.html) | Pass | 7 / 7 | CFS |  |  |
+| [`position-area-with-insets.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-with-insets.html) | Pass | 5 / 5 | CFS |  |  |
+| [`position-area-wm-dir.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-wm-dir.html) | Pass | 44 / 44 | CFS |  |  |
+| [`position-try-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-001.html) | Pass | 6 / 6 | CFS |  |  |
+| [`position-try-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-003.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-003.html) | Pass | 3 / 3 | CFS |  |  |
+| [`position-try-004.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-004.html) | Pass | 2 / 2 | CFS |  |  |
+| [`position-try-backdrop.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-backdrop.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-cascade-layer-reorder.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-cascade-layer-reorder.html) | Pass | 2 / 2 | CFS |  |  |
+| [`position-try-cascade.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-cascade.html) | Pass | 6 / 6 | CFS |  |  |
+| [`position-try-container-query.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-container-query.html) | Pass | 2 / 2 | CFS |  |  |
+| [`position-try-custom-property.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-custom-property.html) | Pass | 2 / 2 | CFS |  |  |
+| [`position-try-dynamic.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-dynamic.html) | Pass | 2 / 2 | CFS |  |  |
 | [`position-try-fallbacks-003.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-003.html) | Pass | 8 / 8 | C |  |  |
-| [`position-try-fallbacks-limit.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-limit.html) | Pass | 2 / 2 | C F S |  |  |
-| [`position-try-fallbacks-no-fit-after-fit.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-no-fit-after-fit.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-fallbacks-scrollbar.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-scrollbar.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-grid-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-grid-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-ident-function.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-ident-function.html) | Pass | 4 / 4 | C F S |  |  |
-| [`position-try-initial-transition.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-initial-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-order-basic.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-order-basic.html) | Pass | 27 / 27 | C F S |  |  |
-| [`position-try-order-include-base-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-order-include-base-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`position-try-order-inset-modified-containing-block.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-order-inset-modified-containing-block.html) | Pass | 4 / 4 | C F S |  |  |
-| [`position-try-order-position-area.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-order-position-area.html) | Pass | 27 / 27 | C F S |  |  |
-| [`position-try-position-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-position-anchor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-pseudo-element.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-pseudo-element.html) | Pass | 2 / 2 | C F S |  |  |
-| [`position-try-rule-caching-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-rule-caching-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-rule-caching-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-rule-caching-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-transition-basic.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-transition-basic.html) | Pass | 2 / 2 | C S |  |  |
-| [`position-try-transition-flip.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-transition-flip.html) | Pass | 2 / 2 | C S |  |  |
-| [`position-try-tree-scoped.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-tree-scoped.html) | Pass | 12 / 12 | C F S |  |  |
-| [`position-try-typed-om.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-typed-om.html) | Pass | 1 / 1 | C S |  |  |
-| [`property-interpolations.html`](https://wpt.fyi/results/css/css-anchor-position/property-interpolations.html) | Pass | 546 / 546 | C F S |  |  |
-| [`pseudo-element-anchor-dynamic.html`](https://wpt.fyi/results/css/css-anchor-position/pseudo-element-anchor-dynamic.html) | Pass | 2 / 2 | C F S |  |  |
-| [`pseudo-element-anchor-tree-order.html`](https://wpt.fyi/results/css/css-anchor-position/pseudo-element-anchor-tree-order.html) | Pass | 5 / 5 | C F S |  |  |
-| [`pseudo-element-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/pseudo-element-anchor.html) | Pass | 2 / 2 | C F S |  |  |
-| [`registered-custom-property-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/registered-custom-property-anchor.html) | Pass | 2 / 2 | C F S |  |  |
-| [`remove-anchor-dirty-layout.html`](https://wpt.fyi/results/css/css-anchor-position/remove-anchor-dirty-layout.html) | Pass | 1 / 1 | C F S |  |  |
-| [`remove-position-try-rules-001.html`](https://wpt.fyi/results/css/css-anchor-position/remove-position-try-rules-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scrollable-containing-block-position-area.html`](https://wpt.fyi/results/css/css-anchor-position/scrollable-containing-block-position-area.html) | Pass | 4 / 4 | C F S |  |  |
+| [`position-try-fallbacks-limit.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-limit.html) | Pass | 2 / 2 | CFS |  |  |
+| [`position-try-fallbacks-no-fit-after-fit.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-no-fit-after-fit.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-fallbacks-scrollbar.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-scrollbar.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-grid-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-grid-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-ident-function.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-ident-function.html) | Pass | 4 / 4 | CFS |  |  |
+| [`position-try-initial-transition.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-initial-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-order-basic.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-order-basic.html) | Pass | 27 / 27 | CFS |  |  |
+| [`position-try-order-include-base-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-order-include-base-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`position-try-order-inset-modified-containing-block.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-order-inset-modified-containing-block.html) | Pass | 4 / 4 | CFS |  |  |
+| [`position-try-order-position-area.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-order-position-area.html) | Pass | 27 / 27 | CFS |  |  |
+| [`position-try-position-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-position-anchor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-pseudo-element.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-pseudo-element.html) | Pass | 2 / 2 | CFS |  |  |
+| [`position-try-rule-caching-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-rule-caching-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-rule-caching-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-rule-caching-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-transition-basic.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-transition-basic.html) | Pass | 2 / 2 | CS |  |  |
+| [`position-try-transition-flip.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-transition-flip.html) | Pass | 2 / 2 | CS |  |  |
+| [`position-try-tree-scoped.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-tree-scoped.html) | Pass | 12 / 12 | CFS |  |  |
+| [`position-try-typed-om.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-typed-om.html) | Pass | 1 / 1 | CS |  |  |
+| [`property-interpolations.html`](https://wpt.fyi/results/css/css-anchor-position/property-interpolations.html) | Pass | 546 / 546 | CFS |  |  |
+| [`pseudo-element-anchor-dynamic.html`](https://wpt.fyi/results/css/css-anchor-position/pseudo-element-anchor-dynamic.html) | Pass | 2 / 2 | CFS |  |  |
+| [`pseudo-element-anchor-tree-order.html`](https://wpt.fyi/results/css/css-anchor-position/pseudo-element-anchor-tree-order.html) | Pass | 5 / 5 | CFS |  |  |
+| [`pseudo-element-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/pseudo-element-anchor.html) | Pass | 2 / 2 | CFS |  |  |
+| [`registered-custom-property-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/registered-custom-property-anchor.html) | Pass | 2 / 2 | CFS |  |  |
+| [`remove-anchor-dirty-layout.html`](https://wpt.fyi/results/css/css-anchor-position/remove-anchor-dirty-layout.html) | Pass | 1 / 1 | CFS |  |  |
+| [`remove-position-try-rules-001.html`](https://wpt.fyi/results/css/css-anchor-position/remove-position-try-rules-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scrollable-containing-block-position-area.html`](https://wpt.fyi/results/css/css-anchor-position/scrollable-containing-block-position-area.html) | Pass | 4 / 4 | CFS |  |  |
 | [`scrollable-containing-block-size.html`](https://wpt.fyi/results/css/css-anchor-position/scrollable-containing-block-size.html) | Pass | 13 / 13 | C |  |  |
-| [`scrollable-containing-block-validity.html`](https://wpt.fyi/results/css/css-anchor-position/scrollable-containing-block-validity.html) | Pass | 4 / 4 | C F |  |  |
-| [`transform-010.html`](https://wpt.fyi/results/css/css-anchor-position/transform-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-011.html`](https://wpt.fyi/results/css/css-anchor-position/transform-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-012.html`](https://wpt.fyi/results/css/css-anchor-position/transform-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-013.html`](https://wpt.fyi/results/css/css-anchor-position/transform-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-014.html`](https://wpt.fyi/results/css/css-anchor-position/transform-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-015.html`](https://wpt.fyi/results/css/css-anchor-position/transform-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-016.html`](https://wpt.fyi/results/css/css-anchor-position/transform-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-017.html`](https://wpt.fyi/results/css/css-anchor-position/transform-017.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-019.html`](https://wpt.fyi/results/css/css-anchor-position/transform-019.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-021.html`](https://wpt.fyi/results/css/css-anchor-position/transform-021.html) | Pass | 1 / 1 | C F |  |  |
+| [`scrollable-containing-block-validity.html`](https://wpt.fyi/results/css/css-anchor-position/scrollable-containing-block-validity.html) | Pass | 4 / 4 | CF |  |  |
+| [`transform-010.html`](https://wpt.fyi/results/css/css-anchor-position/transform-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-011.html`](https://wpt.fyi/results/css/css-anchor-position/transform-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-012.html`](https://wpt.fyi/results/css/css-anchor-position/transform-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-013.html`](https://wpt.fyi/results/css/css-anchor-position/transform-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-014.html`](https://wpt.fyi/results/css/css-anchor-position/transform-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-015.html`](https://wpt.fyi/results/css/css-anchor-position/transform-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-016.html`](https://wpt.fyi/results/css/css-anchor-position/transform-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-017.html`](https://wpt.fyi/results/css/css-anchor-position/transform-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-019.html`](https://wpt.fyi/results/css/css-anchor-position/transform-019.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-021.html`](https://wpt.fyi/results/css/css-anchor-position/transform-021.html) | Pass | 1 / 1 | CF |  |  |
 | [`transform-023.html`](https://wpt.fyi/results/css/css-anchor-position/transform-023.html) | Pass | 1 / 1 | C |  |  |
-| [`transform-025.html`](https://wpt.fyi/results/css/css-anchor-position/transform-025.html) | Pass | 1 / 1 | C F |  |  |
-| [`try-tactic-alignment.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-alignment.html) | Pass | 60 / 60 | C F S |  |  |
-| [`try-tactic-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-anchor.html) | Pass | 46 / 46 | C F S |  |  |
-| [`try-tactic-back-to-base.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-back-to-base.html) | Pass | 1 / 1 | C F S |  |  |
-| [`try-tactic-base.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-base.html) | Pass | 1 / 1 | C F S |  |  |
-| [`try-tactic-basic-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-basic-anchor.html) | Pass | 3 / 3 | C F S |  |  |
-| [`try-tactic-basic.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-basic.html) | Pass | 30 / 30 | C F S |  |  |
-| [`try-tactic-margin.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-margin.html) | Pass | 8 / 8 | C F S |  |  |
-| [`try-tactic-percentage.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-percentage.html) | Pass | 36 / 36 | C F S |  |  |
-| [`try-tactic-position-area.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-position-area.html) | Pass | 131 / 131 | C F S |  |  |
-| [`try-tactic-sizing.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-sizing.html) | Pass | 3 / 3 | C F S |  |  |
-| [`try-tactic-wm.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-wm.html) | Pass | 11 / 11 | C F S |  |  |
+| [`transform-025.html`](https://wpt.fyi/results/css/css-anchor-position/transform-025.html) | Pass | 1 / 1 | CF |  |  |
+| [`try-tactic-alignment.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-alignment.html) | Pass | 60 / 60 | CFS |  |  |
+| [`try-tactic-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-anchor.html) | Pass | 46 / 46 | CFS |  |  |
+| [`try-tactic-back-to-base.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-back-to-base.html) | Pass | 1 / 1 | CFS |  |  |
+| [`try-tactic-base.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-base.html) | Pass | 1 / 1 | CFS |  |  |
+| [`try-tactic-basic-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-basic-anchor.html) | Pass | 3 / 3 | CFS |  |  |
+| [`try-tactic-basic.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-basic.html) | Pass | 30 / 30 | CFS |  |  |
+| [`try-tactic-margin.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-margin.html) | Pass | 8 / 8 | CFS |  |  |
+| [`try-tactic-percentage.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-percentage.html) | Pass | 36 / 36 | CFS |  |  |
+| [`try-tactic-position-area.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-position-area.html) | Pass | 131 / 131 | CFS |  |  |
+| [`try-tactic-sizing.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-sizing.html) | Pass | 3 / 3 | CFS |  |  |
+| [`try-tactic-wm.html`](https://wpt.fyi/results/css/css-anchor-position/try-tactic-wm.html) | Pass | 11 / 11 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`anchor-scope-display-contents.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-display-contents.tentative.html) | Pass | 12 / 12 | C F S |  |  |
-| [`position-area-scrolling-001.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-001.tentative.html) | Pass | 3 / 3 | C F S |  |  |
+| [`anchor-scope-display-contents.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-display-contents.tentative.html) | Pass | 12 / 12 | CFS |  |  |
+| [`position-area-scrolling-001.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-001.tentative.html) | Pass | 3 / 3 | CFS |  |  |
 | [`position-area-scrolling-002.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-002.tentative.html) | Fail | 3 / 6 | C | TEST BUG | "Reattach at 40,60" expects the boxes reattached in the same animation frame (`display: none`, a forced style update, then `display: block`) to keep the scroll offsets remembered before (the layout at 0,0, e1 at x=100), as its comment says ("there will be no anchor recalculation point" before the ResizeObserver events of an earlier draft); https://drafts.csswg.org/css-anchor-position-1/#anchor-recalculation-point now says that an anchor recalculation point occurs "whenever that element begins generating boxes (aka switches from display:none [...]) identical to when it starts running CSS animations", so the boxes are laid out with the remembered scroll offsets 40,60 (e1 at x=80); the subtest also expects `offsetLeft` right after `container.style.display = "flow-root"` (no recalculation point) not to include the default scroll shift that the previous subtest includes at the same scroll position (x=100 instead of 60), Chromium's snapshot of the scroll offsets taken once per frame; tentative, Firefox fails it with the result of the specification (e1 x = 80) |
 | [`position-area-scrolling-003.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-003.tentative.html) | Pass | 3 / 3 | C |  |  |
 
@@ -308,298 +308,298 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`anchor-abspos-to-fixedpos-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-abspos-to-fixedpos-001.html) | Pass | 1 / 1 | C S |  |  |
+| [`anchor-abspos-to-fixedpos-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-abspos-to-fixedpos-001.html) | Pass | 1 / 1 | CS |  |  |
 | [`anchor-abspos-to-fixedpos-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-abspos-to-fixedpos-002.html) | Pass | 1 / 1 | S |  |  |
 | [`anchor-abspos-to-fixedpos-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-abspos-to-fixedpos-003.html) | Pass | 1 / 1 | S |  |  |
-| [`anchor-center-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`anchor-center-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`anchor-center-no-default-static-position.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-no-default-static-position.html) | Pass | 1 / 1 | C |  |  |
-| [`anchor-center-no-default.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-no-default.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-overflow-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-overflow-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-overflow-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-overflow-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-overflow-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-overflow-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-overflow-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-overflow-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-overflow-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-overflow-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-safe-rtl.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-safe-rtl.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-safe.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-safe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-scroll-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-scroll-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-scroll-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-scroll-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-scroll-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-scroll-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-scroll-horizontal-wm-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-scroll-horizontal-wm-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-scroll-vertical-wm-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-scroll-vertical-wm-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-center-visibility-change.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-visibility-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-css-zoom.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-css-zoom.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-fieldset-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-fieldset-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-fixed-pos-descendant.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-fixed-pos-descendant.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-fixedpos-nested-scroll-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-fixedpos-nested-scroll-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-function-chain-pseudo-elements.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-function-chain-pseudo-elements.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-in-css-min-max-function.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-in-css-min-max-function.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-name-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-name-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-name-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-name-dynamic-reflow-root.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-dynamic-reflow-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-name-multicol-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-multicol-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-name-multicol-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-multicol-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-005-print.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-005-print.html) | Pass | 1 / 1 | C S? |  |  |
-| [`anchor-position-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-area-block-center-scroll.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-area-block-center-scroll.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-circular.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-circular.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-dynamic-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-dynamic-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-dynamic-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-dynamic-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-grid-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-grid-001.html) | Pass | 1 / 1 | C S |  |  |
-| [`anchor-position-grid-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-grid-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-inline-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-004.html) | Pass | 1 / 1 | C F |  |  |
-| [`anchor-position-inline-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-inline-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-inline-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-007.html) | Pass | 1 / 1 | C F |  |  |
-| [`anchor-position-inline-008.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-multicol-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-multicol-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-multicol-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-multicol-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-multicol-008.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-multicol-011.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-multicol-012.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-multicol-013.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-multicol-014.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-multicol-015.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-015.html) | Pass | 1 / 1 | C F |  |  |
+| [`anchor-center-no-default.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-no-default.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-overflow-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-overflow-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-overflow-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-overflow-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-overflow-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-overflow-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-overflow-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-overflow-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-overflow-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-overflow-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-safe-rtl.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-safe-rtl.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-safe.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-safe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-scroll-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-scroll-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-scroll-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-scroll-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-scroll-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-scroll-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-scroll-horizontal-wm-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-scroll-horizontal-wm-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-scroll-vertical-wm-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-scroll-vertical-wm-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-center-visibility-change.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-center-visibility-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-css-zoom.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-css-zoom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-fieldset-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-fieldset-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-fixed-pos-descendant.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-fixed-pos-descendant.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-fixedpos-nested-scroll-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-fixedpos-nested-scroll-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-function-chain-pseudo-elements.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-function-chain-pseudo-elements.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-in-css-min-max-function.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-in-css-min-max-function.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-name-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-name-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-name-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-name-dynamic-reflow-root.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-dynamic-reflow-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-name-multicol-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-multicol-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-name-multicol-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-multicol-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-005-print.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-005-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`anchor-position-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-area-block-center-scroll.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-area-block-center-scroll.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-circular.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-circular.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-dynamic-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-dynamic-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-dynamic-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-dynamic-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-grid-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-grid-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`anchor-position-grid-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-grid-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-inline-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-004.html) | Pass | 1 / 1 | CF |  |  |
+| [`anchor-position-inline-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-inline-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-inline-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-007.html) | Pass | 1 / 1 | CF |  |  |
+| [`anchor-position-inline-008.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-inline-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-multicol-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-multicol-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-multicol-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-multicol-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-multicol-008.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-multicol-011.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-multicol-012.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-multicol-013.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-multicol-014.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-multicol-015.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-015.html) | Pass | 1 / 1 | CF |  |  |
 | [`anchor-position-multicol-016.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-016.html) | Pass | 1 / 1 | C |  |  |
-| [`anchor-position-multicol-017.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-017.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-multicol-colspan-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-colspan-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-multicol-fixed-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-fixed-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`anchor-position-multicol-017.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-multicol-colspan-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-colspan-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-multicol-fixed-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-fixed-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`anchor-position-multicol-nested-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-multicol-nested-001.html) | Pass | 1 / 1 | C |  |  |
-| [`anchor-position-non-anchored-fallback.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-non-anchored-fallback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-top-layer-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-top-layer-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-top-layer-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-top-layer-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-top-layer-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-top-layer-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-top-layer-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-top-layer-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-top-layer-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-top-layer-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-position-top-layer-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-top-layer-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scope-scroll.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-scroll.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-008.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-009.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-chained-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-chained-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-chained-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-chained-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-chained-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-chained-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-chained-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-chained-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-chained-fallback.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-chained-fallback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-composited-scrolling-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-composited-scrolling-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-composited-scrolling-paint-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-composited-scrolling-paint-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-fixedpos-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-fixedpos-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-fixedpos-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-fixedpos-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-fixedpos-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-fixedpos-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-fixedpos-nested-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-fixedpos-nested-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-fixedpos-nested-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-fixedpos-nested-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-fixedpos.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-fixedpos.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-implicit-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-implicit-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-implicit-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-implicit-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-nested.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-nested.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-overflow-hidden.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-overflow-hidden.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-position-try-012.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-012.html) | Pass | 1 / 1 | C F |  |  |
+| [`anchor-position-non-anchored-fallback.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-non-anchored-fallback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-top-layer-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-top-layer-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-top-layer-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-top-layer-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-top-layer-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-top-layer-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-top-layer-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-top-layer-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-top-layer-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-top-layer-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-position-top-layer-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-top-layer-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scope-scroll.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-scroll.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-008.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-009.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-chained-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-chained-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-chained-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-chained-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-chained-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-chained-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-chained-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-chained-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-chained-fallback.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-chained-fallback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-composited-scrolling-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-composited-scrolling-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-composited-scrolling-paint-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-composited-scrolling-paint-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-fixedpos-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-fixedpos-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-fixedpos-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-fixedpos-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-fixedpos-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-fixedpos-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-fixedpos-nested-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-fixedpos-nested-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-fixedpos-nested-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-fixedpos-nested-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-fixedpos.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-fixedpos.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-implicit-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-implicit-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-implicit-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-implicit-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-nested.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-nested.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-overflow-hidden.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-overflow-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-position-try-012.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-012.html) | Pass | 1 / 1 | CF |  |  |
 | [`anchor-scroll-position-try-015.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-015.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the position fallback is not determined again at the end of a scroll: the anchored box laid out with its `flip-block` option after the first scroll (150px tall below the anchor) keeps its size after the second one, where the updated tentative test expects it to grow to the 200px below the anchor once the scrolling ends (the box is only laid out again when its shifted margin box overflows its inset-modified containing block) |
-| [`anchor-scroll-scrollable-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-scrollable-anchor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-to-sticky-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-to-sticky-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-to-sticky-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-to-sticky-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-to-sticky-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-to-sticky-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-to-sticky-multiple.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-multiple.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-update-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-update-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-update-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-update-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-update-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-update-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-update-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-update-008.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-update-009.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-update-010.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-vlr.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-vlr.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-vrl.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-vrl.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-size-css-zoom.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-css-zoom.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-size-function-chain-pseudo-elements.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-function-chain-pseudo-elements.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchored-c-v-hidden.html`](https://wpt.fyi/results/css/css-anchor-position/anchored-c-v-hidden.html) | Pass | 1 / 1 | C S |  |  |
-| [`anchored-transition-display-none-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchored-transition-display-none-001.html) | Pass | 1 / 1 | C S |  |  |
-| [`anchored-transition-display-none-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchored-transition-display-none-002.html) | Pass | 1 / 1 | C S |  |  |
-| [`auto-margins-position-area.html`](https://wpt.fyi/results/css/css-anchor-position/auto-margins-position-area.html) | Pass | 1 / 1 | C F S |  |  |
+| [`anchor-scroll-scrollable-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-scrollable-anchor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-to-sticky-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-to-sticky-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-to-sticky-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-to-sticky-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-to-sticky-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-to-sticky-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-to-sticky-multiple.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-multiple.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-update-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-update-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-update-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-update-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-update-005.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-update-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-update-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-update-008.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-update-009.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-update-010.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-update-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-vlr.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-vlr.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-vrl.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-vrl.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-size-css-zoom.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-css-zoom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-size-function-chain-pseudo-elements.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-function-chain-pseudo-elements.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchored-c-v-hidden.html`](https://wpt.fyi/results/css/css-anchor-position/anchored-c-v-hidden.html) | Pass | 1 / 1 | CS |  |  |
+| [`anchored-transition-display-none-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchored-transition-display-none-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`anchored-transition-display-none-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchored-transition-display-none-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`auto-margins-position-area.html`](https://wpt.fyi/results/css/css-anchor-position/auto-margins-position-area.html) | Pass | 1 / 1 | CFS |  |  |
 | [`container-queries/anchored-fallback-color-change.html`](https://wpt.fyi/results/css/css-anchor-position/container-queries/anchored-fallback-color-change.html) | Pass | 1 / 1 | C |  |  |
 | [`container-queries/anchored-fallback-style-containment.html`](https://wpt.fyi/results/css/css-anchor-position/container-queries/anchored-fallback-style-containment.html) | Pass | 1 / 1 | C |  |  |
-| [`grid-lanes-position-area-basic.html`](https://wpt.fyi/results/css/css-anchor-position/grid-lanes-position-area-basic.html) | Pass | 1 / 1 | C S |  |  |
-| [`grid-position-area-basic.html`](https://wpt.fyi/results/css/css-anchor-position/grid-position-area-basic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inherit-height-from-fallback.html`](https://wpt.fyi/results/css/css-anchor-position/inherit-height-from-fallback.html) | Pass | 1 / 1 | C S |  |  |
-| [`no-anchor-anchor-center.html`](https://wpt.fyi/results/css/css-anchor-position/no-anchor-anchor-center.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-004.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-005.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-auto-pseudo-element-implicit-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-auto-pseudo-element-implicit-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-auto-pseudo-element-implicit-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-auto-pseudo-element-implicit-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-dynamic-unset-raf-visibility-hidden.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-dynamic-unset-raf-visibility-hidden.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-dynamic-unset-visibility-hidden.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-dynamic-unset-visibility-hidden.html) | Pass | 1 / 1 | C F S |  |  |
+| [`grid-lanes-position-area-basic.html`](https://wpt.fyi/results/css/css-anchor-position/grid-lanes-position-area-basic.html) | Pass | 1 / 1 | CS |  |  |
+| [`grid-position-area-basic.html`](https://wpt.fyi/results/css/css-anchor-position/grid-position-area-basic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inherit-height-from-fallback.html`](https://wpt.fyi/results/css/css-anchor-position/inherit-height-from-fallback.html) | Pass | 1 / 1 | CS |  |  |
+| [`no-anchor-anchor-center.html`](https://wpt.fyi/results/css/css-anchor-position/no-anchor-anchor-center.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-004.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-005.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-auto-pseudo-element-implicit-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-auto-pseudo-element-implicit-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-auto-pseudo-element-implicit-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-auto-pseudo-element-implicit-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-dynamic-unset-raf-visibility-hidden.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-dynamic-unset-raf-visibility-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-dynamic-unset-visibility-hidden.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-dynamic-unset-visibility-hidden.html) | Pass | 1 / 1 | CFS |  |  |
 | [`position-anchor-match-parent-dynamic.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-match-parent-dynamic.html) | Fail | 0 / 1 | none | TEST BUG | fails in every browser: the probes are `position: fixed` (their containing block is the viewport) and every case declares the same `anchor-name: --a`, so the anchored probes all attach to the last `--a` anchor of the page and the probes without default anchor fall back to `left: 20px; top: 70px` of the viewport (they pile up in the first case), while the reference places each probe in its own `.case` box |
 | [`position-anchor-match-parent-rendering.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-match-parent-rendering.html) | Fail | 0 / 1 | none | TEST BUG | fails in every browser: the probes are `position: fixed` (their containing block is the viewport) and every case declares the same `anchor-name: --a`, so the anchored probes all attach to the last `--a` anchor of the page and the probes without default anchor fall back to `left: 20px; top: 70px` of the viewport (they pile up in the first case), while the reference places each probe in its own `.case` box |
 | [`position-anchor-match-parent-shadow.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-match-parent-shadow.html) | Fail | 0 / 1 | none | TEST BUG | fails in every browser: the probes are `position: fixed` (their containing block is the viewport) and every case declares the same `anchor-name: --a`, so the anchored probes all attach to the last `--a` anchor of the page and the probes without default anchor fall back to `left: 20px; top: 70px` of the viewport (they pile up in the first case), while the reference places each probe in its own `.case` box |
-| [`position-anchor-none-pseudo-element-implicit-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-none-pseudo-element-implicit-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-none-pseudo-element-implicit-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-none-pseudo-element-implicit-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-none-pseudo-element-named.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-none-pseudo-element-named.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-normal-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-normal-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-normal-pseudo-element-implicit-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-normal-pseudo-element-implicit-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-normal-pseudo-element-implicit-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-normal-pseudo-element-implicit-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-normal-pseudo-element-implicit-003.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-normal-pseudo-element-implicit-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-anchor-target-with-children.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-target-with-children.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-abs-inline-container.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-abs-inline-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-alignment-inset-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-alignment-inset-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-anchor-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-anchor-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-anchor-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-anchor-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-chain-pseudo-elements.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-chain-pseudo-elements.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-change.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-inline-container.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-inline-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-inset-one-side-auto.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-inset-one-side-auto.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-justify-self-safe-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-justify-self-safe-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-no-default-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-no-default-anchor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-overflow-icb-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-001.html) | Pass | 1 / 1 | C S |  |  |
-| [`position-area-overflow-icb-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-overflow-icb-003-ltr.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-003-ltr.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-overflow-icb-003-rtl.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-003-rtl.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-overflow-icb-004-ltr.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-004-ltr.html) | Pass | 1 / 1 | C S |  |  |
-| [`position-area-overflow-icb-004-rtl.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-004-rtl.html) | Pass | 1 / 1 | C S |  |  |
-| [`position-area-overflow-icb-005-ltr.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-005-ltr.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-overflow-icb-005-rtl.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-005-rtl.html) | Pass | 1 / 1 | C F S |  |  |
+| [`position-anchor-none-pseudo-element-implicit-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-none-pseudo-element-implicit-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-none-pseudo-element-implicit-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-none-pseudo-element-implicit-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-none-pseudo-element-named.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-none-pseudo-element-named.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-normal-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-normal-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-normal-pseudo-element-implicit-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-normal-pseudo-element-implicit-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-normal-pseudo-element-implicit-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-normal-pseudo-element-implicit-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-normal-pseudo-element-implicit-003.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-normal-pseudo-element-implicit-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-anchor-target-with-children.html`](https://wpt.fyi/results/css/css-anchor-position/position-anchor-target-with-children.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-abs-inline-container.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-abs-inline-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-alignment-inset-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-alignment-inset-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-anchor-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-anchor-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-anchor-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-anchor-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-chain-pseudo-elements.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-chain-pseudo-elements.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-change.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-inline-container.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-inline-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-inset-one-side-auto.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-inset-one-side-auto.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-justify-self-safe-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-justify-self-safe-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-no-default-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-no-default-anchor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-overflow-icb-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`position-area-overflow-icb-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-overflow-icb-003-ltr.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-003-ltr.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-overflow-icb-003-rtl.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-003-rtl.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-overflow-icb-004-ltr.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-004-ltr.html) | Pass | 1 / 1 | CS |  |  |
+| [`position-area-overflow-icb-004-rtl.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-004-rtl.html) | Pass | 1 / 1 | CS |  |  |
+| [`position-area-overflow-icb-005-ltr.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-005-ltr.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-overflow-icb-005-rtl.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-005-rtl.html) | Pass | 1 / 1 | CFS |  |  |
 | [`position-area-overflow-icb-006-ltr.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-006-ltr.html) | Pass | 1 / 1 | S |  |  |
 | [`position-area-overflow-icb-006-rtl.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-006-rtl.html) | Pass | 1 / 1 | S |  |  |
 | [`position-area-overflow-icb-007-ltr.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-007-ltr.html) | Pass | 1 / 1 | S |  |  |
 | [`position-area-overflow-icb-007-rtl.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-007-rtl.html) | Pass | 1 / 1 | S |  |  |
 | [`position-area-overflow-icb-008-ltr.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-008-ltr.html) | Pass | 1 / 1 | S |  |  |
 | [`position-area-overflow-icb-008-rtl.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-overflow-icb-008-rtl.html) | Pass | 1 / 1 | S |  |  |
-| [`position-area-percents-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-percents-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-pseudo-element-implicit-anchor-dynamic.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-pseudo-element-implicit-anchor-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-pseudo-element-implicit-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-pseudo-element-implicit-anchor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-scroll-adjust.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scroll-adjust.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-area-scrolling-004.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-004.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`position-area-visibility-change.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-visibility-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-005.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-fallbacks-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-fallbacks-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-fallbacks-004.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-fallbacks-multicol-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-multicol-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-fallbacks-multicol-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-multicol-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-order-include-base-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-order-include-base-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`position-try-order-logical.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-order-logical.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-switch-from-fixed-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-switch-from-fixed-anchor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-switch-to-fixed-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-switch-to-fixed-anchor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-tree-scoped-pseudo.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-tree-scoped-pseudo.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-add-no-overflow.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-add-no-overflow.html) | Pass | 1 / 1 | C F S |  |  |
+| [`position-area-percents-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-percents-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-pseudo-element-implicit-anchor-dynamic.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-pseudo-element-implicit-anchor-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-pseudo-element-implicit-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-pseudo-element-implicit-anchor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-scroll-adjust.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scroll-adjust.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-area-scrolling-004.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-004.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`position-area-visibility-change.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-visibility-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-005.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-fallbacks-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-fallbacks-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-fallbacks-004.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-fallbacks-multicol-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-multicol-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-fallbacks-multicol-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-multicol-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-order-include-base-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-order-include-base-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`position-try-order-logical.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-order-logical.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-switch-from-fixed-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-switch-from-fixed-anchor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-switch-to-fixed-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-switch-to-fixed-anchor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-tree-scoped-pseudo.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-tree-scoped-pseudo.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-add-no-overflow.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-add-no-overflow.html) | Pass | 1 / 1 | CFS |  |  |
 | [`position-visibility-anchor-valid-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-valid-001.html) | Pass | 1 / 1 | C |  |  |
-| [`position-visibility-anchor-valid-dynamic.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-valid-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
+| [`position-visibility-anchor-valid-dynamic.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-valid-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
 | [`position-visibility-anchor-valid.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-valid.tentative.html) | Fail | 0 / 1 | none | TEST BUG | `target5`, whose `top` names another anchor (`anchor(--a1 bottom)`), is expected to be hidden because its `position-anchor` does not match an anchor, while the cases 7 and 11 of position-visibility-anchor-valid-001.html expect such a box, which does not reference its default anchor box, to be visible ("if the box references the default anchor box", https://drafts.csswg.org/css-anchor-position-1/#valdef-position-visibility-anchor-valid): its 100 x 100 px are the only different pixels |
-| [`position-visibility-anchor-visible-after-scroll-in-document.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-after-scroll-in-document.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-after-scroll-in.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-after-scroll-in.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-after-scroll-out.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-after-scroll-out.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-both-position-fixed.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-both-position-fixed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-chained-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-chained-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-chained-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-chained-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-chained-003.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-chained-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-chained-004.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-chained-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-change-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-change-anchor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-change-css-visibility.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-change-css-visibility.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-clip.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-clip.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-cross-document-implicit.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-cross-document-implicit.html) | Pass | 1 / 1 | C F |  |  |
-| [`position-visibility-anchor-visible-css-visibility.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-css-visibility.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-dynamic-anchor-toggle.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-dynamic-anchor-toggle.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-in-overflow.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-in-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-inline-cb.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-inline-cb.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-non-intervening-container.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-non-intervening-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-popover.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-popover.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-position-fixed.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-position-fixed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-stacked-child.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-stacked-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-stacked-child.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-stacked-child.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-transform.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-transform.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible-with-position.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-with-position.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-anchor-visible.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-initial.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-initial.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-no-overflow-nested.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-no-overflow-nested.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-no-overflow-scroll-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-no-overflow-scroll-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-no-overflow-scroll.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-no-overflow-scroll.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-no-overflow-stacked-child.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-no-overflow-stacked-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-no-overflow-without-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-no-overflow-without-anchor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-no-overflow.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-no-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-remove-anchor-visible.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-remove-anchor-visible.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-visibility-remove-no-overflow.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-remove-no-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-element-implicit-anchor-center.html`](https://wpt.fyi/results/css/css-anchor-position/pseudo-element-implicit-anchor-center.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-element-implicit-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/pseudo-element-implicit-anchor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-element-with-slotted-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/pseudo-element-with-slotted-anchor.html) | Pass | 1 / 1 | C F S |  |  |
+| [`position-visibility-anchor-visible-after-scroll-in-document.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-after-scroll-in-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-after-scroll-in.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-after-scroll-in.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-after-scroll-out.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-after-scroll-out.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-both-position-fixed.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-both-position-fixed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-chained-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-chained-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-chained-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-chained-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-chained-003.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-chained-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-chained-004.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-chained-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-change-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-change-anchor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-change-css-visibility.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-change-css-visibility.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-clip.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-clip.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-cross-document-implicit.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-cross-document-implicit.html) | Pass | 1 / 1 | CF |  |  |
+| [`position-visibility-anchor-visible-css-visibility.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-css-visibility.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-dynamic-anchor-toggle.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-dynamic-anchor-toggle.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-in-overflow.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-in-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-inline-cb.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-inline-cb.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-non-intervening-container.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-non-intervening-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-popover.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-popover.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-position-fixed.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-position-fixed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-stacked-child.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-stacked-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-stacked-child.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-stacked-child.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-transform.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible-with-position.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-with-position.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-anchor-visible.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-initial.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-initial.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-no-overflow-nested.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-no-overflow-nested.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-no-overflow-scroll-002.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-no-overflow-scroll-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-no-overflow-scroll.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-no-overflow-scroll.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-no-overflow-stacked-child.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-no-overflow-stacked-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-no-overflow-without-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-no-overflow-without-anchor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-no-overflow.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-no-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-remove-anchor-visible.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-remove-anchor-visible.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-visibility-remove-no-overflow.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-remove-no-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-element-implicit-anchor-center.html`](https://wpt.fyi/results/css/css-anchor-position/pseudo-element-implicit-anchor-center.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-element-implicit-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/pseudo-element-implicit-anchor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-element-with-slotted-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/pseudo-element-with-slotted-anchor.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scroll-to-anchored-fixed-000.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-to-anchored-fixed-000.html) | Pass | 1 / 1 | S |  |  |
-| [`scroll-to-anchored-fixed-001.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-to-anchored-fixed-001.html) | Pass | 1 / 1 | C S |  |  |
-| [`scroll-to-anchored-fixed-002.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-to-anchored-fixed-002.html) | Pass | 1 / 1 | C S |  |  |
-| [`scroll-to-anchored-fixed-003.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-to-anchored-fixed-003.html) | Pass | 1 / 1 | C S |  |  |
-| [`scroll-to-anchored-fixed-004.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-to-anchored-fixed-004.html) | Fail | 0 / 1 | C S | TEST BUG | the test expects the fixed box with `position-area: center span-all; left: calc(100vw - 5em)` not to follow its anchor in the horizontal axis (its reference resets the horizontal scroll position after the focus: the viewport must only scroll in the other axis), as Chrome and Safari do when the tracks of `position-area` are `span-all` in an axis; css-anchor-position-1 says that a box compensates for scroll "in the horizontal or vertical axis" when "abspos has a non-none value for position-area" (https://drafts.csswg.org/css-anchor-position-1/#compensate-for-scroll, no condition on the axis), so the library moves the box with the document in both axes and `focus()` (which now scrolls the viewport for an anchored fixed box) also scrolls the viewport in the horizontal axis; Firefox fails too |
-| [`scroll-to-anchored-fixed-005.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-to-anchored-fixed-005.html) | Pass | 1 / 1 | C S |  |  |
-| [`scroll-to-anchored-fixed-006.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-to-anchored-fixed-006.html) | Pass | 1 / 1 | C S |  |  |
-| [`sticky-anchor-position-invalid.html`](https://wpt.fyi/results/css/css-anchor-position/sticky-anchor-position-invalid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-001.html`](https://wpt.fyi/results/css/css-anchor-position/transform-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-002.html`](https://wpt.fyi/results/css/css-anchor-position/transform-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-003.html`](https://wpt.fyi/results/css/css-anchor-position/transform-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-004.html`](https://wpt.fyi/results/css/css-anchor-position/transform-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-005.html`](https://wpt.fyi/results/css/css-anchor-position/transform-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-006.html`](https://wpt.fyi/results/css/css-anchor-position/transform-006.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-007.html`](https://wpt.fyi/results/css/css-anchor-position/transform-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-008.html`](https://wpt.fyi/results/css/css-anchor-position/transform-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-009.html`](https://wpt.fyi/results/css/css-anchor-position/transform-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-018.html`](https://wpt.fyi/results/css/css-anchor-position/transform-018.html) | Pass | 1 / 1 | C F |  |  |
-| [`transform-020.html`](https://wpt.fyi/results/css/css-anchor-position/transform-020.html) | Pass | 1 / 1 | C F |  |  |
+| [`scroll-to-anchored-fixed-001.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-to-anchored-fixed-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`scroll-to-anchored-fixed-002.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-to-anchored-fixed-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`scroll-to-anchored-fixed-003.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-to-anchored-fixed-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`scroll-to-anchored-fixed-004.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-to-anchored-fixed-004.html) | Fail | 0 / 1 | CS | TEST BUG | the test expects the fixed box with `position-area: center span-all; left: calc(100vw - 5em)` not to follow its anchor in the horizontal axis (its reference resets the horizontal scroll position after the focus: the viewport must only scroll in the other axis), as Chrome and Safari do when the tracks of `position-area` are `span-all` in an axis; css-anchor-position-1 says that a box compensates for scroll "in the horizontal or vertical axis" when "abspos has a non-none value for position-area" (https://drafts.csswg.org/css-anchor-position-1/#compensate-for-scroll, no condition on the axis), so the library moves the box with the document in both axes and `focus()` (which now scrolls the viewport for an anchored fixed box) also scrolls the viewport in the horizontal axis; Firefox fails too |
+| [`scroll-to-anchored-fixed-005.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-to-anchored-fixed-005.html) | Pass | 1 / 1 | CS |  |  |
+| [`scroll-to-anchored-fixed-006.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-to-anchored-fixed-006.html) | Pass | 1 / 1 | CS |  |  |
+| [`sticky-anchor-position-invalid.html`](https://wpt.fyi/results/css/css-anchor-position/sticky-anchor-position-invalid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-001.html`](https://wpt.fyi/results/css/css-anchor-position/transform-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-002.html`](https://wpt.fyi/results/css/css-anchor-position/transform-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-003.html`](https://wpt.fyi/results/css/css-anchor-position/transform-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-004.html`](https://wpt.fyi/results/css/css-anchor-position/transform-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-005.html`](https://wpt.fyi/results/css/css-anchor-position/transform-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-006.html`](https://wpt.fyi/results/css/css-anchor-position/transform-006.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-007.html`](https://wpt.fyi/results/css/css-anchor-position/transform-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-008.html`](https://wpt.fyi/results/css/css-anchor-position/transform-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-009.html`](https://wpt.fyi/results/css/css-anchor-position/transform-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-018.html`](https://wpt.fyi/results/css/css-anchor-position/transform-018.html) | Pass | 1 / 1 | CF |  |  |
+| [`transform-020.html`](https://wpt.fyi/results/css/css-anchor-position/transform-020.html) | Pass | 1 / 1 | CF |  |  |
 | [`transform-022.html`](https://wpt.fyi/results/css/css-anchor-position/transform-022.html) | Pass | 1 / 1 | C |  |  |
 | [`transform-024.html`](https://wpt.fyi/results/css/css-anchor-position/transform-024.html) | Pass | 1 / 1 | C |  |  |
-| [`transform-026.html`](https://wpt.fyi/results/css/css-anchor-position/transform-026.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-027.html`](https://wpt.fyi/results/css/css-anchor-position/transform-027.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-028.html`](https://wpt.fyi/results/css/css-anchor-position/transform-028.html) | Pass | 1 / 1 | C F S |  |  |
-| [`under-invalidation.html`](https://wpt.fyi/results/css/css-anchor-position/under-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`vertical-aligned-table-cell.html`](https://wpt.fyi/results/css/css-anchor-position/vertical-aligned-table-cell.html) | Pass | 1 / 1 | C F S |  |  |
+| [`transform-026.html`](https://wpt.fyi/results/css/css-anchor-position/transform-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-027.html`](https://wpt.fyi/results/css/css-anchor-position/transform-027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-028.html`](https://wpt.fyi/results/css/css-anchor-position/transform-028.html) | Pass | 1 / 1 | CFS |  |  |
+| [`under-invalidation.html`](https://wpt.fyi/results/css/css-anchor-position/under-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`vertical-aligned-table-cell.html`](https://wpt.fyi/results/css/css-anchor-position/vertical-aligned-table-cell.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`anchor-as-multicol-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-as-multicol-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-display-none-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-display-none-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-fallback-to-self-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-fallback-to-self-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-function-in-calc-number-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-function-in-calc-number-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-in-multicol-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-in-multicol-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-in-multicol-inherit-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-in-multicol-inherit-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-loop-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-loop-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-mathml-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-mathml-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-name-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-name-table-col-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-table-col-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-composited-scrolling-001-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-composited-scrolling-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-composited-scrolling-002-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-composited-scrolling-002-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-composited-scrolling-003-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-composited-scrolling-003-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-composited-scrolling-004-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-composited-scrolling-004-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-scroll-composited-scrolling-005-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-composited-scrolling-005-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-size-in-flex-basis-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-in-flex-basis-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchor-size-simplified-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-simplified-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`anchored-popover-display-overlay-transition-reshow-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchored-popover-display-overlay-transition-reshow-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-1512373-2-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-1512373-2-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-1512373-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-1512373-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-336164421-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-336164421-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-336322507-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-336322507-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-365594098-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-365594098-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-377324991-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-377324991-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-379758203-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-379758203-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-380321441-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-380321441-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-40286059-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-40286059-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-419501749-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-419501749-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-420329041-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-420329041-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-436621815-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-436621815-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-445458885-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-445458885-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-564720399-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-564720399-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fallback-no-fit-after-fit-crash.html`](https://wpt.fyi/results/css/css-anchor-position/fallback-no-fit-after-fit-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid-anchor-center-crash.html`](https://wpt.fyi/results/css/css-anchor-position/grid-anchor-center-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframe-anchor-name-crash.html`](https://wpt.fyi/results/css/css-anchor-position/iframe-anchor-name-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-grid-try-fallbacks-crash.html`](https://wpt.fyi/results/css/css-anchor-position/inline-grid-try-fallbacks-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`long-anchor-chain-crash.html`](https://wpt.fyi/results/css/css-anchor-position/long-anchor-chain-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-display-none-hang-crash.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-display-none-hang-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-fallbacks-crash.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`position-try-invalid-anchor-crash.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-invalid-anchor-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-compensation-crash.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-compensation-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`self-referencing-invoker-anchor-crash.html`](https://wpt.fyi/results/css/css-anchor-position/self-referencing-invoker-anchor-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`viewport-overflow-hidden-invisible-anchor-crash.html`](https://wpt.fyi/results/css/css-anchor-position/viewport-overflow-hidden-invisible-anchor-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`anchor-as-multicol-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-as-multicol-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-display-none-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-display-none-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-fallback-to-self-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-fallback-to-self-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-function-in-calc-number-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-function-in-calc-number-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-in-multicol-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-in-multicol-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-in-multicol-inherit-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-in-multicol-inherit-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-loop-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-loop-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-mathml-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-mathml-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-name-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-name-table-col-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-table-col-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-composited-scrolling-001-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-composited-scrolling-001-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-composited-scrolling-002-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-composited-scrolling-002-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-composited-scrolling-003-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-composited-scrolling-003-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-composited-scrolling-004-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-composited-scrolling-004-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-scroll-composited-scrolling-005-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-composited-scrolling-005-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-size-in-flex-basis-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-in-flex-basis-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-size-simplified-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-size-simplified-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchored-popover-display-overlay-transition-reshow-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchored-popover-display-overlay-transition-reshow-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-1512373-2-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-1512373-2-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-1512373-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-1512373-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-336164421-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-336164421-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-336322507-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-336322507-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-365594098-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-365594098-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-377324991-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-377324991-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-379758203-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-379758203-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-380321441-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-380321441-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-40286059-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-40286059-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-419501749-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-419501749-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-420329041-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-420329041-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-436621815-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-436621815-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-445458885-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-445458885-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-564720399-crash.html`](https://wpt.fyi/results/css/css-anchor-position/chrome-564720399-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fallback-no-fit-after-fit-crash.html`](https://wpt.fyi/results/css/css-anchor-position/fallback-no-fit-after-fit-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid-anchor-center-crash.html`](https://wpt.fyi/results/css/css-anchor-position/grid-anchor-center-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-anchor-name-crash.html`](https://wpt.fyi/results/css/css-anchor-position/iframe-anchor-name-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-grid-try-fallbacks-crash.html`](https://wpt.fyi/results/css/css-anchor-position/inline-grid-try-fallbacks-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`long-anchor-chain-crash.html`](https://wpt.fyi/results/css/css-anchor-position/long-anchor-chain-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-display-none-hang-crash.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-display-none-hang-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-fallbacks-crash.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-fallbacks-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`position-try-invalid-anchor-crash.html`](https://wpt.fyi/results/css/css-anchor-position/position-try-invalid-anchor-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-compensation-crash.html`](https://wpt.fyi/results/css/css-anchor-position/scroll-compensation-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`self-referencing-invoker-anchor-crash.html`](https://wpt.fyi/results/css/css-anchor-position/self-referencing-invoker-anchor-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`viewport-overflow-hidden-invisible-anchor-crash.html`](https://wpt.fyi/results/css/css-anchor-position/viewport-overflow-hidden-invisible-anchor-crash.html) | Pass | 1 / 1 | CFS |  |  |

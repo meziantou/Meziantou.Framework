@@ -37,7 +37,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`fedcm-authz/fedcm-continue-on.https.html`](https://wpt.fyi/results/fedcm/fedcm-authz/fedcm-continue-on.https.html) | Pass | 1 / 1 | C |  |  |
 | [`fedcm-authz/fedcm-disclosure-text-shown.https.html`](https://wpt.fyi/results/fedcm/fedcm-authz/fedcm-disclosure-text-shown.https.html) | Pass | 4 / 4 | C |  |  |
 | [`fedcm-authz/fedcm-params.https.html`](https://wpt.fyi/results/fedcm/fedcm-authz/fedcm-params.https.html) | Pass | 2 / 2 | C |  |  |
-| [`fedcm-authz/fedcm-resolve-side-effects.https.html`](https://wpt.fyi/results/fedcm/fedcm-authz/fedcm-resolve-side-effects.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`fedcm-authz/fedcm-resolve-side-effects.https.html`](https://wpt.fyi/results/fedcm/fedcm-authz/fedcm-resolve-side-effects.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`fedcm-authz/fedcm-userinfo-after-resolve.https.html`](https://wpt.fyi/results/fedcm/fedcm-authz/fedcm-userinfo-after-resolve.https.html) | Pass | 1 / 1 | C |  |  |
 | [`fedcm-authz/resolve-after-preventsilentaccess.https.html`](https://wpt.fyi/results/fedcm/fedcm-authz/resolve-after-preventsilentaccess.https.html) | Pass | 1 / 1 | C |  |  |
 | [`fedcm-auto-reauthn-without-approved-clients.https.html`](https://wpt.fyi/results/fedcm/fedcm-auto-reauthn-without-approved-clients.https.html) | Pass | 1 / 1 | C |  |  |

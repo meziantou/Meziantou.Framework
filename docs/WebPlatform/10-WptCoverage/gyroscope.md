@@ -27,5 +27,5 @@ description: "The results of the web-platform-tests of gyroscope, and why the te
 | [`Gyroscope-iframe-access.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-iframe-access.https.html) | Pass | 4 / 4 | C |  |  |
 | [`Gyroscope-supported-by-permissions-policy.html`](https://wpt.fyi/results/gyroscope/Gyroscope-supported-by-permissions-policy.html) | Pass | 1 / 1 | C |  |  |
 | [`Gyroscope.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope.https.html) | Pass | 20 / 20 | C |  |  |
-| [`Gyroscope_insecure_context.html`](https://wpt.fyi/results/gyroscope/Gyroscope_insecure_context.html) | Pass | 1 / 1 | C F S |  |  |
+| [`Gyroscope_insecure_context.html`](https://wpt.fyi/results/gyroscope/Gyroscope_insecure_context.html) | Pass | 1 / 1 | CFS |  |  |
 | [`idlharness.https.window.js`](https://wpt.fyi/results/gyroscope/idlharness.https.window.js) | Pass | 16 / 16 | C |  |  |

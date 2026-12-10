@@ -25,20 +25,20 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`SpeechGrammarList-item.https.html`](https://wpt.fyi/results/speech-api/SpeechGrammarList-item.https.html) | Fail | 0 / 2 | C F | NOT IMPLEMENTED | Web Speech API |
+| [`SpeechGrammarList-item.https.html`](https://wpt.fyi/results/speech-api/SpeechGrammarList-item.https.html) | Fail | 0 / 2 | CF | NOT IMPLEMENTED | Web Speech API |
 | [`SpeechRecognition-availableOnDevice.https.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-availableOnDevice.https.html) | Fail | 0 / 5 | F | NOT IMPLEMENTED | Web Speech API |
-| [`SpeechRecognition-basics.https.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-basics.https.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | Web Speech API |
+| [`SpeechRecognition-basics.https.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-basics.https.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | Web Speech API |
 | [`SpeechRecognition-detached-iframe.window.js`](https://wpt.fyi/results/speech-api/SpeechRecognition-detached-iframe.window.js) | Fail | 1 / 2 | C | NOT IMPLEMENTED | Web Speech API |
 | [`SpeechRecognition-installOnDevice.https.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-installOnDevice.https.html) | Fail | 0 / 5 | F | NOT IMPLEMENTED | Web Speech API |
-| [`SpeechRecognition-non-secure-context.http.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-non-secure-context.http.html) | Pass | 8 / 8 | F S |  |  |
-| [`SpeechRecognition-onerror.https.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-onerror.https.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | Web Speech API |
+| [`SpeechRecognition-non-secure-context.http.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-non-secure-context.http.html) | Pass | 8 / 8 | FS |  |  |
+| [`SpeechRecognition-onerror.https.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-onerror.https.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | Web Speech API |
 | [`SpeechRecognition-onstart-onend.https.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-onstart-onend.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Web Speech API |
-| [`SpeechSynthesis-speak-events.html`](https://wpt.fyi/results/speech-api/SpeechSynthesis-speak-events.html) | Fail | 0 / 2 | F S | NOT IMPLEMENTED | Web Speech API |
-| [`SpeechSynthesis-speak-twice.html`](https://wpt.fyi/results/speech-api/SpeechSynthesis-speak-twice.html) | Fail | 0 / 1 | F S | NOT IMPLEMENTED | Web Speech API |
-| [`SpeechSynthesisErrorEvent-constructor.html`](https://wpt.fyi/results/speech-api/SpeechSynthesisErrorEvent-constructor.html) | Fail | 0 / 8 | C S | NOT IMPLEMENTED | Web Speech API |
-| [`SpeechSynthesisEvent-constructor.html`](https://wpt.fyi/results/speech-api/SpeechSynthesisEvent-constructor.html) | Fail | 0 / 6 | C S | NOT IMPLEMENTED | Web Speech API |
-| [`SpeechSynthesisEvent-properties.html`](https://wpt.fyi/results/speech-api/SpeechSynthesisEvent-properties.html) | Fail | 0 / 1 | F S | NOT IMPLEMENTED | Web Speech API |
-| [`SpeechSynthesisUtterance-basics.https.html`](https://wpt.fyi/results/speech-api/SpeechSynthesisUtterance-basics.https.html) | Fail | 0 / 10 | C S | NOT IMPLEMENTED | Web Speech API |
+| [`SpeechSynthesis-speak-events.html`](https://wpt.fyi/results/speech-api/SpeechSynthesis-speak-events.html) | Fail | 0 / 2 | FS | NOT IMPLEMENTED | Web Speech API |
+| [`SpeechSynthesis-speak-twice.html`](https://wpt.fyi/results/speech-api/SpeechSynthesis-speak-twice.html) | Fail | 0 / 1 | FS | NOT IMPLEMENTED | Web Speech API |
+| [`SpeechSynthesisErrorEvent-constructor.html`](https://wpt.fyi/results/speech-api/SpeechSynthesisErrorEvent-constructor.html) | Fail | 0 / 8 | CS | NOT IMPLEMENTED | Web Speech API |
+| [`SpeechSynthesisEvent-constructor.html`](https://wpt.fyi/results/speech-api/SpeechSynthesisEvent-constructor.html) | Fail | 0 / 6 | CS | NOT IMPLEMENTED | Web Speech API |
+| [`SpeechSynthesisEvent-properties.html`](https://wpt.fyi/results/speech-api/SpeechSynthesisEvent-properties.html) | Fail | 0 / 1 | FS | NOT IMPLEMENTED | Web Speech API |
+| [`SpeechSynthesisUtterance-basics.https.html`](https://wpt.fyi/results/speech-api/SpeechSynthesisUtterance-basics.https.html) | Fail | 0 / 10 | CS | NOT IMPLEMENTED | Web Speech API |
 | [`historical.html`](https://wpt.fyi/results/speech-api/historical.html) | Fail | 6 / 9 | none | NOT IMPLEMENTED | Web Speech API |
 | [`idlharness.https.window.js`](https://wpt.fyi/results/speech-api/idlharness.https.window.js) | Fail | 11 / 255 | none | NOT IMPLEMENTED | Web Speech API |
 

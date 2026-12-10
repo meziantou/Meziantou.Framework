@@ -26,49 +26,49 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`current-realm.html`](https://wpt.fyi/results/webidl/current-realm.html) | Pass | 33 / 33 | C S |  |  |
+| [`current-realm.html`](https://wpt.fyi/results/webidl/current-realm.html) | Pass | 33 / 33 | CS |  |  |
 | [`ecmascript-binding/allow-resizable.html`](https://wpt.fyi/results/webidl/ecmascript-binding/allow-resizable.html) | Pass | 2 / 2 | S |  |  |
 | [`ecmascript-binding/allow-shared.https.html`](https://wpt.fyi/results/webidl/ecmascript-binding/allow-shared.https.html) | Fail | 0 / 1 | C | TEST BUG, NOT IMPLEMENTED | the test expects `new ImageDecoder({ data, type: "invalid" })` not to throw, but the constructor throws a TypeError when the type is not a valid image MIME type (https://w3c.github.io/webcodecs/#valid-imagedecoderinit, step 1), as in Firefox; Chrome passes because Chromium does not validate the type in the constructor; `MIDIMessageEvent` (Web MIDI) |
-| [`ecmascript-binding/attributes-accessors-unique-function-objects.html`](https://wpt.fyi/results/webidl/ecmascript-binding/attributes-accessors-unique-function-objects.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ecmascript-binding/builtin-function-properties.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/builtin-function-properties.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`ecmascript-binding/class-string-interface.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/class-string-interface.any.js) | Pass | 16 / 16 | C F S |  |  |
-| [`ecmascript-binding/class-string-iterator-prototype-object.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/class-string-iterator-prototype-object.any.js) | Pass | 10 / 10 | C F S |  |  |
-| [`ecmascript-binding/class-string-named-properties-object.window.js`](https://wpt.fyi/results/webidl/ecmascript-binding/class-string-named-properties-object.window.js) | Pass | 2 / 2 | C F S |  |  |
-| [`ecmascript-binding/constructors.html`](https://wpt.fyi/results/webidl/ecmascript-binding/constructors.html) | Pass | 15 / 15 | F S |  |  |
-| [`ecmascript-binding/default-iterator-object.html`](https://wpt.fyi/results/webidl/ecmascript-binding/default-iterator-object.html) | Pass | 3 / 3 | C F S |  |  |
-| [`ecmascript-binding/default-toJSON-cross-realm.html`](https://wpt.fyi/results/webidl/ecmascript-binding/default-toJSON-cross-realm.html) | Pass | 2 / 2 | C F S |  |  |
-| [`ecmascript-binding/es-exceptions/DOMException-audioworklet.https.html`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/DOMException-audioworklet.https.html) | Pass | 5 / 5 | F S |  |  |
-| [`ecmascript-binding/es-exceptions/DOMException-constants.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/DOMException-constants.any.js) | Pass | 102 / 102 | C F S |  |  |
-| [`ecmascript-binding/es-exceptions/DOMException-constructor-and-prototype.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/DOMException-constructor-and-prototype.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`ecmascript-binding/es-exceptions/DOMException-constructor-behavior.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/DOMException-constructor-behavior.any.js) | Pass | 92 / 92 | C F S |  |  |
-| [`ecmascript-binding/es-exceptions/DOMException-custom-bindings.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/DOMException-custom-bindings.any.js) | Pass | 30 / 30 | F S |  |  |
-| [`ecmascript-binding/es-exceptions/DOMException-is-error.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/DOMException-is-error.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`ecmascript-binding/attributes-accessors-unique-function-objects.html`](https://wpt.fyi/results/webidl/ecmascript-binding/attributes-accessors-unique-function-objects.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ecmascript-binding/builtin-function-properties.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/builtin-function-properties.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`ecmascript-binding/class-string-interface.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/class-string-interface.any.js) | Pass | 16 / 16 | CFS |  |  |
+| [`ecmascript-binding/class-string-iterator-prototype-object.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/class-string-iterator-prototype-object.any.js) | Pass | 10 / 10 | CFS |  |  |
+| [`ecmascript-binding/class-string-named-properties-object.window.js`](https://wpt.fyi/results/webidl/ecmascript-binding/class-string-named-properties-object.window.js) | Pass | 2 / 2 | CFS |  |  |
+| [`ecmascript-binding/constructors.html`](https://wpt.fyi/results/webidl/ecmascript-binding/constructors.html) | Pass | 15 / 15 | FS |  |  |
+| [`ecmascript-binding/default-iterator-object.html`](https://wpt.fyi/results/webidl/ecmascript-binding/default-iterator-object.html) | Pass | 3 / 3 | CFS |  |  |
+| [`ecmascript-binding/default-toJSON-cross-realm.html`](https://wpt.fyi/results/webidl/ecmascript-binding/default-toJSON-cross-realm.html) | Pass | 2 / 2 | CFS |  |  |
+| [`ecmascript-binding/es-exceptions/DOMException-audioworklet.https.html`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/DOMException-audioworklet.https.html) | Pass | 5 / 5 | FS |  |  |
+| [`ecmascript-binding/es-exceptions/DOMException-constants.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/DOMException-constants.any.js) | Pass | 102 / 102 | CFS |  |  |
+| [`ecmascript-binding/es-exceptions/DOMException-constructor-and-prototype.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/DOMException-constructor-and-prototype.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`ecmascript-binding/es-exceptions/DOMException-constructor-behavior.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/DOMException-constructor-behavior.any.js) | Pass | 92 / 92 | CFS |  |  |
+| [`ecmascript-binding/es-exceptions/DOMException-custom-bindings.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/DOMException-custom-bindings.any.js) | Pass | 30 / 30 | FS |  |  |
+| [`ecmascript-binding/es-exceptions/DOMException-is-error.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/DOMException-is-error.any.js) | Pass | 2 / 2 | CFS |  |  |
 | [`ecmascript-binding/es-exceptions/DOMException-stack-accessor.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/DOMException-stack-accessor.any.js) | Fail | 15 / 17 | none | TEST BUG | the subtest `Error.prototype.stack setter ignores Error.prototype itself` expects the setter to accept `Error.prototype` as its this value, but `SetterThatIgnoresPrototypeProperties` throws a TypeError when this is the home object (test262 `built-ins/Error/prototype/stack/setter-receiver-is-prototype.js`) |
-| [`ecmascript-binding/es-exceptions/exceptions.html`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/exceptions.html) | Pass | 12 / 12 | C F S |  |  |
-| [`ecmascript-binding/global-immutable-prototype.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/global-immutable-prototype.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`ecmascript-binding/global-object-implicit-this-value-cross-realm.html`](https://wpt.fyi/results/webidl/ecmascript-binding/global-object-implicit-this-value-cross-realm.html) | Pass | 6 / 6 | C F S |  |  |
-| [`ecmascript-binding/global-object-implicit-this-value.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/global-object-implicit-this-value.any.js) | Pass | 21 / 21 | F S |  |  |
-| [`ecmascript-binding/has-instance.html`](https://wpt.fyi/results/webidl/ecmascript-binding/has-instance.html) | Pass | 3 / 3 | C F S |  |  |
-| [`ecmascript-binding/interface-object-set-receiver.html`](https://wpt.fyi/results/webidl/ecmascript-binding/interface-object-set-receiver.html) | Pass | 2 / 2 | C F S |  |  |
-| [`ecmascript-binding/interface-object.html`](https://wpt.fyi/results/webidl/ecmascript-binding/interface-object.html) | Pass | 4 / 4 | C F S |  |  |
-| [`ecmascript-binding/interface-prototype-constructor-set-receiver.html`](https://wpt.fyi/results/webidl/ecmascript-binding/interface-prototype-constructor-set-receiver.html) | Pass | 2 / 2 | C F S |  |  |
-| [`ecmascript-binding/interface-prototype-object.html`](https://wpt.fyi/results/webidl/ecmascript-binding/interface-prototype-object.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ecmascript-binding/invalid-this-value-cross-realm.html`](https://wpt.fyi/results/webidl/ecmascript-binding/invalid-this-value-cross-realm.html) | Pass | 3 / 3 | C F S |  |  |
-| [`ecmascript-binding/iterator-invalidation-foreach.html`](https://wpt.fyi/results/webidl/ecmascript-binding/iterator-invalidation-foreach.html) | Pass | 3 / 3 | C F S |  |  |
-| [`ecmascript-binding/iterator-prototype-object.html`](https://wpt.fyi/results/webidl/ecmascript-binding/iterator-prototype-object.html) | Pass | 4 / 4 | C F S |  |  |
-| [`ecmascript-binding/legacy-callback-interface-object.html`](https://wpt.fyi/results/webidl/ecmascript-binding/legacy-callback-interface-object.html) | Pass | 8 / 8 | C F S |  |  |
-| [`ecmascript-binding/legacy-factor-function-subclass.window.js`](https://wpt.fyi/results/webidl/ecmascript-binding/legacy-factor-function-subclass.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`ecmascript-binding/legacy-factory-function-builtin-properties.window.js`](https://wpt.fyi/results/webidl/ecmascript-binding/legacy-factory-function-builtin-properties.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`ecmascript-binding/legacy-platform-object/DefineOwnProperty.html`](https://wpt.fyi/results/webidl/ecmascript-binding/legacy-platform-object/DefineOwnProperty.html) | Pass | 4 / 4 | C F S |  |  |
-| [`ecmascript-binding/legacy-platform-object/GetOwnProperty.html`](https://wpt.fyi/results/webidl/ecmascript-binding/legacy-platform-object/GetOwnProperty.html) | Pass | 3 / 3 | C F S |  |  |
-| [`ecmascript-binding/legacy-platform-object/OwnPropertyKeys.html`](https://wpt.fyi/results/webidl/ecmascript-binding/legacy-platform-object/OwnPropertyKeys.html) | Pass | 5 / 5 | F S |  |  |
-| [`ecmascript-binding/legacy-platform-object/Set.html`](https://wpt.fyi/results/webidl/ecmascript-binding/legacy-platform-object/Set.html) | Pass | 11 / 11 | C F S |  |  |
-| [`ecmascript-binding/no-regexp-special-casing.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/no-regexp-special-casing.any.js) | Pass | 8 / 8 | C F S |  |  |
-| [`ecmascript-binding/observable-array-no-leak-of-internals.window.js`](https://wpt.fyi/results/webidl/ecmascript-binding/observable-array-no-leak-of-internals.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`ecmascript-binding/observable-array-ownkeys.window.js`](https://wpt.fyi/results/webidl/ecmascript-binding/observable-array-ownkeys.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`ecmascript-binding/put-forwards.html`](https://wpt.fyi/results/webidl/ecmascript-binding/put-forwards.html) | Pass | 11 / 11 | C F S |  |  |
-| [`ecmascript-binding/replaceable-setter-throws-if-defineownproperty-fails.html`](https://wpt.fyi/results/webidl/ecmascript-binding/replaceable-setter-throws-if-defineownproperty-fails.html) | Pass | 8 / 8 | F S |  |  |
-| [`ecmascript-binding/sequence-conversion.html`](https://wpt.fyi/results/webidl/ecmascript-binding/sequence-conversion.html) | Pass | 8 / 8 | F S |  |  |
-| [`ecmascript-binding/setter-argument.html`](https://wpt.fyi/results/webidl/ecmascript-binding/setter-argument.html) | Pass | 17 / 17 | C F S |  |  |
-| [`ecmascript-binding/window-named-properties-object.html`](https://wpt.fyi/results/webidl/ecmascript-binding/window-named-properties-object.html) | Pass | 13 / 13 | F S |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/webidl/idlharness.any.js) | Pass | 318 / 318 | C F S |  |  |
+| [`ecmascript-binding/es-exceptions/exceptions.html`](https://wpt.fyi/results/webidl/ecmascript-binding/es-exceptions/exceptions.html) | Pass | 12 / 12 | CFS |  |  |
+| [`ecmascript-binding/global-immutable-prototype.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/global-immutable-prototype.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`ecmascript-binding/global-object-implicit-this-value-cross-realm.html`](https://wpt.fyi/results/webidl/ecmascript-binding/global-object-implicit-this-value-cross-realm.html) | Pass | 6 / 6 | CFS |  |  |
+| [`ecmascript-binding/global-object-implicit-this-value.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/global-object-implicit-this-value.any.js) | Pass | 21 / 21 | FS |  |  |
+| [`ecmascript-binding/has-instance.html`](https://wpt.fyi/results/webidl/ecmascript-binding/has-instance.html) | Pass | 3 / 3 | CFS |  |  |
+| [`ecmascript-binding/interface-object-set-receiver.html`](https://wpt.fyi/results/webidl/ecmascript-binding/interface-object-set-receiver.html) | Pass | 2 / 2 | CFS |  |  |
+| [`ecmascript-binding/interface-object.html`](https://wpt.fyi/results/webidl/ecmascript-binding/interface-object.html) | Pass | 4 / 4 | CFS |  |  |
+| [`ecmascript-binding/interface-prototype-constructor-set-receiver.html`](https://wpt.fyi/results/webidl/ecmascript-binding/interface-prototype-constructor-set-receiver.html) | Pass | 2 / 2 | CFS |  |  |
+| [`ecmascript-binding/interface-prototype-object.html`](https://wpt.fyi/results/webidl/ecmascript-binding/interface-prototype-object.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ecmascript-binding/invalid-this-value-cross-realm.html`](https://wpt.fyi/results/webidl/ecmascript-binding/invalid-this-value-cross-realm.html) | Pass | 3 / 3 | CFS |  |  |
+| [`ecmascript-binding/iterator-invalidation-foreach.html`](https://wpt.fyi/results/webidl/ecmascript-binding/iterator-invalidation-foreach.html) | Pass | 3 / 3 | CFS |  |  |
+| [`ecmascript-binding/iterator-prototype-object.html`](https://wpt.fyi/results/webidl/ecmascript-binding/iterator-prototype-object.html) | Pass | 4 / 4 | CFS |  |  |
+| [`ecmascript-binding/legacy-callback-interface-object.html`](https://wpt.fyi/results/webidl/ecmascript-binding/legacy-callback-interface-object.html) | Pass | 8 / 8 | CFS |  |  |
+| [`ecmascript-binding/legacy-factor-function-subclass.window.js`](https://wpt.fyi/results/webidl/ecmascript-binding/legacy-factor-function-subclass.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`ecmascript-binding/legacy-factory-function-builtin-properties.window.js`](https://wpt.fyi/results/webidl/ecmascript-binding/legacy-factory-function-builtin-properties.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`ecmascript-binding/legacy-platform-object/DefineOwnProperty.html`](https://wpt.fyi/results/webidl/ecmascript-binding/legacy-platform-object/DefineOwnProperty.html) | Pass | 4 / 4 | CFS |  |  |
+| [`ecmascript-binding/legacy-platform-object/GetOwnProperty.html`](https://wpt.fyi/results/webidl/ecmascript-binding/legacy-platform-object/GetOwnProperty.html) | Pass | 3 / 3 | CFS |  |  |
+| [`ecmascript-binding/legacy-platform-object/OwnPropertyKeys.html`](https://wpt.fyi/results/webidl/ecmascript-binding/legacy-platform-object/OwnPropertyKeys.html) | Pass | 5 / 5 | FS |  |  |
+| [`ecmascript-binding/legacy-platform-object/Set.html`](https://wpt.fyi/results/webidl/ecmascript-binding/legacy-platform-object/Set.html) | Pass | 11 / 11 | CFS |  |  |
+| [`ecmascript-binding/no-regexp-special-casing.any.js`](https://wpt.fyi/results/webidl/ecmascript-binding/no-regexp-special-casing.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`ecmascript-binding/observable-array-no-leak-of-internals.window.js`](https://wpt.fyi/results/webidl/ecmascript-binding/observable-array-no-leak-of-internals.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`ecmascript-binding/observable-array-ownkeys.window.js`](https://wpt.fyi/results/webidl/ecmascript-binding/observable-array-ownkeys.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`ecmascript-binding/put-forwards.html`](https://wpt.fyi/results/webidl/ecmascript-binding/put-forwards.html) | Pass | 11 / 11 | CFS |  |  |
+| [`ecmascript-binding/replaceable-setter-throws-if-defineownproperty-fails.html`](https://wpt.fyi/results/webidl/ecmascript-binding/replaceable-setter-throws-if-defineownproperty-fails.html) | Pass | 8 / 8 | FS |  |  |
+| [`ecmascript-binding/sequence-conversion.html`](https://wpt.fyi/results/webidl/ecmascript-binding/sequence-conversion.html) | Pass | 8 / 8 | FS |  |  |
+| [`ecmascript-binding/setter-argument.html`](https://wpt.fyi/results/webidl/ecmascript-binding/setter-argument.html) | Pass | 17 / 17 | CFS |  |  |
+| [`ecmascript-binding/window-named-properties-object.html`](https://wpt.fyi/results/webidl/ecmascript-binding/window-named-properties-object.html) | Pass | 13 / 13 | FS |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/webidl/idlharness.any.js) | Pass | 318 / 318 | CFS |  |  |

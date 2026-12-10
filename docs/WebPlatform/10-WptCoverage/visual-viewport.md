@@ -20,23 +20,23 @@ description: "The results of the web-platform-tests of visual-viewport, and why 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`page-and-offset-in-iframe.html`](https://wpt.fyi/results/visual-viewport/page-and-offset-in-iframe.html) | Pass | 1 / 1 | C |  |  |
-| [`resize-event-order.html`](https://wpt.fyi/results/visual-viewport/resize-event-order.html) | Pass | 2 / 2 | C F S |  |  |
+| [`resize-event-order.html`](https://wpt.fyi/results/visual-viewport/resize-event-order.html) | Pass | 2 / 2 | CFS |  |  |
 | [`scroll-event-order.html`](https://wpt.fyi/results/visual-viewport/scroll-event-order.html) | Pass | 1 / 1 | C |  |  |
-| [`viewport-no-resize-event-on-overflow-recalc.html`](https://wpt.fyi/results/visual-viewport/viewport-no-resize-event-on-overflow-recalc.html) | Pass | 1 / 1 | C F S |  |  |
-| [`viewport-no-scroll-event-on-layout-viewport-scroll.html`](https://wpt.fyi/results/visual-viewport/viewport-no-scroll-event-on-layout-viewport-scroll.html) | Pass | 1 / 1 | C F S |  |  |
-| [`viewport-no-scroll-event-on-layout-viewport-smooth-scroll-to-fractional-offset.html`](https://wpt.fyi/results/visual-viewport/viewport-no-scroll-event-on-layout-viewport-smooth-scroll-to-fractional-offset.html) | Pass | 1 / 1 | C F S |  |  |
-| [`viewport-read-size-causes-layout.html`](https://wpt.fyi/results/visual-viewport/viewport-read-size-causes-layout.html) | Pass | 1 / 1 | C F S |  |  |
-| [`viewport-read-size-in-iframe-causes-layout.html`](https://wpt.fyi/results/visual-viewport/viewport-read-size-in-iframe-causes-layout.html) | Pass | 1 / 1 | C F S |  |  |
-| [`viewport-resize-event-on-iframe-show.html`](https://wpt.fyi/results/visual-viewport/viewport-resize-event-on-iframe-show.html) | Pass | 1 / 1 | C F S |  |  |
-| [`viewport-resize-event-on-iframe-size-change.html`](https://wpt.fyi/results/visual-viewport/viewport-resize-event-on-iframe-size-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`viewport-resize-event-on-load-overflowing-page.html`](https://wpt.fyi/results/visual-viewport/viewport-resize-event-on-load-overflowing-page.html) | Pass | 1 / 1 | C F S |  |  |
-| [`viewport-scale-clamped.html`](https://wpt.fyi/results/visual-viewport/viewport-scale-clamped.html) | Pass | 1 / 1 | F S |  |  |
-| [`viewport-scrollbars-cause-resize-in-iframe.html`](https://wpt.fyi/results/visual-viewport/viewport-scrollbars-cause-resize-in-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`viewport-scrollbars-cause-resize.html`](https://wpt.fyi/results/visual-viewport/viewport-scrollbars-cause-resize.html) | Pass | 3 / 3 | C F S |  |  |
-| [`viewport-type.html`](https://wpt.fyi/results/visual-viewport/viewport-type.html) | Pass | 2 / 2 | C F S |  |  |
-| [`viewport-unscaled-scale-iframe.html`](https://wpt.fyi/results/visual-viewport/viewport-unscaled-scale-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`viewport-unscaled-scale.html`](https://wpt.fyi/results/visual-viewport/viewport-unscaled-scale.html) | Pass | 1 / 1 | C F S |  |  |
-| [`viewport-unscaled-scroll-iframe.html`](https://wpt.fyi/results/visual-viewport/viewport-unscaled-scroll-iframe.html) | Pass | 4 / 4 | C F S |  |  |
-| [`viewport-unscaled-scroll.html`](https://wpt.fyi/results/visual-viewport/viewport-unscaled-scroll.html) | Pass | 4 / 4 | C F S |  |  |
-| [`viewport-unscaled-size-iframe.html`](https://wpt.fyi/results/visual-viewport/viewport-unscaled-size-iframe.html) | Pass | 4 / 4 | C F S |  |  |
-| [`viewport-unscaled-size.html`](https://wpt.fyi/results/visual-viewport/viewport-unscaled-size.html) | Pass | 4 / 4 | C F S |  |  |
+| [`viewport-no-resize-event-on-overflow-recalc.html`](https://wpt.fyi/results/visual-viewport/viewport-no-resize-event-on-overflow-recalc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`viewport-no-scroll-event-on-layout-viewport-scroll.html`](https://wpt.fyi/results/visual-viewport/viewport-no-scroll-event-on-layout-viewport-scroll.html) | Pass | 1 / 1 | CFS |  |  |
+| [`viewport-no-scroll-event-on-layout-viewport-smooth-scroll-to-fractional-offset.html`](https://wpt.fyi/results/visual-viewport/viewport-no-scroll-event-on-layout-viewport-smooth-scroll-to-fractional-offset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`viewport-read-size-causes-layout.html`](https://wpt.fyi/results/visual-viewport/viewport-read-size-causes-layout.html) | Pass | 1 / 1 | CFS |  |  |
+| [`viewport-read-size-in-iframe-causes-layout.html`](https://wpt.fyi/results/visual-viewport/viewport-read-size-in-iframe-causes-layout.html) | Pass | 1 / 1 | CFS |  |  |
+| [`viewport-resize-event-on-iframe-show.html`](https://wpt.fyi/results/visual-viewport/viewport-resize-event-on-iframe-show.html) | Pass | 1 / 1 | CFS |  |  |
+| [`viewport-resize-event-on-iframe-size-change.html`](https://wpt.fyi/results/visual-viewport/viewport-resize-event-on-iframe-size-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`viewport-resize-event-on-load-overflowing-page.html`](https://wpt.fyi/results/visual-viewport/viewport-resize-event-on-load-overflowing-page.html) | Pass | 1 / 1 | CFS |  |  |
+| [`viewport-scale-clamped.html`](https://wpt.fyi/results/visual-viewport/viewport-scale-clamped.html) | Pass | 1 / 1 | FS |  |  |
+| [`viewport-scrollbars-cause-resize-in-iframe.html`](https://wpt.fyi/results/visual-viewport/viewport-scrollbars-cause-resize-in-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`viewport-scrollbars-cause-resize.html`](https://wpt.fyi/results/visual-viewport/viewport-scrollbars-cause-resize.html) | Pass | 3 / 3 | CFS |  |  |
+| [`viewport-type.html`](https://wpt.fyi/results/visual-viewport/viewport-type.html) | Pass | 2 / 2 | CFS |  |  |
+| [`viewport-unscaled-scale-iframe.html`](https://wpt.fyi/results/visual-viewport/viewport-unscaled-scale-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`viewport-unscaled-scale.html`](https://wpt.fyi/results/visual-viewport/viewport-unscaled-scale.html) | Pass | 1 / 1 | CFS |  |  |
+| [`viewport-unscaled-scroll-iframe.html`](https://wpt.fyi/results/visual-viewport/viewport-unscaled-scroll-iframe.html) | Pass | 4 / 4 | CFS |  |  |
+| [`viewport-unscaled-scroll.html`](https://wpt.fyi/results/visual-viewport/viewport-unscaled-scroll.html) | Pass | 4 / 4 | CFS |  |  |
+| [`viewport-unscaled-size-iframe.html`](https://wpt.fyi/results/visual-viewport/viewport-unscaled-size-iframe.html) | Pass | 4 / 4 | CFS |  |  |
+| [`viewport-unscaled-size.html`](https://wpt.fyi/results/visual-viewport/viewport-unscaled-size.html) | Pass | 4 / 4 | CFS |  |  |

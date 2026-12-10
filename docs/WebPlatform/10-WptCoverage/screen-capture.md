@@ -27,21 +27,21 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`capture-controller-event-target.https.window.js`](https://wpt.fyi/results/screen-capture/capture-controller-event-target.https.window.js) | Pass | 3 / 3 | C |  |  |
 | [`delegate-request.https.sub.html`](https://wpt.fyi/results/screen-capture/delegate-request.https.sub.html) | Fail | 2 / 3 | none | NOT IMPLEMENTED | the capability delegation of `display-capture` (`postMessage()` with `delegate`): a subframe without user activation cannot call `getDisplayMedia()` |
-| [`getdisplaymedia-after-discard.https.html`](https://wpt.fyi/results/screen-capture/getdisplaymedia-after-discard.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`getdisplaymedia-after-discard.https.html`](https://wpt.fyi/results/screen-capture/getdisplaymedia-after-discard.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`getdisplaymedia-capture-controller.https.window.js`](https://wpt.fyi/results/screen-capture/getdisplaymedia-capture-controller.https.window.js) | Pass | 51 / 51 | C |  |  |
-| [`getdisplaymedia-framerate.https.html`](https://wpt.fyi/results/screen-capture/getdisplaymedia-framerate.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`getdisplaymedia-framerate.https.html`](https://wpt.fyi/results/screen-capture/getdisplaymedia-framerate.https.html) | Pass | 1 / 1 | CF |  |  |
 | [`getdisplaymedia-restrictOwnAudio.https.html`](https://wpt.fyi/results/screen-capture/getdisplaymedia-restrictOwnAudio.https.html) | Pass | 3 / 3 | none |  |  |
 | [`getdisplaymedia-settings.https.html`](https://wpt.fyi/results/screen-capture/getdisplaymedia-settings.https.html) | Pass | 2 / 2 | none |  |  |
 | [`getdisplaymedia.https.html`](https://wpt.fyi/results/screen-capture/getdisplaymedia.https.html) | Pass | 80 / 80 | none |  |  |
-| [`historical.https.html`](https://wpt.fyi/results/screen-capture/historical.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`historical.https.html`](https://wpt.fyi/results/screen-capture/historical.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`idlharness.https.window.js`](https://wpt.fyi/results/screen-capture/idlharness.https.window.js) | Pass | 23 / 23 | C |  |  |
-| [`permissions-policy-audio+video.https.sub.html`](https://wpt.fyi/results/screen-capture/permissions-policy-audio+video.https.sub.html) | Pass | 5 / 5 | C F |  |  |
-| [`permissions-policy-audio.https.sub.html`](https://wpt.fyi/results/screen-capture/permissions-policy-audio.https.sub.html) | Pass | 5 / 5 | C F |  |  |
-| [`permissions-policy-video.https.sub.html`](https://wpt.fyi/results/screen-capture/permissions-policy-video.https.sub.html) | Pass | 5 / 5 | C F |  |  |
+| [`permissions-policy-audio+video.https.sub.html`](https://wpt.fyi/results/screen-capture/permissions-policy-audio+video.https.sub.html) | Pass | 5 / 5 | CF |  |  |
+| [`permissions-policy-audio.https.sub.html`](https://wpt.fyi/results/screen-capture/permissions-policy-audio.https.sub.html) | Pass | 5 / 5 | CF |  |  |
+| [`permissions-policy-video.https.sub.html`](https://wpt.fyi/results/screen-capture/permissions-policy-video.https.sub.html) | Pass | 5 / 5 | CF |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`getallscreensmedia-exposure.tentative.https.window.js`](https://wpt.fyi/results/screen-capture/getallscreensmedia-exposure.tentative.https.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`getallscreensmedia-exposure.tentative.https.window.js`](https://wpt.fyi/results/screen-capture/getallscreensmedia-exposure.tentative.https.window.js) | Pass | 2 / 2 | CFS |  |  |
 | [`tentative/getdisplaymedia-captured-surface-resolution.https.html`](https://wpt.fyi/results/screen-capture/tentative/getdisplaymedia-captured-surface-resolution.https.html) | Pass | 6 / 6 | none |  |  |

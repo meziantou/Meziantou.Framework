@@ -25,4 +25,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`tests/classic/idlharness.window.js`](https://wpt.fyi/results/webdriver/tests/classic/idlharness.window.js) | Fail | 12 / 14 | C F S | NOT IMPLEMENTED | `navigator.webdriver` (the `NavigatorAutomationInformation` interface of WebDriver) |
+| [`tests/classic/idlharness.window.js`](https://wpt.fyi/results/webdriver/tests/classic/idlharness.window.js) | Fail | 12 / 14 | CFS | NOT IMPLEMENTED | `navigator.webdriver` (the `NavigatorAutomationInformation` interface of WebDriver) |

@@ -28,67 +28,67 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`BrowserCaptureMediaStreamTrack-cropTo.https.html`](https://wpt.fyi/results/mediacapture-streams/BrowserCaptureMediaStreamTrack-cropTo.https.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | Region Capture and Element Capture (`BrowserCaptureMediaStreamTrack`: `cropTo()`, `restrictTo()`, `RestrictionTarget`): the capture backend captures no tab of the library, so the capture of the current tab cannot be cropped |
 | [`BrowserCaptureMediaStreamTrack-restrictTo.https.html`](https://wpt.fyi/results/mediacapture-streams/BrowserCaptureMediaStreamTrack-restrictTo.https.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | Region Capture and Element Capture (`BrowserCaptureMediaStreamTrack`: `cropTo()`, `restrictTo()`, `RestrictionTarget`): the capture backend captures no tab of the library, so the capture of the current tab cannot be cropped |
-| [`GUM-api.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-api.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`GUM-api.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-api.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`GUM-deny.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-deny.https.html) | Pass | 1 / 1 | none |  |  |
 | [`GUM-echoCancellation-all.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-echoCancellation-all.https.html) | Pass | 1 / 1 | none |  |  |
-| [`GUM-echoCancellation-boolean.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-echoCancellation-boolean.https.html) | Pass | 2 / 2 | C S |  |  |
+| [`GUM-echoCancellation-boolean.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-echoCancellation-boolean.https.html) | Pass | 2 / 2 | CS |  |  |
 | [`GUM-echoCancellation-remote-only.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-echoCancellation-remote-only.https.html) | Pass | 1 / 1 | C |  |  |
-| [`GUM-empty-option-param.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-empty-option-param.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`GUM-empty-option-param.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-empty-option-param.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`GUM-impossible-constraint.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-impossible-constraint.https.html) | Pass | 10 / 10 | C |  |  |
-| [`GUM-invalid-facing-mode.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-invalid-facing-mode.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`GUM-non-applicable-constraint.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-non-applicable-constraint.https.html) | Pass | 4 / 4 | C F S |  |  |
-| [`GUM-optional-constraint.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-optional-constraint.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`GUM-invalid-facing-mode.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-invalid-facing-mode.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`GUM-non-applicable-constraint.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-non-applicable-constraint.https.html) | Pass | 4 / 4 | CFS |  |  |
+| [`GUM-optional-constraint.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-optional-constraint.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`GUM-permissions-query.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-permissions-query.https.html) | Pass | 2 / 2 | none |  |  |
-| [`GUM-required-constraint-with-ideal-value.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-required-constraint-with-ideal-value.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`GUM-trivial-constraint.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-trivial-constraint.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`GUM-unknownkey-option-param.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-unknownkey-option-param.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`MediaDevices-SecureContext.html`](https://wpt.fyi/results/mediacapture-streams/MediaDevices-SecureContext.html) | Pass | 1 / 1 | C F |  |  |
+| [`GUM-required-constraint-with-ideal-value.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-required-constraint-with-ideal-value.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`GUM-trivial-constraint.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-trivial-constraint.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`GUM-unknownkey-option-param.https.html`](https://wpt.fyi/results/mediacapture-streams/GUM-unknownkey-option-param.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`MediaDevices-SecureContext.html`](https://wpt.fyi/results/mediacapture-streams/MediaDevices-SecureContext.html) | Pass | 1 / 1 | CF |  |  |
 | [`MediaDevices-after-discard.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaDevices-after-discard.https.html) | Pass | 2 / 2 | F |  |  |
 | [`MediaDevices-enumerateDevices-not-allowed-camera.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaDevices-enumerateDevices-not-allowed-camera.https.html) | Pass | 1 / 1 | none |  |  |
 | [`MediaDevices-enumerateDevices-not-allowed-mic.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaDevices-enumerateDevices-not-allowed-mic.https.html) | Pass | 1 / 1 | none |  |  |
 | [`MediaDevices-enumerateDevices-per-origin-ids.sub.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaDevices-enumerateDevices-per-origin-ids.sub.https.html) | Fail | 2 / 3 | none | NOT IMPLEMENTED | the identifiers of the devices are not rotated when the storage of the origin is cleared (`Clear-Site-Data`): they are hashes of the identifiers of the backend and of the origins |
-| [`MediaDevices-enumerateDevices-persistent-permission.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaDevices-enumerateDevices-persistent-permission.https.html) | Pass | 1 / 1 | F S |  |  |
-| [`MediaDevices-enumerateDevices-returned-objects.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaDevices-enumerateDevices-returned-objects.https.html) | Pass | 2 / 2 | F S |  |  |
+| [`MediaDevices-enumerateDevices-persistent-permission.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaDevices-enumerateDevices-persistent-permission.https.html) | Pass | 1 / 1 | FS |  |  |
+| [`MediaDevices-enumerateDevices-returned-objects.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaDevices-enumerateDevices-returned-objects.https.html) | Pass | 2 / 2 | FS |  |  |
 | [`MediaDevices-enumerateDevices.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaDevices-enumerateDevices.https.html) | Fail | 3 / 4 | S | TEST BUG | after a camera capture, the subtest "after video capture" expects the identifiers of the microphones to stay hidden although `setMediaPermission()` granted the `microphone` permission: the set the device information exposure steps also set `[[canExposeMicrophoneInfo]]` when "device exposure can be extended" with `microphone`, i.e. when its permission is granted (https://w3c.github.io/mediacapture-main/#set-device-information-exposure). Chrome fails this subtest too (it exposes the microphone identifier); Safari and Firefox pass it because they only expose the devices of the kind that was captured, or do not see the permission granted through WebDriver (the helper ignores an unsupported `set_permission`); only Safari passes the whole test (Firefox lacks `InputDeviceInfo`) |
 | [`MediaDevices-getSupportedConstraints.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaDevices-getSupportedConstraints.https.html) | Pass | 17 / 17 | C |  |  |
-| [`MediaDevices-getUserMedia.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaDevices-getUserMedia.https.html) | Pass | 8 / 8 | C F |  |  |
-| [`MediaStream-MediaElement-firstframe.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-MediaElement-firstframe.https.html) | Pass | 2 / 2 | F S |  |  |
+| [`MediaDevices-getUserMedia.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaDevices-getUserMedia.https.html) | Pass | 8 / 8 | CF |  |  |
+| [`MediaStream-MediaElement-firstframe.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-MediaElement-firstframe.https.html) | Pass | 2 / 2 | FS |  |  |
 | [`MediaStream-MediaElement-preload-none.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-MediaElement-preload-none.https.html) | Pass | 2 / 2 | C |  |  |
 | [`MediaStream-MediaElement-srcObject.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-MediaElement-srcObject.https.html) | Pass | 17 / 17 | F |  |  |
-| [`MediaStream-add-audio-track.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-add-audio-track.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`MediaStream-audio-only.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-audio-only.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`MediaStream-clone.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-clone.https.html) | Pass | 2 / 2 | C F S |  |  |
-| [`MediaStream-default-permissions-policy.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-default-permissions-policy.https.html) | Pass | 15 / 15 | F S |  |  |
-| [`MediaStream-finished-add.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-finished-add.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`MediaStream-gettrackid.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-gettrackid.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`MediaStream-id.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-id.https.html) | Pass | 1 / 1 | C S |  |  |
-| [`MediaStream-idl.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-idl.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`MediaStream-add-audio-track.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-add-audio-track.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`MediaStream-audio-only.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-audio-only.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`MediaStream-clone.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-clone.https.html) | Pass | 2 / 2 | CFS |  |  |
+| [`MediaStream-default-permissions-policy.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-default-permissions-policy.https.html) | Pass | 15 / 15 | FS |  |  |
+| [`MediaStream-finished-add.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-finished-add.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`MediaStream-gettrackid.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-gettrackid.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`MediaStream-id.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-id.https.html) | Pass | 1 / 1 | CS |  |  |
+| [`MediaStream-idl.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-idl.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`MediaStream-removetrack.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-removetrack.https.html) | Pass | 3 / 3 | F |  |  |
 | [`MediaStream-supported-by-permissions-policy.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-supported-by-permissions-policy.html) | Pass | 2 / 2 | C |  |  |
-| [`MediaStream-video-only.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-video-only.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`MediaStreamTrack-MediaElement-disabled-audio-is-silence.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-MediaElement-disabled-audio-is-silence.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`MediaStream-video-only.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStream-video-only.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`MediaStreamTrack-MediaElement-disabled-audio-is-silence.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-MediaElement-disabled-audio-is-silence.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`MediaStreamTrack-MediaElement-disabled-video-is-black.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-MediaElement-disabled-video-is-black.https.html) | Pass | 3 / 3 | none |  |  |
 | [`MediaStreamTrack-applyConstraints.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-applyConstraints.https.html) | Pass | 17 / 17 | C |  |  |
 | [`MediaStreamTrack-getCapabilities.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-getCapabilities.https.html) | Pass | 112 / 112 | C |  |  |
 | [`MediaStreamTrack-getSettings-ended.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-getSettings-ended.https.html) | Pass | 4 / 4 | none |  |  |
 | [`MediaStreamTrack-getSettings.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-getSettings.https.html) | Pass | 18 / 18 | C |  |  |
-| [`MediaStreamTrack-id.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-id.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`MediaStreamTrack-id.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-id.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`MediaStreamTrack-iframe-audio-transfer.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-iframe-audio-transfer.https.html) | Error | 0 / 1 | none | TEST BUG | the test posts the track to the frame without a transfer list (`iframe.contentWindow.postMessage(track)`): `MediaStreamTrack` is transferable, not serializable (https://w3c.github.io/mediacapture-extensions/), so `postMessage()` throws a `DataCloneError` (in the `load` listener of the audio test, which then times out) |
 | [`MediaStreamTrack-iframe-transfer.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-iframe-transfer.https.html) | Fail | 0 / 1 | none | TEST BUG | the test posts the track to the frame without a transfer list (`iframe.contentWindow.postMessage(track)`): `MediaStreamTrack` is transferable, not serializable (https://w3c.github.io/mediacapture-extensions/), so `postMessage()` throws a `DataCloneError` (in the `load` listener of the audio test, which then times out) |
-| [`MediaStreamTrack-init.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-init.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`MediaStreamTrack-init.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-init.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`MediaStreamTrack-transfer-cross-agent-cluster.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-transfer-cross-agent-cluster.https.html) | Pass | 3 / 3 | S |  |  |
 | [`MediaStreamTrack-transfer-to-shared-and-service-workers.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-transfer-to-shared-and-service-workers.https.html) | Pass | 4 / 4 | S |  |  |
 | [`MediaStreamTrack-transfer-video.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-transfer-video.https.html) | Pass | 1 / 1 | S |  |  |
 | [`MediaStreamTrack-transfer.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-transfer.https.html) | Fail | 0 / 1 | none | TEST BUG | the test calls `getDisplayMedia()` without a user activation (it does not call `test_driver.bless()`), so the promise is rejected with an `InvalidStateError` (https://w3c.github.io/mediacapture-screen-share/#dom-mediadevices-getdisplaymedia) |
-| [`MediaStreamTrackEvent-constructor.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrackEvent-constructor.https.html) | Pass | 3 / 3 | C F S |  |  |
-| [`enumerateDevices-with-navigation.https.html`](https://wpt.fyi/results/mediacapture-streams/enumerateDevices-with-navigation.https.html) | Pass | 1 / 1 | F S |  |  |
+| [`MediaStreamTrackEvent-constructor.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrackEvent-constructor.https.html) | Pass | 3 / 3 | CFS |  |  |
+| [`enumerateDevices-with-navigation.https.html`](https://wpt.fyi/results/mediacapture-streams/enumerateDevices-with-navigation.https.html) | Pass | 1 / 1 | FS |  |  |
 | [`historical.https.html`](https://wpt.fyi/results/mediacapture-streams/historical.https.html) | Pass | 7 / 7 | S |  |  |
 | [`idlharness.https.window.js`](https://wpt.fyi/results/mediacapture-streams/idlharness.https.window.js) | Pass | 186 / 186 | none |  |  |
 | [`overconstrained_error.https.html`](https://wpt.fyi/results/mediacapture-streams/overconstrained_error.https.html) | Pass | 2 / 2 | C |  |  |
-| [`parallel-capture-requests.https.html`](https://wpt.fyi/results/mediacapture-streams/parallel-capture-requests.https.html) | Pass | 2 / 2 | C F |  |  |
+| [`parallel-capture-requests.https.html`](https://wpt.fyi/results/mediacapture-streams/parallel-capture-requests.https.html) | Pass | 2 / 2 | CF |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/enumerateDevices-after-discard-1.https.html`](https://wpt.fyi/results/mediacapture-streams/crashtests/enumerateDevices-after-discard-1.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/enumerateDevices-after-discard-1.https.html`](https://wpt.fyi/results/mediacapture-streams/crashtests/enumerateDevices-after-discard-1.https.html) | Pass | 1 / 1 | CFS |  |  |

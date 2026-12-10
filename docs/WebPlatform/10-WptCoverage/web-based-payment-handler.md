@@ -26,13 +26,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`can-make-payment-event-constructor.https.html`](https://wpt.fyi/results/web-based-payment-handler/can-make-payment-event-constructor.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`can-make-payment-event-constructor.https.html`](https://wpt.fyi/results/web-based-payment-handler/can-make-payment-event-constructor.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`can-make-payment-event-constructor.https.serviceworker.html`](https://wpt.fyi/results/web-based-payment-handler/can-make-payment-event-constructor.https.serviceworker.html) | Fail | 4 / 5 |  | TEST BUG | "can be constructed with an EventInitDict" passes an init dictionary to `new CanMakePaymentEvent()`, whose only constructor argument is the type (https://w3c.github.io/web-based-payment-handler/#the-canmakepaymentevent, `constructor(DOMString type)`): the dictionary is ignored, so `bubbles`, `cancelable` and `composed` are false |
-| [`can-make-payment-event-constructor.https.worker.js`](https://wpt.fyi/results/web-based-payment-handler/can-make-payment-event-constructor.https.worker.js) | Pass | 1 / 1 | C F S |  |  |
+| [`can-make-payment-event-constructor.https.worker.js`](https://wpt.fyi/results/web-based-payment-handler/can-make-payment-event-constructor.https.worker.js) | Pass | 1 / 1 | CFS |  |  |
 | [`can-make-payment-event.https.html`](https://wpt.fyi/results/web-based-payment-handler/can-make-payment-event.https.html) | Fail | 1 / 7 | none | NOT IMPLEMENTED | the invocation of the payment handlers of the service workers: the just-in-time installation of the payment app of the web app manifest that the payment method manifest names, the `canmakepayment` and `paymentrequest` events fired by the user agent, and `PaymentRequestEvent.openWindow()` (the library implements `PaymentManager` and the event interfaces only) |
 | [`idlharness.https.any.js`](https://wpt.fyi/results/web-based-payment-handler/idlharness.https.any.js) | Pass | 52 / 52 | C |  |  |
-| [`payment-request-event-constructor.https.html`](https://wpt.fyi/results/web-based-payment-handler/payment-request-event-constructor.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`payment-request-event-constructor.https.html`](https://wpt.fyi/results/web-based-payment-handler/payment-request-event-constructor.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`payment-request-event-constructor.https.serviceworker.html`](https://wpt.fyi/results/web-based-payment-handler/payment-request-event-constructor.https.serviceworker.html) | Pass | 5 / 5 |  |  |  |
-| [`payment-request-event-constructor.https.worker.js`](https://wpt.fyi/results/web-based-payment-handler/payment-request-event-constructor.https.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`same-object-attributes.https.html`](https://wpt.fyi/results/web-based-payment-handler/same-object-attributes.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`payment-request-event-constructor.https.worker.js`](https://wpt.fyi/results/web-based-payment-handler/payment-request-event-constructor.https.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`same-object-attributes.https.html`](https://wpt.fyi/results/web-based-payment-handler/same-object-attributes.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`untrusted-event.https.html`](https://wpt.fyi/results/web-based-payment-handler/untrusted-event.https.html) | Pass | 1 / 1 | C |  |  |

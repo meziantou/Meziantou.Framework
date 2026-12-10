@@ -19,46 +19,46 @@ description: "The results of the web-platform-tests of html-ruby-extensions, and
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`html-ruby-001.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-002.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-003.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-004.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`html-ruby-001.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-002.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-003.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-004.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`html-ruby-005.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-005.html) | Pass | 1 / 1 | F |  |  |
 | [`html-ruby-006.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-006.html) | Pass | 1 / 1 | F |  |  |
 | [`html-ruby-007.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-007.html) | Pass | 1 / 1 | F |  |  |
-| [`html-ruby-008.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-008.html) | Pass | 1 / 1 | C F S |  |  |
+| [`html-ruby-008.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-008.html) | Pass | 1 / 1 | CFS |  |  |
 | [`html-ruby-009.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-009.html) | Pass | 1 / 1 | F |  |  |
 | [`html-ruby-010.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-010.html) | Pass | 1 / 1 | F |  |  |
-| [`html-ruby-011.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-012.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-012.html) | Pass | 1 / 1 | C F S |  |  |
+| [`html-ruby-011.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-012.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-012.html) | Pass | 1 / 1 | CFS |  |  |
 | [`html-ruby-013.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-013.html) | Pass | 1 / 1 | F |  |  |
 | [`html-ruby-014.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-014.html) | Pass | 1 / 1 | F |  |  |
-| [`html-ruby-015.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-015.html) | Pass | 1 / 1 | C F S |  |  |
+| [`html-ruby-015.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-015.html) | Pass | 1 / 1 | CFS |  |  |
 | [`html-ruby-016.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-016.html) | Pass | 1 / 1 | F |  |  |
-| [`html-ruby-101.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-101.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-102.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-102.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-103.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-103.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-104.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-104.html) | Pass | 1 / 1 | C F S |  |  |
+| [`html-ruby-101.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-101.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-102.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-102.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-103.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-103.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-104.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-104.html) | Pass | 1 / 1 | CFS |  |  |
 | [`html-ruby-105.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-105.html) | Pass | 1 / 1 | F |  |  |
 | [`html-ruby-106.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-106.html) | Pass | 1 / 1 | F |  |  |
 | [`html-ruby-107.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-107.html) | Pass | 1 / 1 | F |  |  |
-| [`html-ruby-108.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-108.html) | Pass | 1 / 1 | C F S |  |  |
+| [`html-ruby-108.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-108.html) | Pass | 1 / 1 | CFS |  |  |
 | [`html-ruby-109.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-109.html) | Pass | 1 / 1 | F |  |  |
 | [`html-ruby-110.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-110.html) | Pass | 1 / 1 | F |  |  |
-| [`html-ruby-111.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-111.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-112.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-112.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-201.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-201.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-202.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-202.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-203.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-203.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-204.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-204.html) | Pass | 1 / 1 | C F S |  |  |
+| [`html-ruby-111.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-111.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-112.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-112.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-201.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-201.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-202.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-202.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-203.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-203.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-204.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-204.html) | Pass | 1 / 1 | CFS |  |  |
 | [`html-ruby-205.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-205.html) | Pass | 1 / 1 | F |  |  |
 | [`html-ruby-206.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-206.html) | Pass | 1 / 1 | F |  |  |
 | [`html-ruby-207.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-207.html) | Pass | 1 / 1 | F |  |  |
-| [`html-ruby-208.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-208.html) | Pass | 1 / 1 | C F S |  |  |
+| [`html-ruby-208.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-208.html) | Pass | 1 / 1 | CFS |  |  |
 | [`html-ruby-209.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-209.html) | Pass | 1 / 1 | F |  |  |
 | [`html-ruby-210.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-210.html) | Pass | 1 / 1 | F |  |  |
-| [`html-ruby-211.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-211.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-212.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-212.html) | Pass | 1 / 1 | C F S |  |  |
+| [`html-ruby-211.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-211.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-212.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-212.html) | Pass | 1 / 1 | CFS |  |  |
 | [`html-ruby-301.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-301.html) | Pass | 1 / 1 | F |  |  |
 | [`html-ruby-302.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-302.html) | Pass | 1 / 1 | F |  |  |
 | [`html-ruby-303.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-303.html) | Pass | 1 / 1 | F |  |  |
@@ -99,7 +99,7 @@ description: "The results of the web-platform-tests of html-ruby-extensions, and
 | [`html-ruby-602.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-602.html) | Pass | 1 / 1 | F |  |  |
 | [`html-ruby-603.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-603.html) | Pass | 1 / 1 | F |  |  |
 | [`html-ruby-604.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-604.html) | Pass | 1 / 1 | F |  |  |
-| [`html-ruby-701.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-701.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-702.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-702.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-703.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-703.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-ruby-704.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-704.html) | Pass | 1 / 1 | C F S |  |  |
+| [`html-ruby-701.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-701.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-702.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-702.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-703.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-703.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-ruby-704.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-704.html) | Pass | 1 / 1 | CFS |  |  |

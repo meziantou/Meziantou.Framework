@@ -26,5 +26,5 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`audiosession-default-values.https.html`](https://wpt.fyi/results/audio-session/audiosession-default-values.https.html) | Fail | 0 / 4 | F | NOT IMPLEMENTED | Audio Session API |
-| [`audiosession-type-setter.https.html`](https://wpt.fyi/results/audio-session/audiosession-type-setter.https.html) | Fail | 0 / 6 | F S | NOT IMPLEMENTED | Audio Session API |
+| [`audiosession-type-setter.https.html`](https://wpt.fyi/results/audio-session/audiosession-type-setter.https.html) | Fail | 0 / 6 | FS | NOT IMPLEMENTED | Audio Session API |
 | [`idlharness.window.js`](https://wpt.fyi/results/audio-session/idlharness.window.js) | Fail | 14 / 30 | F | NOT IMPLEMENTED | Audio Session API |

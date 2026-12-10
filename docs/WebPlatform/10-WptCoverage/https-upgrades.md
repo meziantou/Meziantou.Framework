@@ -19,7 +19,7 @@ description: "The results of the web-platform-tests of https-upgrades, and why t
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`tentative/fallback.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/fallback.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`tentative/fallback.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/fallback.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`tentative/http-redirecting-to-http-redirecting-to-http.https.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/http-redirecting-to-http-redirecting-to-http.https.sub.html) | Pass | 1 / 1 | none |  |  |
 | [`tentative/http-redirecting-to-http.https.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/http-redirecting-to-http.https.sub.html) | Pass | 1 / 1 | none |  |  |
 | [`tentative/http-redirecting-to-https.https.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/http-redirecting-to-https.https.sub.html) | Pass | 1 / 1 | none |  |  |

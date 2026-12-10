@@ -27,171 +27,171 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animations/discrete-no-interpolation.html`](https://wpt.fyi/results/css/css-text-decor/animations/discrete-no-interpolation.html) | Pass | 336 / 336 | C F S |  |  |
-| [`animations/text-decoration-thickness-interpolation.html`](https://wpt.fyi/results/css/css-text-decor/animations/text-decoration-thickness-interpolation.html) | Pass | 288 / 288 | C F S |  |  |
-| [`animations/text-underline-offset-interpolation.html`](https://wpt.fyi/results/css/css-text-decor/animations/text-underline-offset-interpolation.html) | Pass | 320 / 320 | C F S |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/css-text-decor/inheritance.html) | Pass | 18 / 18 | C F |  |  |
-| [`parsing/text-decoration-color-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-color-computed.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/text-decoration-color-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-color-invalid.html) | Pass | 4 / 4 | C F S |  |  |
-| [`parsing/text-decoration-color-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-color-valid.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/text-decoration-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-computed.html) | Pass | 14 / 14 | C F S |  |  |
-| [`parsing/text-decoration-inset-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-inset-computed.html) | Pass | 16 / 16 | C S |  |  |
-| [`parsing/text-decoration-inset-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-inset-invalid.html) | Pass | 9 / 9 | C F S |  |  |
-| [`parsing/text-decoration-inset-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-inset-valid.html) | Pass | 16 / 16 | C S |  |  |
-| [`parsing/text-decoration-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-invalid.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/text-decoration-line-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-line-computed.html) | Pass | 18 / 18 | C F S |  |  |
-| [`parsing/text-decoration-line-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-line-invalid.html) | Pass | 14 / 14 | C F S |  |  |
-| [`parsing/text-decoration-line-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-line-valid.html) | Pass | 67 / 67 | C F S |  |  |
-| [`parsing/text-decoration-shorthand.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-shorthand.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/text-decoration-skip-ink-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-skip-ink-computed.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/text-decoration-skip-ink-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-skip-ink-invalid.html) | Pass | 13 / 13 | C F S |  |  |
-| [`parsing/text-decoration-skip-ink-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-skip-ink-valid.html) | Pass | 3 / 3 | C F S |  |  |
+| [`animations/discrete-no-interpolation.html`](https://wpt.fyi/results/css/css-text-decor/animations/discrete-no-interpolation.html) | Pass | 336 / 336 | CFS |  |  |
+| [`animations/text-decoration-thickness-interpolation.html`](https://wpt.fyi/results/css/css-text-decor/animations/text-decoration-thickness-interpolation.html) | Pass | 288 / 288 | CFS |  |  |
+| [`animations/text-underline-offset-interpolation.html`](https://wpt.fyi/results/css/css-text-decor/animations/text-underline-offset-interpolation.html) | Pass | 320 / 320 | CFS |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-text-decor/inheritance.html) | Pass | 18 / 18 | CF |  |  |
+| [`parsing/text-decoration-color-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-color-computed.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/text-decoration-color-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-color-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/text-decoration-color-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-color-valid.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/text-decoration-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-computed.html) | Pass | 14 / 14 | CFS |  |  |
+| [`parsing/text-decoration-inset-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-inset-computed.html) | Pass | 16 / 16 | CS |  |  |
+| [`parsing/text-decoration-inset-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-inset-invalid.html) | Pass | 9 / 9 | CFS |  |  |
+| [`parsing/text-decoration-inset-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-inset-valid.html) | Pass | 16 / 16 | CS |  |  |
+| [`parsing/text-decoration-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-invalid.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/text-decoration-line-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-line-computed.html) | Pass | 18 / 18 | CFS |  |  |
+| [`parsing/text-decoration-line-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-line-invalid.html) | Pass | 14 / 14 | CFS |  |  |
+| [`parsing/text-decoration-line-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-line-valid.html) | Pass | 67 / 67 | CFS |  |  |
+| [`parsing/text-decoration-shorthand.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-shorthand.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/text-decoration-skip-ink-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-skip-ink-computed.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/text-decoration-skip-ink-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-skip-ink-invalid.html) | Pass | 13 / 13 | CFS |  |  |
+| [`parsing/text-decoration-skip-ink-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-skip-ink-valid.html) | Pass | 3 / 3 | CFS |  |  |
 | [`parsing/text-decoration-skip-spaces-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-skip-spaces-computed.html) | Pass | 5 / 5 | C |  |  |
-| [`parsing/text-decoration-skip-spaces-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-skip-spaces-invalid.html) | Pass | 19 / 19 | C F S |  |  |
+| [`parsing/text-decoration-skip-spaces-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-skip-spaces-invalid.html) | Pass | 19 / 19 | CFS |  |  |
 | [`parsing/text-decoration-skip-spaces-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-skip-spaces-valid.html) | Pass | 6 / 6 | C |  |  |
-| [`parsing/text-decoration-style-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-style-computed.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/text-decoration-style-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-style-invalid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/text-decoration-style-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-style-valid.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/text-decoration-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-valid.html) | Pass | 17 / 17 | C F S |  |  |
-| [`parsing/text-emphasis-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-emphasis-computed.html) | Pass | 7 / 7 | C F S |  |  |
-| [`parsing/text-emphasis-position-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-emphasis-position-computed.html) | Pass | 7 / 7 | C F |  |  |
-| [`parsing/text-emphasis-position-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-emphasis-position-invalid.html) | Pass | 5 / 5 | C F S |  |  |
+| [`parsing/text-decoration-style-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-style-computed.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/text-decoration-style-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-style-invalid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/text-decoration-style-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-style-valid.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/text-decoration-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-decoration-valid.html) | Pass | 17 / 17 | CFS |  |  |
+| [`parsing/text-emphasis-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-emphasis-computed.html) | Pass | 7 / 7 | CFS |  |  |
+| [`parsing/text-emphasis-position-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-emphasis-position-computed.html) | Pass | 7 / 7 | CF |  |  |
+| [`parsing/text-emphasis-position-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-emphasis-position-invalid.html) | Pass | 5 / 5 | CFS |  |  |
 | [`parsing/text-emphasis-position-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-emphasis-position-valid.html) | Pass | 5 / 5 | F |  |  |
-| [`parsing/text-emphasis-style-computed-vertical-lr.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-emphasis-style-computed-vertical-lr.html) | Pass | 9 / 9 | C F S |  |  |
-| [`parsing/text-emphasis-style-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-emphasis-style-computed.html) | Pass | 9 / 9 | F S |  |  |
-| [`parsing/text-underline-position-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-underline-position-computed.html) | Pass | 7 / 7 | C F S |  |  |
-| [`parsing/text-underline-position-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-underline-position-invalid.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/text-underline-position-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-underline-position-valid.html) | Pass | 9 / 9 | C F S |  |  |
-| [`text-decoration-skip-ink.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink.html) | Pass | 2 / 2 | C F S |  |  |
-| [`text-decoration-thickness-computed.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-computed.html) | Pass | 16 / 16 | C F S |  |  |
-| [`text-decoration-thickness-initial.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-initial.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-invalid.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-invalid.html) | Pass | 7 / 7 | C F S |  |  |
-| [`text-decoration-thickness-valid.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-valid.html) | Pass | 12 / 12 | C F S |  |  |
-| [`text-emphasis-unrepresentable-characters.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-unrepresentable-characters.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/parsing/text-shadow-computed.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/parsing/text-shadow-computed.html) | Pass | 7 / 7 | C F S |  |  |
-| [`text-shadow/parsing/text-shadow-invalid.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/parsing/text-shadow-invalid.html) | Pass | 8 / 8 | C F S |  |  |
-| [`text-shadow/parsing/text-shadow-valid.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/parsing/text-shadow-valid.html) | Pass | 10 / 10 | C F S |  |  |
-| [`text-underline-offset-computed.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-computed.html) | Pass | 15 / 15 | C F S |  |  |
-| [`text-underline-offset-initial.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-initial.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-invalid.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-invalid.html) | Pass | 8 / 8 | C F S |  |  |
-| [`text-underline-offset-valid.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-valid.html) | Pass | 12 / 12 | C F S |  |  |
+| [`parsing/text-emphasis-style-computed-vertical-lr.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-emphasis-style-computed-vertical-lr.html) | Pass | 9 / 9 | CFS |  |  |
+| [`parsing/text-emphasis-style-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-emphasis-style-computed.html) | Pass | 9 / 9 | FS |  |  |
+| [`parsing/text-underline-position-computed.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-underline-position-computed.html) | Pass | 7 / 7 | CFS |  |  |
+| [`parsing/text-underline-position-invalid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-underline-position-invalid.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/text-underline-position-valid.html`](https://wpt.fyi/results/css/css-text-decor/parsing/text-underline-position-valid.html) | Pass | 9 / 9 | CFS |  |  |
+| [`text-decoration-skip-ink.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink.html) | Pass | 2 / 2 | CFS |  |  |
+| [`text-decoration-thickness-computed.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-computed.html) | Pass | 16 / 16 | CFS |  |  |
+| [`text-decoration-thickness-initial.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-initial.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-invalid.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-invalid.html) | Pass | 7 / 7 | CFS |  |  |
+| [`text-decoration-thickness-valid.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-valid.html) | Pass | 12 / 12 | CFS |  |  |
+| [`text-emphasis-unrepresentable-characters.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-unrepresentable-characters.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/parsing/text-shadow-computed.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/parsing/text-shadow-computed.html) | Pass | 7 / 7 | CFS |  |  |
+| [`text-shadow/parsing/text-shadow-invalid.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/parsing/text-shadow-invalid.html) | Pass | 8 / 8 | CFS |  |  |
+| [`text-shadow/parsing/text-shadow-valid.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/parsing/text-shadow-valid.html) | Pass | 10 / 10 | CFS |  |  |
+| [`text-underline-offset-computed.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-computed.html) | Pass | 15 / 15 | CFS |  |  |
+| [`text-underline-offset-initial.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-initial.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-invalid.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-invalid.html) | Pass | 8 / 8 | CFS |  |  |
+| [`text-underline-offset-valid.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-valid.html) | Pass | 12 / 12 | CFS |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`decorating-box/text-decoration-decorating-box-thickness-001.html`](https://wpt.fyi/results/css/css-text-decor/decorating-box/text-decoration-decorating-box-thickness-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`decorating-box/text-decoration-decorating-box-thickness-001.html`](https://wpt.fyi/results/css/css-text-decor/decorating-box/text-decoration-decorating-box-thickness-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`invalidation/selection-pseudo-with-decoration-invalidation-001.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/selection-pseudo-with-decoration-invalidation-001.html) | Fail | 0 / 1 | C | TEST BUG | the `::selection` rule of the test draws black wavy lines (`text-decoration-color: black`) and the element of the reference green ones (`text-decoration-color: green`); fails in every browser |
 | [`invalidation/selection-pseudo-with-decoration-invalidation-002.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/selection-pseudo-with-decoration-invalidation-002.html) | Pass | 1 / 1 | C |  |  |
-| [`invalidation/text-decoration-inset-invalidation.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/text-decoration-inset-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`invalidation/text-decoration-invalidation-dashed.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/text-decoration-invalidation-dashed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`invalidation/text-decoration-invalidation-double.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/text-decoration-invalidation-double.html) | Pass | 1 / 1 | C F S |  |  |
-| [`invalidation/text-decoration-invalidation-solid.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/text-decoration-invalidation-solid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`invalidation/text-decoration-invalidation-wavy.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/text-decoration-invalidation-wavy.html) | Pass | 1 / 1 | C F S |  |  |
-| [`invalidation/text-decoration-thickness.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/text-decoration-thickness.html) | Pass | 1 / 1 | C S |  |  |
-| [`line-through-vertical.html`](https://wpt.fyi/results/css/css-text-decor/line-through-vertical.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-text-decoration-01.html`](https://wpt.fyi/results/css/css-text-decor/ruby-text-decoration-01.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-combine-emphasis.html`](https://wpt.fyi/results/css/css-text-decor/text-combine-emphasis.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-color-recalc-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-color-recalc-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-color-recalc.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-color-recalc.html) | Pass | 1 / 1 | C F S |  |  |
+| [`invalidation/text-decoration-inset-invalidation.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/text-decoration-inset-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`invalidation/text-decoration-invalidation-dashed.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/text-decoration-invalidation-dashed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`invalidation/text-decoration-invalidation-double.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/text-decoration-invalidation-double.html) | Pass | 1 / 1 | CFS |  |  |
+| [`invalidation/text-decoration-invalidation-solid.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/text-decoration-invalidation-solid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`invalidation/text-decoration-invalidation-wavy.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/text-decoration-invalidation-wavy.html) | Pass | 1 / 1 | CFS |  |  |
+| [`invalidation/text-decoration-thickness.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/text-decoration-thickness.html) | Pass | 1 / 1 | CS |  |  |
+| [`line-through-vertical.html`](https://wpt.fyi/results/css/css-text-decor/line-through-vertical.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-text-decoration-01.html`](https://wpt.fyi/results/css/css-text-decor/ruby-text-decoration-01.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-combine-emphasis.html`](https://wpt.fyi/results/css/css-text-decor/text-combine-emphasis.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-color-recalc-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-color-recalc-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-color-recalc.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-color-recalc.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-decoration-color-selection-pseudo-01.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-color-selection-pseudo-01.html) | Pass | 1 / 1 | C |  |  |
 | [`text-decoration-color.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-color.html) | Fail | 0 / 1 | S | TEST BUG | the last line expects the underline of a text with `-webkit-text-stroke-color: LinkText` to be painted in the color of the stroke; `text-decoration-color` is `currentcolor`, the black `color` of the text (only Safari passes) |
-| [`text-decoration-decorating-box-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-decorating-box-001.html) | Fail | 0 / 1 | C S | BUG | the transparent `x` lowered by `vertical-align: -10px` touches the underline of its decorating box (the top of its x-height is 0.3px inside the 1px line), and `text-decoration-skip-ink: auto` skips the underline across the glyph (8px); the `x` of the reference is on the baseline and its underline has no gap |
-| [`text-decoration-decorating-box-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-decorating-box-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-decoration-decorating-box-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-decorating-box-001.html) | Fail | 0 / 1 | CS | BUG | the transparent `x` lowered by `vertical-align: -10px` touches the underline of its decorating box (the top of its x-height is 0.3px inside the 1px line), and `text-decoration-skip-ink: auto` skips the underline across the glyph (8px); the `x` of the reference is on the baseline and its underline has no gap |
+| [`text-decoration-decorating-box-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-decorating-box-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-decoration-dotted-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-dotted-001.html) | Pass | 1 / 1 | F |  |  |
 | [`text-decoration-dotted-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-dotted-002.html) | Pass | 1 / 1 | F |  |  |
-| [`text-decoration-inset-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-003.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-004.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-005.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-006.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-007.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-008.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-009.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-010.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-011.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-012.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-013.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-014.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-014.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-decoration-inset-015.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-016.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-017.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-017.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-018.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-018.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-decoration-inset-019.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-019.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-020.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-020.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-021.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-021.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-decoration-inset-022.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-022.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-023.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-023.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-decoration-inset-024.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-024.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-025.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-025.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-decoration-inset-026.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-026.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-decoration-inset-027.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-027.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-decoration-inset-028.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-028.html) | Pass | 1 / 1 | C S |  |  |
+| [`text-decoration-inset-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-003.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-004.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-005.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-006.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-007.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-008.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-009.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-010.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-011.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-012.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-013.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-014.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-014.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-decoration-inset-015.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-016.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-017.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-018.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-018.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-decoration-inset-019.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-020.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-021.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-021.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-decoration-inset-022.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-023.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-023.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-decoration-inset-024.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-025.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-025.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-decoration-inset-026.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-026.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-decoration-inset-027.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-027.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-decoration-inset-028.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-028.html) | Pass | 1 / 1 | CS |  |  |
 | [`text-decoration-inset-029.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-029.html) | Pass | 1 / 1 | C |  |  |
-| [`text-decoration-inset-030.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-030.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-decoration-inset-auto.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-auto.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-bidi-seam.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-bidi-seam.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-line-through.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-line-through.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-marked-text-gap.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-marked-text-gap.html) | Fail | 0 / 1 | F S | TEST BUG | the reference keeps the underline blue under the selected text, but the decorations of the originating element are painted in the `color` of `::selection` in the selected part (https://drafts.csswg.org/css-pseudo-4/#highlight-painting, WPT `css/css-pseudo/selection-originating-decoration-color.html`): the middle of the underline is green; its insets are the expected ones (the line goes from 28px to 252px) |
-| [`text-decoration-inset-negative.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-negative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-not-inherited.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-not-inherited.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-one-value.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-one-value.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-orthogonal-block-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-orthogonal-block-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-overline.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-overline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-percentage-clone.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-clone.html) | Fail | 0 / 1 | C S | NOT IMPLEMENTED | the `-webkit-box-decoration-break` alias, which the test uses for WebKit (it is in no specification): the declaration is dropped and the box keeps `slice`, so the 20% inset refers to the decorated text of both lines (200px) and only applies at the start of the first line and at the end of the last one |
-| [`text-decoration-inset-percentage-equivalence.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-equivalence.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-decoration-inset-percentage-negative-grow.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative-grow.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-decoration-inset-percentage-negative-incremental.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative-incremental.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-decoration-inset-percentage-negative-layer.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative-layer.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-decoration-inset-percentage-negative-multiline.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative-multiline.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-decoration-inset-percentage-negative-propagated.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative-propagated.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-decoration-inset-percentage-negative-repaint.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative-repaint.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-decoration-inset-percentage-negative.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative.html) | Pass | 1 / 1 | C S |  |  |
+| [`text-decoration-inset-030.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-030.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-decoration-inset-auto.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-auto.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-bidi-seam.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-bidi-seam.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-line-through.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-line-through.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-marked-text-gap.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-marked-text-gap.html) | Fail | 0 / 1 | FS | TEST BUG | the reference keeps the underline blue under the selected text, but the decorations of the originating element are painted in the `color` of `::selection` in the selected part (https://drafts.csswg.org/css-pseudo-4/#highlight-painting, WPT `css/css-pseudo/selection-originating-decoration-color.html`): the middle of the underline is green; its insets are the expected ones (the line goes from 28px to 252px) |
+| [`text-decoration-inset-negative.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-negative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-not-inherited.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-not-inherited.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-one-value.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-one-value.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-orthogonal-block-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-orthogonal-block-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-overline.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-overline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-percentage-clone.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-clone.html) | Fail | 0 / 1 | CS | NOT IMPLEMENTED | the `-webkit-box-decoration-break` alias, which the test uses for WebKit (it is in no specification): the declaration is dropped and the box keeps `slice`, so the 20% inset refers to the decorated text of both lines (200px) and only applies at the start of the first line and at the end of the last one |
+| [`text-decoration-inset-percentage-equivalence.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-equivalence.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-decoration-inset-percentage-negative-grow.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative-grow.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-decoration-inset-percentage-negative-incremental.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative-incremental.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-decoration-inset-percentage-negative-layer.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative-layer.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-decoration-inset-percentage-negative-multiline.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative-multiline.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-decoration-inset-percentage-negative-propagated.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative-propagated.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-decoration-inset-percentage-negative-repaint.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative-repaint.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-decoration-inset-percentage-negative.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative.html) | Pass | 1 / 1 | CS |  |  |
 | [`text-decoration-inset-percentage-padding.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-padding.html) | Pass | 1 / 1 | S |  |  |
-| [`text-decoration-inset-percentage-slice-multiline.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-slice-multiline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-percentage-slice.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-slice.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-decoration-inset-svg-fragment-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-svg-fragment-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-decoration-inset-svg-fragment-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-svg-fragment-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-decoration-inset-trims-underline.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-trims-underline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-inset-zero.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-zero.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-line-010.xht`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-line-011.xht`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-line-012.xht`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-line-013.xht`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-line-grammar-error-color-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-grammar-error-color-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-line-recalc.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-recalc.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-line-spelling-error-color-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-spelling-error-color-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-line-through-wavy-covers-whole-line-length-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-through-wavy-covers-whole-line-length-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-line.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-lines-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-lines-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-overline-wavy-covers-whole-line-length-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-overline-wavy-covers-whole-line-length-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-propagated-ink-overflow.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagated-ink-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-propagation-01.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-propagation-02.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-02.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-propagation-03.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-03.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-propagation-04.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-04.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-propagation-05.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-05.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-propagation-display-contents-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-display-contents-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-propagation-display-contents-003.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-display-contents-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-propagation-display-contents.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-display-contents.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-decoration-propagation-dynamic-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-dynamic-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-propagation-shadow.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-shorthands-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-shorthands-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-shorthands-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-shorthands-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-skip-ink-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-skip-ink-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-skip-ink-003.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-skip-ink-004.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-skip-ink-005.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-005.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-decoration-skip-ink-sidewayslr-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-sidewayslr-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-skip-ink-sidewayslr-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-sidewayslr-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-skip-ink-sidewaysrl-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-sidewaysrl-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-skip-ink-sidewaysrl-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-sidewaysrl-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-decoration-inset-percentage-slice-multiline.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-slice-multiline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-percentage-slice.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-slice.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-decoration-inset-svg-fragment-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-svg-fragment-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-decoration-inset-svg-fragment-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-svg-fragment-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-decoration-inset-trims-underline.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-trims-underline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-inset-zero.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-zero.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-line-010.xht`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-line-011.xht`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-line-012.xht`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-line-013.xht`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-line-grammar-error-color-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-grammar-error-color-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-line-recalc.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-recalc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-line-spelling-error-color-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-spelling-error-color-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-line-through-wavy-covers-whole-line-length-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-through-wavy-covers-whole-line-length-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-line.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-lines-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-lines-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-overline-wavy-covers-whole-line-length-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-overline-wavy-covers-whole-line-length-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-propagated-ink-overflow.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagated-ink-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-propagation-01.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-propagation-02.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-02.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-propagation-03.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-03.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-propagation-04.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-04.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-propagation-05.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-05.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-propagation-display-contents-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-display-contents-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-propagation-display-contents-003.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-display-contents-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-propagation-display-contents.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-display-contents.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-decoration-propagation-dynamic-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-dynamic-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-propagation-shadow.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-propagation-shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-shorthands-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-shorthands-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-shorthands-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-shorthands-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-skip-ink-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-skip-ink-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-skip-ink-003.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-skip-ink-004.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-skip-ink-005.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-005.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-decoration-skip-ink-sidewayslr-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-sidewayslr-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-skip-ink-sidewayslr-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-sidewayslr-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-skip-ink-sidewaysrl-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-sidewaysrl-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-skip-ink-sidewaysrl-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-sidewaysrl-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-decoration-skip-ink-upright-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-upright-001.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | `text-decoration-skip-ink: auto` for the upright glyphs of vertical text (`text-orientation: upright`): the ink is skipped by the lines of the horizontal text and of the sideways glyphs only, so the underline crosses the upright glyphs; fails in every browser |
 | [`text-decoration-skip-ink-upright-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-upright-002.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | `text-decoration-skip-ink: auto` for the upright glyphs of vertical text (`text-orientation: upright`): the ink is skipped by the lines of the horizontal text and of the sideways glyphs only, so the underline crosses the upright glyphs; fails in every browser |
-| [`text-decoration-skip-ink-vertical-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-vertical-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-skip-ink-vertical-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-vertical-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-decoration-skip-ink-vertical-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-vertical-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-skip-ink-vertical-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-ink-vertical-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-decoration-skip-spaces-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-spaces-001.html) | Pass | 1 / 1 | C |  |  |
 | [`text-decoration-skip-spaces-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-spaces-002.html) | Pass | 1 / 1 | C |  |  |
 | [`text-decoration-skip-spaces-003.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-spaces-003.html) | Pass | 1 / 1 | C |  |  |
@@ -201,45 +201,45 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`text-decoration-skip-spaces-007.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-spaces-007.html) | Pass | 1 / 1 | C |  |  |
 | [`text-decoration-skip-spaces-008.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-spaces-008.html) | Pass | 1 / 1 | C |  |  |
 | [`text-decoration-skip-spaces-009.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-spaces-009.html) | Pass | 1 / 1 | C |  |  |
-| [`text-decoration-style-multiple.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-style-multiple.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-style-recalc.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-style-recalc.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-subelements-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-subelements-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-subelements-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-subelements-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-subelements-003.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-subelements-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-subelements-004.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-subelements-004.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-decoration-subelements-005.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-subelements-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-calc.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-calc.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-fixed.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-fixed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-from-font-variable.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-from-font-variable.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-from-zero-sized-font.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-from-zero-sized-font.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-ink-skip-dilation.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-ink-skip-dilation.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-decoration-thickness-length-rounding-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-length-rounding-001.html) | Pass | 1 / 1 | C F |  |  |
+| [`text-decoration-style-multiple.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-style-multiple.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-style-recalc.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-style-recalc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-subelements-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-subelements-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-subelements-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-subelements-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-subelements-003.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-subelements-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-subelements-004.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-subelements-004.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-decoration-subelements-005.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-subelements-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-calc.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-calc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-fixed.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-fixed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-from-font-variable.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-from-font-variable.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-from-zero-sized-font.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-from-zero-sized-font.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-ink-skip-dilation.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-ink-skip-dilation.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-decoration-thickness-length-rounding-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-length-rounding-001.html) | Pass | 1 / 1 | CF |  |  |
 | [`text-decoration-thickness-length-rounding-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-length-rounding-002.html) | Pass | 1 / 1 | F |  |  |
-| [`text-decoration-thickness-length-rounding-min-val.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-length-rounding-min-val.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-linethrough-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-linethrough-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-decoration-thickness-linethrough-block-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-linethrough-block-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-linethrough-descendant-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-linethrough-descendant-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-linethrough-descendant-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-linethrough-descendant-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-linethrough-descendant-003.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-linethrough-descendant-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-linethrough-descendant-004.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-linethrough-descendant-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-non-inherit.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-non-inherit.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-overline-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-overline-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-overline-block-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-overline-block-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-percent-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-percent-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-scroll-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-scroll-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-single.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-single.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-single2.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-single2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-underline-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-underline-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-thickness-vertical-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-vertical-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-decoration-thickness-length-rounding-min-val.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-length-rounding-min-val.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-linethrough-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-linethrough-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-decoration-thickness-linethrough-block-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-linethrough-block-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-linethrough-descendant-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-linethrough-descendant-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-linethrough-descendant-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-linethrough-descendant-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-linethrough-descendant-003.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-linethrough-descendant-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-linethrough-descendant-004.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-linethrough-descendant-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-non-inherit.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-non-inherit.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-overline-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-overline-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-overline-block-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-overline-block-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-percent-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-percent-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-scroll-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-scroll-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-single.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-single.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-single2.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-single2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-underline-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-underline-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-thickness-vertical-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-vertical-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-decoration-thickness-vertical-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-vertical-002.html) | Pass | 1 / 1 | F |  |  |
-| [`text-decoration-underline-wavy-covers-whole-line-length-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-underline-wavy-covers-whole-line-length-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-wavy-phase-across-elements-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-wavy-phase-across-elements-001.html) | Fail | 0 / 1 | C F | BUG | the wave is continuous across the descendant elements (its phase is anchored to the coordinates), but each fragment paints its part as a separate path: 8 antialiased pixels at the joins differ by at most 9 from the single path of the reference |
+| [`text-decoration-underline-wavy-covers-whole-line-length-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-underline-wavy-covers-whole-line-length-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-wavy-phase-across-elements-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-wavy-phase-across-elements-001.html) | Fail | 0 / 1 | CF | BUG | the wave is continuous across the descendant elements (its phase is anchored to the coordinates), but each fragment paints its part as a separate path: 8 antialiased pixels at the joins differ by at most 9 from the single path of the reference |
 | [`text-emphasis-color-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-color-001.xht) | Pass | 1 / 1 | none |  |  |
-| [`text-emphasis-color-property-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-color-property-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-color-property-001a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-color-property-001a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-color-property-001b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-color-property-001b.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-color-property-002.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-color-property-002.html) | Pass | 1 / 1 | C F |  |  |
+| [`text-emphasis-color-property-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-color-property-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-color-property-001a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-color-property-001a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-color-property-001b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-color-property-001b.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-color-property-002.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-color-property-002.html) | Pass | 1 / 1 | CF |  |  |
 | [`text-emphasis-line-height-001a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-line-height-001a.html) | Pass | 1 / 1 | F |  |  |
 | [`text-emphasis-line-height-001b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-line-height-001b.html) | Pass | 1 / 1 | F |  |  |
 | [`text-emphasis-line-height-001z.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-line-height-001z.html) | Pass | 1 / 1 | F |  |  |
@@ -253,21 +253,21 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`text-emphasis-line-height-004b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-line-height-004b.html) | Pass | 1 / 1 | F |  |  |
 | [`text-emphasis-line-height-004c.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-line-height-004c.html) | Pass | 1 / 1 | F |  |  |
 | [`text-emphasis-line-height-004d.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-line-height-004d.html) | Pass | 1 / 1 | F |  |  |
-| [`text-emphasis-position-auto-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-auto-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-emphasis-position-auto-002.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-auto-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-emphasis-position-default-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-default-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-emphasis-position-over-left-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-over-left-001.xht) | Pass | 1 / 1 | F S |  |  |
+| [`text-emphasis-position-auto-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-auto-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-emphasis-position-auto-002.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-auto-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-emphasis-position-default-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-default-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-emphasis-position-over-left-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-over-left-001.xht) | Pass | 1 / 1 | FS |  |  |
 | [`text-emphasis-position-over-left-002.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-over-left-002.xht) | Pass | 1 / 1 | F |  |  |
-| [`text-emphasis-position-over-right-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-over-right-001.xht) | Pass | 1 / 1 | F S |  |  |
+| [`text-emphasis-position-over-right-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-over-right-001.xht) | Pass | 1 / 1 | FS |  |  |
 | [`text-emphasis-position-over-right-002.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-over-right-002.xht) | Pass | 1 / 1 | F |  |  |
-| [`text-emphasis-position-property-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-001a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-001a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-001b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-001b.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-001c.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-001c.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-002.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-002a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-002a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-002b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-002b.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-002c.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-002c.html) | Pass | 1 / 1 | C F |  |  |
+| [`text-emphasis-position-property-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-001a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-001a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-001b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-001b.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-001c.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-001c.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-002.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-002a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-002a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-002b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-002b.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-002c.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-002c.html) | Pass | 1 / 1 | CF |  |  |
 | [`text-emphasis-position-property-003.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-003.html) | Pass | 1 / 1 | F |  |  |
 | [`text-emphasis-position-property-003a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-003a.html) | Pass | 1 / 1 | F |  |  |
 | [`text-emphasis-position-property-003b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-003b.html) | Pass | 1 / 1 | F |  |  |
@@ -284,43 +284,43 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`text-emphasis-position-property-004e.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-004e.html) | Pass | 1 / 1 | F |  |  |
 | [`text-emphasis-position-property-004f.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-004f.html) | Pass | 1 / 1 | F |  |  |
 | [`text-emphasis-position-property-004g.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-004g.html) | Pass | 1 / 1 | F |  |  |
-| [`text-emphasis-position-property-005.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-005a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-005b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005b.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-005c.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005c.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-005d.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005d.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-005e.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005e.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-005f.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005f.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-005g.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005g.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-006.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-006a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-006b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006b.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-006c.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006c.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-006d.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006d.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-006e.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006e.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-006f.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006f.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-property-006g.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006g.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-position-under-left-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-under-left-001.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`text-emphasis-position-property-005.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-005a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-005b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005b.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-005c.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005c.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-005d.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005d.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-005e.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005e.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-005f.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005f.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-005g.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-005g.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-006.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-006a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-006b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006b.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-006c.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006c.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-006d.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006d.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-006e.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006e.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-006f.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006f.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-property-006g.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-property-006g.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-position-under-left-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-under-left-001.xht) | Pass | 1 / 1 | CFS |  |  |
 | [`text-emphasis-position-under-left-002.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-under-left-002.xht) | Pass | 1 / 1 | F |  |  |
-| [`text-emphasis-position-under-right-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-under-right-001.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`text-emphasis-position-under-right-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-under-right-001.xht) | Pass | 1 / 1 | CFS |  |  |
 | [`text-emphasis-position-under-right-002.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-position-under-right-002.xht) | Pass | 1 / 1 | F |  |  |
-| [`text-emphasis-property-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-property-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-emphasis-property-002.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-property-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-property-003.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-property-003.html) | Pass | 1 / 1 | C F |  |  |
+| [`text-emphasis-property-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-property-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-emphasis-property-002.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-property-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-property-003.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-property-003.html) | Pass | 1 / 1 | CF |  |  |
 | [`text-emphasis-property-003a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-property-003a.html) | Pass | 1 / 1 | F |  |  |
-| [`text-emphasis-property-003b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-property-003b.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-property-004.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-property-004.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-property-004a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-property-004a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-punctuation-1.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-punctuation-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-emphasis-punctuation-2.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-punctuation-2.html) | Pass | 1 / 1 | C S |  |  |
+| [`text-emphasis-property-003b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-property-003b.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-property-004.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-property-004.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-property-004a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-property-004a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-punctuation-1.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-punctuation-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-emphasis-punctuation-2.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-punctuation-2.html) | Pass | 1 / 1 | CS |  |  |
 | [`text-emphasis-punctuation-3.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-punctuation-3.html) | Fail | 0 / 1 | none | BUG | the emphasis marks extend their line box by a fractional amount (1.5px above the half-leading of `line-height: 2`: the two lines of the test are 33.5px tall), where the two lines of the reference are 34px and 32px tall: the second line is 0.5px higher than in the reference and its text is antialiased at another position; fails in every browser |
-| [`text-emphasis-ruby-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-ruby-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-ruby-002.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-ruby-002.html) | Pass | 1 / 1 | C F |  |  |
+| [`text-emphasis-ruby-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-ruby-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-ruby-002.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-ruby-002.html) | Pass | 1 / 1 | CF |  |  |
 | [`text-emphasis-ruby-003.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-ruby-003.html) | Pass | 1 / 1 | F |  |  |
 | [`text-emphasis-ruby-003a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-ruby-003a.html) | Pass | 1 / 1 | F |  |  |
 | [`text-emphasis-ruby-004.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-ruby-004.html) | Pass | 1 / 1 | F |  |  |
 | [`text-emphasis-ruby-004a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-ruby-004a.html) | Pass | 1 / 1 | F |  |  |
-| [`text-emphasis-style-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-emphasis-style-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-emphasis-style-002.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-002.html) | Pass | 1 / 1 | none |  |  |
 | [`text-emphasis-style-007.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-007.html) | Pass | 1 / 1 | none |  |  |
 | [`text-emphasis-style-008.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-008.html) | Pass | 1 / 1 | none |  |  |
@@ -329,107 +329,107 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`text-emphasis-style-016.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-016.html) | Pass | 1 / 1 | none |  |  |
 | [`text-emphasis-style-021.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-021.html) | Pass | 1 / 1 | none |  |  |
 | [`text-emphasis-style-filled-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-filled-001.xht) | Pass | 1 / 1 | none |  |  |
-| [`text-emphasis-style-none-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-none-001.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`text-emphasis-style-none-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-none-001.xht) | Pass | 1 / 1 | CFS |  |  |
 | [`text-emphasis-style-open-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-open-001.xht) | Pass | 1 / 1 | none |  |  |
-| [`text-emphasis-style-property-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-emphasis-style-property-002.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-002.html) | Pass | 1 / 1 | C F |  |  |
+| [`text-emphasis-style-property-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-emphasis-style-property-002.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-002.html) | Pass | 1 / 1 | CF |  |  |
 | [`text-emphasis-style-property-003.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-003.html) | Pass | 1 / 1 | F |  |  |
 | [`text-emphasis-style-property-004.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-004.html) | Pass | 1 / 1 | F |  |  |
 | [`text-emphasis-style-property-005.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-005.html) | Pass | 1 / 1 | F |  |  |
 | [`text-emphasis-style-property-005a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-005a.html) | Pass | 1 / 1 | F |  |  |
-| [`text-emphasis-style-property-010Cc.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-010Cc.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-emphasis-style-property-010Cf.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-010Cf.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-emphasis-style-property-010Cn.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-010Cn.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-emphasis-style-property-010Zl.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-010Zl.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-emphasis-style-property-010Zp.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-010Zp.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-emphasis-style-property-010Zs.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-010Zs.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-emphasis-style-property-011.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-011.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-011a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-011a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-011b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-011b.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-012.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-012.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-012a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-012a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-012b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-012b.html) | Pass | 1 / 1 | C F |  |  |
+| [`text-emphasis-style-property-010Cc.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-010Cc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-emphasis-style-property-010Cf.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-010Cf.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-emphasis-style-property-010Cn.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-010Cn.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-emphasis-style-property-010Zl.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-010Zl.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-emphasis-style-property-010Zp.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-010Zp.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-emphasis-style-property-010Zs.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-010Zs.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-emphasis-style-property-011.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-011.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-011a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-011a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-011b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-011b.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-012.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-012.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-012a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-012a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-012b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-012b.html) | Pass | 1 / 1 | CF |  |  |
 | [`text-emphasis-style-property-012c.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-012c.html) | Pass | 1 / 1 | F |  |  |
-| [`text-emphasis-style-property-013.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-013.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-013a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-013a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-013b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-013b.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-014.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-014.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-014a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-014a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-014b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-014b.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-015.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-015.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-015a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-015a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-015b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-015b.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-016.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-016.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-016a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-016a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-017.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-017.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-017a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-017a.html) | Pass | 1 / 1 | C F |  |  |
+| [`text-emphasis-style-property-013.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-013.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-013a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-013a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-013b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-013b.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-014.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-014.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-014a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-014a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-014b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-014b.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-015.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-015.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-015a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-015a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-015b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-015b.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-016.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-016.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-016a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-016a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-017.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-017.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-017a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-017a.html) | Pass | 1 / 1 | CF |  |  |
 | [`text-emphasis-style-property-017b.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-017b.html) | Pass | 1 / 1 | F |  |  |
-| [`text-emphasis-style-property-018.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-018.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-018a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-018a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-019.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-019.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-019a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-019a.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-020.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-020.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-emphasis-style-property-020a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-020a.html) | Pass | 1 / 1 | C F |  |  |
+| [`text-emphasis-style-property-018.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-018.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-018a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-018a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-019.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-019.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-019a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-019a.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-020.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-020.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-emphasis-style-property-020a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-property-020a.html) | Pass | 1 / 1 | CF |  |  |
 | [`text-emphasis-style-shape-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-shape-001.xht) | Pass | 1 / 1 | none |  |  |
 | [`text-emphasis-style-string-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-style-string-001.xht) | Pass | 1 / 1 | none |  |  |
-| [`text-shadow/basic-negcoord.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/basic-negcoord.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/basic-opacity-near-zero.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/basic-opacity-near-zero.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/basic-opacity-zero.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/basic-opacity-zero.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/basic-opacity.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/basic-opacity.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/basic.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/basic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/blur.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/blur.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/color-inherit.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/color-inherit.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/color-parserorder.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/color-parserorder.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/currentcolor.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/currentcolor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/decorations-multiple-zorder.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/decorations-multiple-zorder.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-shadow/dynamic-blur.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/dynamic-blur.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/lineoverflow.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/lineoverflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/multiple-noblur.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/multiple-noblur.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/overflow-not-scrollable-1.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/overflow-not-scrollable-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/overflow-not-scrollable-2.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/overflow-not-scrollable-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/padding-decoration.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/padding-decoration.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/quirks-decor-noblur.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/quirks-decor-noblur.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-shadow/standards-decor-noblur-2.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/standards-decor-noblur-2.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-shadow/standards-decor-noblur.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/standards-decor-noblur.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-shadow/svg-fill-none.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/svg-fill-none.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/svg-fill-opacity.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/svg-fill-opacity.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-shadow/svg-stroke-dasharray.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/svg-stroke-dasharray.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-shadow/basic-negcoord.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/basic-negcoord.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/basic-opacity-near-zero.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/basic-opacity-near-zero.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/basic-opacity-zero.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/basic-opacity-zero.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/basic-opacity.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/basic-opacity.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/basic.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/basic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/blur.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/blur.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/color-inherit.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/color-inherit.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/color-parserorder.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/color-parserorder.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/currentcolor.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/currentcolor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/decorations-multiple-zorder.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/decorations-multiple-zorder.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-shadow/dynamic-blur.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/dynamic-blur.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/lineoverflow.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/lineoverflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/multiple-noblur.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/multiple-noblur.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/overflow-not-scrollable-1.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/overflow-not-scrollable-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/overflow-not-scrollable-2.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/overflow-not-scrollable-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/padding-decoration.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/padding-decoration.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/quirks-decor-noblur.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/quirks-decor-noblur.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-shadow/standards-decor-noblur-2.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/standards-decor-noblur-2.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-shadow/standards-decor-noblur.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/standards-decor-noblur.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-shadow/svg-fill-none.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/svg-fill-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/svg-fill-opacity.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/svg-fill-opacity.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-shadow/svg-stroke-dasharray.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/svg-stroke-dasharray.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-shadow/svg-stroke.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/svg-stroke.html) | Pass | 1 / 1 | F |  |  |
-| [`text-shadow/text-shadow-emoji-transparent.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/text-shadow-emoji-transparent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-shadow/textindent.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/textindent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-001.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-002.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-calc.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-calc.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-decorating-element.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-decorating-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-negative.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-negative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-overline-vertical.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-overline-vertical.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-overline.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-overline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-percentage.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-percentage.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-scroll-001.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-scroll-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-variable.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-variable.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-vertical-001.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-vertical-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-vertical-002.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-vertical-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-vertical-003.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-vertical-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-offset-zero-position.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-zero-position.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-position-001a.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-001a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-position-001b.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-001b.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-shadow/text-shadow-emoji-transparent.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/text-shadow-emoji-transparent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-shadow/textindent.html`](https://wpt.fyi/results/css/css-text-decor/text-shadow/textindent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-001.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-002.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-calc.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-calc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-decorating-element.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-decorating-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-negative.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-negative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-overline-vertical.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-overline-vertical.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-overline.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-overline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-percentage.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-percentage.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-scroll-001.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-scroll-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-variable.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-variable.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-vertical-001.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-vertical-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-vertical-002.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-vertical-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-vertical-003.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-vertical-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-offset-zero-position.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-offset-zero-position.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-position-001a.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-001a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-position-001b.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-001b.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-underline-position-auto-001.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-auto-001.html) | Pass | 1 / 1 | F |  |  |
-| [`text-underline-position-from-font-variable.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-from-font-variable.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-position-horizontal.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-horizontal.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-position-horizontal2.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-horizontal2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-position-vertical-ja.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-vertical-ja.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-underline-position-vertical.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-vertical.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-underline-position-from-font-variable.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-from-font-variable.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-position-horizontal.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-horizontal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-position-horizontal2.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-horizontal2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-position-vertical-ja.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-vertical-ja.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-underline-position-vertical.html`](https://wpt.fyi/results/css/css-text-decor/text-underline-position-vertical.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/pseudo-element-text-decoration-under-pseudo-first-line-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/pseudo-element-text-decoration-under-pseudo-first-line-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/text-decoration-animation-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/text-decoration-animation-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/text-decoration-first-line-child-display-none-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/text-decoration-first-line-child-display-none-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/text-decoration-first-line-layer-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/text-decoration-first-line-layer-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/text-decoration-first-line-multi-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/text-decoration-first-line-multi-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/text-decoration-on-empty-first-line-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/text-decoration-on-empty-first-line-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/text-decoration-on-pseudo-first-line-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/text-decoration-on-pseudo-first-line-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-line-spelling-error-001-crash.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-spelling-error-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-decoration-skip-spaces-atomic-inline-crash.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-spaces-atomic-inline-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/pseudo-element-text-decoration-under-pseudo-first-line-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/pseudo-element-text-decoration-under-pseudo-first-line-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/text-decoration-animation-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/text-decoration-animation-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/text-decoration-first-line-child-display-none-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/text-decoration-first-line-child-display-none-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/text-decoration-first-line-layer-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/text-decoration-first-line-layer-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/text-decoration-first-line-multi-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/text-decoration-first-line-multi-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/text-decoration-on-empty-first-line-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/text-decoration-on-empty-first-line-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/text-decoration-on-pseudo-first-line-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/text-decoration-on-pseudo-first-line-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-line-spelling-error-001-crash.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-line-spelling-error-001-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-decoration-skip-spaces-atomic-inline-crash.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-skip-spaces-atomic-inline-crash.html) | Pass | 1 / 1 | CFS |  |  |

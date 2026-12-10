@@ -26,43 +26,43 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`heading/invalid-nesting.html`](https://wpt.fyi/results/wai-aria/heading/invalid-nesting.html) | Pass | 14 / 14 | C F S |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/wai-aria/idlharness.window.js) | Pass | 121 / 121 | C F S |  |  |
-| [`role/abstract-roles.html`](https://wpt.fyi/results/wai-aria/role/abstract-roles.html) | Pass | 12 / 12 | C F S |  |  |
-| [`role/basic.html`](https://wpt.fyi/results/wai-aria/role/basic.html) | Pass | 2 / 2 | C F S |  |  |
-| [`role/button-roles.html`](https://wpt.fyi/results/wai-aria/role/button-roles.html) | Pass | 10 / 10 | C F S |  |  |
-| [`role/contextual-roles.html`](https://wpt.fyi/results/wai-aria/role/contextual-roles.html) | Pass | 2 / 2 | C F S |  |  |
-| [`role/fallback-roles.html`](https://wpt.fyi/results/wai-aria/role/fallback-roles.html) | Pass | 22 / 22 | C F S |  |  |
-| [`role/form-roles.html`](https://wpt.fyi/results/wai-aria/role/form-roles.html) | Pass | 2 / 2 | C F S |  |  |
-| [`role/generic-roles.html`](https://wpt.fyi/results/wai-aria/role/generic-roles.html) | Pass | 1 / 1 | C F S |  |  |
-| [`role/grid-roles.html`](https://wpt.fyi/results/wai-aria/role/grid-roles.html) | Pass | 10 / 10 | C F S |  |  |
-| [`role/invalid-roles.html`](https://wpt.fyi/results/wai-aria/role/invalid-roles.html) | Pass | 76 / 76 | C F S |  |  |
-| [`role/list-roles.html`](https://wpt.fyi/results/wai-aria/role/list-roles.html) | Pass | 3 / 3 | C F S |  |  |
-| [`role/listbox-roles.html`](https://wpt.fyi/results/wai-aria/role/listbox-roles.html) | Pass | 6 / 6 | C F S |  |  |
-| [`role/menu-roles.html`](https://wpt.fyi/results/wai-aria/role/menu-roles.html) | Pass | 12 / 12 | C F S |  |  |
-| [`role/region-roles.html`](https://wpt.fyi/results/wai-aria/role/region-roles.html) | Pass | 2 / 2 | C F S |  |  |
-| [`role/role_none_conflict_resolution.html`](https://wpt.fyi/results/wai-aria/role/role_none_conflict_resolution.html) | Pass | 7 / 7 | C F S |  |  |
-| [`role/roles.html`](https://wpt.fyi/results/wai-aria/role/roles.html) | Pass | 162 / 162 | C F S |  |  |
-| [`role/synonym-roles.html`](https://wpt.fyi/results/wai-aria/role/synonym-roles.html) | Pass | 7 / 7 | C F S |  |  |
-| [`role/tab-roles.html`](https://wpt.fyi/results/wai-aria/role/tab-roles.html) | Pass | 37 / 37 | C F S |  |  |
-| [`role/table-roles.html`](https://wpt.fyi/results/wai-aria/role/table-roles.html) | Pass | 9 / 9 | C F S |  |  |
-| [`role/tree-roles.html`](https://wpt.fyi/results/wai-aria/role/tree-roles.html) | Pass | 7 / 7 | C F S |  |  |
+| [`heading/invalid-nesting.html`](https://wpt.fyi/results/wai-aria/heading/invalid-nesting.html) | Pass | 14 / 14 | CFS |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/wai-aria/idlharness.window.js) | Pass | 121 / 121 | CFS |  |  |
+| [`role/abstract-roles.html`](https://wpt.fyi/results/wai-aria/role/abstract-roles.html) | Pass | 12 / 12 | CFS |  |  |
+| [`role/basic.html`](https://wpt.fyi/results/wai-aria/role/basic.html) | Pass | 2 / 2 | CFS |  |  |
+| [`role/button-roles.html`](https://wpt.fyi/results/wai-aria/role/button-roles.html) | Pass | 10 / 10 | CFS |  |  |
+| [`role/contextual-roles.html`](https://wpt.fyi/results/wai-aria/role/contextual-roles.html) | Pass | 2 / 2 | CFS |  |  |
+| [`role/fallback-roles.html`](https://wpt.fyi/results/wai-aria/role/fallback-roles.html) | Pass | 22 / 22 | CFS |  |  |
+| [`role/form-roles.html`](https://wpt.fyi/results/wai-aria/role/form-roles.html) | Pass | 2 / 2 | CFS |  |  |
+| [`role/generic-roles.html`](https://wpt.fyi/results/wai-aria/role/generic-roles.html) | Pass | 1 / 1 | CFS |  |  |
+| [`role/grid-roles.html`](https://wpt.fyi/results/wai-aria/role/grid-roles.html) | Pass | 10 / 10 | CFS |  |  |
+| [`role/invalid-roles.html`](https://wpt.fyi/results/wai-aria/role/invalid-roles.html) | Pass | 76 / 76 | CFS |  |  |
+| [`role/list-roles.html`](https://wpt.fyi/results/wai-aria/role/list-roles.html) | Pass | 3 / 3 | CFS |  |  |
+| [`role/listbox-roles.html`](https://wpt.fyi/results/wai-aria/role/listbox-roles.html) | Pass | 6 / 6 | CFS |  |  |
+| [`role/menu-roles.html`](https://wpt.fyi/results/wai-aria/role/menu-roles.html) | Pass | 12 / 12 | CFS |  |  |
+| [`role/region-roles.html`](https://wpt.fyi/results/wai-aria/role/region-roles.html) | Pass | 2 / 2 | CFS |  |  |
+| [`role/role_none_conflict_resolution.html`](https://wpt.fyi/results/wai-aria/role/role_none_conflict_resolution.html) | Pass | 7 / 7 | CFS |  |  |
+| [`role/roles.html`](https://wpt.fyi/results/wai-aria/role/roles.html) | Pass | 162 / 162 | CFS |  |  |
+| [`role/synonym-roles.html`](https://wpt.fyi/results/wai-aria/role/synonym-roles.html) | Pass | 7 / 7 | CFS |  |  |
+| [`role/tab-roles.html`](https://wpt.fyi/results/wai-aria/role/tab-roles.html) | Pass | 37 / 37 | CFS |  |  |
+| [`role/table-roles.html`](https://wpt.fyi/results/wai-aria/role/table-roles.html) | Pass | 9 / 9 | CFS |  |  |
+| [`role/tree-roles.html`](https://wpt.fyi/results/wai-aria/role/tree-roles.html) | Pass | 7 / 7 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`accessibility_properties_basic.tentative.html`](https://wpt.fyi/results/wai-aria/accessibility_properties_basic.tentative.html) | Pass | 3 / 3 | C F |  |  |
-| [`aria-actions/aria-actions-host-accname-excludes-target.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-excludes-target.tentative.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | the tentative `aria-actions` attribute (its targets must be excluded from the host's accessible name) |
-| [`aria-actions/aria-actions-host-accname-multiple-targets.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | the tentative `aria-actions` attribute (its targets must be excluded from the host's accessible name) |
-| [`aria-actions/aria-actions-target-accname-from-aria-label.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html) | Fail | 1 / 2 | C F | NOT IMPLEMENTED | the tentative `aria-actions` attribute (its targets must be excluded from the host's accessible name) |
+| [`accessibility_properties_basic.tentative.html`](https://wpt.fyi/results/wai-aria/accessibility_properties_basic.tentative.html) | Pass | 3 / 3 | CF |  |  |
+| [`aria-actions/aria-actions-host-accname-excludes-target.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-excludes-target.tentative.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the tentative `aria-actions` attribute (its targets must be excluded from the host's accessible name) |
+| [`aria-actions/aria-actions-host-accname-multiple-targets.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the tentative `aria-actions` attribute (its targets must be excluded from the host's accessible name) |
+| [`aria-actions/aria-actions-target-accname-from-aria-label.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html) | Fail | 1 / 2 | CF | NOT IMPLEMENTED | the tentative `aria-actions` attribute (its targets must be excluded from the host's accessible name) |
 | [`aria-actions/idl-reflection.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/idl-reflection.tentative.html) | Fail | 11 / 20 | C | NOT IMPLEMENTED | the tentative `ariaActionsElements` reflection of `aria-actions` on `Element` and `ElementInternals` |
-| [`checked/checked.tentative.html`](https://wpt.fyi/results/wai-aria/checked/checked.tentative.html) | Pass | 4 / 4 | C F |  |  |
+| [`checked/checked.tentative.html`](https://wpt.fyi/results/wai-aria/checked/checked.tentative.html) | Pass | 4 / 4 | CF |  |  |
 | [`heading/invalid-nesting.tentative.html`](https://wpt.fyi/results/wai-aria/heading/invalid-nesting.tentative.html) | Fail | 0 / 8 | none | TEST BUG | the tentative test expects the `SPEC_AMBIGUOUS_LOG_VALUE` placeholder as the accessible name of the nested headings (the name of an invalidly nested heading is not specified) |
-| [`pressed/pressed.tentative.html`](https://wpt.fyi/results/wai-aria/pressed/pressed.tentative.html) | Pass | 4 / 4 | C F |  |  |
-| [`role/contextual-roles.tentative.html`](https://wpt.fyi/results/wai-aria/role/contextual-roles.tentative.html) | Pass | 2 / 2 | C F S |  |  |
-| [`role/empty-container-roles.tentative.html`](https://wpt.fyi/results/wai-aria/role/empty-container-roles.tentative.html) | Pass | 4 / 4 | C F |  |  |
+| [`pressed/pressed.tentative.html`](https://wpt.fyi/results/wai-aria/pressed/pressed.tentative.html) | Pass | 4 / 4 | CF |  |  |
+| [`role/contextual-roles.tentative.html`](https://wpt.fyi/results/wai-aria/role/contextual-roles.tentative.html) | Pass | 2 / 2 | CFS |  |  |
+| [`role/empty-container-roles.tentative.html`](https://wpt.fyi/results/wai-aria/role/empty-container-roles.tentative.html) | Pass | 4 / 4 | CF |  |  |
 | [`role/role_none_conflict_resolution.tentative.html`](https://wpt.fyi/results/wai-aria/role/role_none_conflict_resolution.tentative.html) | Fail | 4 / 9 | none | TEST BUG | the tentative test expects the placeholder role `SPEC_AMBIGUOUS_LOG_VALUE` (an open spec ambiguity), which no engine returns |
-| [`role/role_none_conflict_resolution_spec_ambiguities.tentative.html`](https://wpt.fyi/results/wai-aria/role/role_none_conflict_resolution_spec_ambiguities.tentative.html) | Pass | 3 / 3 | C F |  |  |
-| [`role/roles.tentative.html`](https://wpt.fyi/results/wai-aria/role/roles.tentative.html) | Pass | 2 / 2 | C F S |  |  |
-| [`subtree/tablist.tentative.html`](https://wpt.fyi/results/wai-aria/subtree/tablist.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`role/role_none_conflict_resolution_spec_ambiguities.tentative.html`](https://wpt.fyi/results/wai-aria/role/role_none_conflict_resolution_spec_ambiguities.tentative.html) | Pass | 3 / 3 | CF |  |  |
+| [`role/roles.tentative.html`](https://wpt.fyi/results/wai-aria/role/roles.tentative.html) | Pass | 2 / 2 | CFS |  |  |
+| [`subtree/tablist.tentative.html`](https://wpt.fyi/results/wai-aria/subtree/tablist.tentative.html) | Pass | 1 / 1 | CF |  |  |

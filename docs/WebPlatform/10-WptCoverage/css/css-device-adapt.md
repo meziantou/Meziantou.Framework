@@ -19,15 +19,15 @@ description: "The results of the web-platform-tests of css/css-device-adapt, and
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`viewport-should-not-affect-devicePixelRatio.html`](https://wpt.fyi/results/css/css-device-adapt/viewport-should-not-affect-devicePixelRatio.html) | Pass | 1 / 1 | C F S |  |  |
+| [`viewport-should-not-affect-devicePixelRatio.html`](https://wpt.fyi/results/css/css-device-adapt/viewport-should-not-affect-devicePixelRatio.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`documentElement-clientWidth-on-minimum-scale-size.tentative.html`](https://wpt.fyi/results/css/css-device-adapt/documentElement-clientWidth-on-minimum-scale-size.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`documentElement-clientWidth-on-minimum-scale-size.tentative.html`](https://wpt.fyi/results/css/css-device-adapt/documentElement-clientWidth-on-minimum-scale-size.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`viewport-clamp-initial-scale-to-max.tentative.html`](https://wpt.fyi/results/css/css-device-adapt/viewport-clamp-initial-scale-to-max.tentative.html) | Pass | 1 / 1 | none |  |  |
 | [`viewport-clamp-initial-scale-to-min.tentative.html`](https://wpt.fyi/results/css/css-device-adapt/viewport-clamp-initial-scale-to-min.tentative.html) | Pass | 1 / 1 | none |  |  |
-| [`viewport-user-scalable-no-clamp-to-max.tentative.html`](https://wpt.fyi/results/css/css-device-adapt/viewport-user-scalable-no-clamp-to-max.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`viewport-user-scalable-no-clamp-to-min.tentative.html`](https://wpt.fyi/results/css/css-device-adapt/viewport-user-scalable-no-clamp-to-min.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`viewport-user-scalable-no-wide-content.tentative.html`](https://wpt.fyi/results/css/css-device-adapt/viewport-user-scalable-no-wide-content.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`viewport-user-scalable-no-clamp-to-max.tentative.html`](https://wpt.fyi/results/css/css-device-adapt/viewport-user-scalable-no-clamp-to-max.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`viewport-user-scalable-no-clamp-to-min.tentative.html`](https://wpt.fyi/results/css/css-device-adapt/viewport-user-scalable-no-clamp-to-min.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`viewport-user-scalable-no-wide-content.tentative.html`](https://wpt.fyi/results/css/css-device-adapt/viewport-user-scalable-no-wide-content.tentative.html) | Pass | 1 / 1 | CFS |  |  |

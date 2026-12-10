@@ -25,235 +25,235 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`abort-in-initial-upgradeneeded.any.js`](https://wpt.fyi/results/IndexedDB/abort-in-initial-upgradeneeded.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`back-forward-cache-open-connection.window.js`](https://wpt.fyi/results/IndexedDB/back-forward-cache-open-connection.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`back-forward-cache-open-transaction.window.js`](https://wpt.fyi/results/IndexedDB/back-forward-cache-open-transaction.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`bindings-inject-keys-bypass.any.js`](https://wpt.fyi/results/IndexedDB/bindings-inject-keys-bypass.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`bindings-inject-values-bypass.any.js`](https://wpt.fyi/results/IndexedDB/bindings-inject-values-bypass.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`blob-composite-blob-reads.any.js`](https://wpt.fyi/results/IndexedDB/blob-composite-blob-reads.any.js) | Pass | 4 / 4 | C F S |  |  |
-| [`blob-contenttype.any.js`](https://wpt.fyi/results/IndexedDB/blob-contenttype.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`blob-delete-objectstore-db.any.js`](https://wpt.fyi/results/IndexedDB/blob-delete-objectstore-db.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`blob-valid-after-abort.any.js`](https://wpt.fyi/results/IndexedDB/blob-valid-after-abort.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`blob-valid-after-deletion.any.js`](https://wpt.fyi/results/IndexedDB/blob-valid-after-deletion.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`blob-valid-before-commit.any.js`](https://wpt.fyi/results/IndexedDB/blob-valid-before-commit.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`clone-before-keypath-eval.any.js`](https://wpt.fyi/results/IndexedDB/clone-before-keypath-eval.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`close-in-upgradeneeded.any.js`](https://wpt.fyi/results/IndexedDB/close-in-upgradeneeded.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`crashtests/create-index.any.js`](https://wpt.fyi/results/IndexedDB/crashtests/create-index.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`cursor-overloads.any.js`](https://wpt.fyi/results/IndexedDB/cursor-overloads.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`database-names-by-origin.html`](https://wpt.fyi/results/IndexedDB/database-names-by-origin.html) | Pass | 4 / 4 | C F S |  |  |
-| [`delete-range.any.js`](https://wpt.fyi/results/IndexedDB/delete-range.any.js) | Pass | 8 / 8 | C F S |  |  |
-| [`delete-request-queue.any.js`](https://wpt.fyi/results/IndexedDB/delete-request-queue.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`error-attributes.any.js`](https://wpt.fyi/results/IndexedDB/error-attributes.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`event-dispatch-active-flag.any.js`](https://wpt.fyi/results/IndexedDB/event-dispatch-active-flag.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`file_support.sub.html`](https://wpt.fyi/results/IndexedDB/file_support.sub.html) | Pass | 3 / 3 | C F S |  |  |
-| [`fire-error-event-exception.any.js`](https://wpt.fyi/results/IndexedDB/fire-error-event-exception.any.js) | Pass | 51 / 51 | C F S |  |  |
-| [`fire-success-event-exception.any.js`](https://wpt.fyi/results/IndexedDB/fire-success-event-exception.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`fire-upgradeneeded-event-exception.any.js`](https://wpt.fyi/results/IndexedDB/fire-upgradeneeded-event-exception.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`get-databases.any.js`](https://wpt.fyi/results/IndexedDB/get-databases.any.js) | Pass | 10 / 10 | C F S |  |  |
-| [`globalscope-indexedDB-SameObject.any.js`](https://wpt.fyi/results/IndexedDB/globalscope-indexedDB-SameObject.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`historical.any.js`](https://wpt.fyi/results/IndexedDB/historical.any.js) | Pass | 45 / 45 | C F S |  |  |
-| [`idb-binary-key-detached.any.js`](https://wpt.fyi/results/IndexedDB/idb-binary-key-detached.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`idb-binary-key-roundtrip.any.js`](https://wpt.fyi/results/IndexedDB/idb-binary-key-roundtrip.any.js) | Pass | 48 / 48 | C F S |  |  |
-| [`idb-explicit-commit-throw.any.js`](https://wpt.fyi/results/IndexedDB/idb-explicit-commit-throw.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`idb-explicit-commit.any.js`](https://wpt.fyi/results/IndexedDB/idb-explicit-commit.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`idb-partitioned-basic.sub.html`](https://wpt.fyi/results/IndexedDB/idb-partitioned-basic.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`idb-partitioned-coverage.sub.html`](https://wpt.fyi/results/IndexedDB/idb-partitioned-coverage.sub.html) | Pass | 33 / 33 | C F S |  |  |
-| [`idb-partitioned-persistence.sub.html`](https://wpt.fyi/results/IndexedDB/idb-partitioned-persistence.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`idb_binary_key_conversion.any.js`](https://wpt.fyi/results/IndexedDB/idb_binary_key_conversion.any.js) | Pass | 15 / 15 | C F S |  |  |
-| [`idb_webworkers.htm`](https://wpt.fyi/results/IndexedDB/idb_webworkers.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`idbcursor-advance-continue-async.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-advance-continue-async.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`idbcursor-advance-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-advance-exception-order.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`idbcursor-advance-invalid.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-advance-invalid.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`idbcursor-advance.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-advance.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`idbcursor-continue-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-continue-exception-order.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`idbcursor-continue.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-continue.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`idbcursor-continuePrimaryKey-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-continuePrimaryKey-exception-order.any.js) | Pass | 39 / 39 | C F S |  |  |
-| [`idbcursor-continuePrimaryKey-exceptions.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-continuePrimaryKey-exceptions.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`idbcursor-continuePrimaryKey.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-continuePrimaryKey.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`idbcursor-delete-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-delete-exception-order.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`idbcursor-direction-index-keyrange.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-direction-index-keyrange.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`idbcursor-direction-index.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-direction-index.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`idbcursor-direction-objectstore-keyrange.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-direction-objectstore-keyrange.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`idbcursor-direction-objectstore.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-direction-objectstore.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`idbcursor-direction.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-direction.any.js) | Pass | 15 / 15 | C F S |  |  |
-| [`idbcursor-iterating-update.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-iterating-update.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`idbcursor-key.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-key.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`idbcursor-primarykey.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-primarykey.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`idbcursor-request-source.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-request-source.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`idbcursor-request.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-request.any.js) | Pass | 8 / 8 | C F S |  |  |
-| [`idbcursor-reused.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-reused.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbcursor-source.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-source.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`idbcursor-update-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-update-exception-order.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`idbcursor_advance_index.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_advance_index.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`idbcursor_advance_objectstore.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_advance_objectstore.any.js) | Pass | 15 / 15 | C F S |  |  |
-| [`idbcursor_continue_delete_objectstore.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_continue_delete_objectstore.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbcursor_continue_index.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_continue_index.any.js) | Pass | 30 / 30 | C F S |  |  |
-| [`idbcursor_continue_invalid.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_continue_invalid.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbcursor_continue_objectstore.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_continue_objectstore.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`idbcursor_delete_index.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_delete_index.any.js) | Pass | 15 / 15 | C F S |  |  |
-| [`idbcursor_delete_objectstore.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_delete_objectstore.any.js) | Pass | 15 / 15 | C F S |  |  |
-| [`idbcursor_iterating.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_iterating.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbcursor_update_index.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_update_index.any.js) | Pass | 27 / 27 | C F S |  |  |
-| [`idbcursor_update_objectstore.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_update_objectstore.any.js) | Pass | 27 / 27 | C F S |  |  |
-| [`idbdatabase-createObjectStore-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbdatabase-createObjectStore-exception-order.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`idbdatabase-deleteObjectStore-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbdatabase-deleteObjectStore-exception-order.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`idbdatabase-transaction-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbdatabase-transaction-exception-order.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`idbdatabase_close.any.js`](https://wpt.fyi/results/IndexedDB/idbdatabase_close.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`idbdatabase_createObjectStore.any.js`](https://wpt.fyi/results/IndexedDB/idbdatabase_createObjectStore.any.js) | Pass | 81 / 81 | C F S |  |  |
-| [`idbdatabase_deleteObjectStore.any.js`](https://wpt.fyi/results/IndexedDB/idbdatabase_deleteObjectStore.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`idbdatabase_transaction.any.js`](https://wpt.fyi/results/IndexedDB/idbdatabase_transaction.any.js) | Pass | 15 / 15 | C F S |  |  |
-| [`idbfactory-databases-opaque-origin.html`](https://wpt.fyi/results/IndexedDB/idbfactory-databases-opaque-origin.html) | Pass | 4 / 4 | C F S |  |  |
-| [`idbfactory-deleteDatabase-opaque-origin.html`](https://wpt.fyi/results/IndexedDB/idbfactory-deleteDatabase-opaque-origin.html) | Pass | 4 / 4 | C F S |  |  |
-| [`idbfactory-deleteDatabase-request-success.any.js`](https://wpt.fyi/results/IndexedDB/idbfactory-deleteDatabase-request-success.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbfactory-open-error-properties.any.js`](https://wpt.fyi/results/IndexedDB/idbfactory-open-error-properties.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbfactory-open-opaque-origin.html`](https://wpt.fyi/results/IndexedDB/idbfactory-open-opaque-origin.html) | Pass | 4 / 4 | C F S |  |  |
-| [`idbfactory-open-request-error.any.js`](https://wpt.fyi/results/IndexedDB/idbfactory-open-request-error.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbfactory-open-request-success.any.js`](https://wpt.fyi/results/IndexedDB/idbfactory-open-request-success.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbfactory-origin-isolation.html`](https://wpt.fyi/results/IndexedDB/idbfactory-origin-isolation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`idbfactory_cmp.any.js`](https://wpt.fyi/results/IndexedDB/idbfactory_cmp.any.js) | Pass | 36 / 36 | C F S |  |  |
-| [`idbfactory_deleteDatabase.any.js`](https://wpt.fyi/results/IndexedDB/idbfactory_deleteDatabase.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`idbfactory_open.any.js`](https://wpt.fyi/results/IndexedDB/idbfactory_open.any.js) | Pass | 87 / 87 | C F S |  |  |
-| [`idbindex-cross-realm-methods.html`](https://wpt.fyi/results/IndexedDB/idbindex-cross-realm-methods.html) | Pass | 7 / 7 | C F S |  |  |
-| [`idbindex-getAll-enforcerange.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-getAll-enforcerange.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbindex-getAllKeys-enforcerange.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-getAllKeys-enforcerange.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbindex-multientry.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-multientry.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`idbindex-objectStore-SameObject.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-objectStore-SameObject.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbindex-query-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-query-exception-order.any.js) | Pass | 36 / 36 | C F S |  |  |
-| [`idbindex-rename-abort.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-rename-abort.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`idbindex-rename-errors.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-rename-errors.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`idbindex-rename.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-rename.any.js) | Pass | 27 / 27 | C F S |  |  |
-| [`idbindex-request-source.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-request-source.any.js) | Pass | 21 / 21 | C F S |  |  |
-| [`idbindex_count.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_count.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`idbindex_get.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_get.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`idbindex_getAll-options.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_getAll-options.any.js) | Pass | 90 / 90 | C F S |  |  |
-| [`idbindex_getAll.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_getAll.any.js) | Pass | 63 / 63 | C F S |  |  |
-| [`idbindex_getAllKeys-options.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_getAllKeys-options.any.js) | Pass | 87 / 87 | C F S |  |  |
-| [`idbindex_getAllKeys.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_getAllKeys.any.js) | Pass | 60 / 60 | C F S |  |  |
-| [`idbindex_getAllRecords.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_getAllRecords.any.js) | Pass | 87 / 87 | C F S |  |  |
-| [`idbindex_getKey.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_getKey.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`idbindex_indexNames.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_indexNames.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbindex_keyPath.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_keyPath.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`idbindex_openCursor.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_openCursor.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`idbindex_openKeyCursor.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_openKeyCursor.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`idbindex_reverse_cursor.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_reverse_cursor.any.js) | Pass | 4 / 4 | C F S |  |  |
-| [`idbindex_tombstones.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_tombstones.any.js) | Pass | 8 / 8 | C F S |  |  |
-| [`idbkeyrange-includes.any.js`](https://wpt.fyi/results/IndexedDB/idbkeyrange-includes.any.js) | Pass | 33 / 33 | C F S |  |  |
-| [`idbkeyrange.any.js`](https://wpt.fyi/results/IndexedDB/idbkeyrange.any.js) | Pass | 30 / 30 | C F S |  |  |
-| [`idbkeyrange_incorrect.any.js`](https://wpt.fyi/results/IndexedDB/idbkeyrange_incorrect.any.js) | Pass | 21 / 21 | C F S |  |  |
-| [`idbobjectstore-add-put-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-add-put-exception-order.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`idbobjectstore-clear-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-clear-exception-order.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`idbobjectstore-cross-realm-methods.html`](https://wpt.fyi/results/IndexedDB/idbobjectstore-cross-realm-methods.html) | Pass | 11 / 11 | C F S |  |  |
-| [`idbobjectstore-delete-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-delete-exception-order.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`idbobjectstore-deleteIndex-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-deleteIndex-exception-order.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`idbobjectstore-getAll-enforcerange.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-getAll-enforcerange.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbobjectstore-getAllKeys-enforcerange.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-getAllKeys-enforcerange.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbobjectstore-index-finished.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-index-finished.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbobjectstore-put-unique-index-constraint-is-atomic.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-put-unique-index-constraint-is-atomic.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbobjectstore-query-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-query-exception-order.any.js) | Pass | 36 / 36 | C F S |  |  |
-| [`idbobjectstore-rename-abort.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-rename-abort.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`idbobjectstore-rename-errors.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-rename-errors.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`idbobjectstore-rename-store.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-rename-store.any.js) | Pass | 33 / 33 | C F S |  |  |
-| [`idbobjectstore-request-source.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-request-source.any.js) | Pass | 33 / 33 | C F S |  |  |
-| [`idbobjectstore-transaction-SameObject.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-transaction-SameObject.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbobjectstore_add.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_add.any.js) | Pass | 48 / 48 | C F S |  |  |
-| [`idbobjectstore_clear.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_clear.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`idbobjectstore_count.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_count.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`idbobjectstore_createIndex.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_createIndex.any.js) | Pass | 66 / 66 | C F S |  |  |
-| [`idbobjectstore_delete.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_delete.any.js) | Pass | 21 / 21 | C F S |  |  |
-| [`idbobjectstore_deleteIndex.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_deleteIndex.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbobjectstore_get.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_get.any.js) | Pass | 21 / 21 | C F S |  |  |
-| [`idbobjectstore_getAll-options.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_getAll-options.any.js) | Pass | 72 / 72 | C F S |  |  |
-| [`idbobjectstore_getAll.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_getAll.any.js) | Pass | 60 / 60 | C F S |  |  |
-| [`idbobjectstore_getAllKeys-options.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_getAllKeys-options.any.js) | Pass | 69 / 69 | C F S |  |  |
-| [`idbobjectstore_getAllKeys.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_getAllKeys.any.js) | Pass | 54 / 54 | C F S |  |  |
-| [`idbobjectstore_getAllRecords.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_getAllRecords.any.js) | Pass | 75 / 75 | C F S |  |  |
-| [`idbobjectstore_getKey.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_getKey.any.js) | Pass | 34 / 34 | C F S |  |  |
-| [`idbobjectstore_index.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_index.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbobjectstore_keyPath.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_keyPath.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`idbobjectstore_openCursor.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_openCursor.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbobjectstore_openCursor_invalid.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_openCursor_invalid.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbobjectstore_openKeyCursor.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_openKeyCursor.any.js) | Pass | 15 / 15 | C F S |  |  |
-| [`idbobjectstore_put.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_put.any.js) | Pass | 48 / 48 | C F S |  |  |
-| [`idbrequest-onupgradeneeded.any.js`](https://wpt.fyi/results/IndexedDB/idbrequest-onupgradeneeded.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`idbrequest_error.any.js`](https://wpt.fyi/results/IndexedDB/idbrequest_error.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbrequest_result.any.js`](https://wpt.fyi/results/IndexedDB/idbrequest_result.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbtransaction-db-SameObject.any.js`](https://wpt.fyi/results/IndexedDB/idbtransaction-db-SameObject.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbtransaction-objectStore-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbtransaction-objectStore-exception-order.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbtransaction-objectStore-finished.any.js`](https://wpt.fyi/results/IndexedDB/idbtransaction-objectStore-finished.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbtransaction-oncomplete.any.js`](https://wpt.fyi/results/IndexedDB/idbtransaction-oncomplete.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idbtransaction.any.js`](https://wpt.fyi/results/IndexedDB/idbtransaction.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`idbtransaction_abort.any.js`](https://wpt.fyi/results/IndexedDB/idbtransaction_abort.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`idbtransaction_objectStoreNames.any.js`](https://wpt.fyi/results/IndexedDB/idbtransaction_objectStoreNames.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`idbversionchangeevent.any.js`](https://wpt.fyi/results/IndexedDB/idbversionchangeevent.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/IndexedDB/idlharness.any.js) | Pass | 621 / 621 | C F S |  |  |
-| [`index_sort_order.any.js`](https://wpt.fyi/results/IndexedDB/index_sort_order.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`interleaved-cursors-large.any.js`](https://wpt.fyi/results/IndexedDB/interleaved-cursors-large.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`interleaved-cursors-small.any.js`](https://wpt.fyi/results/IndexedDB/interleaved-cursors-small.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`key-conversion-exceptions.any.js`](https://wpt.fyi/results/IndexedDB/key-conversion-exceptions.any.js) | Pass | 81 / 81 | C F S |  |  |
-| [`key_invalid.any.js`](https://wpt.fyi/results/IndexedDB/key_invalid.any.js) | Pass | 103 / 103 | C F S |  |  |
-| [`key_valid.any.js`](https://wpt.fyi/results/IndexedDB/key_valid.any.js) | Pass | 54 / 54 | C F S |  |  |
-| [`keygenerator.any.js`](https://wpt.fyi/results/IndexedDB/keygenerator.any.js) | Pass | 63 / 63 | C F S |  |  |
-| [`keyorder.any.js`](https://wpt.fyi/results/IndexedDB/keyorder.any.js) | Pass | 72 / 72 | C F S |  |  |
-| [`keypath-exceptions.any.js`](https://wpt.fyi/results/IndexedDB/keypath-exceptions.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`keypath-special-identifiers.any.js`](https://wpt.fyi/results/IndexedDB/keypath-special-identifiers.any.js) | Pass | 18 / 18 | C F S |  |  |
+| [`abort-in-initial-upgradeneeded.any.js`](https://wpt.fyi/results/IndexedDB/abort-in-initial-upgradeneeded.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`back-forward-cache-open-connection.window.js`](https://wpt.fyi/results/IndexedDB/back-forward-cache-open-connection.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`back-forward-cache-open-transaction.window.js`](https://wpt.fyi/results/IndexedDB/back-forward-cache-open-transaction.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`bindings-inject-keys-bypass.any.js`](https://wpt.fyi/results/IndexedDB/bindings-inject-keys-bypass.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`bindings-inject-values-bypass.any.js`](https://wpt.fyi/results/IndexedDB/bindings-inject-values-bypass.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`blob-composite-blob-reads.any.js`](https://wpt.fyi/results/IndexedDB/blob-composite-blob-reads.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`blob-contenttype.any.js`](https://wpt.fyi/results/IndexedDB/blob-contenttype.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`blob-delete-objectstore-db.any.js`](https://wpt.fyi/results/IndexedDB/blob-delete-objectstore-db.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`blob-valid-after-abort.any.js`](https://wpt.fyi/results/IndexedDB/blob-valid-after-abort.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`blob-valid-after-deletion.any.js`](https://wpt.fyi/results/IndexedDB/blob-valid-after-deletion.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`blob-valid-before-commit.any.js`](https://wpt.fyi/results/IndexedDB/blob-valid-before-commit.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`clone-before-keypath-eval.any.js`](https://wpt.fyi/results/IndexedDB/clone-before-keypath-eval.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`close-in-upgradeneeded.any.js`](https://wpt.fyi/results/IndexedDB/close-in-upgradeneeded.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`crashtests/create-index.any.js`](https://wpt.fyi/results/IndexedDB/crashtests/create-index.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`cursor-overloads.any.js`](https://wpt.fyi/results/IndexedDB/cursor-overloads.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`database-names-by-origin.html`](https://wpt.fyi/results/IndexedDB/database-names-by-origin.html) | Pass | 4 / 4 | CFS |  |  |
+| [`delete-range.any.js`](https://wpt.fyi/results/IndexedDB/delete-range.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`delete-request-queue.any.js`](https://wpt.fyi/results/IndexedDB/delete-request-queue.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`error-attributes.any.js`](https://wpt.fyi/results/IndexedDB/error-attributes.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`event-dispatch-active-flag.any.js`](https://wpt.fyi/results/IndexedDB/event-dispatch-active-flag.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`file_support.sub.html`](https://wpt.fyi/results/IndexedDB/file_support.sub.html) | Pass | 3 / 3 | CFS |  |  |
+| [`fire-error-event-exception.any.js`](https://wpt.fyi/results/IndexedDB/fire-error-event-exception.any.js) | Pass | 51 / 51 | CFS |  |  |
+| [`fire-success-event-exception.any.js`](https://wpt.fyi/results/IndexedDB/fire-success-event-exception.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`fire-upgradeneeded-event-exception.any.js`](https://wpt.fyi/results/IndexedDB/fire-upgradeneeded-event-exception.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`get-databases.any.js`](https://wpt.fyi/results/IndexedDB/get-databases.any.js) | Pass | 10 / 10 | CFS |  |  |
+| [`globalscope-indexedDB-SameObject.any.js`](https://wpt.fyi/results/IndexedDB/globalscope-indexedDB-SameObject.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`historical.any.js`](https://wpt.fyi/results/IndexedDB/historical.any.js) | Pass | 45 / 45 | CFS |  |  |
+| [`idb-binary-key-detached.any.js`](https://wpt.fyi/results/IndexedDB/idb-binary-key-detached.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`idb-binary-key-roundtrip.any.js`](https://wpt.fyi/results/IndexedDB/idb-binary-key-roundtrip.any.js) | Pass | 48 / 48 | CFS |  |  |
+| [`idb-explicit-commit-throw.any.js`](https://wpt.fyi/results/IndexedDB/idb-explicit-commit-throw.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`idb-explicit-commit.any.js`](https://wpt.fyi/results/IndexedDB/idb-explicit-commit.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`idb-partitioned-basic.sub.html`](https://wpt.fyi/results/IndexedDB/idb-partitioned-basic.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`idb-partitioned-coverage.sub.html`](https://wpt.fyi/results/IndexedDB/idb-partitioned-coverage.sub.html) | Pass | 33 / 33 | CFS |  |  |
+| [`idb-partitioned-persistence.sub.html`](https://wpt.fyi/results/IndexedDB/idb-partitioned-persistence.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`idb_binary_key_conversion.any.js`](https://wpt.fyi/results/IndexedDB/idb_binary_key_conversion.any.js) | Pass | 15 / 15 | CFS |  |  |
+| [`idb_webworkers.htm`](https://wpt.fyi/results/IndexedDB/idb_webworkers.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`idbcursor-advance-continue-async.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-advance-continue-async.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`idbcursor-advance-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-advance-exception-order.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`idbcursor-advance-invalid.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-advance-invalid.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`idbcursor-advance.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-advance.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`idbcursor-continue-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-continue-exception-order.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`idbcursor-continue.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-continue.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`idbcursor-continuePrimaryKey-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-continuePrimaryKey-exception-order.any.js) | Pass | 39 / 39 | CFS |  |  |
+| [`idbcursor-continuePrimaryKey-exceptions.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-continuePrimaryKey-exceptions.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`idbcursor-continuePrimaryKey.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-continuePrimaryKey.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`idbcursor-delete-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-delete-exception-order.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`idbcursor-direction-index-keyrange.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-direction-index-keyrange.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`idbcursor-direction-index.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-direction-index.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`idbcursor-direction-objectstore-keyrange.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-direction-objectstore-keyrange.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`idbcursor-direction-objectstore.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-direction-objectstore.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`idbcursor-direction.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-direction.any.js) | Pass | 15 / 15 | CFS |  |  |
+| [`idbcursor-iterating-update.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-iterating-update.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`idbcursor-key.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-key.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`idbcursor-primarykey.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-primarykey.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`idbcursor-request-source.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-request-source.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`idbcursor-request.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-request.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`idbcursor-reused.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-reused.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbcursor-source.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-source.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`idbcursor-update-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor-update-exception-order.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`idbcursor_advance_index.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_advance_index.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`idbcursor_advance_objectstore.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_advance_objectstore.any.js) | Pass | 15 / 15 | CFS |  |  |
+| [`idbcursor_continue_delete_objectstore.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_continue_delete_objectstore.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbcursor_continue_index.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_continue_index.any.js) | Pass | 30 / 30 | CFS |  |  |
+| [`idbcursor_continue_invalid.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_continue_invalid.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbcursor_continue_objectstore.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_continue_objectstore.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`idbcursor_delete_index.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_delete_index.any.js) | Pass | 15 / 15 | CFS |  |  |
+| [`idbcursor_delete_objectstore.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_delete_objectstore.any.js) | Pass | 15 / 15 | CFS |  |  |
+| [`idbcursor_iterating.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_iterating.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbcursor_update_index.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_update_index.any.js) | Pass | 27 / 27 | CFS |  |  |
+| [`idbcursor_update_objectstore.any.js`](https://wpt.fyi/results/IndexedDB/idbcursor_update_objectstore.any.js) | Pass | 27 / 27 | CFS |  |  |
+| [`idbdatabase-createObjectStore-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbdatabase-createObjectStore-exception-order.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`idbdatabase-deleteObjectStore-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbdatabase-deleteObjectStore-exception-order.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`idbdatabase-transaction-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbdatabase-transaction-exception-order.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`idbdatabase_close.any.js`](https://wpt.fyi/results/IndexedDB/idbdatabase_close.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`idbdatabase_createObjectStore.any.js`](https://wpt.fyi/results/IndexedDB/idbdatabase_createObjectStore.any.js) | Pass | 81 / 81 | CFS |  |  |
+| [`idbdatabase_deleteObjectStore.any.js`](https://wpt.fyi/results/IndexedDB/idbdatabase_deleteObjectStore.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`idbdatabase_transaction.any.js`](https://wpt.fyi/results/IndexedDB/idbdatabase_transaction.any.js) | Pass | 15 / 15 | CFS |  |  |
+| [`idbfactory-databases-opaque-origin.html`](https://wpt.fyi/results/IndexedDB/idbfactory-databases-opaque-origin.html) | Pass | 4 / 4 | CFS |  |  |
+| [`idbfactory-deleteDatabase-opaque-origin.html`](https://wpt.fyi/results/IndexedDB/idbfactory-deleteDatabase-opaque-origin.html) | Pass | 4 / 4 | CFS |  |  |
+| [`idbfactory-deleteDatabase-request-success.any.js`](https://wpt.fyi/results/IndexedDB/idbfactory-deleteDatabase-request-success.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbfactory-open-error-properties.any.js`](https://wpt.fyi/results/IndexedDB/idbfactory-open-error-properties.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbfactory-open-opaque-origin.html`](https://wpt.fyi/results/IndexedDB/idbfactory-open-opaque-origin.html) | Pass | 4 / 4 | CFS |  |  |
+| [`idbfactory-open-request-error.any.js`](https://wpt.fyi/results/IndexedDB/idbfactory-open-request-error.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbfactory-open-request-success.any.js`](https://wpt.fyi/results/IndexedDB/idbfactory-open-request-success.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbfactory-origin-isolation.html`](https://wpt.fyi/results/IndexedDB/idbfactory-origin-isolation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`idbfactory_cmp.any.js`](https://wpt.fyi/results/IndexedDB/idbfactory_cmp.any.js) | Pass | 36 / 36 | CFS |  |  |
+| [`idbfactory_deleteDatabase.any.js`](https://wpt.fyi/results/IndexedDB/idbfactory_deleteDatabase.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`idbfactory_open.any.js`](https://wpt.fyi/results/IndexedDB/idbfactory_open.any.js) | Pass | 87 / 87 | CFS |  |  |
+| [`idbindex-cross-realm-methods.html`](https://wpt.fyi/results/IndexedDB/idbindex-cross-realm-methods.html) | Pass | 7 / 7 | CFS |  |  |
+| [`idbindex-getAll-enforcerange.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-getAll-enforcerange.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbindex-getAllKeys-enforcerange.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-getAllKeys-enforcerange.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbindex-multientry.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-multientry.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`idbindex-objectStore-SameObject.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-objectStore-SameObject.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbindex-query-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-query-exception-order.any.js) | Pass | 36 / 36 | CFS |  |  |
+| [`idbindex-rename-abort.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-rename-abort.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`idbindex-rename-errors.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-rename-errors.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`idbindex-rename.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-rename.any.js) | Pass | 27 / 27 | CFS |  |  |
+| [`idbindex-request-source.any.js`](https://wpt.fyi/results/IndexedDB/idbindex-request-source.any.js) | Pass | 21 / 21 | CFS |  |  |
+| [`idbindex_count.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_count.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`idbindex_get.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_get.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`idbindex_getAll-options.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_getAll-options.any.js) | Pass | 90 / 90 | CFS |  |  |
+| [`idbindex_getAll.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_getAll.any.js) | Pass | 63 / 63 | CFS |  |  |
+| [`idbindex_getAllKeys-options.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_getAllKeys-options.any.js) | Pass | 87 / 87 | CFS |  |  |
+| [`idbindex_getAllKeys.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_getAllKeys.any.js) | Pass | 60 / 60 | CFS |  |  |
+| [`idbindex_getAllRecords.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_getAllRecords.any.js) | Pass | 87 / 87 | CFS |  |  |
+| [`idbindex_getKey.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_getKey.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`idbindex_indexNames.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_indexNames.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbindex_keyPath.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_keyPath.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`idbindex_openCursor.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_openCursor.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`idbindex_openKeyCursor.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_openKeyCursor.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`idbindex_reverse_cursor.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_reverse_cursor.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`idbindex_tombstones.any.js`](https://wpt.fyi/results/IndexedDB/idbindex_tombstones.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`idbkeyrange-includes.any.js`](https://wpt.fyi/results/IndexedDB/idbkeyrange-includes.any.js) | Pass | 33 / 33 | CFS |  |  |
+| [`idbkeyrange.any.js`](https://wpt.fyi/results/IndexedDB/idbkeyrange.any.js) | Pass | 30 / 30 | CFS |  |  |
+| [`idbkeyrange_incorrect.any.js`](https://wpt.fyi/results/IndexedDB/idbkeyrange_incorrect.any.js) | Pass | 21 / 21 | CFS |  |  |
+| [`idbobjectstore-add-put-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-add-put-exception-order.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`idbobjectstore-clear-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-clear-exception-order.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`idbobjectstore-cross-realm-methods.html`](https://wpt.fyi/results/IndexedDB/idbobjectstore-cross-realm-methods.html) | Pass | 11 / 11 | CFS |  |  |
+| [`idbobjectstore-delete-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-delete-exception-order.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`idbobjectstore-deleteIndex-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-deleteIndex-exception-order.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`idbobjectstore-getAll-enforcerange.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-getAll-enforcerange.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbobjectstore-getAllKeys-enforcerange.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-getAllKeys-enforcerange.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbobjectstore-index-finished.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-index-finished.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbobjectstore-put-unique-index-constraint-is-atomic.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-put-unique-index-constraint-is-atomic.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbobjectstore-query-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-query-exception-order.any.js) | Pass | 36 / 36 | CFS |  |  |
+| [`idbobjectstore-rename-abort.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-rename-abort.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`idbobjectstore-rename-errors.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-rename-errors.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`idbobjectstore-rename-store.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-rename-store.any.js) | Pass | 33 / 33 | CFS |  |  |
+| [`idbobjectstore-request-source.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-request-source.any.js) | Pass | 33 / 33 | CFS |  |  |
+| [`idbobjectstore-transaction-SameObject.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore-transaction-SameObject.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbobjectstore_add.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_add.any.js) | Pass | 48 / 48 | CFS |  |  |
+| [`idbobjectstore_clear.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_clear.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`idbobjectstore_count.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_count.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`idbobjectstore_createIndex.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_createIndex.any.js) | Pass | 66 / 66 | CFS |  |  |
+| [`idbobjectstore_delete.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_delete.any.js) | Pass | 21 / 21 | CFS |  |  |
+| [`idbobjectstore_deleteIndex.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_deleteIndex.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbobjectstore_get.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_get.any.js) | Pass | 21 / 21 | CFS |  |  |
+| [`idbobjectstore_getAll-options.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_getAll-options.any.js) | Pass | 72 / 72 | CFS |  |  |
+| [`idbobjectstore_getAll.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_getAll.any.js) | Pass | 60 / 60 | CFS |  |  |
+| [`idbobjectstore_getAllKeys-options.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_getAllKeys-options.any.js) | Pass | 69 / 69 | CFS |  |  |
+| [`idbobjectstore_getAllKeys.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_getAllKeys.any.js) | Pass | 54 / 54 | CFS |  |  |
+| [`idbobjectstore_getAllRecords.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_getAllRecords.any.js) | Pass | 75 / 75 | CFS |  |  |
+| [`idbobjectstore_getKey.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_getKey.any.js) | Pass | 34 / 34 | CFS |  |  |
+| [`idbobjectstore_index.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_index.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbobjectstore_keyPath.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_keyPath.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`idbobjectstore_openCursor.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_openCursor.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbobjectstore_openCursor_invalid.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_openCursor_invalid.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbobjectstore_openKeyCursor.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_openKeyCursor.any.js) | Pass | 15 / 15 | CFS |  |  |
+| [`idbobjectstore_put.any.js`](https://wpt.fyi/results/IndexedDB/idbobjectstore_put.any.js) | Pass | 48 / 48 | CFS |  |  |
+| [`idbrequest-onupgradeneeded.any.js`](https://wpt.fyi/results/IndexedDB/idbrequest-onupgradeneeded.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`idbrequest_error.any.js`](https://wpt.fyi/results/IndexedDB/idbrequest_error.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbrequest_result.any.js`](https://wpt.fyi/results/IndexedDB/idbrequest_result.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbtransaction-db-SameObject.any.js`](https://wpt.fyi/results/IndexedDB/idbtransaction-db-SameObject.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbtransaction-objectStore-exception-order.any.js`](https://wpt.fyi/results/IndexedDB/idbtransaction-objectStore-exception-order.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbtransaction-objectStore-finished.any.js`](https://wpt.fyi/results/IndexedDB/idbtransaction-objectStore-finished.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbtransaction-oncomplete.any.js`](https://wpt.fyi/results/IndexedDB/idbtransaction-oncomplete.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idbtransaction.any.js`](https://wpt.fyi/results/IndexedDB/idbtransaction.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`idbtransaction_abort.any.js`](https://wpt.fyi/results/IndexedDB/idbtransaction_abort.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`idbtransaction_objectStoreNames.any.js`](https://wpt.fyi/results/IndexedDB/idbtransaction_objectStoreNames.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`idbversionchangeevent.any.js`](https://wpt.fyi/results/IndexedDB/idbversionchangeevent.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/IndexedDB/idlharness.any.js) | Pass | 621 / 621 | CFS |  |  |
+| [`index_sort_order.any.js`](https://wpt.fyi/results/IndexedDB/index_sort_order.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`interleaved-cursors-large.any.js`](https://wpt.fyi/results/IndexedDB/interleaved-cursors-large.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`interleaved-cursors-small.any.js`](https://wpt.fyi/results/IndexedDB/interleaved-cursors-small.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`key-conversion-exceptions.any.js`](https://wpt.fyi/results/IndexedDB/key-conversion-exceptions.any.js) | Pass | 81 / 81 | CFS |  |  |
+| [`key_invalid.any.js`](https://wpt.fyi/results/IndexedDB/key_invalid.any.js) | Pass | 103 / 103 | CFS |  |  |
+| [`key_valid.any.js`](https://wpt.fyi/results/IndexedDB/key_valid.any.js) | Pass | 54 / 54 | CFS |  |  |
+| [`keygenerator.any.js`](https://wpt.fyi/results/IndexedDB/keygenerator.any.js) | Pass | 63 / 63 | CFS |  |  |
+| [`keyorder.any.js`](https://wpt.fyi/results/IndexedDB/keyorder.any.js) | Pass | 72 / 72 | CFS |  |  |
+| [`keypath-exceptions.any.js`](https://wpt.fyi/results/IndexedDB/keypath-exceptions.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`keypath-special-identifiers.any.js`](https://wpt.fyi/results/IndexedDB/keypath-special-identifiers.any.js) | Pass | 18 / 18 | CFS |  |  |
 | [`keypath.any.js`](https://wpt.fyi/results/IndexedDB/keypath.any.js) | Pass | 60 / 60 | S |  |  |
-| [`keypath_invalid.any.js`](https://wpt.fyi/results/IndexedDB/keypath_invalid.any.js) | Pass | 72 / 72 | C F S |  |  |
-| [`keypath_maxsize.any.js`](https://wpt.fyi/results/IndexedDB/keypath_maxsize.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`large-requests-abort.any.js`](https://wpt.fyi/results/IndexedDB/large-requests-abort.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`list_ordering.any.js`](https://wpt.fyi/results/IndexedDB/list_ordering.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`name-scopes.any.js`](https://wpt.fyi/results/IndexedDB/name-scopes.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`nested-cloning-basic.any.js`](https://wpt.fyi/results/IndexedDB/nested-cloning-basic.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`nested-cloning-large-multiple.any.js`](https://wpt.fyi/results/IndexedDB/nested-cloning-large-multiple.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`nested-cloning-large.any.js`](https://wpt.fyi/results/IndexedDB/nested-cloning-large.any.js) | Pass | 21 / 21 | C F S |  |  |
-| [`nested-cloning-small.any.js`](https://wpt.fyi/results/IndexedDB/nested-cloning-small.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`objectstore_keyorder.any.js`](https://wpt.fyi/results/IndexedDB/objectstore_keyorder.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`open-request-queue.any.js`](https://wpt.fyi/results/IndexedDB/open-request-queue.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`parallel-cursors-upgrade.any.js`](https://wpt.fyi/results/IndexedDB/parallel-cursors-upgrade.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`reading-autoincrement-indexes-cursors.any.js`](https://wpt.fyi/results/IndexedDB/reading-autoincrement-indexes-cursors.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`reading-autoincrement-indexes.any.js`](https://wpt.fyi/results/IndexedDB/reading-autoincrement-indexes.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`reading-autoincrement-store-cursors.any.js`](https://wpt.fyi/results/IndexedDB/reading-autoincrement-store-cursors.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`reading-autoincrement-store.any.js`](https://wpt.fyi/results/IndexedDB/reading-autoincrement-store.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`ready-state-destroyed-execution-context.html`](https://wpt.fyi/results/IndexedDB/ready-state-destroyed-execution-context.html) | Pass | 1 / 1 | C F S |  |  |
-| [`request-abort-ordering.any.js`](https://wpt.fyi/results/IndexedDB/request-abort-ordering.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`request-event-ordering-large-mixed-with-small-values.any.js`](https://wpt.fyi/results/IndexedDB/request-event-ordering-large-mixed-with-small-values.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`request-event-ordering-large-then-small-values.any.js`](https://wpt.fyi/results/IndexedDB/request-event-ordering-large-then-small-values.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`request-event-ordering-large-values.any.js`](https://wpt.fyi/results/IndexedDB/request-event-ordering-large-values.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`request-event-ordering-small-values.any.js`](https://wpt.fyi/results/IndexedDB/request-event-ordering-small-values.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`request_bubble-and-capture.any.js`](https://wpt.fyi/results/IndexedDB/request_bubble-and-capture.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`serialize-sharedarraybuffer-throws.https.html`](https://wpt.fyi/results/IndexedDB/serialize-sharedarraybuffer-throws.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`sharedarraybuffer-key.https.html`](https://wpt.fyi/results/IndexedDB/sharedarraybuffer-key.https.html) | Pass | 3 / 3 | C S |  |  |
+| [`keypath_invalid.any.js`](https://wpt.fyi/results/IndexedDB/keypath_invalid.any.js) | Pass | 72 / 72 | CFS |  |  |
+| [`keypath_maxsize.any.js`](https://wpt.fyi/results/IndexedDB/keypath_maxsize.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`large-requests-abort.any.js`](https://wpt.fyi/results/IndexedDB/large-requests-abort.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`list_ordering.any.js`](https://wpt.fyi/results/IndexedDB/list_ordering.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`name-scopes.any.js`](https://wpt.fyi/results/IndexedDB/name-scopes.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`nested-cloning-basic.any.js`](https://wpt.fyi/results/IndexedDB/nested-cloning-basic.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`nested-cloning-large-multiple.any.js`](https://wpt.fyi/results/IndexedDB/nested-cloning-large-multiple.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`nested-cloning-large.any.js`](https://wpt.fyi/results/IndexedDB/nested-cloning-large.any.js) | Pass | 21 / 21 | CFS |  |  |
+| [`nested-cloning-small.any.js`](https://wpt.fyi/results/IndexedDB/nested-cloning-small.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`objectstore_keyorder.any.js`](https://wpt.fyi/results/IndexedDB/objectstore_keyorder.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`open-request-queue.any.js`](https://wpt.fyi/results/IndexedDB/open-request-queue.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`parallel-cursors-upgrade.any.js`](https://wpt.fyi/results/IndexedDB/parallel-cursors-upgrade.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`reading-autoincrement-indexes-cursors.any.js`](https://wpt.fyi/results/IndexedDB/reading-autoincrement-indexes-cursors.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`reading-autoincrement-indexes.any.js`](https://wpt.fyi/results/IndexedDB/reading-autoincrement-indexes.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`reading-autoincrement-store-cursors.any.js`](https://wpt.fyi/results/IndexedDB/reading-autoincrement-store-cursors.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`reading-autoincrement-store.any.js`](https://wpt.fyi/results/IndexedDB/reading-autoincrement-store.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`ready-state-destroyed-execution-context.html`](https://wpt.fyi/results/IndexedDB/ready-state-destroyed-execution-context.html) | Pass | 1 / 1 | CFS |  |  |
+| [`request-abort-ordering.any.js`](https://wpt.fyi/results/IndexedDB/request-abort-ordering.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`request-event-ordering-large-mixed-with-small-values.any.js`](https://wpt.fyi/results/IndexedDB/request-event-ordering-large-mixed-with-small-values.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`request-event-ordering-large-then-small-values.any.js`](https://wpt.fyi/results/IndexedDB/request-event-ordering-large-then-small-values.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`request-event-ordering-large-values.any.js`](https://wpt.fyi/results/IndexedDB/request-event-ordering-large-values.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`request-event-ordering-small-values.any.js`](https://wpt.fyi/results/IndexedDB/request-event-ordering-small-values.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`request_bubble-and-capture.any.js`](https://wpt.fyi/results/IndexedDB/request_bubble-and-capture.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`serialize-sharedarraybuffer-throws.https.html`](https://wpt.fyi/results/IndexedDB/serialize-sharedarraybuffer-throws.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sharedarraybuffer-key.https.html`](https://wpt.fyi/results/IndexedDB/sharedarraybuffer-key.https.html) | Pass | 3 / 3 | CS |  |  |
 | [`storage-buckets.https.any.js`](https://wpt.fyi/results/IndexedDB/storage-buckets.https.any.js) | Pass | 6 / 6 | C |  |  |
-| [`string-list-ordering.any.js`](https://wpt.fyi/results/IndexedDB/string-list-ordering.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`structured-clone-transaction-state.any.js`](https://wpt.fyi/results/IndexedDB/structured-clone-transaction-state.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`structured-clone.any.js`](https://wpt.fyi/results/IndexedDB/structured-clone.any.js) | Pass | 249 / 249 | C F S |  |  |
-| [`transaction-abort-generator-revert.any.js`](https://wpt.fyi/results/IndexedDB/transaction-abort-generator-revert.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`transaction-abort-index-metadata-revert.any.js`](https://wpt.fyi/results/IndexedDB/transaction-abort-index-metadata-revert.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`transaction-abort-multiple-metadata-revert.any.js`](https://wpt.fyi/results/IndexedDB/transaction-abort-multiple-metadata-revert.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`transaction-abort-object-store-metadata-revert.any.js`](https://wpt.fyi/results/IndexedDB/transaction-abort-object-store-metadata-revert.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`transaction-abort-request-error.any.js`](https://wpt.fyi/results/IndexedDB/transaction-abort-request-error.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`transaction-create_in_versionchange.any.js`](https://wpt.fyi/results/IndexedDB/transaction-create_in_versionchange.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`transaction-deactivation-timing.any.js`](https://wpt.fyi/results/IndexedDB/transaction-deactivation-timing.any.js) | Pass | 15 / 15 | C F S |  |  |
-| [`transaction-inflight-worker-terminate.window.js`](https://wpt.fyi/results/IndexedDB/transaction-inflight-worker-terminate.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`transaction-lifetime-empty.any.js`](https://wpt.fyi/results/IndexedDB/transaction-lifetime-empty.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`transaction-lifetime.any.js`](https://wpt.fyi/results/IndexedDB/transaction-lifetime.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`transaction-relaxed-durability.any.js`](https://wpt.fyi/results/IndexedDB/transaction-relaxed-durability.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`transaction-requestqueue.any.js`](https://wpt.fyi/results/IndexedDB/transaction-requestqueue.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`transaction-scheduling-across-connections.any.js`](https://wpt.fyi/results/IndexedDB/transaction-scheduling-across-connections.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`transaction-scheduling-across-databases.any.js`](https://wpt.fyi/results/IndexedDB/transaction-scheduling-across-databases.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`transaction-scheduling-mixed-scopes.any.js`](https://wpt.fyi/results/IndexedDB/transaction-scheduling-mixed-scopes.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`transaction-scheduling-ordering.any.js`](https://wpt.fyi/results/IndexedDB/transaction-scheduling-ordering.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`transaction-scheduling-ro-waits-for-rw.any.js`](https://wpt.fyi/results/IndexedDB/transaction-scheduling-ro-waits-for-rw.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`transaction-scheduling-rw-scopes.any.js`](https://wpt.fyi/results/IndexedDB/transaction-scheduling-rw-scopes.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`transaction-scheduling-within-database.any.js`](https://wpt.fyi/results/IndexedDB/transaction-scheduling-within-database.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`transaction_bubble-and-capture.any.js`](https://wpt.fyi/results/IndexedDB/transaction_bubble-and-capture.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`upgrade-transaction-deactivation-timing.any.js`](https://wpt.fyi/results/IndexedDB/upgrade-transaction-deactivation-timing.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`upgrade-transaction-lifecycle-backend-aborted.any.js`](https://wpt.fyi/results/IndexedDB/upgrade-transaction-lifecycle-backend-aborted.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`upgrade-transaction-lifecycle-committed.any.js`](https://wpt.fyi/results/IndexedDB/upgrade-transaction-lifecycle-committed.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`upgrade-transaction-lifecycle-user-aborted.any.js`](https://wpt.fyi/results/IndexedDB/upgrade-transaction-lifecycle-user-aborted.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`value.any.js`](https://wpt.fyi/results/IndexedDB/value.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`value_recursive.any.js`](https://wpt.fyi/results/IndexedDB/value_recursive.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`worker-termination-aborts-upgrade.window.js`](https://wpt.fyi/results/IndexedDB/worker-termination-aborts-upgrade.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`writer-starvation.any.js`](https://wpt.fyi/results/IndexedDB/writer-starvation.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`string-list-ordering.any.js`](https://wpt.fyi/results/IndexedDB/string-list-ordering.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`structured-clone-transaction-state.any.js`](https://wpt.fyi/results/IndexedDB/structured-clone-transaction-state.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`structured-clone.any.js`](https://wpt.fyi/results/IndexedDB/structured-clone.any.js) | Pass | 249 / 249 | CFS |  |  |
+| [`transaction-abort-generator-revert.any.js`](https://wpt.fyi/results/IndexedDB/transaction-abort-generator-revert.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`transaction-abort-index-metadata-revert.any.js`](https://wpt.fyi/results/IndexedDB/transaction-abort-index-metadata-revert.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`transaction-abort-multiple-metadata-revert.any.js`](https://wpt.fyi/results/IndexedDB/transaction-abort-multiple-metadata-revert.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`transaction-abort-object-store-metadata-revert.any.js`](https://wpt.fyi/results/IndexedDB/transaction-abort-object-store-metadata-revert.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`transaction-abort-request-error.any.js`](https://wpt.fyi/results/IndexedDB/transaction-abort-request-error.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`transaction-create_in_versionchange.any.js`](https://wpt.fyi/results/IndexedDB/transaction-create_in_versionchange.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`transaction-deactivation-timing.any.js`](https://wpt.fyi/results/IndexedDB/transaction-deactivation-timing.any.js) | Pass | 15 / 15 | CFS |  |  |
+| [`transaction-inflight-worker-terminate.window.js`](https://wpt.fyi/results/IndexedDB/transaction-inflight-worker-terminate.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`transaction-lifetime-empty.any.js`](https://wpt.fyi/results/IndexedDB/transaction-lifetime-empty.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`transaction-lifetime.any.js`](https://wpt.fyi/results/IndexedDB/transaction-lifetime.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`transaction-relaxed-durability.any.js`](https://wpt.fyi/results/IndexedDB/transaction-relaxed-durability.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`transaction-requestqueue.any.js`](https://wpt.fyi/results/IndexedDB/transaction-requestqueue.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`transaction-scheduling-across-connections.any.js`](https://wpt.fyi/results/IndexedDB/transaction-scheduling-across-connections.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`transaction-scheduling-across-databases.any.js`](https://wpt.fyi/results/IndexedDB/transaction-scheduling-across-databases.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`transaction-scheduling-mixed-scopes.any.js`](https://wpt.fyi/results/IndexedDB/transaction-scheduling-mixed-scopes.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`transaction-scheduling-ordering.any.js`](https://wpt.fyi/results/IndexedDB/transaction-scheduling-ordering.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`transaction-scheduling-ro-waits-for-rw.any.js`](https://wpt.fyi/results/IndexedDB/transaction-scheduling-ro-waits-for-rw.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`transaction-scheduling-rw-scopes.any.js`](https://wpt.fyi/results/IndexedDB/transaction-scheduling-rw-scopes.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`transaction-scheduling-within-database.any.js`](https://wpt.fyi/results/IndexedDB/transaction-scheduling-within-database.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`transaction_bubble-and-capture.any.js`](https://wpt.fyi/results/IndexedDB/transaction_bubble-and-capture.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`upgrade-transaction-deactivation-timing.any.js`](https://wpt.fyi/results/IndexedDB/upgrade-transaction-deactivation-timing.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`upgrade-transaction-lifecycle-backend-aborted.any.js`](https://wpt.fyi/results/IndexedDB/upgrade-transaction-lifecycle-backend-aborted.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`upgrade-transaction-lifecycle-committed.any.js`](https://wpt.fyi/results/IndexedDB/upgrade-transaction-lifecycle-committed.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`upgrade-transaction-lifecycle-user-aborted.any.js`](https://wpt.fyi/results/IndexedDB/upgrade-transaction-lifecycle-user-aborted.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`value.any.js`](https://wpt.fyi/results/IndexedDB/value.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`value_recursive.any.js`](https://wpt.fyi/results/IndexedDB/value_recursive.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`worker-termination-aborts-upgrade.window.js`](https://wpt.fyi/results/IndexedDB/worker-termination-aborts-upgrade.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`writer-starvation.any.js`](https://wpt.fyi/results/IndexedDB/writer-starvation.any.js) | Pass | 3 / 3 | CFS |  |  |
 
 ## Tentative tests
 

@@ -7,14 +7,17 @@ namespace Meziantou.Framework.MediaTags.Benchmarks;
 [MemoryDiagnoser]
 public class Mp3ReadBenchmarks
 {
+    private string _directory = "";
     private string _cbrPath = "";
     private string _junkPath = "";
 
     [GlobalSetup]
     public void Setup()
     {
-        _cbrPath = Path.Combine(Path.GetTempPath(), "Meziantou.Framework.MediaTags.Benchmarks-cbr.mp3");
-        _junkPath = Path.Combine(Path.GetTempPath(), "Meziantou.Framework.MediaTags.Benchmarks-junk.mp3");
+        // A directory per run, so that runs at the same time do not share the files
+        _directory = Directory.CreateTempSubdirectory("Meziantou.Framework.MediaTags.Benchmarks-").FullName;
+        _cbrPath = Path.Combine(_directory, "cbr.mp3");
+        _junkPath = Path.Combine(_directory, "junk.mp3");
         File.WriteAllBytes(_cbrPath, CreateCbrMp3(TimeSpan.FromMinutes(5), junkLength: 0));
         File.WriteAllBytes(_junkPath, CreateCbrMp3(TimeSpan.FromMinutes(5), junkLength: 32 * 1024));
     }
@@ -22,8 +25,7 @@ public class Mp3ReadBenchmarks
     [GlobalCleanup]
     public void Cleanup()
     {
-        File.Delete(_cbrPath);
-        File.Delete(_junkPath);
+        Directory.Delete(_directory, recursive: true);
     }
 
     [Benchmark]

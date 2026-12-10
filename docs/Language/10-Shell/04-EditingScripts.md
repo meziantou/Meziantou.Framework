@@ -54,11 +54,12 @@ build the command for the shell that will run it:
 | --- | --- |
 | POSIX | Single quotes. A value that holds a `'` is double-quoted instead, with `$`, `` ` ``, `"` and `\` escaped. A NUL character is quoted, but no POSIX shell runs a script that holds one |
 | PowerShell | Single quotes, with every single quote doubled: `'` and the typographic `‘`, `’`, `‚` and `‛`, which PowerShell also reads as the end of the string. A value that holds any PowerShell quote, typographic double quotes included, a `,` or a NUL character is always quoted, and so are a value that starts with `@` and the values `--` and `--%` |
+| Cmd | Double quotes, with every `"` doubled. Cmd has no escape for a quote, so such a value does not read back as itself |
 
 The tokens `--` and `--%` are quoted because PowerShell acts on them: `--` ends the parameters and `--%` passes the rest
-of the line to the command as is. To pass the token itself, build its word from a literal part,
-`SyntaxFactory.Word(SyntaxFactory.Literal("--%"))`, and give it to the overload of `Command` that takes words.
-| Cmd | Double quotes, with every `"` doubled. Cmd has no escape for a quote, so such a value does not read back as itself |
+of the line to the command as is, up to the first `|` or `&&` outside double quotes. To pass the token itself, build its
+word from a literal part, `SyntaxFactory.Word(SyntaxFactory.Literal("--%"))`, and give it to the overload of `Command`
+that takes words.
 
 ## Rename a command
 

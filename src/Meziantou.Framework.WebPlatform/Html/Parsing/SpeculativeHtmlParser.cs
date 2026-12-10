@@ -242,9 +242,10 @@ internal sealed class SpeculativeHtmlParser
             LinkPreload.Preload(_document, request, processResponse: null, initiatorType: "css");
         }
 
+        // A style element of a declarative shadow root is in the body element when its shadow host is
         static bool IsInBody(Element element)
         {
-            for (var parent = element.ParentNode; parent is not null; parent = parent.ParentNode)
+            for (var parent = element.ParentNode; parent is not null; parent = parent is ShadowRoot shadowRoot ? shadowRoot.Host : parent.ParentNode)
             {
                 if (parent is HtmlBodyElement)
                     return true;

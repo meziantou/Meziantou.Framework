@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.ObjectModel;
 using System.Text.Json;
@@ -625,7 +626,7 @@ internal static class TdsResponseSerializer
             }
 
             var value = Convert.ToDecimal(rawValue, CultureInfo.InvariantCulture);
-            var valueScale = (byte)((decimal.GetBits(value)[3] >> 16) & 0xFF);
+            var valueScale = value.Scale;
             if (valueScale > scale)
             {
                 scale = valueScale;
@@ -1090,7 +1091,9 @@ internal static class TdsResponseSerializer
                 break;
             case TdsColumnType.Guid:
                 writer.Write((byte)16);
-                writer.Write(ToGuid(value).ToByteArray());
+                Span<byte> guidBytes = stackalloc byte[16];
+                ToGuid(value).TryWriteBytes(guidBytes);
+                writer.Write(guidBytes);
                 break;
             case TdsColumnType.Date:
                 writer.Write((byte)3);
@@ -1140,47 +1143,62 @@ internal static class TdsResponseSerializer
                 break;
             default:
                 var text = ConvertToSqlText(value, column.ColumnType);
-                var payload = GetTextEncoding(column.ColumnType).GetBytes(text);
-                if (column.ColumnType is TdsColumnType.Char or TdsColumnType.NChar && payload.Length < encoding.DeclaredLength)
+                var textEncoding = GetTextEncoding(column.ColumnType);
+                var isFixedLength = column.ColumnType is TdsColumnType.Char or TdsColumnType.NChar;
+                var maxByteCount = textEncoding.GetMaxByteCount(text.Length);
+                var buffer = ArrayPool<byte>.Shared.Rent(isFixedLength ? Math.Max(maxByteCount, encoding.DeclaredLength) : maxByteCount);
+                try
                 {
-                    payload = PadWithSpaces(payload, encoding.DeclaredLength, column.ColumnType);
-                }
+                    var length = textEncoding.GetBytes(text, buffer);
+                    if (isFixedLength && length < encoding.DeclaredLength)
+                    {
+                        PadWithSpacesInPlace(buffer.AsSpan(0, encoding.DeclaredLength), length, column.ColumnType);
+                        length = encoding.DeclaredLength;
+                    }
 
-                if (encoding.UsePartialLength)
-                {
-                    WritePartiallyLengthPrefixed(writer, payload, payloadSizePerPacket);
+                    var payload = buffer.AsSpan(0, length);
+                    if (encoding.UsePartialLength)
+                    {
+                        WritePartiallyLengthPrefixed(writer, payload, payloadSizePerPacket);
+                    }
+                    else
+                    {
+                        WriteVariableLength(writer, payload, column, encoding);
+                    }
                 }
-                else
+                finally
                 {
-                    WriteVariableLength(writer, payload, column, encoding);
+                    ArrayPool<byte>.Shared.Return(buffer);
                 }
 
                 break;
         }
     }
 
-    /// <summary>Pads a char or nchar value with spaces to the length of the column, as SQL Server stores it.</summary>
-    private static byte[] PadWithSpaces(byte[] payload, int length, TdsColumnType columnType)
+    /// <summary>
+    /// Pads a char or nchar value with spaces to the length of the column, as SQL Server stores it. The first
+    /// <paramref name="payloadLength"/> bytes of <paramref name="result"/> hold the value, and the length of
+    /// <paramref name="result"/> is the length of the column.
+    /// </summary>
+    private static void PadWithSpacesInPlace(Span<byte> result, int payloadLength, TdsColumnType columnType)
     {
-        var result = new byte[length];
-        payload.CopyTo(result, 0);
+        var padding = result[payloadLength..];
         if (columnType is TdsColumnType.NChar)
         {
-            // A UTF-16 space; the length of an nchar column is even
-            for (var i = payload.Length; i + 1 < result.Length; i += sizeof(char))
+            // A UTF-16 space; the length of an nchar column is even. The high byte of each space is zero.
+            padding.Clear();
+            for (var i = 0; i + 1 < padding.Length; i += sizeof(char))
             {
-                result[i] = (byte)' ';
+                padding[i] = (byte)' ';
             }
         }
         else
         {
-            result.AsSpan(payload.Length).Fill((byte)' ');
+            padding.Fill((byte)' ');
         }
-
-        return result;
     }
 
-    private static void WriteVariableLength(BinaryWriter writer, byte[] payload, TdsColumn column, ColumnEncoding encoding)
+    private static void WriteVariableLength(BinaryWriter writer, ReadOnlySpan<byte> payload, TdsColumn column, ColumnEncoding encoding)
     {
         if (payload.Length > encoding.DeclaredLength)
         {
@@ -1442,7 +1460,8 @@ internal static class TdsResponseSerializer
     /// </summary>
     private static UInt128 GetWireMagnitude(decimal value, byte scale)
     {
-        var valueBits = decimal.GetBits(value);
+        Span<int> valueBits = stackalloc int[4];
+        decimal.GetBits(value, valueBits);
         var valueScale = (byte)((valueBits[3] >> 16) & 0xFF);
 
         var magnitude = new UInt128((uint)valueBits[2], ((ulong)(uint)valueBits[1] << 32) | (uint)valueBits[0]);
@@ -1565,7 +1584,7 @@ internal static class TdsResponseSerializer
         };
     }
 
-    private static void WritePartiallyLengthPrefixed(BinaryWriter writer, byte[] payload, int payloadSizePerPacket)
+    private static void WritePartiallyLengthPrefixed(BinaryWriter writer, ReadOnlySpan<byte> payload, int payloadSizePerPacket)
     {
         writer.Write((ulong)payload.Length);
 
@@ -1586,7 +1605,7 @@ internal static class TdsResponseSerializer
             count = Math.Min(count, payload.Length - offset);
 
             writer.Write(count);
-            writer.Write(payload, offset, count);
+            writer.Write(payload.Slice(offset, count));
             offset += count;
         }
 

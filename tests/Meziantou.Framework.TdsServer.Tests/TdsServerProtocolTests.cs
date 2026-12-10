@@ -612,6 +612,162 @@ public sealed class TdsServerProtocolTests
     }
 
     [Theory]
+    [InlineData(TdsColumnType.NChar, 5, "é", new byte[] { 0x0A, 0x00, 0xE9, 0x00, 0x20, 0x00, 0x20, 0x00, 0x20, 0x00, 0x20, 0x00 })]
+    [InlineData(TdsColumnType.NChar, 2, "ab", new byte[] { 0x04, 0x00, 0x61, 0x00, 0x62, 0x00 })]
+    [InlineData(TdsColumnType.NChar, 2, "", new byte[] { 0x04, 0x00, 0x20, 0x00, 0x20, 0x00 })]
+    [InlineData(TdsColumnType.Char, 5, "ab", new byte[] { 0x05, 0x00, 0x61, 0x62, 0x20, 0x20, 0x20 })]
+    [InlineData(TdsColumnType.Char, 3, "é€", new byte[] { 0x03, 0x00, 0xE9, 0x80, 0x20 })]
+    [InlineData(TdsColumnType.Char, 1, "", new byte[] { 0x01, 0x00, 0x20 })]
+    public void ResponseSerializer_FixedLengthText_IsPaddedWithSpaces(TdsColumnType columnType, int maxLength, string value, byte[] expected)
+    {
+        var row = SerializeSingleValueRow(new TdsColumn("Value", columnType) { MaxLength = maxLength }, value);
+
+        Assert.Equal(expected, row);
+    }
+
+    [Fact]
+    public void ResponseSerializer_FixedLengthTextWithoutLength_IsPaddedToTheLongestValue()
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("NChar", TdsColumnType.NChar));
+        resultSet.Columns.Add(new TdsColumn("Char", TdsColumnType.Char));
+        resultSet.Rows.Add(["a", "abc"]);
+        resultSet.Rows.Add(["xyz", "b"]);
+
+        var rows = SerializeRows(resultSet);
+
+        Assert.Equal(
+            [
+                0xD1, 0x06, 0x00, 0x61, 0x00, 0x20, 0x00, 0x20, 0x00, 0x03, 0x00, 0x61, 0x62, 0x63,
+                0xD1, 0x06, 0x00, 0x78, 0x00, 0x79, 0x00, 0x7A, 0x00, 0x03, 0x00, 0x62, 0x20, 0x20,
+            ],
+            rows);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(4000)]
+    public void ResponseSerializer_NVarCharOf8000Bytes_HasAFixedLength(int? maxLength)
+    {
+        var value = CreateLongText(4000);
+
+        var row = SerializeSingleValueRow(new TdsColumn("Value", TdsColumnType.NVarChar) { MaxLength = maxLength }, value);
+
+        Assert.Equal([0x40, 0x1F, .. Encoding.Unicode.GetBytes(value)], row);
+    }
+
+    [Fact]
+    public void ResponseSerializer_NVarCharOver8000Bytes_IsPartiallyLengthPrefixed()
+    {
+        var value = CreateLongText(4001);
+
+        var row = SerializeSingleValueRow(new TdsColumn("Value", TdsColumnType.NVarChar), value);
+
+        Assert.Equal(8002, BinaryPrimitives.ReadInt64LittleEndian(row));
+        var position = sizeof(long);
+        var actual = new List<byte>();
+        while (BinaryPrimitives.ReadInt32LittleEndian(row.AsSpan(position)) is var chunkLength and not 0)
+        {
+            position += sizeof(int);
+            actual.AddRange(row.AsSpan(position, chunkLength));
+            position += chunkLength;
+        }
+
+        Assert.Equal(row.Length, position + sizeof(int));
+        Assert.Equal(Encoding.Unicode.GetBytes(value), actual);
+    }
+
+    [Theory]
+    [InlineData(TdsColumnType.NVarChar, 2, "abc")]
+    [InlineData(TdsColumnType.VarChar, 2, "abc")]
+    [InlineData(TdsColumnType.Char, 2, "abc")]
+    [InlineData(TdsColumnType.NChar, 1, "ab")]
+    public void ResponseSerializer_TextLongerThanMaxLength_Throws(TdsColumnType columnType, int maxLength, string value)
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => SerializeSingleValueRow(new TdsColumn("Value", columnType) { MaxLength = maxLength }, value));
+
+        Assert.Equal($"A value of the column 'Value' is longer than its maximum length ({maxLength}).", exception.Message);
+    }
+
+    [Fact]
+    public void ResponseSerializer_TextWithLoneSurrogate_IsReplaced()
+    {
+        // Not a theory: the test framework does not keep the lone surrogates of the arguments
+        Assert.Equal([0x06, 0x00, 0x61, 0x00, 0xFD, 0xFF, 0x62, 0x00], SerializeSingleValueRow(new TdsColumn("Value", TdsColumnType.NVarChar), "a\uD800b"));
+        Assert.Equal([0x04, 0x00, 0xFD, 0xFF, 0xFD, 0xFF], SerializeSingleValueRow(new TdsColumn("Value", TdsColumnType.NVarChar), "\uDC00\uD800"));
+        Assert.Equal([0x03, 0x00, 0x61, 0x3F, 0x62], SerializeSingleValueRow(new TdsColumn("Value", TdsColumnType.VarChar), "a\uD800b"));
+        Assert.Equal([0x03, 0x00, 0x3F, 0x3F, 0x3F], SerializeSingleValueRow(new TdsColumn("Value", TdsColumnType.VarChar), "😀\uDC00"));
+        Assert.Equal([0x04, 0x00, 0xFD, 0xFF, 0x20, 0x00], SerializeSingleValueRow(new TdsColumn("Value", TdsColumnType.NChar) { MaxLength = 2 }, "\uDC00"));
+        Assert.Equal([0x02, 0x00, 0x3F, 0x20], SerializeSingleValueRow(new TdsColumn("Value", TdsColumnType.Char) { MaxLength = 2 }, "\uD800"));
+    }
+
+    [Fact]
+    public void ResponseSerializer_Guid_IsWrittenInMixedEndianOrder()
+    {
+        var row = SerializeSingleValueRow(new TdsColumn("Value", TdsColumnType.Guid), new Guid("00112233-4455-6677-8899-aabbccddeeff"));
+
+        Assert.Equal([0x10, 0x33, 0x22, 0x11, 0x00, 0x55, 0x44, 0x77, 0x66, 0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF], row);
+    }
+
+    [Fact]
+    public void ResponseSerializer_Decimal_UsesTheLargestScaleOfTheValues()
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Value", TdsColumnType.Decimal));
+        resultSet.Rows.Add([1.5m]);
+        resultSet.Rows.Add([-2.250m]);
+        resultSet.Rows.Add([null]);
+        resultSet.Rows.Add([79228162514264337593543950335m]);
+
+        var response = SerializeResponse(resultSet);
+        var rows = SerializeRows(resultSet);
+
+        // COLMETADATA, the column count, the user type and the flags, then DECIMALN, its length, precision and scale
+        Assert.Equal([0x6A, 0x11, 0x26, 0x03], response.AsSpan(3 + 4 + 2, 4).ToArray());
+        Assert.Equal(
+            [
+                0xD1, 0x11, 0x01, 0xDC, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0xD1, 0x11, 0x00, 0xCA, 0x08, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0xD1, 0x00,
+                0xD1, 0x11, 0x01, 0x18, 0xFC, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xE7, 0x03, 0, 0,
+            ],
+            rows);
+    }
+
+    /// <summary>Serializes a result set with the latest protocol, and returns the response.</summary>
+    private static byte[] SerializeResponse(TdsResultSet resultSet)
+    {
+        var result = new TdsQueryResult();
+        result.ResultSets.Add(resultSet);
+        return TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket: 4088, new TdsClientProtocol(TdsClientProtocol.Tds74, IsJsonSupported: true));
+    }
+
+    /// <summary>Returns the ROW tokens of the response, between the column metadata and the DONE token.</summary>
+    private static byte[] SerializeRows(TdsResultSet resultSet)
+    {
+        var response = SerializeResponse(resultSet);
+
+        // The column metadata ends with the name of the last column, and the response ends with the DONE token: its
+        // token type, status, current command and row count
+        var lastColumnName = resultSet.Columns[^1].Name;
+        byte[] lastColumnNameBytes = [(byte)lastColumnName.Length, .. Encoding.Unicode.GetBytes(lastColumnName)];
+        var rowsStart = response.AsSpan().IndexOf(lastColumnNameBytes) + lastColumnNameBytes.Length;
+        Assert.Equal(0xD1, response[rowsStart]);
+        Assert.Equal(0xFD, response[^13]);
+        return response[rowsStart..^13];
+    }
+
+    /// <summary>Returns the bytes of the value in the single ROW token of a single-column result.</summary>
+    private static byte[] SerializeSingleValueRow(TdsColumn column, object? value)
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(column);
+        resultSet.Rows.Add([value]);
+
+        return SerializeRows(resultSet)[1..];
+    }
+
+    [Theory]
     [InlineData(512)]
     [InlineData(513)]
     [InlineData(1000)]

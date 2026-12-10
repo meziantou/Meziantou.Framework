@@ -46,6 +46,7 @@
     <Project Path="benchmarks/Meziantou.Framework.StronglyTypedId.Benchmarks/Meziantou.Framework.StronglyTypedId.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.SyntaxHighlighting.Benchmarks/Meziantou.Framework.SyntaxHighlighting.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.TaggedValues.Benchmarks/Meziantou.Framework.TaggedValues.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.TdsServer.Benchmarks/Meziantou.Framework.TdsServer.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.TextDiff.Benchmarks/Meziantou.Framework.TextDiff.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Threading.Benchmarks/Meziantou.Framework.Threading.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Toml.Benchmarks/Meziantou.Framework.Toml.Benchmarks.csproj" />

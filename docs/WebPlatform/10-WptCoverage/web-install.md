@@ -27,6 +27,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`navigator-install-bad-inputs.tentative.https.html`](https://wpt.fyi/results/web-install/navigator-install-bad-inputs.tentative.https.html) | Fail | 0 / 10 | C | NOT IMPLEMENTED | Web Install API |
 | [`navigator-install-defined.tentative.https.html`](https://wpt.fyi/results/web-install/navigator-install-defined.tentative.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Web Install API |
-| [`navigator-install-not-defined.tentative.http.html`](https://wpt.fyi/results/web-install/navigator-install-not-defined.tentative.http.html) | Pass | 2 / 2 | C F S |  |  |
+| [`navigator-install-not-defined.tentative.http.html`](https://wpt.fyi/results/web-install/navigator-install-not-defined.tentative.http.html) | Pass | 2 / 2 | CFS |  |  |
 | [`navigator-install-sandboxed-iframe.tentative.https.html`](https://wpt.fyi/results/web-install/navigator-install-sandboxed-iframe.tentative.https.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | Web Install API |
 | [`navigator-install-user-activation.tentative.https.html`](https://wpt.fyi/results/web-install/navigator-install-user-activation.tentative.https.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | Web Install API |

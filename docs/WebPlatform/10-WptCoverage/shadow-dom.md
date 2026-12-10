@@ -27,81 +27,81 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`Document-prototype-adoptNode.html`](https://wpt.fyi/results/shadow-dom/Document-prototype-adoptNode.html) | Pass | 2 / 2 | C F S |  |  |
-| [`Document-prototype-currentScript.html`](https://wpt.fyi/results/shadow-dom/Document-prototype-currentScript.html) | Pass | 8 / 8 | C F S |  |  |
-| [`Document-prototype-importNode.html`](https://wpt.fyi/results/shadow-dom/Document-prototype-importNode.html) | Pass | 2 / 2 | C F S |  |  |
+| [`Document-prototype-adoptNode.html`](https://wpt.fyi/results/shadow-dom/Document-prototype-adoptNode.html) | Pass | 2 / 2 | CFS |  |  |
+| [`Document-prototype-currentScript.html`](https://wpt.fyi/results/shadow-dom/Document-prototype-currentScript.html) | Pass | 8 / 8 | CFS |  |  |
+| [`Document-prototype-importNode.html`](https://wpt.fyi/results/shadow-dom/Document-prototype-importNode.html) | Pass | 2 / 2 | CFS |  |  |
 | [`DocumentOrShadowRoot-prototype-elementFromPoint.html`](https://wpt.fyi/results/shadow-dom/DocumentOrShadowRoot-prototype-elementFromPoint.html) | Pass | 41 / 41 | C |  |  |
-| [`Element-interface-attachShadow-custom-element.html`](https://wpt.fyi/results/shadow-dom/Element-interface-attachShadow-custom-element.html) | Pass | 6 / 6 | C F |  |  |
-| [`Element-interface-attachShadow.html`](https://wpt.fyi/results/shadow-dom/Element-interface-attachShadow.html) | Pass | 6 / 6 | C F S |  |  |
-| [`Element-interface-shadowRoot-attribute.html`](https://wpt.fyi/results/shadow-dom/Element-interface-shadowRoot-attribute.html) | Pass | 3 / 3 | C F S |  |  |
-| [`Extensions-to-Event-Interface.html`](https://wpt.fyi/results/shadow-dom/Extensions-to-Event-Interface.html) | Pass | 16 / 16 | C F S |  |  |
-| [`HTMLSlotElement-interface.html`](https://wpt.fyi/results/shadow-dom/HTMLSlotElement-interface.html) | Pass | 18 / 18 | C F S |  |  |
-| [`HighlightRegistry-highlightsFromPoint.html`](https://wpt.fyi/results/shadow-dom/HighlightRegistry-highlightsFromPoint.html) | Pass | 4 / 4 | C F S |  |  |
-| [`MouseEvent-prototype-offsetX-offsetY.html`](https://wpt.fyi/results/shadow-dom/MouseEvent-prototype-offsetX-offsetY.html) | Fail | 1 / 3 | C S | TEST BUG | the test expects `offsetX`/`offsetY` of an event targeted at an inline box (`<span id=target>`) relative to the padding edge of its containing block (21, 17: the Blink and WebKit behavior); CSSOM View defines them relative to the padding edge of the target (https://drafts.csswg.org/cssom-view/#dom-mouseevent-offsetx), which gives 6 and 7, as in Firefox (wpt.fyi: Firefox fails both subtests with the same "expected 21 but got 6") |
-| [`Node-prototype-cloneNode.html`](https://wpt.fyi/results/shadow-dom/Node-prototype-cloneNode.html) | Pass | 4 / 4 | C F S |  |  |
-| [`Range-prototype-insertNode.html`](https://wpt.fyi/results/shadow-dom/Range-prototype-insertNode.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ShadowRoot-interface.html`](https://wpt.fyi/results/shadow-dom/ShadowRoot-interface.html) | Pass | 12 / 12 | C F S |  |  |
-| [`Slottable-mixin.html`](https://wpt.fyi/results/shadow-dom/Slottable-mixin.html) | Pass | 4 / 4 | C F S |  |  |
-| [`assign-slottables-after-removing-shadow-tree-from-document.html`](https://wpt.fyi/results/shadow-dom/assign-slottables-after-removing-shadow-tree-from-document.html) | Pass | 1 / 1 | C F S |  |  |
-| [`attach-shadow-non-html-namespace.html`](https://wpt.fyi/results/shadow-dom/attach-shadow-non-html-namespace.html) | Pass | 304 / 304 | F S |  |  |
-| [`attachShadow-with-ShadowRoot.html`](https://wpt.fyi/results/shadow-dom/attachShadow-with-ShadowRoot.html) | Pass | 2 / 2 | C F S |  |  |
-| [`build-deep-detached-shadow-then-append-text.html`](https://wpt.fyi/results/shadow-dom/build-deep-detached-shadow-then-append-text.html) | Pass | 1 / 1 | C F S |  |  |
-| [`capturing-and-bubbling-event-listeners-across-shadow-trees.html`](https://wpt.fyi/results/shadow-dom/capturing-and-bubbling-event-listeners-across-shadow-trees.html) | Pass | 5 / 5 | C F S |  |  |
-| [`declarative/declarative-after-attachshadow.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-after-attachshadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`declarative/declarative-parser-interaction.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-parser-interaction.html) | Pass | 1 / 1 | C F S |  |  |
-| [`declarative/declarative-shadow-dom-attachment.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-attachment.html) | Pass | 654 / 654 | C F S |  |  |
-| [`declarative/declarative-shadow-dom-available-to-element-internals.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-available-to-element-internals.html) | Pass | 1 / 1 | C F S |  |  |
-| [`declarative/declarative-shadow-dom-basic.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-basic.html) | Pass | 22 / 22 | C F S |  |  |
-| [`declarative/declarative-shadow-dom-opt-in.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-opt-in.html) | Pass | 120 / 120 | F S |  |  |
-| [`declarative/declarative-shadow-dom-repeats-2.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-repeats-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`declarative/declarative-shadow-dom-repeats-slot-assignment.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-repeats-slot-assignment.html) | Pass | 2 / 2 | C F S |  |  |
-| [`declarative/declarative-shadow-dom-repeats.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-repeats.html) | Pass | 3 / 3 | C F S |  |  |
-| [`declarative/declarative-shadow-dom-serialization.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-serialization.html) | Pass | 2 / 2 | C F S |  |  |
-| [`declarative/declarative-shadow-dom-slot-assignment-serialization.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-slot-assignment-serialization.html) | Pass | 3 / 3 | C F S |  |  |
-| [`declarative/declarative-shadow-dom-slot-assignment.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-slot-assignment.html) | Pass | 8 / 8 | C F S |  |  |
-| [`declarative/declarative-shadow-dom-write-to-iframe.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-write-to-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`declarative/declarative-with-disabled-shadow.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-with-disabled-shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`declarative/gethtml-ordering.html`](https://wpt.fyi/results/shadow-dom/declarative/gethtml-ordering.html) | Pass | 3 / 3 | C F S |  |  |
-| [`declarative/gethtml.html`](https://wpt.fyi/results/shadow-dom/declarative/gethtml.html) | Pass | 6,908 / 6,908 | C F S |  |  |
-| [`declarative/innerhtml-before-closing-tag.html`](https://wpt.fyi/results/shadow-dom/declarative/innerhtml-before-closing-tag.html) | Pass | 1 / 1 | C F S |  |  |
-| [`declarative/innerhtml-on-ordinary-template.html`](https://wpt.fyi/results/shadow-dom/declarative/innerhtml-on-ordinary-template.html) | Pass | 1 / 1 | C F S |  |  |
-| [`declarative/move-template-before-closing-tag.html`](https://wpt.fyi/results/shadow-dom/declarative/move-template-before-closing-tag.html) | Pass | 3 / 3 | C F S |  |  |
-| [`declarative/script-access.html`](https://wpt.fyi/results/shadow-dom/declarative/script-access.html) | Pass | 2 / 2 | C F S |  |  |
+| [`Element-interface-attachShadow-custom-element.html`](https://wpt.fyi/results/shadow-dom/Element-interface-attachShadow-custom-element.html) | Pass | 6 / 6 | CF |  |  |
+| [`Element-interface-attachShadow.html`](https://wpt.fyi/results/shadow-dom/Element-interface-attachShadow.html) | Pass | 6 / 6 | CFS |  |  |
+| [`Element-interface-shadowRoot-attribute.html`](https://wpt.fyi/results/shadow-dom/Element-interface-shadowRoot-attribute.html) | Pass | 3 / 3 | CFS |  |  |
+| [`Extensions-to-Event-Interface.html`](https://wpt.fyi/results/shadow-dom/Extensions-to-Event-Interface.html) | Pass | 16 / 16 | CFS |  |  |
+| [`HTMLSlotElement-interface.html`](https://wpt.fyi/results/shadow-dom/HTMLSlotElement-interface.html) | Pass | 18 / 18 | CFS |  |  |
+| [`HighlightRegistry-highlightsFromPoint.html`](https://wpt.fyi/results/shadow-dom/HighlightRegistry-highlightsFromPoint.html) | Pass | 4 / 4 | CFS |  |  |
+| [`MouseEvent-prototype-offsetX-offsetY.html`](https://wpt.fyi/results/shadow-dom/MouseEvent-prototype-offsetX-offsetY.html) | Fail | 1 / 3 | CS | TEST BUG | the test expects `offsetX`/`offsetY` of an event targeted at an inline box (`<span id=target>`) relative to the padding edge of its containing block (21, 17: the Blink and WebKit behavior); CSSOM View defines them relative to the padding edge of the target (https://drafts.csswg.org/cssom-view/#dom-mouseevent-offsetx), which gives 6 and 7, as in Firefox (wpt.fyi: Firefox fails both subtests with the same "expected 21 but got 6") |
+| [`Node-prototype-cloneNode.html`](https://wpt.fyi/results/shadow-dom/Node-prototype-cloneNode.html) | Pass | 4 / 4 | CFS |  |  |
+| [`Range-prototype-insertNode.html`](https://wpt.fyi/results/shadow-dom/Range-prototype-insertNode.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ShadowRoot-interface.html`](https://wpt.fyi/results/shadow-dom/ShadowRoot-interface.html) | Pass | 12 / 12 | CFS |  |  |
+| [`Slottable-mixin.html`](https://wpt.fyi/results/shadow-dom/Slottable-mixin.html) | Pass | 4 / 4 | CFS |  |  |
+| [`assign-slottables-after-removing-shadow-tree-from-document.html`](https://wpt.fyi/results/shadow-dom/assign-slottables-after-removing-shadow-tree-from-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`attach-shadow-non-html-namespace.html`](https://wpt.fyi/results/shadow-dom/attach-shadow-non-html-namespace.html) | Pass | 304 / 304 | FS |  |  |
+| [`attachShadow-with-ShadowRoot.html`](https://wpt.fyi/results/shadow-dom/attachShadow-with-ShadowRoot.html) | Pass | 2 / 2 | CFS |  |  |
+| [`build-deep-detached-shadow-then-append-text.html`](https://wpt.fyi/results/shadow-dom/build-deep-detached-shadow-then-append-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`capturing-and-bubbling-event-listeners-across-shadow-trees.html`](https://wpt.fyi/results/shadow-dom/capturing-and-bubbling-event-listeners-across-shadow-trees.html) | Pass | 5 / 5 | CFS |  |  |
+| [`declarative/declarative-after-attachshadow.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-after-attachshadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`declarative/declarative-parser-interaction.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-parser-interaction.html) | Pass | 1 / 1 | CFS |  |  |
+| [`declarative/declarative-shadow-dom-attachment.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-attachment.html) | Pass | 654 / 654 | CFS |  |  |
+| [`declarative/declarative-shadow-dom-available-to-element-internals.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-available-to-element-internals.html) | Pass | 1 / 1 | CFS |  |  |
+| [`declarative/declarative-shadow-dom-basic.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-basic.html) | Pass | 22 / 22 | CFS |  |  |
+| [`declarative/declarative-shadow-dom-opt-in.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-opt-in.html) | Pass | 120 / 120 | FS |  |  |
+| [`declarative/declarative-shadow-dom-repeats-2.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-repeats-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`declarative/declarative-shadow-dom-repeats-slot-assignment.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-repeats-slot-assignment.html) | Pass | 2 / 2 | CFS |  |  |
+| [`declarative/declarative-shadow-dom-repeats.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-repeats.html) | Pass | 3 / 3 | CFS |  |  |
+| [`declarative/declarative-shadow-dom-serialization.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-serialization.html) | Pass | 2 / 2 | CFS |  |  |
+| [`declarative/declarative-shadow-dom-slot-assignment-serialization.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-slot-assignment-serialization.html) | Pass | 3 / 3 | CFS |  |  |
+| [`declarative/declarative-shadow-dom-slot-assignment.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-slot-assignment.html) | Pass | 8 / 8 | CFS |  |  |
+| [`declarative/declarative-shadow-dom-write-to-iframe.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-shadow-dom-write-to-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`declarative/declarative-with-disabled-shadow.html`](https://wpt.fyi/results/shadow-dom/declarative/declarative-with-disabled-shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`declarative/gethtml-ordering.html`](https://wpt.fyi/results/shadow-dom/declarative/gethtml-ordering.html) | Pass | 3 / 3 | CFS |  |  |
+| [`declarative/gethtml.html`](https://wpt.fyi/results/shadow-dom/declarative/gethtml.html) | Pass | 6,908 / 6,908 | CFS |  |  |
+| [`declarative/innerhtml-before-closing-tag.html`](https://wpt.fyi/results/shadow-dom/declarative/innerhtml-before-closing-tag.html) | Pass | 1 / 1 | CFS |  |  |
+| [`declarative/innerhtml-on-ordinary-template.html`](https://wpt.fyi/results/shadow-dom/declarative/innerhtml-on-ordinary-template.html) | Pass | 1 / 1 | CFS |  |  |
+| [`declarative/move-template-before-closing-tag.html`](https://wpt.fyi/results/shadow-dom/declarative/move-template-before-closing-tag.html) | Pass | 3 / 3 | CFS |  |  |
+| [`declarative/script-access.html`](https://wpt.fyi/results/shadow-dom/declarative/script-access.html) | Pass | 2 / 2 | CFS |  |  |
 | [`dragenter-related-target.html`](https://wpt.fyi/results/shadow-dom/dragenter-related-target.html) | Pass | 1 / 1 | C |  |  |
 | [`dragleave-related-target.html`](https://wpt.fyi/results/shadow-dom/dragleave-related-target.html) | Pass | 1 / 1 | C |  |  |
-| [`event-composed-path-after-dom-mutation.html`](https://wpt.fyi/results/shadow-dom/event-composed-path-after-dom-mutation.html) | Pass | 2 / 2 | C F S |  |  |
-| [`event-composed-path-with-related-target.html`](https://wpt.fyi/results/shadow-dom/event-composed-path-with-related-target.html) | Pass | 13 / 13 | C F S |  |  |
-| [`event-composed-path.html`](https://wpt.fyi/results/shadow-dom/event-composed-path.html) | Pass | 11 / 11 | C F S |  |  |
-| [`event-composed.html`](https://wpt.fyi/results/shadow-dom/event-composed.html) | Pass | 9 / 9 | C F S |  |  |
-| [`event-inside-shadow-tree.html`](https://wpt.fyi/results/shadow-dom/event-inside-shadow-tree.html) | Pass | 12 / 12 | C F S |  |  |
-| [`event-inside-slotted-node.html`](https://wpt.fyi/results/shadow-dom/event-inside-slotted-node.html) | Pass | 20 / 20 | C F S |  |  |
-| [`event-post-dispatch-listenerless.html`](https://wpt.fyi/results/shadow-dom/event-post-dispatch-listenerless.html) | Pass | 3 / 3 | C F |  |  |
-| [`event-post-dispatch-no-listeners.html`](https://wpt.fyi/results/shadow-dom/event-post-dispatch-no-listeners.html) | Pass | 5 / 5 | C F S |  |  |
-| [`event-post-dispatch.html`](https://wpt.fyi/results/shadow-dom/event-post-dispatch.html) | Pass | 16 / 16 | C F S |  |  |
-| [`event-with-related-target.html`](https://wpt.fyi/results/shadow-dom/event-with-related-target.html) | Pass | 18 / 18 | C F S |  |  |
-| [`execcommand-insertList-in-shadow.html`](https://wpt.fyi/results/shadow-dom/execcommand-insertList-in-shadow.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | the editing commands on a selection in a shadow tree: the drag selects the list of the shadow tree (`getComposedRanges()` returns its range), but the selection has no range in the document tree (`rangeCount` is 0), so there is no active range: `execCommand("insertUnorderedList")` is not enabled and the list is not removed (passes in Chrome and Firefox) |
-| [`focus-navigation/delegatesFocus-highlight-sibling.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/delegatesFocus-highlight-sibling.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-navigation-slot-fallback-default-tabindex.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-fallback-default-tabindex.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-navigation-slot-fallback.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-fallback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-navigation-slot-nested-2levels.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-nested-2levels.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-navigation-slot-nested-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-nested-delegatesFocus.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-navigation-slot-nested-fallback.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-nested-fallback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-navigation-slot-nested.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-nested.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-navigation-slot-shadow-in-fallback.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-shadow-in-fallback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-navigation-slot-shadow-in-slot.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-shadow-in-slot.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-navigation-slot-with-tabindex.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-with-tabindex.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-navigation-slots-in-slot.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slots-in-slot.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-navigation-slots.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slots.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-navigation-web-component-radio.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-web-component-radio.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-navigation-with-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-with-delegatesFocus.html) | Pass | 16 / 16 | C F S |  |  |
-| [`focus-navigation/focus-navigation.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-negative-tabindex-at-end-of-shadow-tree.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-negative-tabindex-at-end-of-shadow-tree.html) | Pass | 2 / 2 | C F |  |  |
-| [`focus-navigation/focus-nested-slots.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-nested-slots.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-nested-unassignable-slots.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-nested-unassignable-slots.html) | Pass | 7 / 7 | C F S |  |  |
-| [`focus-navigation/focus-reverse-unassignable-slot.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-reverse-unassignable-slot.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-reverse-unassigned-slot.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-reverse-unassigned-slot.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-unassignable-slot.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-unassignable-slot.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus-navigation/focus-with-negative-index.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-with-negative-index.html) | Pass | 2 / 2 | C S |  |  |
+| [`event-composed-path-after-dom-mutation.html`](https://wpt.fyi/results/shadow-dom/event-composed-path-after-dom-mutation.html) | Pass | 2 / 2 | CFS |  |  |
+| [`event-composed-path-with-related-target.html`](https://wpt.fyi/results/shadow-dom/event-composed-path-with-related-target.html) | Pass | 13 / 13 | CFS |  |  |
+| [`event-composed-path.html`](https://wpt.fyi/results/shadow-dom/event-composed-path.html) | Pass | 11 / 11 | CFS |  |  |
+| [`event-composed.html`](https://wpt.fyi/results/shadow-dom/event-composed.html) | Pass | 9 / 9 | CFS |  |  |
+| [`event-inside-shadow-tree.html`](https://wpt.fyi/results/shadow-dom/event-inside-shadow-tree.html) | Pass | 12 / 12 | CFS |  |  |
+| [`event-inside-slotted-node.html`](https://wpt.fyi/results/shadow-dom/event-inside-slotted-node.html) | Pass | 20 / 20 | CFS |  |  |
+| [`event-post-dispatch-listenerless.html`](https://wpt.fyi/results/shadow-dom/event-post-dispatch-listenerless.html) | Pass | 3 / 3 | CF |  |  |
+| [`event-post-dispatch-no-listeners.html`](https://wpt.fyi/results/shadow-dom/event-post-dispatch-no-listeners.html) | Pass | 5 / 5 | CFS |  |  |
+| [`event-post-dispatch.html`](https://wpt.fyi/results/shadow-dom/event-post-dispatch.html) | Pass | 16 / 16 | CFS |  |  |
+| [`event-with-related-target.html`](https://wpt.fyi/results/shadow-dom/event-with-related-target.html) | Pass | 18 / 18 | CFS |  |  |
+| [`execcommand-insertList-in-shadow.html`](https://wpt.fyi/results/shadow-dom/execcommand-insertList-in-shadow.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the editing commands on a selection in a shadow tree: the drag selects the list of the shadow tree (`getComposedRanges()` returns its range), but the selection has no range in the document tree (`rangeCount` is 0), so there is no active range: `execCommand("insertUnorderedList")` is not enabled and the list is not removed (passes in Chrome and Firefox) |
+| [`focus-navigation/delegatesFocus-highlight-sibling.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/delegatesFocus-highlight-sibling.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-navigation-slot-fallback-default-tabindex.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-fallback-default-tabindex.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-navigation-slot-fallback.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-fallback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-navigation-slot-nested-2levels.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-nested-2levels.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-navigation-slot-nested-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-nested-delegatesFocus.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-navigation-slot-nested-fallback.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-nested-fallback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-navigation-slot-nested.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-nested.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-navigation-slot-shadow-in-fallback.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-shadow-in-fallback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-navigation-slot-shadow-in-slot.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-shadow-in-slot.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-navigation-slot-with-tabindex.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-with-tabindex.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-navigation-slots-in-slot.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slots-in-slot.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-navigation-slots.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slots.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-navigation-web-component-radio.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-web-component-radio.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-navigation-with-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-with-delegatesFocus.html) | Pass | 16 / 16 | CFS |  |  |
+| [`focus-navigation/focus-navigation.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-negative-tabindex-at-end-of-shadow-tree.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-negative-tabindex-at-end-of-shadow-tree.html) | Pass | 2 / 2 | CF |  |  |
+| [`focus-navigation/focus-nested-slots.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-nested-slots.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-nested-unassignable-slots.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-nested-unassignable-slots.html) | Pass | 7 / 7 | CFS |  |  |
+| [`focus-navigation/focus-reverse-unassignable-slot.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-reverse-unassignable-slot.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-reverse-unassigned-slot.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-reverse-unassigned-slot.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-unassignable-slot.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-unassignable-slot.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-navigation/focus-with-negative-index.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-with-negative-index.html) | Pass | 2 / 2 | CS |  |  |
 | [`focus-navigation/reading-flow/carousel-grid-order.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/carousel-grid-order.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | keyboard-focusable scroll containers: the test focuses a scroll container without `tabindex` (in Chromium, a scroll container that overflows and has no focusable descendant is a tab stop); the `grid-order` reading flow of its items is implemented |
 | [`focus-navigation/reading-flow/flex-flow.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/flex-flow.html) | Pass | 4 / 4 | C |  |  |
 | [`focus-navigation/reading-flow/flex-visual-fragmentation.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/flex-visual-fragmentation.html) | Pass | 3 / 3 | C |  |  |
@@ -111,12 +111,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`focus-navigation/reading-flow/grid-columns-fragmentation.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-columns-fragmentation.html) | Pass | 1 / 1 | C |  |  |
 | [`focus-navigation/reading-flow/grid-columns.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-columns.html) | Pass | 1 / 1 | C |  |  |
 | [`focus-navigation/reading-flow/grid-lanes-column-reading-flow-001.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-column-reading-flow-001.html) | Pass | 3 / 3 | C |  |  |
-| [`focus-navigation/reading-flow/grid-lanes-column-reading-flow-002.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-column-reading-flow-002.html) | Pass | 1 / 1 | C F |  |  |
+| [`focus-navigation/reading-flow/grid-lanes-column-reading-flow-002.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-column-reading-flow-002.html) | Pass | 1 / 1 | CF |  |  |
 | [`focus-navigation/reading-flow/grid-lanes-column-reading-flow-003.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-column-reading-flow-003.html) | Pass | 1 / 1 | C |  |  |
 | [`focus-navigation/reading-flow/grid-lanes-column-reading-flow-004.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-column-reading-flow-004.html) | Pass | 1 / 1 | C |  |  |
 | [`focus-navigation/reading-flow/grid-lanes-column-reading-flow-006.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-column-reading-flow-006.html) | Pass | 1 / 1 | C |  |  |
 | [`focus-navigation/reading-flow/grid-lanes-column-reading-flow-008.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-column-reading-flow-008.html) | Pass | 2 / 2 | C |  |  |
-| [`focus-navigation/reading-flow/grid-lanes-column-reading-flow-012.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-column-reading-flow-012.html) | Pass | 1 / 1 | C F |  |  |
+| [`focus-navigation/reading-flow/grid-lanes-column-reading-flow-012.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-column-reading-flow-012.html) | Pass | 1 / 1 | CF |  |  |
 | [`focus-navigation/reading-flow/grid-lanes-column-reading-flow-013.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-column-reading-flow-013.html) | Pass | 1 / 1 | C |  |  |
 | [`focus-navigation/reading-flow/grid-lanes-row-reading-flow-002.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-row-reading-flow-002.html) | Pass | 2 / 2 | C |  |  |
 | [`focus-navigation/reading-flow/grid-lanes-row-reading-flow-003.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-row-reading-flow-003.html) | Pass | 1 / 1 | C |  |  |
@@ -132,140 +132,140 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`focus-navigation/reading-flow/grid-order-with-slots.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-order-with-slots.html) | Pass | 7 / 7 | C |  |  |
 | [`focus-navigation/reading-flow/grid-order.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-order.html) | Pass | 4 / 4 | C |  |  |
 | [`focus-navigation/reading-flow/grid-rows.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-rows.html) | Pass | 1 / 1 | C |  |  |
-| [`focus-navigation/reading-flow/normal.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/normal.html) | Pass | 2 / 2 | C F S |  |  |
+| [`focus-navigation/reading-flow/normal.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/normal.html) | Pass | 2 / 2 | CFS |  |  |
 | [`focus-navigation/reading-flow/simplified-layout.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/simplified-layout.html) | Pass | 1 / 1 | C |  |  |
-| [`focus-navigation/reading-flow/source-order-invalid.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/source-order-invalid.html) | Pass | 1 / 1 | C F |  |  |
+| [`focus-navigation/reading-flow/source-order-invalid.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/source-order-invalid.html) | Pass | 1 / 1 | CF |  |  |
 | [`focus-navigation/reading-flow/source-order-valid.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/source-order-valid.html) | Pass | 5 / 5 | C |  |  |
-| [`focus-within-shadow.html`](https://wpt.fyi/results/shadow-dom/focus-within-shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/DocumentOrShadowRoot-activeElement.html`](https://wpt.fyi/results/shadow-dom/focus/DocumentOrShadowRoot-activeElement.html) | Pass | 6 / 6 | C F S |  |  |
-| [`focus/ShadowRoot-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/ShadowRoot-delegatesFocus.html) | Pass | 3 / 3 | C F S |  |  |
-| [`focus/blur-on-shadow-host-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/blur-on-shadow-host-delegatesFocus.html) | Pass | 2 / 2 | C F S |  |  |
-| [`focus/click-focus-delegatesFocus-click.html`](https://wpt.fyi/results/shadow-dom/focus/click-focus-delegatesFocus-click.html) | Pass | 6 / 6 | C F S |  |  |
-| [`focus/click-focus-delegatesFocus-tabindex-varies.html`](https://wpt.fyi/results/shadow-dom/focus/click-focus-delegatesFocus-tabindex-varies.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/click-focus-delegatesFocus-tabindex-zero.html`](https://wpt.fyi/results/shadow-dom/focus/click-focus-delegatesFocus-tabindex-zero.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/click-focus-slot-ancestor.html`](https://wpt.fyi/results/shadow-dom/focus/click-focus-slot-ancestor.html) | Pass | 3 / 3 | C S |  |  |
-| [`focus/delegatesFocus-tabindex-change.html`](https://wpt.fyi/results/shadow-dom/focus/delegatesFocus-tabindex-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-autofocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-autofocus.html) | Pass | 5 / 5 | C F S |  |  |
-| [`focus/focus-click-on-shadow-host.html`](https://wpt.fyi/results/shadow-dom/focus/focus-click-on-shadow-host.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-delegatesFocus-display-contents.html`](https://wpt.fyi/results/shadow-dom/focus/focus-delegatesFocus-display-contents.html) | Pass | 4 / 4 | C F |  |  |
-| [`focus/focus-method-delegatesFocus-nested-browsing-context.html`](https://wpt.fyi/results/shadow-dom/focus/focus-method-delegatesFocus-nested-browsing-context.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-method-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-method-delegatesFocus.html) | Pass | 15 / 15 | C F S |  |  |
-| [`focus/focus-method-with-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-method-with-delegatesFocus.html) | Pass | 8 / 8 | C F S |  |  |
-| [`focus/focus-preserved-on-slot-reorder.html`](https://wpt.fyi/results/shadow-dom/focus/focus-preserved-on-slot-reorder.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-pseudo-matches-on-shadow-host.html`](https://wpt.fyi/results/shadow-dom/focus/focus-pseudo-matches-on-shadow-host.html) | Pass | 20 / 20 | C F S |  |  |
-| [`focus/focus-scroll-under-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-scroll-under-delegatesFocus.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-selector-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-selector-delegatesFocus.html) | Pass | 12 / 12 | C F S |  |  |
-| [`focus/focus-shadowhost-display-none.html`](https://wpt.fyi/results/shadow-dom/focus/focus-shadowhost-display-none.html) | Pass | 2 / 2 | C F S |  |  |
-| [`focus/focus-slot-box-generated-tabindex-0.html`](https://wpt.fyi/results/shadow-dom/focus/focus-slot-box-generated-tabindex-0.html) | Pass | 1 / 1 | F S |  |  |
-| [`focus/focus-tab-on-shadow-host.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tab-on-shadow-host.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-tabindex-order-shadow-negative-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-negative-delegatesFocus.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-tabindex-order-shadow-negative.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-negative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-tabindex-order-shadow-slot-one.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-slot-one.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-tabindex-order-shadow-varying-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-varying-delegatesFocus.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-tabindex-order-shadow-varying-tabindex-2.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-varying-tabindex-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-tabindex-order-shadow-varying-tabindex-3.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-varying-tabindex-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-tabindex-order-shadow-varying-tabindex.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-varying-tabindex.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-tabindex-order-shadow-zero-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-zero-delegatesFocus.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-tabindex-order-shadow-zero-host-negative.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-zero-host-negative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-tabindex-order-shadow-zero-host-not-set-scrollable.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-zero-host-not-set-scrollable.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-tabindex-order-shadow-zero-host-not-set.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-zero-host-not-set.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-tabindex-order-shadow-zero-host-one.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-zero-host-one.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-tabindex-order-shadow-zero-host-scrollable.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-zero-host-scrollable.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-tabindex-order-shadow-zero.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-zero.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/text-selection-with-delegatesFocus-on-slotted-content.html`](https://wpt.fyi/results/shadow-dom/focus/text-selection-with-delegatesFocus-on-slotted-content.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/text-selection-with-delegatesFocus-text-control.html`](https://wpt.fyi/results/shadow-dom/focus/text-selection-with-delegatesFocus-text-control.html) | Pass | 1 / 1 | C F |  |  |
-| [`focus/text-selection-with-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/text-selection-with-delegatesFocus.html) | Pass | 2 / 2 | C F S |  |  |
-| [`form-control-form-attribute.html`](https://wpt.fyi/results/shadow-dom/form-control-form-attribute.html) | Pass | 3 / 3 | C F S |  |  |
-| [`getElementById-dynamic-001.html`](https://wpt.fyi/results/shadow-dom/getElementById-dynamic-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`getElementById-dynamic-002.html`](https://wpt.fyi/results/shadow-dom/getElementById-dynamic-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`historical.html`](https://wpt.fyi/results/shadow-dom/historical.html) | Pass | 5 / 5 | C F S |  |  |
-| [`host-with-namespace.xhtml`](https://wpt.fyi/results/shadow-dom/host-with-namespace.xhtml) | Pass | 2 / 2 | C F S |  |  |
-| [`imperative-slot-api-cross-shadow-root.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api-cross-shadow-root.html) | Fail | 1 / 2 | C F | TEST BUG | the test expects a `slotchange` at a slot whose assigned nodes do not change: `slotB.assign(nodeN)` with a node that is not a child of the host of `slotB` ("slotB slotchange should fire because it gained its assigned node (even if not rendered)"); the DOM Standard only signals a slot change when the assigned nodes of the slot change (https://dom.spec.whatwg.org/#assign-slotables), as Safari does (wpt.fyi: Safari fails this subtest with the same assertion, "expected 1 but got 0"; Chrome and Firefox fire the event). The `slotchange` at the previous slot of the node, in the other shadow tree, is fired |
-| [`imperative-slot-api-disconnected.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api-disconnected.html) | Pass | 1 / 1 | C F S |  |  |
-| [`imperative-slot-api-slotchange.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api-slotchange.html) | Pass | 13 / 13 | C F S |  |  |
-| [`imperative-slot-api.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api.html) | Pass | 16 / 16 | C F S |  |  |
-| [`imperative-slot-fallback-clear.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-fallback-clear.html) | Pass | 2 / 2 | C F S |  |  |
-| [`imperative-slot-initial-fallback.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-initial-fallback.html) | Pass | 2 / 2 | C F S |  |  |
-| [`imperative-slot-removed-slot-focused-host-removal.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-removed-slot-focused-host-removal.html) | Pass | 4 / 4 | C F S |  |  |
-| [`innerHTML-setter.xhtml`](https://wpt.fyi/results/shadow-dom/innerHTML-setter.xhtml) | Pass | 4 / 4 | C F S |  |  |
-| [`input-element-list.html`](https://wpt.fyi/results/shadow-dom/input-element-list.html) | Pass | 2 / 2 | C F S |  |  |
-| [`input-type-radio.html`](https://wpt.fyi/results/shadow-dom/input-type-radio.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inserting-fragment-under-shadow-host.html`](https://wpt.fyi/results/shadow-dom/inserting-fragment-under-shadow-host.html) | Pass | 1 / 1 | C F S |  |  |
-| [`leaktests/get-elements.html`](https://wpt.fyi/results/shadow-dom/leaktests/get-elements.html) | Pass | 5 / 5 | C F S |  |  |
-| [`leaktests/html-collection.html`](https://wpt.fyi/results/shadow-dom/leaktests/html-collection.html) | Pass | 9 / 9 | C F S |  |  |
-| [`leaktests/selection.html`](https://wpt.fyi/results/shadow-dom/leaktests/selection.html) | Fail | 0 / 1 | C S | TEST BUG | the press puts the caret in the text of the closed shadow tree (`getComposedRanges()` returns it) and `getSelection().anchorNode` is null, as the Selection API specifies for an anchor that is not in the document tree; the test expects the parent of the shadow host, the node that Chrome and Safari rescope the selection to (it fails in Firefox too) |
-| [`leaktests/window-frames.html`](https://wpt.fyi/results/shadow-dom/leaktests/window-frames.html) | Pass | 1 / 1 | C F S |  |  |
-| [`manual-slot-assignment-with-details.html`](https://wpt.fyi/results/shadow-dom/manual-slot-assignment-with-details.html) | Pass | 1 / 1 | C F S |  |  |
-| [`offsetParent-across-shadow-boundaries.html`](https://wpt.fyi/results/shadow-dom/offsetParent-across-shadow-boundaries.html) | Pass | 22 / 22 | C F S |  |  |
-| [`offsetTop-offsetLeft-across-shadow-boundaries.html`](https://wpt.fyi/results/shadow-dom/offsetTop-offsetLeft-across-shadow-boundaries.html) | Pass | 3 / 3 | C F S |  |  |
-| [`pointer-event-retargeting-leak.https.html`](https://wpt.fyi/results/shadow-dom/pointer-event-retargeting-leak.https.html) | Pass | 8 / 8 | C F |  |  |
-| [`scroll-restore-shadow.html`](https://wpt.fyi/results/shadow-dom/scroll-restore-shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-to-the-fragment-in-shadow-tree.html`](https://wpt.fyi/results/shadow-dom/scroll-to-the-fragment-in-shadow-tree.html) | Pass | 10 / 10 | C F S |  |  |
-| [`shadow-root-clonable.html`](https://wpt.fyi/results/shadow-dom/shadow-root-clonable.html) | Pass | 6 / 6 | C F S |  |  |
-| [`slot-assignment-node-moved-by-script-during-insertion.html`](https://wpt.fyi/results/shadow-dom/slot-assignment-node-moved-by-script-during-insertion.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-moved-across-documents-style-recalc.html`](https://wpt.fyi/results/shadow-dom/slot-moved-across-documents-style-recalc.html) | Pass | 3 / 3 | C F S |  |  |
-| [`slot-reconciliation-at-node-removal.html`](https://wpt.fyi/results/shadow-dom/slot-reconciliation-at-node-removal.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slotchange-customelements.html`](https://wpt.fyi/results/shadow-dom/slotchange-customelements.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slotchange-event.html`](https://wpt.fyi/results/shadow-dom/slotchange-event.html) | Pass | 32 / 32 | C F S |  |  |
-| [`slotchange.html`](https://wpt.fyi/results/shadow-dom/slotchange.html) | Pass | 17 / 17 | C F S |  |  |
-| [`slots-fallback-in-document.html`](https://wpt.fyi/results/shadow-dom/slots-fallback-in-document.html) | Pass | 2 / 2 | C F S |  |  |
-| [`slots-fallback.html`](https://wpt.fyi/results/shadow-dom/slots-fallback.html) | Pass | 13 / 13 | C F S |  |  |
-| [`slots-outside-shadow-dom.html`](https://wpt.fyi/results/shadow-dom/slots-outside-shadow-dom.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slots.html`](https://wpt.fyi/results/shadow-dom/slots.html) | Pass | 26 / 26 | C F S |  |  |
-| [`touch-event-retargeting-leak.html`](https://wpt.fyi/results/shadow-dom/touch-event-retargeting-leak.html) | Pass | 2 / 2 | C F S |  |  |
-| [`untriaged/elements-and-dom-objects/extensions-to-element-interface/attributes/test-006.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/extensions-to-element-interface/attributes/test-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/elements-and-dom-objects/extensions-to-element-interface/methods/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/extensions-to-element-interface/methods/test-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/elements-and-dom-objects/extensions-to-element-interface/methods/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/extensions-to-element-interface/methods/test-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/activeElement-confirm-return-null.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/activeElement-confirm-return-null.html) | Pass | 3 / 3 | C F S |  |  |
-| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-007.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-009.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-010.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-010.html) | Pass | 2 / 2 | C F S |  |  |
-| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-011.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-011.html) | Pass | 2 / 2 | C F S |  |  |
-| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-012.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-013.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-001.html) | Pass | 2 / 2 | C F S |  |  |
+| [`focus-within-shadow.html`](https://wpt.fyi/results/shadow-dom/focus-within-shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/DocumentOrShadowRoot-activeElement.html`](https://wpt.fyi/results/shadow-dom/focus/DocumentOrShadowRoot-activeElement.html) | Pass | 6 / 6 | CFS |  |  |
+| [`focus/ShadowRoot-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/ShadowRoot-delegatesFocus.html) | Pass | 3 / 3 | CFS |  |  |
+| [`focus/blur-on-shadow-host-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/blur-on-shadow-host-delegatesFocus.html) | Pass | 2 / 2 | CFS |  |  |
+| [`focus/click-focus-delegatesFocus-click.html`](https://wpt.fyi/results/shadow-dom/focus/click-focus-delegatesFocus-click.html) | Pass | 6 / 6 | CFS |  |  |
+| [`focus/click-focus-delegatesFocus-tabindex-varies.html`](https://wpt.fyi/results/shadow-dom/focus/click-focus-delegatesFocus-tabindex-varies.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/click-focus-delegatesFocus-tabindex-zero.html`](https://wpt.fyi/results/shadow-dom/focus/click-focus-delegatesFocus-tabindex-zero.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/click-focus-slot-ancestor.html`](https://wpt.fyi/results/shadow-dom/focus/click-focus-slot-ancestor.html) | Pass | 3 / 3 | CS |  |  |
+| [`focus/delegatesFocus-tabindex-change.html`](https://wpt.fyi/results/shadow-dom/focus/delegatesFocus-tabindex-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-autofocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-autofocus.html) | Pass | 5 / 5 | CFS |  |  |
+| [`focus/focus-click-on-shadow-host.html`](https://wpt.fyi/results/shadow-dom/focus/focus-click-on-shadow-host.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-delegatesFocus-display-contents.html`](https://wpt.fyi/results/shadow-dom/focus/focus-delegatesFocus-display-contents.html) | Pass | 4 / 4 | CF |  |  |
+| [`focus/focus-method-delegatesFocus-nested-browsing-context.html`](https://wpt.fyi/results/shadow-dom/focus/focus-method-delegatesFocus-nested-browsing-context.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-method-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-method-delegatesFocus.html) | Pass | 15 / 15 | CFS |  |  |
+| [`focus/focus-method-with-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-method-with-delegatesFocus.html) | Pass | 8 / 8 | CFS |  |  |
+| [`focus/focus-preserved-on-slot-reorder.html`](https://wpt.fyi/results/shadow-dom/focus/focus-preserved-on-slot-reorder.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-pseudo-matches-on-shadow-host.html`](https://wpt.fyi/results/shadow-dom/focus/focus-pseudo-matches-on-shadow-host.html) | Pass | 20 / 20 | CFS |  |  |
+| [`focus/focus-scroll-under-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-scroll-under-delegatesFocus.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-selector-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-selector-delegatesFocus.html) | Pass | 12 / 12 | CFS |  |  |
+| [`focus/focus-shadowhost-display-none.html`](https://wpt.fyi/results/shadow-dom/focus/focus-shadowhost-display-none.html) | Pass | 2 / 2 | CFS |  |  |
+| [`focus/focus-slot-box-generated-tabindex-0.html`](https://wpt.fyi/results/shadow-dom/focus/focus-slot-box-generated-tabindex-0.html) | Pass | 1 / 1 | FS |  |  |
+| [`focus/focus-tab-on-shadow-host.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tab-on-shadow-host.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-tabindex-order-shadow-negative-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-negative-delegatesFocus.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-tabindex-order-shadow-negative.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-negative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-tabindex-order-shadow-slot-one.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-slot-one.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-tabindex-order-shadow-varying-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-varying-delegatesFocus.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-tabindex-order-shadow-varying-tabindex-2.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-varying-tabindex-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-tabindex-order-shadow-varying-tabindex-3.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-varying-tabindex-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-tabindex-order-shadow-varying-tabindex.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-varying-tabindex.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-tabindex-order-shadow-zero-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-zero-delegatesFocus.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-tabindex-order-shadow-zero-host-negative.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-zero-host-negative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-tabindex-order-shadow-zero-host-not-set-scrollable.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-zero-host-not-set-scrollable.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-tabindex-order-shadow-zero-host-not-set.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-zero-host-not-set.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-tabindex-order-shadow-zero-host-one.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-zero-host-one.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-tabindex-order-shadow-zero-host-scrollable.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-zero-host-scrollable.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-tabindex-order-shadow-zero.html`](https://wpt.fyi/results/shadow-dom/focus/focus-tabindex-order-shadow-zero.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/text-selection-with-delegatesFocus-on-slotted-content.html`](https://wpt.fyi/results/shadow-dom/focus/text-selection-with-delegatesFocus-on-slotted-content.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/text-selection-with-delegatesFocus-text-control.html`](https://wpt.fyi/results/shadow-dom/focus/text-selection-with-delegatesFocus-text-control.html) | Pass | 1 / 1 | CF |  |  |
+| [`focus/text-selection-with-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus/text-selection-with-delegatesFocus.html) | Pass | 2 / 2 | CFS |  |  |
+| [`form-control-form-attribute.html`](https://wpt.fyi/results/shadow-dom/form-control-form-attribute.html) | Pass | 3 / 3 | CFS |  |  |
+| [`getElementById-dynamic-001.html`](https://wpt.fyi/results/shadow-dom/getElementById-dynamic-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`getElementById-dynamic-002.html`](https://wpt.fyi/results/shadow-dom/getElementById-dynamic-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`historical.html`](https://wpt.fyi/results/shadow-dom/historical.html) | Pass | 5 / 5 | CFS |  |  |
+| [`host-with-namespace.xhtml`](https://wpt.fyi/results/shadow-dom/host-with-namespace.xhtml) | Pass | 2 / 2 | CFS |  |  |
+| [`imperative-slot-api-cross-shadow-root.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api-cross-shadow-root.html) | Fail | 1 / 2 | CF | TEST BUG | the test expects a `slotchange` at a slot whose assigned nodes do not change: `slotB.assign(nodeN)` with a node that is not a child of the host of `slotB` ("slotB slotchange should fire because it gained its assigned node (even if not rendered)"); the DOM Standard only signals a slot change when the assigned nodes of the slot change (https://dom.spec.whatwg.org/#assign-slotables), as Safari does (wpt.fyi: Safari fails this subtest with the same assertion, "expected 1 but got 0"; Chrome and Firefox fire the event). The `slotchange` at the previous slot of the node, in the other shadow tree, is fired |
+| [`imperative-slot-api-disconnected.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api-disconnected.html) | Pass | 1 / 1 | CFS |  |  |
+| [`imperative-slot-api-slotchange.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api-slotchange.html) | Pass | 13 / 13 | CFS |  |  |
+| [`imperative-slot-api.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api.html) | Pass | 16 / 16 | CFS |  |  |
+| [`imperative-slot-fallback-clear.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-fallback-clear.html) | Pass | 2 / 2 | CFS |  |  |
+| [`imperative-slot-initial-fallback.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-initial-fallback.html) | Pass | 2 / 2 | CFS |  |  |
+| [`imperative-slot-removed-slot-focused-host-removal.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-removed-slot-focused-host-removal.html) | Pass | 4 / 4 | CFS |  |  |
+| [`innerHTML-setter.xhtml`](https://wpt.fyi/results/shadow-dom/innerHTML-setter.xhtml) | Pass | 4 / 4 | CFS |  |  |
+| [`input-element-list.html`](https://wpt.fyi/results/shadow-dom/input-element-list.html) | Pass | 2 / 2 | CFS |  |  |
+| [`input-type-radio.html`](https://wpt.fyi/results/shadow-dom/input-type-radio.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inserting-fragment-under-shadow-host.html`](https://wpt.fyi/results/shadow-dom/inserting-fragment-under-shadow-host.html) | Pass | 1 / 1 | CFS |  |  |
+| [`leaktests/get-elements.html`](https://wpt.fyi/results/shadow-dom/leaktests/get-elements.html) | Pass | 5 / 5 | CFS |  |  |
+| [`leaktests/html-collection.html`](https://wpt.fyi/results/shadow-dom/leaktests/html-collection.html) | Pass | 9 / 9 | CFS |  |  |
+| [`leaktests/selection.html`](https://wpt.fyi/results/shadow-dom/leaktests/selection.html) | Fail | 0 / 1 | CS | TEST BUG | the press puts the caret in the text of the closed shadow tree (`getComposedRanges()` returns it) and `getSelection().anchorNode` is null, as the Selection API specifies for an anchor that is not in the document tree; the test expects the parent of the shadow host, the node that Chrome and Safari rescope the selection to (it fails in Firefox too) |
+| [`leaktests/window-frames.html`](https://wpt.fyi/results/shadow-dom/leaktests/window-frames.html) | Pass | 1 / 1 | CFS |  |  |
+| [`manual-slot-assignment-with-details.html`](https://wpt.fyi/results/shadow-dom/manual-slot-assignment-with-details.html) | Pass | 1 / 1 | CFS |  |  |
+| [`offsetParent-across-shadow-boundaries.html`](https://wpt.fyi/results/shadow-dom/offsetParent-across-shadow-boundaries.html) | Pass | 22 / 22 | CFS |  |  |
+| [`offsetTop-offsetLeft-across-shadow-boundaries.html`](https://wpt.fyi/results/shadow-dom/offsetTop-offsetLeft-across-shadow-boundaries.html) | Pass | 3 / 3 | CFS |  |  |
+| [`pointer-event-retargeting-leak.https.html`](https://wpt.fyi/results/shadow-dom/pointer-event-retargeting-leak.https.html) | Pass | 8 / 8 | CF |  |  |
+| [`scroll-restore-shadow.html`](https://wpt.fyi/results/shadow-dom/scroll-restore-shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-to-the-fragment-in-shadow-tree.html`](https://wpt.fyi/results/shadow-dom/scroll-to-the-fragment-in-shadow-tree.html) | Pass | 10 / 10 | CFS |  |  |
+| [`shadow-root-clonable.html`](https://wpt.fyi/results/shadow-dom/shadow-root-clonable.html) | Pass | 6 / 6 | CFS |  |  |
+| [`slot-assignment-node-moved-by-script-during-insertion.html`](https://wpt.fyi/results/shadow-dom/slot-assignment-node-moved-by-script-during-insertion.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-moved-across-documents-style-recalc.html`](https://wpt.fyi/results/shadow-dom/slot-moved-across-documents-style-recalc.html) | Pass | 3 / 3 | CFS |  |  |
+| [`slot-reconciliation-at-node-removal.html`](https://wpt.fyi/results/shadow-dom/slot-reconciliation-at-node-removal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slotchange-customelements.html`](https://wpt.fyi/results/shadow-dom/slotchange-customelements.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slotchange-event.html`](https://wpt.fyi/results/shadow-dom/slotchange-event.html) | Pass | 32 / 32 | CFS |  |  |
+| [`slotchange.html`](https://wpt.fyi/results/shadow-dom/slotchange.html) | Pass | 17 / 17 | CFS |  |  |
+| [`slots-fallback-in-document.html`](https://wpt.fyi/results/shadow-dom/slots-fallback-in-document.html) | Pass | 2 / 2 | CFS |  |  |
+| [`slots-fallback.html`](https://wpt.fyi/results/shadow-dom/slots-fallback.html) | Pass | 13 / 13 | CFS |  |  |
+| [`slots-outside-shadow-dom.html`](https://wpt.fyi/results/shadow-dom/slots-outside-shadow-dom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slots.html`](https://wpt.fyi/results/shadow-dom/slots.html) | Pass | 26 / 26 | CFS |  |  |
+| [`touch-event-retargeting-leak.html`](https://wpt.fyi/results/shadow-dom/touch-event-retargeting-leak.html) | Pass | 2 / 2 | CFS |  |  |
+| [`untriaged/elements-and-dom-objects/extensions-to-element-interface/attributes/test-006.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/extensions-to-element-interface/attributes/test-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/elements-and-dom-objects/extensions-to-element-interface/methods/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/extensions-to-element-interface/methods/test-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/elements-and-dom-objects/extensions-to-element-interface/methods/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/extensions-to-element-interface/methods/test-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/activeElement-confirm-return-null.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/activeElement-confirm-return-null.html) | Pass | 3 / 3 | CFS |  |  |
+| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-007.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-009.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-010.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-010.html) | Pass | 2 / 2 | CFS |  |  |
+| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-011.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-011.html) | Pass | 2 / 2 | CFS |  |  |
+| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-012.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-013.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-001.html) | Pass | 2 / 2 | CFS |  |  |
 | [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-004.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-004.html) | Fail | 0 / 1 | C | TEST BUG | tests `ShadowRoot.getSelection()` of the first Shadow DOM draft (not in the Selection API; implemented as an alias of the selection of the document) with a selection inside a shadow tree: `addRange()` ignores a range whose root is not the document (https://w3c.github.io/selection-api/#dom-selection-addrange), so the selection stays empty. Only Chrome passes (wpt.fyi: Firefox and Safari fail with "s.getSelection is not a function") |
-| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-006.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-006.html) | Pass | 2 / 2 | C F S |  |  |
-| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-007.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-007.html) | Pass | 2 / 2 | C F S |  |  |
-| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-010.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/events/event-dispatch/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/event-dispatch/test-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/events/event-dispatch/test-003.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/event-dispatch/test-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/events/event-retargeting/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/event-retargeting/test-001.html) | Pass | 2 / 2 | C F S |  |  |
-| [`untriaged/events/event-retargeting/test-003.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/event-retargeting/test-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/events/retargeting-focus-events/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/retargeting-focus-events/test-001.html) | Pass | 6 / 6 | C F S |  |  |
-| [`untriaged/events/retargeting-focus-events/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/retargeting-focus-events/test-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/events/retargeting-focus-events/test-003.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/retargeting-focus-events/test-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/events/retargeting-relatedtarget/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/retargeting-relatedtarget/test-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/events/retargeting-relatedtarget/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/retargeting-relatedtarget/test-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/events/retargeting-relatedtarget/test-003.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/retargeting-relatedtarget/test-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/events/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/test-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/html-elements-in-shadow-trees/html-forms/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/html-elements-in-shadow-trees/html-forms/test-001.html) | Pass | 2 / 2 | C F S |  |  |
-| [`untriaged/html-elements-in-shadow-trees/html-forms/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/html-elements-in-shadow-trees/html-forms/test-002.html) | Pass | 3 / 3 | C F S |  |  |
-| [`untriaged/html-elements-in-shadow-trees/html-forms/test-003.html`](https://wpt.fyi/results/shadow-dom/untriaged/html-elements-in-shadow-trees/html-forms/test-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/html-elements-in-shadow-trees/inert-html-elements/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/html-elements-in-shadow-trees/inert-html-elements/test-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/html-elements-in-shadow-trees/inert-html-elements/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/html-elements-in-shadow-trees/inert-html-elements/test-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/shadow-trees/upper-boundary-encapsulation/dom-tree-accessors-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/dom-tree-accessors-001.html) | Pass | 14 / 14 | C F S |  |  |
-| [`untriaged/shadow-trees/upper-boundary-encapsulation/dom-tree-accessors-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/dom-tree-accessors-002.html) | Pass | 3 / 3 | C F S |  |  |
-| [`untriaged/shadow-trees/upper-boundary-encapsulation/ownerdocument-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/ownerdocument-001.html) | Pass | 6 / 6 | C F S |  |  |
-| [`untriaged/shadow-trees/upper-boundary-encapsulation/ownerdocument-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/ownerdocument-002.html) | Pass | 18 / 18 | C F S |  |  |
-| [`untriaged/shadow-trees/upper-boundary-encapsulation/selectors-api-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/selectors-api-001.html) | Pass | 2 / 2 | C F S |  |  |
-| [`untriaged/shadow-trees/upper-boundary-encapsulation/selectors-api-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/selectors-api-002.html) | Pass | 2 / 2 | C F S |  |  |
-| [`untriaged/shadow-trees/upper-boundary-encapsulation/shadow-root-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/shadow-root-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`untriaged/shadow-trees/upper-boundary-encapsulation/test-005.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/test-005.html) | Pass | 2 / 2 | C F S |  |  |
-| [`untriaged/shadow-trees/upper-boundary-encapsulation/test-007.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/test-007.html) | Pass | 2 / 2 | C F S |  |  |
-| [`untriaged/shadow-trees/upper-boundary-encapsulation/test-009.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/test-009.html) | Pass | 14 / 14 | C F S |  |  |
-| [`untriaged/shadow-trees/upper-boundary-encapsulation/test-011.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/test-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/shadow-trees/upper-boundary-encapsulation/window-named-properties-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/window-named-properties-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/shadow-trees/upper-boundary-encapsulation/window-named-properties-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/window-named-properties-002.html) | Pass | 8 / 8 | C F S |  |  |
-| [`untriaged/shadow-trees/upper-boundary-encapsulation/window-named-properties-003.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/window-named-properties-003.html) | Pass | 111 / 111 | C F S |  |  |
-| [`untriaged/styles/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/styles/test-001.html) | Pass | 2 / 2 | C F S |  |  |
-| [`untriaged/styles/test-003.html`](https://wpt.fyi/results/shadow-dom/untriaged/styles/test-003.html) | Pass | 3 / 3 | C F S |  |  |
-| [`untriaged/styles/test-005.html`](https://wpt.fyi/results/shadow-dom/untriaged/styles/test-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/styles/test-008.html`](https://wpt.fyi/results/shadow-dom/untriaged/styles/test-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/user-interaction/active-element/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/user-interaction/active-element/test-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/user-interaction/active-element/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/user-interaction/active-element/test-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/user-interaction/editing/inheritance-of-content-editable-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/user-interaction/editing/inheritance-of-content-editable-001.html) | Pass | 3 / 3 | C F S |  |  |
-| [`untriaged/user-interaction/ranges-and-selections/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/user-interaction/ranges-and-selections/test-001.html) | Pass | 2 / 2 | C F S |  |  |
+| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-006.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-006.html) | Pass | 2 / 2 | CFS |  |  |
+| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-007.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-007.html) | Pass | 2 / 2 | CFS |  |  |
+| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-010.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/events/event-dispatch/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/event-dispatch/test-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/events/event-dispatch/test-003.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/event-dispatch/test-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/events/event-retargeting/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/event-retargeting/test-001.html) | Pass | 2 / 2 | CFS |  |  |
+| [`untriaged/events/event-retargeting/test-003.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/event-retargeting/test-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/events/retargeting-focus-events/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/retargeting-focus-events/test-001.html) | Pass | 6 / 6 | CFS |  |  |
+| [`untriaged/events/retargeting-focus-events/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/retargeting-focus-events/test-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/events/retargeting-focus-events/test-003.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/retargeting-focus-events/test-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/events/retargeting-relatedtarget/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/retargeting-relatedtarget/test-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/events/retargeting-relatedtarget/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/retargeting-relatedtarget/test-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/events/retargeting-relatedtarget/test-003.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/retargeting-relatedtarget/test-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/events/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/events/test-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/html-elements-in-shadow-trees/html-forms/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/html-elements-in-shadow-trees/html-forms/test-001.html) | Pass | 2 / 2 | CFS |  |  |
+| [`untriaged/html-elements-in-shadow-trees/html-forms/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/html-elements-in-shadow-trees/html-forms/test-002.html) | Pass | 3 / 3 | CFS |  |  |
+| [`untriaged/html-elements-in-shadow-trees/html-forms/test-003.html`](https://wpt.fyi/results/shadow-dom/untriaged/html-elements-in-shadow-trees/html-forms/test-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/html-elements-in-shadow-trees/inert-html-elements/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/html-elements-in-shadow-trees/inert-html-elements/test-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/html-elements-in-shadow-trees/inert-html-elements/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/html-elements-in-shadow-trees/inert-html-elements/test-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/shadow-trees/upper-boundary-encapsulation/dom-tree-accessors-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/dom-tree-accessors-001.html) | Pass | 14 / 14 | CFS |  |  |
+| [`untriaged/shadow-trees/upper-boundary-encapsulation/dom-tree-accessors-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/dom-tree-accessors-002.html) | Pass | 3 / 3 | CFS |  |  |
+| [`untriaged/shadow-trees/upper-boundary-encapsulation/ownerdocument-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/ownerdocument-001.html) | Pass | 6 / 6 | CFS |  |  |
+| [`untriaged/shadow-trees/upper-boundary-encapsulation/ownerdocument-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/ownerdocument-002.html) | Pass | 18 / 18 | CFS |  |  |
+| [`untriaged/shadow-trees/upper-boundary-encapsulation/selectors-api-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/selectors-api-001.html) | Pass | 2 / 2 | CFS |  |  |
+| [`untriaged/shadow-trees/upper-boundary-encapsulation/selectors-api-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/selectors-api-002.html) | Pass | 2 / 2 | CFS |  |  |
+| [`untriaged/shadow-trees/upper-boundary-encapsulation/shadow-root-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/shadow-root-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`untriaged/shadow-trees/upper-boundary-encapsulation/test-005.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/test-005.html) | Pass | 2 / 2 | CFS |  |  |
+| [`untriaged/shadow-trees/upper-boundary-encapsulation/test-007.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/test-007.html) | Pass | 2 / 2 | CFS |  |  |
+| [`untriaged/shadow-trees/upper-boundary-encapsulation/test-009.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/test-009.html) | Pass | 14 / 14 | CFS |  |  |
+| [`untriaged/shadow-trees/upper-boundary-encapsulation/test-011.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/test-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/shadow-trees/upper-boundary-encapsulation/window-named-properties-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/window-named-properties-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/shadow-trees/upper-boundary-encapsulation/window-named-properties-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/window-named-properties-002.html) | Pass | 8 / 8 | CFS |  |  |
+| [`untriaged/shadow-trees/upper-boundary-encapsulation/window-named-properties-003.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/window-named-properties-003.html) | Pass | 111 / 111 | CFS |  |  |
+| [`untriaged/styles/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/styles/test-001.html) | Pass | 2 / 2 | CFS |  |  |
+| [`untriaged/styles/test-003.html`](https://wpt.fyi/results/shadow-dom/untriaged/styles/test-003.html) | Pass | 3 / 3 | CFS |  |  |
+| [`untriaged/styles/test-005.html`](https://wpt.fyi/results/shadow-dom/untriaged/styles/test-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/styles/test-008.html`](https://wpt.fyi/results/shadow-dom/untriaged/styles/test-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/user-interaction/active-element/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/user-interaction/active-element/test-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/user-interaction/active-element/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/user-interaction/active-element/test-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/user-interaction/editing/inheritance-of-content-editable-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/user-interaction/editing/inheritance-of-content-editable-001.html) | Pass | 3 / 3 | CFS |  |  |
+| [`untriaged/user-interaction/ranges-and-selections/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/user-interaction/ranges-and-selections/test-001.html) | Pass | 2 / 2 | CFS |  |  |
 | [`untriaged/user-interaction/ranges-and-selections/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/user-interaction/ranges-and-selections/test-002.html) | Fail | 1 / 2 | C | TEST BUG | A_07_01_02_T01 tests `ShadowRoot.getSelection()` of the first Shadow DOM draft (not in the Selection API; implemented as an alias of the selection of the document) with a selection inside a shadow tree: `addRange()` ignores a range whose root is not the document (https://w3c.github.io/selection-api/#dom-selection-addrange), so the selection stays empty. Only Chrome passes (wpt.fyi: Firefox and Safari fail both subtests with "s.getSelection is not a function") |
 | [`wheel-event-related-target.html`](https://wpt.fyi/results/shadow-dom/wheel-event-related-target.html) | Fail | 0 / 1 | none | TEST BUG | the test expects `relatedTarget` of the `wheel` events to be the element under the pointer (retargeted to the shadow host); UI Events defines no related target for the wheel events, and the attribute is null in every browser (wpt.fyi: Chrome, Firefox and Safari fail with the same "relatedTarget before mouse is over shadow host expected Element node <div id=\"container\"> but got null") |
 
@@ -274,8 +274,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`Document-caretPositionFromPoint-input-type-change.tentative.html`](https://wpt.fyi/results/shadow-dom/Document-caretPositionFromPoint-input-type-change.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`Document-caretPositionFromPoint.tentative.html`](https://wpt.fyi/results/shadow-dom/Document-caretPositionFromPoint.tentative.html) | Pass | 14 / 14 | C F |  |  |
-| [`accesskey.tentative.html`](https://wpt.fyi/results/shadow-dom/accesskey.tentative.html) | Pass | 2 / 2 | C F S |  |  |
+| [`Document-caretPositionFromPoint.tentative.html`](https://wpt.fyi/results/shadow-dom/Document-caretPositionFromPoint.tentative.html) | Pass | 14 / 14 | CF |  |  |
+| [`accesskey.tentative.html`](https://wpt.fyi/results/shadow-dom/accesskey.tentative.html) | Pass | 2 / 2 | CFS |  |  |
 | [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-disconnect-iframe.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-disconnect-iframe.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the `shadowrootadoptedstylesheets` attribute of `<template>` (declarative `adoptedStyleSheets` from CSS module specifiers) |
 | [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-disconnect.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-disconnect.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the `shadowrootadoptedstylesheets` attribute of `<template>` (declarative `adoptedStyleSheets` from CSS module specifiers) |
 | [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-duplicate-bare-specifier.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-duplicate-bare-specifier.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the `shadowrootadoptedstylesheets` attribute of `<template>` (declarative `adoptedStyleSheets` from CSS module specifiers) |
@@ -310,10 +310,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-nested-async.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-nested-async.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the `shadowrootadoptedstylesheets` attribute of `<template>` (declarative `adoptedStyleSheets` from CSS module specifiers) |
 | [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-nested-sync.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-nested-sync.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the `shadowrootadoptedstylesheets` attribute of `<template>` (declarative `adoptedStyleSheets` from CSS module specifiers) |
 | [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-placeholder-identity.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-placeholder-identity.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the `shadowrootadoptedstylesheets` attribute of `<template>` (declarative `adoptedStyleSheets` from CSS module specifiers) |
-| [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-same-document.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-same-document.html) | Pass | 1 / 1 | C F S |  |  |
+| [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-same-document.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-same-document.html) | Pass | 1 / 1 | CFS |  |  |
 | [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-serialization.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-serialization.html) | Fail | 1 / 4 | C | NOT IMPLEMENTED | the `shadowrootadoptedstylesheets` attribute of `<template>` (declarative `adoptedStyleSheets` from CSS module specifiers) |
-| [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-svg-use.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-svg-use.html) | Pass | 2 / 2 | C F S |  |  |
-| [`event-dispatch-order.tentative.html`](https://wpt.fyi/results/shadow-dom/event-dispatch-order.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-svg-use.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-svg-use.html) | Pass | 2 / 2 | CFS |  |  |
+| [`event-dispatch-order.tentative.html`](https://wpt.fyi/results/shadow-dom/event-dispatch-order.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`focus-navigation/menu/tentative/focus-menu-elements.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/menu/tentative/focus-menu-elements.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the `<menubar>`/`<menulist>`/`<menuitem>` elements (focus navigation skipping the other menu items) |
 | [`focus-navigation/reading-flow/grid-lanes-column-reading-flow-007.tentative.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-column-reading-flow-007.tentative.html) | Pass | 2 / 2 | C |  |  |
 | [`focus-navigation/reading-flow/grid-lanes-column-reading-flow-010.tentative.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-column-reading-flow-010.tentative.html) | Pass | 1 / 1 | C |  |  |
@@ -363,9 +363,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`focus-navigation/reading-flow/grid-lanes-row-reading-flow-009.tentative.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-row-reading-flow-009.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`focus-navigation/reading-flow/grid-lanes-row-reading-flow-010.tentative.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-row-reading-flow-010.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`focus-navigation/reading-flow/grid-lanes-row-reading-flow-011.tentative.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/reading-flow/grid-lanes-row-reading-flow-011.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`focus-navigation/tentative/focus-navigation-scroller-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/tentative/focus-navigation-scroller-delegatesFocus.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus-navigation/tentative/focus-navigation-scroller-delegatesFocus.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/tentative/focus-navigation-scroller-delegatesFocus.html) | Pass | 1 / 1 | CFS |  |  |
 | [`focus-navigation/tentative/focus-navigation-scroller-interactive-child.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/tentative/focus-navigation-scroller-interactive-child.html) | Pass | 1 / 1 | C |  |  |
-| [`focus-navigation/tentative/focus-navigation-scroller-tabindex.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/tentative/focus-navigation-scroller-tabindex.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus-navigation/tentative/focus-navigation-scroller-tabindex.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/tentative/focus-navigation-scroller-tabindex.html) | Pass | 1 / 1 | CFS |  |  |
 | [`focus-navigation/tentative/focus-scroller-layout-update.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/tentative/focus-scroller-layout-update.html) | Pass | 1 / 1 | C |  |  |
 | [`reference-target/tentative/aria-labelledby.html`](https://wpt.fyi/results/shadow-dom/reference-target/tentative/aria-labelledby.html) | Fail | 1 / 5 | C | NOT IMPLEMENTED | reference target (`ShadowRoot.referenceTarget`, the `shadowrootreferencetarget` attribute) |
 | [`reference-target/tentative/commandfor.html`](https://wpt.fyi/results/shadow-dom/reference-target/tentative/commandfor.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | reference target (`ShadowRoot.referenceTarget`, the `shadowrootreferencetarget` attribute) |
@@ -378,7 +378,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`reference-target/tentative/label-for.html`](https://wpt.fyi/results/shadow-dom/reference-target/tentative/label-for.html) | Fail | 0 / 14 | none | NOT IMPLEMENTED | reference target (`ShadowRoot.referenceTarget`, the `shadowrootreferencetarget` attribute) |
 | [`reference-target/tentative/label-lifetime.html`](https://wpt.fyi/results/shadow-dom/reference-target/tentative/label-lifetime.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | reference target (`ShadowRoot.referenceTarget`, the `shadowrootreferencetarget` attribute) |
 | [`reference-target/tentative/popovertarget.html`](https://wpt.fyi/results/shadow-dom/reference-target/tentative/popovertarget.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | reference target (`ShadowRoot.referenceTarget`, the `shadowrootreferencetarget` attribute) |
-| [`reference-target/tentative/property-reflection-idl-setters.html`](https://wpt.fyi/results/shadow-dom/reference-target/tentative/property-reflection-idl-setters.html) | Pass | 2,055 / 2,055 | C F S |  |  |
+| [`reference-target/tentative/property-reflection-idl-setters.html`](https://wpt.fyi/results/shadow-dom/reference-target/tentative/property-reflection-idl-setters.html) | Pass | 2,055 / 2,055 | CFS |  |  |
 | [`reference-target/tentative/property-reflection-imperative-setup.html`](https://wpt.fyi/results/shadow-dom/reference-target/tentative/property-reflection-imperative-setup.html) | Fail | 2,040 / 2,055 | C | NOT IMPLEMENTED | reference target (`ShadowRoot.referenceTarget`, the `shadowrootreferencetarget` attribute) |
 | [`reference-target/tentative/property-reflection.html`](https://wpt.fyi/results/shadow-dom/reference-target/tentative/property-reflection.html) | Fail | 2,040 / 2,056 | C | NOT IMPLEMENTED | reference target (`ShadowRoot.referenceTarget`, the `shadowrootreferencetarget` attribute) |
 | [`reference-target/tentative/reference-target-basics.html`](https://wpt.fyi/results/shadow-dom/reference-target/tentative/reference-target-basics.html) | Fail | 0 / 6 | C | NOT IMPLEMENTED | reference target (`ShadowRoot.referenceTarget`, the `shadowrootreferencetarget` attribute) |
@@ -388,81 +388,81 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`directionality-001.tentative.html`](https://wpt.fyi/results/shadow-dom/directionality-001.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`directionality-002.tentative.html`](https://wpt.fyi/results/shadow-dom/directionality-002.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-pseudo-on-shadow-host-1.html`](https://wpt.fyi/results/shadow-dom/focus/focus-pseudo-on-shadow-host-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-pseudo-on-shadow-host-2.html`](https://wpt.fyi/results/shadow-dom/focus/focus-pseudo-on-shadow-host-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`focus/focus-pseudo-on-shadow-host-3.html`](https://wpt.fyi/results/shadow-dom/focus/focus-pseudo-on-shadow-host-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`imperative-slot-layout-invalidation-001.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-layout-invalidation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`invalidate-sibling-different-slots.html`](https://wpt.fyi/results/shadow-dom/invalidate-sibling-different-slots.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layout-slot-no-longer-assigned.html`](https://wpt.fyi/results/shadow-dom/layout-slot-no-longer-assigned.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layout-slot-no-longer-fallback.html`](https://wpt.fyi/results/shadow-dom/layout-slot-no-longer-fallback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`manual-slot-assignment-no-wrong-unassign.html`](https://wpt.fyi/results/shadow-dom/manual-slot-assignment-no-wrong-unassign.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested-hover-pseudo-class-removal.html`](https://wpt.fyi/results/shadow-dom/nested-hover-pseudo-class-removal.html) | Pass | 1 / 1 | C F S |  |  |
-| [`shadow-style-invalidation-vw-units.html`](https://wpt.fyi/results/shadow-dom/shadow-style-invalidation-vw-units.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-display-contents-display-toggle.html`](https://wpt.fyi/results/shadow-dom/slot-display-contents-display-toggle.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-fallback-content-001.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-fallback-content-002.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-fallback-content-003.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-fallback-content-004.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-fallback-content-005.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-fallback-content-006.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-fallback-content-007.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-fallback-content-008.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-fallback-content-009.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-reassignment-with-pending-style-change.html`](https://wpt.fyi/results/shadow-dom/slot-reassignment-with-pending-style-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/shadow-trees/nested-shadow-trees/nested_tree_reftest.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/nested-shadow-trees/nested_tree_reftest.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/shadow-trees/reprojection/reprojection-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/reprojection/reprojection-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/shadow-trees/shadow-root-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/shadow-root-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/shadow-trees/shadow-root-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/shadow-root-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`untriaged/styles/not-apply-in-shadow-root-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/styles/not-apply-in-shadow-root-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`directionality-001.tentative.html`](https://wpt.fyi/results/shadow-dom/directionality-001.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`directionality-002.tentative.html`](https://wpt.fyi/results/shadow-dom/directionality-002.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-pseudo-on-shadow-host-1.html`](https://wpt.fyi/results/shadow-dom/focus/focus-pseudo-on-shadow-host-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-pseudo-on-shadow-host-2.html`](https://wpt.fyi/results/shadow-dom/focus/focus-pseudo-on-shadow-host-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus/focus-pseudo-on-shadow-host-3.html`](https://wpt.fyi/results/shadow-dom/focus/focus-pseudo-on-shadow-host-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`imperative-slot-layout-invalidation-001.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-layout-invalidation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`invalidate-sibling-different-slots.html`](https://wpt.fyi/results/shadow-dom/invalidate-sibling-different-slots.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layout-slot-no-longer-assigned.html`](https://wpt.fyi/results/shadow-dom/layout-slot-no-longer-assigned.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layout-slot-no-longer-fallback.html`](https://wpt.fyi/results/shadow-dom/layout-slot-no-longer-fallback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`manual-slot-assignment-no-wrong-unassign.html`](https://wpt.fyi/results/shadow-dom/manual-slot-assignment-no-wrong-unassign.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested-hover-pseudo-class-removal.html`](https://wpt.fyi/results/shadow-dom/nested-hover-pseudo-class-removal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`shadow-style-invalidation-vw-units.html`](https://wpt.fyi/results/shadow-dom/shadow-style-invalidation-vw-units.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-display-contents-display-toggle.html`](https://wpt.fyi/results/shadow-dom/slot-display-contents-display-toggle.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-fallback-content-001.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-fallback-content-002.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-fallback-content-003.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-fallback-content-004.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-fallback-content-005.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-fallback-content-006.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-fallback-content-007.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-fallback-content-008.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-fallback-content-009.html`](https://wpt.fyi/results/shadow-dom/slot-fallback-content-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-reassignment-with-pending-style-change.html`](https://wpt.fyi/results/shadow-dom/slot-reassignment-with-pending-style-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/shadow-trees/nested-shadow-trees/nested_tree_reftest.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/nested-shadow-trees/nested_tree_reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/shadow-trees/reprojection/reprojection-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/reprojection/reprojection-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/shadow-trees/shadow-root-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/shadow-root-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/shadow-trees/shadow-root-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/shadow-trees/shadow-root-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`untriaged/styles/not-apply-in-shadow-root-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/styles/not-apply-in-shadow-root-001.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/add-host-child-element-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/add-host-child-element-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/add-host-child-text-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/add-host-child-text-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/character-data-set-data-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/character-data-set-data-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/cross-shadow-slot-assign.html`](https://wpt.fyi/results/shadow-dom/crashtests/cross-shadow-slot-assign.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/css-focus-recalc.html`](https://wpt.fyi/results/shadow-dom/crashtests/css-focus-recalc.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/cyclic-detach-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/cyclic-detach-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/cyclic-detach-crash2.html`](https://wpt.fyi/results/shadow-dom/crashtests/cyclic-detach-crash2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/detach-node-call-recalc-assignment-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/detach-node-call-recalc-assignment-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/editing-shadow-overflow-scroll-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/editing-shadow-overflow-scroll-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/highlight-api-orphan-node-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/highlight-api-orphan-node-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/highlight-api-remove-node-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/highlight-api-remove-node-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/imperative-slot-api-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/imperative-slot-api-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/li-layout-after-attachshadow-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/li-layout-after-attachshadow-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/list-item-delete-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/list-item-delete-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/manual-assignment-beforeattrmodified.html`](https://wpt.fyi/results/shadow-dom/crashtests/manual-assignment-beforeattrmodified.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/modify-sibling-of-shadowroot-after-attach.html`](https://wpt.fyi/results/shadow-dom/crashtests/modify-sibling-of-shadowroot-after-attach.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/modify-style-element-in-disconnected-shadow-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/modify-style-element-in-disconnected-shadow-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/move-slot-cross-document-style-recalc.html`](https://wpt.fyi/results/shadow-dom/crashtests/move-slot-cross-document-style-recalc.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/move-to-new-tree-1343016.html`](https://wpt.fyi/results/shadow-dom/crashtests/move-to-new-tree-1343016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/movebefore-host-or-slot-then-remove.html`](https://wpt.fyi/results/shadow-dom/crashtests/movebefore-host-or-slot-then-remove.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/scrollbar-pseudo-attach-shadow-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/scrollbar-pseudo-attach-shadow-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/slot-dir-attribute-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/slot-dir-attribute-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/slot-dir-auto-unbound.html`](https://wpt.fyi/results/shadow-dom/crashtests/slot-dir-auto-unbound.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/slot-nested-reattach-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/slot-nested-reattach-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/slots-in-document-tree-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/slots-in-document-tree-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/slots-in-v0-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/slots-in-v0-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/slots-nested-in-document-tree-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/slots-nested-in-document-tree-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`cross-shadow-boundary-selection-remove-splittext-crash.html`](https://wpt.fyi/results/shadow-dom/cross-shadow-boundary-selection-remove-splittext-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`cross-shadow-boundary-selection-splittext-crash.html`](https://wpt.fyi/results/shadow-dom/cross-shadow-boundary-selection-splittext-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-document-parse-crash.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-document-parse-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`directionality-003-crash.html`](https://wpt.fyi/results/shadow-dom/directionality-003-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`event-on-pseudo-element-crash.html`](https://wpt.fyi/results/shadow-dom/event-on-pseudo-element-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`imperative-slot-api-crash.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`imperative-slot-assign-not-slotable-crash.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-assign-not-slotable-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`invalidate-shadow-dom-crash.html`](https://wpt.fyi/results/shadow-dom/invalidate-shadow-dom-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested-slot-remove-crash.html`](https://wpt.fyi/results/shadow-dom/nested-slot-remove-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`restyle-on-disconnected-child-after-attach-crash.html`](https://wpt.fyi/results/shadow-dom/restyle-on-disconnected-child-after-attach-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`shadow-host-child-restyle-crash.html`](https://wpt.fyi/results/shadow-dom/shadow-host-child-restyle-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-dir-attach-child-crash.html`](https://wpt.fyi/results/shadow-dom/slot-dir-attach-child-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-dir-attach-child-details-crash.html`](https://wpt.fyi/results/shadow-dom/slot-dir-attach-child-details-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-dir-attach-child-meter-crash.html`](https://wpt.fyi/results/shadow-dom/slot-dir-attach-child-meter-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-dir-attach-child-progress-crash.html`](https://wpt.fyi/results/shadow-dom/slot-dir-attach-child-progress-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-dir-attach-child-textarea-crash.html`](https://wpt.fyi/results/shadow-dom/slot-dir-attach-child-textarea-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`slot-with-slottable-slot-in-display-none-subtree-crash.html`](https://wpt.fyi/results/shadow-dom/slot-with-slottable-slot-in-display-none-subtree-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`user-agent-shadow-root-crash.html`](https://wpt.fyi/results/shadow-dom/user-agent-shadow-root-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/add-host-child-element-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/add-host-child-element-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/add-host-child-text-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/add-host-child-text-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/character-data-set-data-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/character-data-set-data-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/cross-shadow-slot-assign.html`](https://wpt.fyi/results/shadow-dom/crashtests/cross-shadow-slot-assign.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/css-focus-recalc.html`](https://wpt.fyi/results/shadow-dom/crashtests/css-focus-recalc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/cyclic-detach-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/cyclic-detach-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/cyclic-detach-crash2.html`](https://wpt.fyi/results/shadow-dom/crashtests/cyclic-detach-crash2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/detach-node-call-recalc-assignment-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/detach-node-call-recalc-assignment-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/editing-shadow-overflow-scroll-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/editing-shadow-overflow-scroll-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/highlight-api-orphan-node-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/highlight-api-orphan-node-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/highlight-api-remove-node-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/highlight-api-remove-node-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/imperative-slot-api-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/imperative-slot-api-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/li-layout-after-attachshadow-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/li-layout-after-attachshadow-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/list-item-delete-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/list-item-delete-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/manual-assignment-beforeattrmodified.html`](https://wpt.fyi/results/shadow-dom/crashtests/manual-assignment-beforeattrmodified.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/modify-sibling-of-shadowroot-after-attach.html`](https://wpt.fyi/results/shadow-dom/crashtests/modify-sibling-of-shadowroot-after-attach.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/modify-style-element-in-disconnected-shadow-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/modify-style-element-in-disconnected-shadow-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/move-slot-cross-document-style-recalc.html`](https://wpt.fyi/results/shadow-dom/crashtests/move-slot-cross-document-style-recalc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/move-to-new-tree-1343016.html`](https://wpt.fyi/results/shadow-dom/crashtests/move-to-new-tree-1343016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/movebefore-host-or-slot-then-remove.html`](https://wpt.fyi/results/shadow-dom/crashtests/movebefore-host-or-slot-then-remove.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/scrollbar-pseudo-attach-shadow-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/scrollbar-pseudo-attach-shadow-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/slot-dir-attribute-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/slot-dir-attribute-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/slot-dir-auto-unbound.html`](https://wpt.fyi/results/shadow-dom/crashtests/slot-dir-auto-unbound.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/slot-nested-reattach-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/slot-nested-reattach-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/slots-in-document-tree-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/slots-in-document-tree-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/slots-in-v0-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/slots-in-v0-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/slots-nested-in-document-tree-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/slots-nested-in-document-tree-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`cross-shadow-boundary-selection-remove-splittext-crash.html`](https://wpt.fyi/results/shadow-dom/cross-shadow-boundary-selection-remove-splittext-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`cross-shadow-boundary-selection-splittext-crash.html`](https://wpt.fyi/results/shadow-dom/cross-shadow-boundary-selection-splittext-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-document-parse-crash.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-document-parse-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`directionality-003-crash.html`](https://wpt.fyi/results/shadow-dom/directionality-003-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`event-on-pseudo-element-crash.html`](https://wpt.fyi/results/shadow-dom/event-on-pseudo-element-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`imperative-slot-api-crash.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`imperative-slot-assign-not-slotable-crash.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-assign-not-slotable-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`invalidate-shadow-dom-crash.html`](https://wpt.fyi/results/shadow-dom/invalidate-shadow-dom-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested-slot-remove-crash.html`](https://wpt.fyi/results/shadow-dom/nested-slot-remove-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`restyle-on-disconnected-child-after-attach-crash.html`](https://wpt.fyi/results/shadow-dom/restyle-on-disconnected-child-after-attach-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`shadow-host-child-restyle-crash.html`](https://wpt.fyi/results/shadow-dom/shadow-host-child-restyle-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-dir-attach-child-crash.html`](https://wpt.fyi/results/shadow-dom/slot-dir-attach-child-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-dir-attach-child-details-crash.html`](https://wpt.fyi/results/shadow-dom/slot-dir-attach-child-details-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-dir-attach-child-meter-crash.html`](https://wpt.fyi/results/shadow-dom/slot-dir-attach-child-meter-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-dir-attach-child-progress-crash.html`](https://wpt.fyi/results/shadow-dom/slot-dir-attach-child-progress-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-dir-attach-child-textarea-crash.html`](https://wpt.fyi/results/shadow-dom/slot-dir-attach-child-textarea-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slot-with-slottable-slot-in-display-none-subtree-crash.html`](https://wpt.fyi/results/shadow-dom/slot-with-slottable-slot-in-display-none-subtree-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`user-agent-shadow-root-crash.html`](https://wpt.fyi/results/shadow-dom/user-agent-shadow-root-crash.html) | Pass | 1 / 1 | CFS |  |  |

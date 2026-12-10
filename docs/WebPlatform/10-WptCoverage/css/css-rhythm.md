@@ -26,20 +26,20 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`computedstyle/block-level-replaced-elements-affected-by-block-step-size.html`](https://wpt.fyi/results/css/css-rhythm/computedstyle/block-level-replaced-elements-affected-by-block-step-size.html) | Pass | 14 / 14 | none |  |  |
-| [`computedstyle/inline-level-replaced-elements-not-affected-by-block-step-size.html`](https://wpt.fyi/results/css/css-rhythm/computedstyle/inline-level-replaced-elements-not-affected-by-block-step-size.html) | Fail | 12 / 14 | C S | TEST BUG | the 12 other subtests pass; the `object` element without `data` attribute represents its fallback content (HTML, "the object element": no data, no image, plugin or content navigable), and HTML 15.4.1 "Embedded content" says that such an object element is "expected to be treated as an ordinary element in the rendering model": an empty inline box, to which `height` does not apply, so its `font-size: 0` container is 0px tall; the test expects the 20px of the `height` attribute of a replaced element (as the browsers, which render an empty object as replaced) |
+| [`computedstyle/inline-level-replaced-elements-not-affected-by-block-step-size.html`](https://wpt.fyi/results/css/css-rhythm/computedstyle/inline-level-replaced-elements-not-affected-by-block-step-size.html) | Fail | 12 / 14 | CS | TEST BUG | the 12 other subtests pass; the `object` element without `data` attribute represents its fallback content (HTML, "the object element": no data, no image, plugin or content navigable), and HTML 15.4.1 "Embedded content" says that such an object element is "expected to be treated as an ordinary element in the rendering model": an empty inline box, to which `height` does not apply, so its `font-size: 0` container is 0px tall; the test expects the 20px of the `height` attribute of a replaced element (as the browsers, which render an empty object as replaced) |
 | [`parsing/block-step-align-computed.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-align-computed.html) | Pass | 4 / 4 | none |  |  |
-| [`parsing/block-step-align-invalid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-align-invalid.html) | Pass | 13 / 13 | C F S |  |  |
+| [`parsing/block-step-align-invalid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-align-invalid.html) | Pass | 13 / 13 | CFS |  |  |
 | [`parsing/block-step-align-valid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-align-valid.html) | Pass | 4 / 4 | none |  |  |
 | [`parsing/block-step-computed.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-computed.html) | Pass | 34 / 34 | none |  |  |
 | [`parsing/block-step-insert-computed.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-insert-computed.html) | Pass | 3 / 3 | none |  |  |
-| [`parsing/block-step-insert-invalid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-insert-invalid.html) | Pass | 12 / 12 | C F S |  |  |
+| [`parsing/block-step-insert-invalid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-insert-invalid.html) | Pass | 12 / 12 | CFS |  |  |
 | [`parsing/block-step-insert-valid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-insert-valid.html) | Pass | 3 / 3 | none |  |  |
-| [`parsing/block-step-invalid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-invalid.html) | Pass | 7 / 7 | C F S |  |  |
+| [`parsing/block-step-invalid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-invalid.html) | Pass | 7 / 7 | CFS |  |  |
 | [`parsing/block-step-round-computed.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-round-computed.html) | Pass | 3 / 3 | none |  |  |
-| [`parsing/block-step-round-invalid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-round-invalid.html) | Pass | 18 / 18 | C F S |  |  |
+| [`parsing/block-step-round-invalid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-round-invalid.html) | Pass | 18 / 18 | CFS |  |  |
 | [`parsing/block-step-round-valid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-round-valid.html) | Pass | 3 / 3 | none |  |  |
 | [`parsing/block-step-size-computed.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-size-computed.html) | Pass | 6 / 6 | none |  |  |
-| [`parsing/block-step-size-invalid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-size-invalid.html) | Pass | 5 / 5 | C F S |  |  |
+| [`parsing/block-step-size-invalid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-size-invalid.html) | Pass | 5 / 5 | CFS |  |  |
 | [`parsing/block-step-size-valid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-size-valid.html) | Pass | 6 / 6 | none |  |  |
 | [`parsing/block-step-valid.html`](https://wpt.fyi/results/css/css-rhythm/parsing/block-step-valid.html) | Pass | 34 / 34 | none |  |  |
 
@@ -51,12 +51,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`block-step-size-establishes-block-formatting-context.html`](https://wpt.fyi/results/css/css-rhythm/block-step-size-establishes-block-formatting-context.html) | Pass | 1 / 1 | none |  |  |
 | [`block-step-size-establishes-independent-formatting-context-list-item.html`](https://wpt.fyi/results/css/css-rhythm/block-step-size-establishes-independent-formatting-context-list-item.html) | Pass | 1 / 1 | none |  |  |
 | [`block-step-size-establishes-independent-formatting-context.html`](https://wpt.fyi/results/css/css-rhythm/block-step-size-establishes-independent-formatting-context.html) | Pass | 1 / 1 | none |  |  |
-| [`block-step-size-none-does-not-establish-block-formatting-context.html`](https://wpt.fyi/results/css/css-rhythm/block-step-size-none-does-not-establish-block-formatting-context.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-step-size-none-does-not-establish-indepdendent-formatting-context.html`](https://wpt.fyi/results/css/css-rhythm/block-step-size-none-does-not-establish-indepdendent-formatting-context.html) | Pass | 1 / 1 | C F S |  |  |
+| [`block-step-size-none-does-not-establish-block-formatting-context.html`](https://wpt.fyi/results/css/css-rhythm/block-step-size-none-does-not-establish-block-formatting-context.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-step-size-none-does-not-establish-indepdendent-formatting-context.html`](https://wpt.fyi/results/css/css-rhythm/block-step-size-none-does-not-establish-indepdendent-formatting-context.html) | Pass | 1 / 1 | CFS |  |  |
 | [`content-based-height-rounds-up-to-step-unit.html`](https://wpt.fyi/results/css/css-rhythm/content-based-height-rounds-up-to-step-unit.html) | Pass | 1 / 1 | none |  |  |
 | [`definite-height-rounds-up-to-next-multiple-of-step-unit.html`](https://wpt.fyi/results/css/css-rhythm/definite-height-rounds-up-to-next-multiple-of-step-unit.html) | Pass | 1 / 1 | none |  |  |
 | [`definite-height-rounds-up-to-step-unit.html`](https://wpt.fyi/results/css/css-rhythm/definite-height-rounds-up-to-step-unit.html) | Pass | 1 / 1 | none |  |  |
-| [`definite-height-same-as-step-unit.html`](https://wpt.fyi/results/css/css-rhythm/definite-height-same-as-step-unit.html) | Pass | 1 / 1 | C F S |  |  |
+| [`definite-height-same-as-step-unit.html`](https://wpt.fyi/results/css/css-rhythm/definite-height-same-as-step-unit.html) | Pass | 1 / 1 | CFS |  |  |
 | [`replaced-elements/block-level-canvas-margins-affected-by-block-step-size.html`](https://wpt.fyi/results/css/css-rhythm/replaced-elements/block-level-canvas-margins-affected-by-block-step-size.html) | Pass | 1 / 1 | none |  |  |
 | [`replaced-elements/block-level-embed-margins-affected-by-block-step-size.html`](https://wpt.fyi/results/css/css-rhythm/replaced-elements/block-level-embed-margins-affected-by-block-step-size.html) | Pass | 1 / 1 | none |  |  |
 | [`replaced-elements/block-level-iframe-margins-affected-by-block-step-size.html`](https://wpt.fyi/results/css/css-rhythm/replaced-elements/block-level-iframe-margins-affected-by-block-step-size.html) | Pass | 1 / 1 | none |  |  |

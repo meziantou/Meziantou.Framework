@@ -26,41 +26,41 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`html5lib-basics.html`](https://wpt.fyi/results/sanitizer-api/html5lib-basics.html) | Pass | 18 / 18 | C F S |  |  |
+| [`html5lib-basics.html`](https://wpt.fyi/results/sanitizer-api/html5lib-basics.html) | Pass | 18 / 18 | CFS |  |  |
 | [`parsehtmlunsafe-with-trustedtypes.html`](https://wpt.fyi/results/sanitizer-api/parsehtmlunsafe-with-trustedtypes.html) | Pass | 7 / 7 | C |  |  |
 | [`sanitizer-a-navigation.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-a-navigation.html) | Pass | 225 / 225 | none |  |  |
 | [`sanitizer-base-immutable.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-base-immutable.html) | Pass | 27 / 27 | C |  |  |
-| [`sanitizer-basic-filtering.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-basic-filtering.html) | Pass | 354 / 354 | C F |  |  |
-| [`sanitizer-boolean-defaults.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-boolean-defaults.html) | Pass | 3 / 3 | C F |  |  |
+| [`sanitizer-basic-filtering.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-basic-filtering.html) | Pass | 354 / 354 | CF |  |  |
+| [`sanitizer-boolean-defaults.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-boolean-defaults.html) | Pass | 3 / 3 | CF |  |  |
 | [`sanitizer-config.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-config.html) | Pass | 72 / 72 | C |  |  |
 | [`sanitizer-custom-elements-constructor.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-custom-elements-constructor.html) | Pass | 14 / 14 | C |  |  |
 | [`sanitizer-custom-elements-is.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-custom-elements-is.html) | Pass | 32 / 32 | F |  |  |
 | [`sanitizer-default-config.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-default-config.html) | Pass | 1 / 1 | none |  |  |
-| [`sanitizer-duplicate-html-body.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-duplicate-html-body.html) | Pass | 12 / 12 | C F |  |  |
+| [`sanitizer-duplicate-html-body.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-duplicate-html-body.html) | Pass | 12 / 12 | CF |  |  |
 | [`sanitizer-get.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-get.html) | Pass | 9 / 9 | C |  |  |
 | [`sanitizer-in-adoption-agency.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-in-adoption-agency.html) | Pass | 60 / 60 | none |  |  |
-| [`sanitizer-in-noahs-ark.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-in-noahs-ark.html) | Pass | 22 / 22 | C F |  |  |
-| [`sanitizer-inert-document.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-inert-document.html) | Pass | 4 / 4 | C F |  |  |
+| [`sanitizer-in-noahs-ark.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-in-noahs-ark.html) | Pass | 22 / 22 | CF |  |  |
+| [`sanitizer-inert-document.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-inert-document.html) | Pass | 4 / 4 | CF |  |  |
 | [`sanitizer-javascript-url.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-javascript-url.html) | Pass | 1,334 / 1,334 | none |  |  |
 | [`sanitizer-mathml-elements.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-mathml-elements.html) | Pass | 84 / 84 | none |  |  |
 | [`sanitizer-modifiers.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-modifiers.html) | Pass | 22 / 22 | C |  |  |
 | [`sanitizer-parseHTML.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-parseHTML.html) | Pass | 49 / 49 | none |  |  |
 | [`sanitizer-processing-instructions.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-processing-instructions.html) | Pass | 63 / 63 | C |  |  |
-| [`sanitizer-removeUnsafe.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-removeUnsafe.html) | Pass | 8 / 8 | C F |  |  |
-| [`sanitizer-script-tokenizer.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-script-tokenizer.html) | Pass | 10 / 10 | C F |  |  |
-| [`sanitizer-svg-animate.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-svg-animate.html) | Pass | 22 / 22 | C F |  |  |
+| [`sanitizer-removeUnsafe.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-removeUnsafe.html) | Pass | 8 / 8 | CF |  |  |
+| [`sanitizer-script-tokenizer.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-script-tokenizer.html) | Pass | 10 / 10 | CF |  |  |
+| [`sanitizer-svg-animate.html`](https://wpt.fyi/results/sanitizer-api/sanitizer-svg-animate.html) | Pass | 22 / 22 | CF |  |  |
 | [`sethtml-custom-element-reactions.html`](https://wpt.fyi/results/sanitizer-api/sethtml-custom-element-reactions.html) | Pass | 8 / 8 | C |  |  |
 | [`sethtml-form-owner.html`](https://wpt.fyi/results/sanitizer-api/sethtml-form-owner.html) | Pass | 4 / 4 | C |  |  |
-| [`sethtml-noscript.html`](https://wpt.fyi/results/sanitizer-api/sethtml-noscript.html) | Pass | 6 / 6 | C F |  |  |
-| [`sethtml-quirks-mode.html`](https://wpt.fyi/results/sanitizer-api/sethtml-quirks-mode.html) | Pass | 6 / 6 | C F |  |  |
-| [`sethtml-replace-with-children.html`](https://wpt.fyi/results/sanitizer-api/sethtml-replace-with-children.html) | Pass | 6 / 6 | C F |  |  |
-| [`sethtml-safety.html`](https://wpt.fyi/results/sanitizer-api/sethtml-safety.html) | Pass | 33 / 33 | C F |  |  |
+| [`sethtml-noscript.html`](https://wpt.fyi/results/sanitizer-api/sethtml-noscript.html) | Pass | 6 / 6 | CF |  |  |
+| [`sethtml-quirks-mode.html`](https://wpt.fyi/results/sanitizer-api/sethtml-quirks-mode.html) | Pass | 6 / 6 | CF |  |  |
+| [`sethtml-replace-with-children.html`](https://wpt.fyi/results/sanitizer-api/sethtml-replace-with-children.html) | Pass | 6 / 6 | CF |  |  |
+| [`sethtml-safety.html`](https://wpt.fyi/results/sanitizer-api/sethtml-safety.html) | Pass | 33 / 33 | CF |  |  |
 | [`sethtml-scoped-custom-element-registry.html`](https://wpt.fyi/results/sanitizer-api/sethtml-scoped-custom-element-registry.html) | Pass | 9 / 9 | C |  |  |
-| [`sethtml-tree-construction.html`](https://wpt.fyi/results/sanitizer-api/sethtml-tree-construction.html) | Pass | 126 / 126 | C F |  |  |
+| [`sethtml-tree-construction.html`](https://wpt.fyi/results/sanitizer-api/sethtml-tree-construction.html) | Pass | 126 / 126 | CF |  |  |
 | [`sethtml-with-custom-elements.html`](https://wpt.fyi/results/sanitizer-api/sethtml-with-custom-elements.html) | Pass | 23 / 23 | C |  |  |
 | [`sethtml-with-declarative-shadow-root.html`](https://wpt.fyi/results/sanitizer-api/sethtml-with-declarative-shadow-root.html) | Fail | 14 / 15 | C | NOT IMPLEMENTED | `ShadowRoot.referenceTarget` (the `shadowrootreferencetarget` attribute) |
 | [`sethtml-with-trustedhtml-createParserOptions.html`](https://wpt.fyi/results/sanitizer-api/sethtml-with-trustedhtml-createParserOptions.html) | Pass | 166 / 166 | C |  |  |
-| [`sethtml-with-trustedtypes-createParserOptions-null.html`](https://wpt.fyi/results/sanitizer-api/sethtml-with-trustedtypes-createParserOptions-null.html) | Pass | 2 / 2 | F S |  |  |
+| [`sethtml-with-trustedtypes-createParserOptions-null.html`](https://wpt.fyi/results/sanitizer-api/sethtml-with-trustedtypes-createParserOptions-null.html) | Pass | 2 / 2 | FS |  |  |
 | [`sethtml-with-trustedtypes-createParserOptions-report-only.html`](https://wpt.fyi/results/sanitizer-api/sethtml-with-trustedtypes-createParserOptions-report-only.html) | Pass | 134 / 134 | C |  |  |
 | [`sethtml-with-trustedtypes-createParserOptions.html`](https://wpt.fyi/results/sanitizer-api/sethtml-with-trustedtypes-createParserOptions.html) | Pass | 97 / 97 | C |  |  |
 | [`sethtml-with-trustedtypes-immutable.html`](https://wpt.fyi/results/sanitizer-api/sethtml-with-trustedtypes-immutable.html) | Pass | 16 / 16 | C |  |  |
@@ -68,7 +68,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`sethtml-xml-document-sanitizer-report-only.html`](https://wpt.fyi/results/sanitizer-api/sethtml-xml-document-sanitizer-report-only.html) | Pass | 21 / 21 | C |  |  |
 | [`sethtml-xml-document-sanitizer.html`](https://wpt.fyi/results/sanitizer-api/sethtml-xml-document-sanitizer.html) | Pass | 26 / 26 | C |  |  |
 | [`sethtml-xml-document.html`](https://wpt.fyi/results/sanitizer-api/sethtml-xml-document.html) | Fail | 4 / 8 | C | TEST BUG | `createElement("div")` in an `application/xml` document creates a null-namespace element, on which `attachShadow()` throws `NotSupportedError` as specified |
-| [`sethtmlunsafe-toplevel-template-script.html`](https://wpt.fyi/results/sanitizer-api/sethtmlunsafe-toplevel-template-script.html) | Pass | 10 / 10 | C F |  |  |
+| [`sethtmlunsafe-toplevel-template-script.html`](https://wpt.fyi/results/sanitizer-api/sethtmlunsafe-toplevel-template-script.html) | Pass | 10 / 10 | CF |  |  |
 | [`trustedhtml-unvetted-parser-options-default-createHTML.html`](https://wpt.fyi/results/sanitizer-api/trustedhtml-unvetted-parser-options-default-createHTML.html) | Pass | 180 / 180 | C |  |  |
 | [`trustedhtml-unvetted-parser-options-default-createParserOptions.html`](https://wpt.fyi/results/sanitizer-api/trustedhtml-unvetted-parser-options-default-createParserOptions.html) | Pass | 19 / 19 | C |  |  |
 | [`trustedhtml-unvetted-parser-options-no-enforcement.html`](https://wpt.fyi/results/sanitizer-api/trustedhtml-unvetted-parser-options-no-enforcement.html) | Pass | 29 / 29 | C |  |  |
@@ -79,4 +79,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`sethtml-context.tentative.html`](https://wpt.fyi/results/sanitizer-api/sethtml-context.tentative.html) | Pass | 10 / 10 | C F |  |  |
+| [`sethtml-context.tentative.html`](https://wpt.fyi/results/sanitizer-api/sethtml-context.tentative.html) | Pass | 10 / 10 | CF |  |  |

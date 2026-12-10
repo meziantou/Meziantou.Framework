@@ -26,265 +26,265 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`css-variable-change-style-001.html`](https://wpt.fyi/results/css/css-variables/css-variable-change-style-001.html) | Pass | 9 / 9 | C F S |  |  |
-| [`css-variable-change-style-002.html`](https://wpt.fyi/results/css/css-variables/css-variable-change-style-002.html) | Pass | 3 / 3 | C F S |  |  |
-| [`custom-properties-inherit.html`](https://wpt.fyi/results/css/css-variables/custom-properties-inherit.html) | Pass | 1 / 1 | C F S |  |  |
+| [`css-variable-change-style-001.html`](https://wpt.fyi/results/css/css-variables/css-variable-change-style-001.html) | Pass | 9 / 9 | CFS |  |  |
+| [`css-variable-change-style-002.html`](https://wpt.fyi/results/css/css-variables/css-variable-change-style-002.html) | Pass | 3 / 3 | CFS |  |  |
+| [`custom-properties-inherit.html`](https://wpt.fyi/results/css/css-variables/custom-properties-inherit.html) | Pass | 1 / 1 | CFS |  |  |
 | [`empty-custom-property-serialization.html`](https://wpt.fyi/results/css/css-variables/empty-custom-property-serialization.html) | Pass | 4 / 4 | none |  |  |
-| [`missing-closing-nested-fallback.html`](https://wpt.fyi/results/css/css-variables/missing-closing-nested-fallback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-in-fallback.html`](https://wpt.fyi/results/css/css-variables/revert-in-fallback.html) | Pass | 4 / 4 | C F S |  |  |
-| [`revert-layer-in-fallback.html`](https://wpt.fyi/results/css/css-variables/revert-layer-in-fallback.html) | Pass | 4 / 4 | C S |  |  |
-| [`revert-rule-in-fallback.html`](https://wpt.fyi/results/css/css-variables/revert-rule-in-fallback.html) | Pass | 4 / 4 | C S |  |  |
-| [`revert-rule-to-var.html`](https://wpt.fyi/results/css/css-variables/revert-rule-to-var.html) | Pass | 1 / 1 | C F S |  |  |
-| [`test_variable_legal_values.html`](https://wpt.fyi/results/css/css-variables/test_variable_legal_values.html) | Pass | 23 / 23 | C F S |  |  |
-| [`transition-with-attribute-taint.html`](https://wpt.fyi/results/css/css-variables/transition-with-attribute-taint.html) | Pass | 1 / 1 | C F S |  |  |
-| [`url-token-serialization.html`](https://wpt.fyi/results/css/css-variables/url-token-serialization.html) | Pass | 6 / 6 | C F S |  |  |
+| [`missing-closing-nested-fallback.html`](https://wpt.fyi/results/css/css-variables/missing-closing-nested-fallback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-in-fallback.html`](https://wpt.fyi/results/css/css-variables/revert-in-fallback.html) | Pass | 4 / 4 | CFS |  |  |
+| [`revert-layer-in-fallback.html`](https://wpt.fyi/results/css/css-variables/revert-layer-in-fallback.html) | Pass | 4 / 4 | CS |  |  |
+| [`revert-rule-in-fallback.html`](https://wpt.fyi/results/css/css-variables/revert-rule-in-fallback.html) | Pass | 4 / 4 | CS |  |  |
+| [`revert-rule-to-var.html`](https://wpt.fyi/results/css/css-variables/revert-rule-to-var.html) | Pass | 1 / 1 | CFS |  |  |
+| [`test_variable_legal_values.html`](https://wpt.fyi/results/css/css-variables/test_variable_legal_values.html) | Pass | 23 / 23 | CFS |  |  |
+| [`transition-with-attribute-taint.html`](https://wpt.fyi/results/css/css-variables/transition-with-attribute-taint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`url-token-serialization.html`](https://wpt.fyi/results/css/css-variables/url-token-serialization.html) | Pass | 6 / 6 | CFS |  |  |
 | [`var-fallback-braces.html`](https://wpt.fyi/results/css/css-variables/var-fallback-braces.html) | Fail | 0 / 6 | F | NOT IMPLEMENTED | an argument of `var()` written in a `{}` block (https://drafts.csswg.org/css-values-5/#component-function-commas): the fallback is not unwrapped (a block alone) nor rejected when the block is mixed with other values |
-| [`var-ident-function.html`](https://wpt.fyi/results/css/css-variables/var-ident-function.html) | Pass | 5 / 5 | F S |  |  |
-| [`var-parsing.html`](https://wpt.fyi/results/css/css-variables/var-parsing.html) | Pass | 18 / 18 | F S |  |  |
-| [`variable-animation-from-to.html`](https://wpt.fyi/results/css/css-variables/variable-animation-from-to.html) | Pass | 4 / 4 | C F S |  |  |
-| [`variable-animation-guaranteed-invalid.html`](https://wpt.fyi/results/css/css-variables/variable-animation-guaranteed-invalid.html) | Pass | 6 / 6 | C F S |  |  |
-| [`variable-animation-over-transition.html`](https://wpt.fyi/results/css/css-variables/variable-animation-over-transition.html) | Pass | 4 / 4 | C F S |  |  |
-| [`variable-animation-substitute-into-keyframe-shorthand.html`](https://wpt.fyi/results/css/css-variables/variable-animation-substitute-into-keyframe-shorthand.html) | Pass | 2 / 2 | C F S |  |  |
-| [`variable-animation-substitute-into-keyframe-transform.html`](https://wpt.fyi/results/css/css-variables/variable-animation-substitute-into-keyframe-transform.html) | Pass | 2 / 2 | C F S |  |  |
-| [`variable-animation-substitute-into-keyframe.html`](https://wpt.fyi/results/css/css-variables/variable-animation-substitute-into-keyframe.html) | Pass | 2 / 2 | C F S |  |  |
-| [`variable-animation-substitute-within-keyframe-fallback.html`](https://wpt.fyi/results/css/css-variables/variable-animation-substitute-within-keyframe-fallback.html) | Pass | 2 / 2 | C F S |  |  |
-| [`variable-animation-substitute-within-keyframe-multiple.html`](https://wpt.fyi/results/css/css-variables/variable-animation-substitute-within-keyframe-multiple.html) | Pass | 2 / 2 | C F S |  |  |
-| [`variable-animation-substitute-within-keyframe.html`](https://wpt.fyi/results/css/css-variables/variable-animation-substitute-within-keyframe.html) | Pass | 2 / 2 | C F S |  |  |
-| [`variable-animation-to-only.html`](https://wpt.fyi/results/css/css-variables/variable-animation-to-only.html) | Pass | 2 / 2 | C F S |  |  |
-| [`variable-created-document.html`](https://wpt.fyi/results/css/css-variables/variable-created-document.html) | Pass | 2 / 2 | C F S |  |  |
-| [`variable-created-element.html`](https://wpt.fyi/results/css/css-variables/variable-created-element.html) | Pass | 3 / 3 | C F S |  |  |
-| [`variable-css-wide-keywords-after-substitution.html`](https://wpt.fyi/results/css/css-variables/variable-css-wide-keywords-after-substitution.html) | Pass | 6 / 6 | C S |  |  |
-| [`variable-css-wide-keywords.html`](https://wpt.fyi/results/css/css-variables/variable-css-wide-keywords.html) | Pass | 30 / 30 | C S |  |  |
-| [`variable-cssText.html`](https://wpt.fyi/results/css/css-variables/variable-cssText.html) | Pass | 11 / 11 | C F |  |  |
-| [`variable-cycles.html`](https://wpt.fyi/results/css/css-variables/variable-cycles.html) | Pass | 11 / 11 | C F S |  |  |
-| [`variable-definition-border-shorthand-serialize.html`](https://wpt.fyi/results/css/css-variables/variable-definition-border-shorthand-serialize.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-definition-cascading.html`](https://wpt.fyi/results/css/css-variables/variable-definition-cascading.html) | Pass | 9 / 9 | C F S |  |  |
-| [`variable-definition-keywords.html`](https://wpt.fyi/results/css/css-variables/variable-definition-keywords.html) | Pass | 8 / 8 | C F S |  |  |
+| [`var-ident-function.html`](https://wpt.fyi/results/css/css-variables/var-ident-function.html) | Pass | 5 / 5 | FS |  |  |
+| [`var-parsing.html`](https://wpt.fyi/results/css/css-variables/var-parsing.html) | Pass | 18 / 18 | FS |  |  |
+| [`variable-animation-from-to.html`](https://wpt.fyi/results/css/css-variables/variable-animation-from-to.html) | Pass | 4 / 4 | CFS |  |  |
+| [`variable-animation-guaranteed-invalid.html`](https://wpt.fyi/results/css/css-variables/variable-animation-guaranteed-invalid.html) | Pass | 6 / 6 | CFS |  |  |
+| [`variable-animation-over-transition.html`](https://wpt.fyi/results/css/css-variables/variable-animation-over-transition.html) | Pass | 4 / 4 | CFS |  |  |
+| [`variable-animation-substitute-into-keyframe-shorthand.html`](https://wpt.fyi/results/css/css-variables/variable-animation-substitute-into-keyframe-shorthand.html) | Pass | 2 / 2 | CFS |  |  |
+| [`variable-animation-substitute-into-keyframe-transform.html`](https://wpt.fyi/results/css/css-variables/variable-animation-substitute-into-keyframe-transform.html) | Pass | 2 / 2 | CFS |  |  |
+| [`variable-animation-substitute-into-keyframe.html`](https://wpt.fyi/results/css/css-variables/variable-animation-substitute-into-keyframe.html) | Pass | 2 / 2 | CFS |  |  |
+| [`variable-animation-substitute-within-keyframe-fallback.html`](https://wpt.fyi/results/css/css-variables/variable-animation-substitute-within-keyframe-fallback.html) | Pass | 2 / 2 | CFS |  |  |
+| [`variable-animation-substitute-within-keyframe-multiple.html`](https://wpt.fyi/results/css/css-variables/variable-animation-substitute-within-keyframe-multiple.html) | Pass | 2 / 2 | CFS |  |  |
+| [`variable-animation-substitute-within-keyframe.html`](https://wpt.fyi/results/css/css-variables/variable-animation-substitute-within-keyframe.html) | Pass | 2 / 2 | CFS |  |  |
+| [`variable-animation-to-only.html`](https://wpt.fyi/results/css/css-variables/variable-animation-to-only.html) | Pass | 2 / 2 | CFS |  |  |
+| [`variable-created-document.html`](https://wpt.fyi/results/css/css-variables/variable-created-document.html) | Pass | 2 / 2 | CFS |  |  |
+| [`variable-created-element.html`](https://wpt.fyi/results/css/css-variables/variable-created-element.html) | Pass | 3 / 3 | CFS |  |  |
+| [`variable-css-wide-keywords-after-substitution.html`](https://wpt.fyi/results/css/css-variables/variable-css-wide-keywords-after-substitution.html) | Pass | 6 / 6 | CS |  |  |
+| [`variable-css-wide-keywords.html`](https://wpt.fyi/results/css/css-variables/variable-css-wide-keywords.html) | Pass | 30 / 30 | CS |  |  |
+| [`variable-cssText.html`](https://wpt.fyi/results/css/css-variables/variable-cssText.html) | Pass | 11 / 11 | CF |  |  |
+| [`variable-cycles.html`](https://wpt.fyi/results/css/css-variables/variable-cycles.html) | Pass | 11 / 11 | CFS |  |  |
+| [`variable-definition-border-shorthand-serialize.html`](https://wpt.fyi/results/css/css-variables/variable-definition-border-shorthand-serialize.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-definition-cascading.html`](https://wpt.fyi/results/css/css-variables/variable-definition-cascading.html) | Pass | 9 / 9 | CFS |  |  |
+| [`variable-definition-keywords.html`](https://wpt.fyi/results/css/css-variables/variable-definition-keywords.html) | Pass | 8 / 8 | CFS |  |  |
 | [`variable-definition.html`](https://wpt.fyi/results/css/css-variables/variable-definition.html) | Pass | 73 / 73 | none |  |  |
-| [`variable-empty-name-reserved.html`](https://wpt.fyi/results/css/css-variables/variable-empty-name-reserved.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-exponential-blowup.html`](https://wpt.fyi/results/css/css-variables/variable-exponential-blowup.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-first-letter.html`](https://wpt.fyi/results/css/css-variables/variable-first-letter.html) | Pass | 4 / 4 | C F S |  |  |
-| [`variable-first-line.html`](https://wpt.fyi/results/css/css-variables/variable-first-line.html) | Pass | 4 / 4 | C F S |  |  |
-| [`variable-invalidation.html`](https://wpt.fyi/results/css/css-variables/variable-invalidation.html) | Pass | 4 / 4 | C F S |  |  |
+| [`variable-empty-name-reserved.html`](https://wpt.fyi/results/css/css-variables/variable-empty-name-reserved.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-exponential-blowup.html`](https://wpt.fyi/results/css/css-variables/variable-exponential-blowup.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-first-letter.html`](https://wpt.fyi/results/css/css-variables/variable-first-letter.html) | Pass | 4 / 4 | CFS |  |  |
+| [`variable-first-line.html`](https://wpt.fyi/results/css/css-variables/variable-first-line.html) | Pass | 4 / 4 | CFS |  |  |
+| [`variable-invalidation.html`](https://wpt.fyi/results/css/css-variables/variable-invalidation.html) | Pass | 4 / 4 | CFS |  |  |
 | [`variable-presentation-attribute.html`](https://wpt.fyi/results/css/css-variables/variable-presentation-attribute.html) | Fail | 35 / 48 | none | TEST BUG | the test expects legacy SVG 1.1 values (`visiblePainted`, `lr-tb`, `before-edge`, `Times New Roman`, empty defaults) that no current engine returns |
-| [`variable-pseudo-element.html`](https://wpt.fyi/results/css/css-variables/variable-pseudo-element.html) | Pass | 3 / 3 | C F S |  |  |
-| [`variable-recalc-with-initial.html`](https://wpt.fyi/results/css/css-variables/variable-recalc-with-initial.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-cssom.html`](https://wpt.fyi/results/css/css-variables/variable-reference-cssom.html) | Pass | 2 / 2 | C F S |  |  |
-| [`variable-reference-name-substitution-attr-taint.html`](https://wpt.fyi/results/css/css-variables/variable-reference-name-substitution-attr-taint.html) | Pass | 9 / 9 | F S |  |  |
+| [`variable-pseudo-element.html`](https://wpt.fyi/results/css/css-variables/variable-pseudo-element.html) | Pass | 3 / 3 | CFS |  |  |
+| [`variable-recalc-with-initial.html`](https://wpt.fyi/results/css/css-variables/variable-recalc-with-initial.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-cssom.html`](https://wpt.fyi/results/css/css-variables/variable-reference-cssom.html) | Pass | 2 / 2 | CFS |  |  |
+| [`variable-reference-name-substitution-attr-taint.html`](https://wpt.fyi/results/css/css-variables/variable-reference-name-substitution-attr-taint.html) | Pass | 9 / 9 | FS |  |  |
 | [`variable-reference-name-substitution.html`](https://wpt.fyi/results/css/css-variables/variable-reference-name-substitution.html) | Pass | 24 / 24 | S |  |  |
-| [`variable-reference-perspective-origin.html`](https://wpt.fyi/results/css/css-variables/variable-reference-perspective-origin.html) | Pass | 6 / 6 | C F S |  |  |
-| [`variable-reference-refresh.html`](https://wpt.fyi/results/css/css-variables/variable-reference-refresh.html) | Pass | 2 / 2 | C F S |  |  |
-| [`variable-reference-shorthands-cssom.html`](https://wpt.fyi/results/css/css-variables/variable-reference-shorthands-cssom.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-shorthands.html`](https://wpt.fyi/results/css/css-variables/variable-reference-shorthands.html) | Pass | 16 / 16 | C F S |  |  |
-| [`variable-reference-variable.html`](https://wpt.fyi/results/css/css-variables/variable-reference-variable.html) | Pass | 2 / 2 | C F S |  |  |
+| [`variable-reference-perspective-origin.html`](https://wpt.fyi/results/css/css-variables/variable-reference-perspective-origin.html) | Pass | 6 / 6 | CFS |  |  |
+| [`variable-reference-refresh.html`](https://wpt.fyi/results/css/css-variables/variable-reference-refresh.html) | Pass | 2 / 2 | CFS |  |  |
+| [`variable-reference-shorthands-cssom.html`](https://wpt.fyi/results/css/css-variables/variable-reference-shorthands-cssom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-shorthands.html`](https://wpt.fyi/results/css/css-variables/variable-reference-shorthands.html) | Pass | 16 / 16 | CFS |  |  |
+| [`variable-reference-variable.html`](https://wpt.fyi/results/css/css-variables/variable-reference-variable.html) | Pass | 2 / 2 | CFS |  |  |
 | [`variable-reference.html`](https://wpt.fyi/results/css/css-variables/variable-reference.html) | Pass | 18 / 18 | S |  |  |
-| [`variable-resolution-during-prioritary-properties.html`](https://wpt.fyi/results/css/css-variables/variable-resolution-during-prioritary-properties.html) | Pass | 5 / 5 | C F S |  |  |
-| [`variable-substitution-background-properties.html`](https://wpt.fyi/results/css/css-variables/variable-substitution-background-properties.html) | Pass | 10 / 10 | C F S |  |  |
-| [`variable-substitution-basic.html`](https://wpt.fyi/results/css/css-variables/variable-substitution-basic.html) | Pass | 13 / 13 | C F S |  |  |
-| [`variable-substitution-filters.html`](https://wpt.fyi/results/css/css-variables/variable-substitution-filters.html) | Pass | 7 / 7 | C F S |  |  |
-| [`variable-substitution-replaced-size.html`](https://wpt.fyi/results/css/css-variables/variable-substitution-replaced-size.html) | Pass | 6 / 6 | C F S |  |  |
-| [`variable-substitution-shadow-properties.html`](https://wpt.fyi/results/css/css-variables/variable-substitution-shadow-properties.html) | Pass | 3 / 3 | C F S |  |  |
-| [`variable-substitution-shorthands.html`](https://wpt.fyi/results/css/css-variables/variable-substitution-shorthands.html) | Pass | 51 / 51 | C F S |  |  |
+| [`variable-resolution-during-prioritary-properties.html`](https://wpt.fyi/results/css/css-variables/variable-resolution-during-prioritary-properties.html) | Pass | 5 / 5 | CFS |  |  |
+| [`variable-substitution-background-properties.html`](https://wpt.fyi/results/css/css-variables/variable-substitution-background-properties.html) | Pass | 10 / 10 | CFS |  |  |
+| [`variable-substitution-basic.html`](https://wpt.fyi/results/css/css-variables/variable-substitution-basic.html) | Pass | 13 / 13 | CFS |  |  |
+| [`variable-substitution-filters.html`](https://wpt.fyi/results/css/css-variables/variable-substitution-filters.html) | Pass | 7 / 7 | CFS |  |  |
+| [`variable-substitution-replaced-size.html`](https://wpt.fyi/results/css/css-variables/variable-substitution-replaced-size.html) | Pass | 6 / 6 | CFS |  |  |
+| [`variable-substitution-shadow-properties.html`](https://wpt.fyi/results/css/css-variables/variable-substitution-shadow-properties.html) | Pass | 3 / 3 | CFS |  |  |
+| [`variable-substitution-shorthands.html`](https://wpt.fyi/results/css/css-variables/variable-substitution-shorthands.html) | Pass | 51 / 51 | CFS |  |  |
 | [`variable-substitution-variable-declaration.html`](https://wpt.fyi/results/css/css-variables/variable-substitution-variable-declaration.html) | Pass | 31 / 31 | C |  |  |
-| [`variable-transitions-transition-property-all-before-value.html`](https://wpt.fyi/results/css/css-variables/variable-transitions-transition-property-all-before-value.html) | Pass | 4 / 4 | C F S |  |  |
-| [`variable-transitions-value-before-transition-property-all.html`](https://wpt.fyi/results/css/css-variables/variable-transitions-value-before-transition-property-all.html) | Pass | 4 / 4 | C F S |  |  |
-| [`variables-animation-math-functions.html`](https://wpt.fyi/results/css/css-variables/variables-animation-math-functions.html) | Pass | 36 / 36 | C F S |  |  |
-| [`variables-substitute-guaranteed-invalid.html`](https://wpt.fyi/results/css/css-variables/variables-substitute-guaranteed-invalid.html) | Pass | 3 / 3 | C F S |  |  |
-| [`vars-border-shorthand-serialize.html`](https://wpt.fyi/results/css/css-variables/vars-border-shorthand-serialize.html) | Pass | 3 / 3 | C F S |  |  |
+| [`variable-transitions-transition-property-all-before-value.html`](https://wpt.fyi/results/css/css-variables/variable-transitions-transition-property-all-before-value.html) | Pass | 4 / 4 | CFS |  |  |
+| [`variable-transitions-value-before-transition-property-all.html`](https://wpt.fyi/results/css/css-variables/variable-transitions-value-before-transition-property-all.html) | Pass | 4 / 4 | CFS |  |  |
+| [`variables-animation-math-functions.html`](https://wpt.fyi/results/css/css-variables/variables-animation-math-functions.html) | Pass | 36 / 36 | CFS |  |  |
+| [`variables-substitute-guaranteed-invalid.html`](https://wpt.fyi/results/css/css-variables/variables-substitute-guaranteed-invalid.html) | Pass | 3 / 3 | CFS |  |  |
+| [`vars-border-shorthand-serialize.html`](https://wpt.fyi/results/css/css-variables/vars-border-shorthand-serialize.html) | Pass | 3 / 3 | CFS |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`css-vars-custom-property-case-sensitive-001.html`](https://wpt.fyi/results/css/css-variables/css-vars-custom-property-case-sensitive-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-vars-custom-property-inheritance.html`](https://wpt.fyi/results/css/css-variables/css-vars-custom-property-inheritance.html) | Pass | 1 / 1 | C F S |  |  |
-| [`registered-property-light-dark.html`](https://wpt.fyi/results/css/css-variables/registered-property-light-dark.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-animation-visited-link.html`](https://wpt.fyi/results/css/css-variables/variable-animation-visited-link.html) | Pass | 1 / 1 | C S |  |  |
-| [`variable-declaration-01.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-02.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-02.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-03.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-03.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-04.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-04.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-05.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-05.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-06.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-06.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-07.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-07.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-08.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-08.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-09.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-09.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-10.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-10.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-11.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-11.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-12.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-12.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-13.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-13.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-14.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-14.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-15.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-15.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-16.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-16.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-17.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-17.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-18.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-18.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-19.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-19.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-20.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-20.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-21.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-21.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-22.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-22.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-23.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-23.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-24.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-24.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-25.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-25.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-26.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-26.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-29.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-29.html) | Pass | 1 / 1 | F S |  |  |
-| [`variable-declaration-30.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-30.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-31.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-31.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-32.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-32.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-33.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-33.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-34.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-34.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-35.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-35.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-36.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-36.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-37.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-37.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-38.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-38.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-39.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-39.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-40.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-40.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-41.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-41.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-42.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-42.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-43.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-43.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-44.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-44.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-45.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-45.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-46.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-46.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-47.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-47.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-48.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-48.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-49.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-49.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-50.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-50.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-51.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-51.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-52.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-52.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-53.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-53.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-54.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-54.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-55.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-55.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-56.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-56.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-57.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-57.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-58.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-58.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-59.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-59.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-declaration-60.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-60.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-external-declaration-01.html`](https://wpt.fyi/results/css/css-variables/variable-external-declaration-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-external-font-face-01.html`](https://wpt.fyi/results/css/css-variables/variable-external-font-face-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-external-reference-01.html`](https://wpt.fyi/results/css/css-variables/variable-external-reference-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-external-supports-01.html`](https://wpt.fyi/results/css/css-variables/variable-external-supports-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-font-face-01.html`](https://wpt.fyi/results/css/css-variables/variable-font-face-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-font-face-02.html`](https://wpt.fyi/results/css/css-variables/variable-font-face-02.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-generated-content-dynamic-001.html`](https://wpt.fyi/results/css/css-variables/variable-generated-content-dynamic-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-invalid-recovery.html`](https://wpt.fyi/results/css/css-variables/variable-invalid-recovery.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-01.html`](https://wpt.fyi/results/css/css-variables/variable-reference-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-02.html`](https://wpt.fyi/results/css/css-variables/variable-reference-02.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-03.html`](https://wpt.fyi/results/css/css-variables/variable-reference-03.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-04.html`](https://wpt.fyi/results/css/css-variables/variable-reference-04.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-05.html`](https://wpt.fyi/results/css/css-variables/variable-reference-05.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-06.html`](https://wpt.fyi/results/css/css-variables/variable-reference-06.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-07.html`](https://wpt.fyi/results/css/css-variables/variable-reference-07.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-08.html`](https://wpt.fyi/results/css/css-variables/variable-reference-08.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-09.html`](https://wpt.fyi/results/css/css-variables/variable-reference-09.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-10.html`](https://wpt.fyi/results/css/css-variables/variable-reference-10.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-11.html`](https://wpt.fyi/results/css/css-variables/variable-reference-11.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-12.html`](https://wpt.fyi/results/css/css-variables/variable-reference-12.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-13.html`](https://wpt.fyi/results/css/css-variables/variable-reference-13.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-14.html`](https://wpt.fyi/results/css/css-variables/variable-reference-14.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-15.html`](https://wpt.fyi/results/css/css-variables/variable-reference-15.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-16.html`](https://wpt.fyi/results/css/css-variables/variable-reference-16.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-17.html`](https://wpt.fyi/results/css/css-variables/variable-reference-17.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-18.html`](https://wpt.fyi/results/css/css-variables/variable-reference-18.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-19.html`](https://wpt.fyi/results/css/css-variables/variable-reference-19.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-20.html`](https://wpt.fyi/results/css/css-variables/variable-reference-20.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-21.html`](https://wpt.fyi/results/css/css-variables/variable-reference-21.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-22.html`](https://wpt.fyi/results/css/css-variables/variable-reference-22.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-23.html`](https://wpt.fyi/results/css/css-variables/variable-reference-23.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-24.html`](https://wpt.fyi/results/css/css-variables/variable-reference-24.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-25.html`](https://wpt.fyi/results/css/css-variables/variable-reference-25.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-26.html`](https://wpt.fyi/results/css/css-variables/variable-reference-26.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-27.html`](https://wpt.fyi/results/css/css-variables/variable-reference-27.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-28.html`](https://wpt.fyi/results/css/css-variables/variable-reference-28.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-29.html`](https://wpt.fyi/results/css/css-variables/variable-reference-29.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-30.html`](https://wpt.fyi/results/css/css-variables/variable-reference-30.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-31.html`](https://wpt.fyi/results/css/css-variables/variable-reference-31.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-32.html`](https://wpt.fyi/results/css/css-variables/variable-reference-32.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-33.html`](https://wpt.fyi/results/css/css-variables/variable-reference-33.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-34.html`](https://wpt.fyi/results/css/css-variables/variable-reference-34.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-35.html`](https://wpt.fyi/results/css/css-variables/variable-reference-35.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-36.html`](https://wpt.fyi/results/css/css-variables/variable-reference-36.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-37.html`](https://wpt.fyi/results/css/css-variables/variable-reference-37.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-38.html`](https://wpt.fyi/results/css/css-variables/variable-reference-38.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-39.html`](https://wpt.fyi/results/css/css-variables/variable-reference-39.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-40.html`](https://wpt.fyi/results/css/css-variables/variable-reference-40.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-visited.html`](https://wpt.fyi/results/css/css-variables/variable-reference-visited.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-reference-without-whitespace.html`](https://wpt.fyi/results/css/css-variables/variable-reference-without-whitespace.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-01.html`](https://wpt.fyi/results/css/css-variables/variable-supports-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-02.html`](https://wpt.fyi/results/css/css-variables/variable-supports-02.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-03.html`](https://wpt.fyi/results/css/css-variables/variable-supports-03.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-04.html`](https://wpt.fyi/results/css/css-variables/variable-supports-04.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-05.html`](https://wpt.fyi/results/css/css-variables/variable-supports-05.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-06.html`](https://wpt.fyi/results/css/css-variables/variable-supports-06.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-07.html`](https://wpt.fyi/results/css/css-variables/variable-supports-07.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-08.html`](https://wpt.fyi/results/css/css-variables/variable-supports-08.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-09.html`](https://wpt.fyi/results/css/css-variables/variable-supports-09.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-10.html`](https://wpt.fyi/results/css/css-variables/variable-supports-10.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-11.html`](https://wpt.fyi/results/css/css-variables/variable-supports-11.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-12.html`](https://wpt.fyi/results/css/css-variables/variable-supports-12.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-13.html`](https://wpt.fyi/results/css/css-variables/variable-supports-13.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-14.html`](https://wpt.fyi/results/css/css-variables/variable-supports-14.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-15.html`](https://wpt.fyi/results/css/css-variables/variable-supports-15.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-16.html`](https://wpt.fyi/results/css/css-variables/variable-supports-16.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-17.html`](https://wpt.fyi/results/css/css-variables/variable-supports-17.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-18.html`](https://wpt.fyi/results/css/css-variables/variable-supports-18.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-19.html`](https://wpt.fyi/results/css/css-variables/variable-supports-19.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-20.html`](https://wpt.fyi/results/css/css-variables/variable-supports-20.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-21.html`](https://wpt.fyi/results/css/css-variables/variable-supports-21.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-22.html`](https://wpt.fyi/results/css/css-variables/variable-supports-22.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-23.html`](https://wpt.fyi/results/css/css-variables/variable-supports-23.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-24.html`](https://wpt.fyi/results/css/css-variables/variable-supports-24.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-25.html`](https://wpt.fyi/results/css/css-variables/variable-supports-25.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-26.html`](https://wpt.fyi/results/css/css-variables/variable-supports-26.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-27.html`](https://wpt.fyi/results/css/css-variables/variable-supports-27.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-28.html`](https://wpt.fyi/results/css/css-variables/variable-supports-28.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-29.html`](https://wpt.fyi/results/css/css-variables/variable-supports-29.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-30.html`](https://wpt.fyi/results/css/css-variables/variable-supports-30.html) | Pass | 1 / 1 | F S |  |  |
-| [`variable-supports-31.html`](https://wpt.fyi/results/css/css-variables/variable-supports-31.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-32.html`](https://wpt.fyi/results/css/css-variables/variable-supports-32.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-33.html`](https://wpt.fyi/results/css/css-variables/variable-supports-33.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-34.html`](https://wpt.fyi/results/css/css-variables/variable-supports-34.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-35.html`](https://wpt.fyi/results/css/css-variables/variable-supports-35.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-36.html`](https://wpt.fyi/results/css/css-variables/variable-supports-36.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-37.html`](https://wpt.fyi/results/css/css-variables/variable-supports-37.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-38.html`](https://wpt.fyi/results/css/css-variables/variable-supports-38.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-39.html`](https://wpt.fyi/results/css/css-variables/variable-supports-39.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-40.html`](https://wpt.fyi/results/css/css-variables/variable-supports-40.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-41.html`](https://wpt.fyi/results/css/css-variables/variable-supports-41.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-42.html`](https://wpt.fyi/results/css/css-variables/variable-supports-42.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-43.html`](https://wpt.fyi/results/css/css-variables/variable-supports-43.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-44.html`](https://wpt.fyi/results/css/css-variables/variable-supports-44.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-45.html`](https://wpt.fyi/results/css/css-variables/variable-supports-45.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-46.html`](https://wpt.fyi/results/css/css-variables/variable-supports-46.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-47.html`](https://wpt.fyi/results/css/css-variables/variable-supports-47.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-48.html`](https://wpt.fyi/results/css/css-variables/variable-supports-48.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-49.html`](https://wpt.fyi/results/css/css-variables/variable-supports-49.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-50.html`](https://wpt.fyi/results/css/css-variables/variable-supports-50.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-51.html`](https://wpt.fyi/results/css/css-variables/variable-supports-51.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-52.html`](https://wpt.fyi/results/css/css-variables/variable-supports-52.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-53.html`](https://wpt.fyi/results/css/css-variables/variable-supports-53.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-54.html`](https://wpt.fyi/results/css/css-variables/variable-supports-54.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-55.html`](https://wpt.fyi/results/css/css-variables/variable-supports-55.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-56.html`](https://wpt.fyi/results/css/css-variables/variable-supports-56.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-57.html`](https://wpt.fyi/results/css/css-variables/variable-supports-57.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-58.html`](https://wpt.fyi/results/css/css-variables/variable-supports-58.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-59.html`](https://wpt.fyi/results/css/css-variables/variable-supports-59.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-60.html`](https://wpt.fyi/results/css/css-variables/variable-supports-60.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-61.html`](https://wpt.fyi/results/css/css-variables/variable-supports-61.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-62.html`](https://wpt.fyi/results/css/css-variables/variable-supports-62.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-63.html`](https://wpt.fyi/results/css/css-variables/variable-supports-63.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-64.html`](https://wpt.fyi/results/css/css-variables/variable-supports-64.html) | Pass | 1 / 1 | F S |  |  |
-| [`variable-supports-65.html`](https://wpt.fyi/results/css/css-variables/variable-supports-65.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-66.html`](https://wpt.fyi/results/css/css-variables/variable-supports-66.html) | Pass | 1 / 1 | C F S |  |  |
-| [`variable-supports-67.html`](https://wpt.fyi/results/css/css-variables/variable-supports-67.html) | Pass | 1 / 1 | C F S |  |  |
-| [`vars-background-shorthand-001.html`](https://wpt.fyi/results/css/css-variables/vars-background-shorthand-001.html) | Pass | 1 / 1 | C S |  |  |
-| [`vars-font-shorthand-001.html`](https://wpt.fyi/results/css/css-variables/vars-font-shorthand-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wide-keyword-fallback-001.html`](https://wpt.fyi/results/css/css-variables/wide-keyword-fallback-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`wide-keyword-fallback-002.html`](https://wpt.fyi/results/css/css-variables/wide-keyword-fallback-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`css-vars-custom-property-case-sensitive-001.html`](https://wpt.fyi/results/css/css-variables/css-vars-custom-property-case-sensitive-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-vars-custom-property-inheritance.html`](https://wpt.fyi/results/css/css-variables/css-vars-custom-property-inheritance.html) | Pass | 1 / 1 | CFS |  |  |
+| [`registered-property-light-dark.html`](https://wpt.fyi/results/css/css-variables/registered-property-light-dark.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-animation-visited-link.html`](https://wpt.fyi/results/css/css-variables/variable-animation-visited-link.html) | Pass | 1 / 1 | CS |  |  |
+| [`variable-declaration-01.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-02.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-02.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-03.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-03.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-04.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-04.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-05.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-05.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-06.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-06.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-07.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-07.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-08.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-08.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-09.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-09.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-10.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-10.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-11.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-11.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-12.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-12.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-13.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-13.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-14.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-14.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-15.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-15.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-16.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-16.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-17.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-17.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-18.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-18.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-19.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-19.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-20.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-20.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-21.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-21.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-22.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-22.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-23.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-23.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-24.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-24.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-25.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-25.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-26.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-26.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-29.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-29.html) | Pass | 1 / 1 | FS |  |  |
+| [`variable-declaration-30.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-30.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-31.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-31.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-32.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-32.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-33.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-33.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-34.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-34.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-35.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-35.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-36.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-36.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-37.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-37.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-38.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-38.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-39.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-39.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-40.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-40.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-41.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-41.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-42.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-42.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-43.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-43.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-44.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-44.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-45.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-45.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-46.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-46.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-47.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-47.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-48.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-48.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-49.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-49.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-50.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-50.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-51.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-51.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-52.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-52.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-53.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-53.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-54.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-54.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-55.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-55.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-56.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-56.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-57.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-57.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-58.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-58.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-59.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-59.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-declaration-60.html`](https://wpt.fyi/results/css/css-variables/variable-declaration-60.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-external-declaration-01.html`](https://wpt.fyi/results/css/css-variables/variable-external-declaration-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-external-font-face-01.html`](https://wpt.fyi/results/css/css-variables/variable-external-font-face-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-external-reference-01.html`](https://wpt.fyi/results/css/css-variables/variable-external-reference-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-external-supports-01.html`](https://wpt.fyi/results/css/css-variables/variable-external-supports-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-font-face-01.html`](https://wpt.fyi/results/css/css-variables/variable-font-face-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-font-face-02.html`](https://wpt.fyi/results/css/css-variables/variable-font-face-02.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-generated-content-dynamic-001.html`](https://wpt.fyi/results/css/css-variables/variable-generated-content-dynamic-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-invalid-recovery.html`](https://wpt.fyi/results/css/css-variables/variable-invalid-recovery.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-01.html`](https://wpt.fyi/results/css/css-variables/variable-reference-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-02.html`](https://wpt.fyi/results/css/css-variables/variable-reference-02.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-03.html`](https://wpt.fyi/results/css/css-variables/variable-reference-03.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-04.html`](https://wpt.fyi/results/css/css-variables/variable-reference-04.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-05.html`](https://wpt.fyi/results/css/css-variables/variable-reference-05.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-06.html`](https://wpt.fyi/results/css/css-variables/variable-reference-06.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-07.html`](https://wpt.fyi/results/css/css-variables/variable-reference-07.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-08.html`](https://wpt.fyi/results/css/css-variables/variable-reference-08.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-09.html`](https://wpt.fyi/results/css/css-variables/variable-reference-09.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-10.html`](https://wpt.fyi/results/css/css-variables/variable-reference-10.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-11.html`](https://wpt.fyi/results/css/css-variables/variable-reference-11.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-12.html`](https://wpt.fyi/results/css/css-variables/variable-reference-12.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-13.html`](https://wpt.fyi/results/css/css-variables/variable-reference-13.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-14.html`](https://wpt.fyi/results/css/css-variables/variable-reference-14.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-15.html`](https://wpt.fyi/results/css/css-variables/variable-reference-15.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-16.html`](https://wpt.fyi/results/css/css-variables/variable-reference-16.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-17.html`](https://wpt.fyi/results/css/css-variables/variable-reference-17.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-18.html`](https://wpt.fyi/results/css/css-variables/variable-reference-18.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-19.html`](https://wpt.fyi/results/css/css-variables/variable-reference-19.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-20.html`](https://wpt.fyi/results/css/css-variables/variable-reference-20.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-21.html`](https://wpt.fyi/results/css/css-variables/variable-reference-21.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-22.html`](https://wpt.fyi/results/css/css-variables/variable-reference-22.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-23.html`](https://wpt.fyi/results/css/css-variables/variable-reference-23.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-24.html`](https://wpt.fyi/results/css/css-variables/variable-reference-24.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-25.html`](https://wpt.fyi/results/css/css-variables/variable-reference-25.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-26.html`](https://wpt.fyi/results/css/css-variables/variable-reference-26.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-27.html`](https://wpt.fyi/results/css/css-variables/variable-reference-27.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-28.html`](https://wpt.fyi/results/css/css-variables/variable-reference-28.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-29.html`](https://wpt.fyi/results/css/css-variables/variable-reference-29.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-30.html`](https://wpt.fyi/results/css/css-variables/variable-reference-30.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-31.html`](https://wpt.fyi/results/css/css-variables/variable-reference-31.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-32.html`](https://wpt.fyi/results/css/css-variables/variable-reference-32.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-33.html`](https://wpt.fyi/results/css/css-variables/variable-reference-33.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-34.html`](https://wpt.fyi/results/css/css-variables/variable-reference-34.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-35.html`](https://wpt.fyi/results/css/css-variables/variable-reference-35.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-36.html`](https://wpt.fyi/results/css/css-variables/variable-reference-36.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-37.html`](https://wpt.fyi/results/css/css-variables/variable-reference-37.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-38.html`](https://wpt.fyi/results/css/css-variables/variable-reference-38.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-39.html`](https://wpt.fyi/results/css/css-variables/variable-reference-39.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-40.html`](https://wpt.fyi/results/css/css-variables/variable-reference-40.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-visited.html`](https://wpt.fyi/results/css/css-variables/variable-reference-visited.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-reference-without-whitespace.html`](https://wpt.fyi/results/css/css-variables/variable-reference-without-whitespace.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-01.html`](https://wpt.fyi/results/css/css-variables/variable-supports-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-02.html`](https://wpt.fyi/results/css/css-variables/variable-supports-02.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-03.html`](https://wpt.fyi/results/css/css-variables/variable-supports-03.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-04.html`](https://wpt.fyi/results/css/css-variables/variable-supports-04.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-05.html`](https://wpt.fyi/results/css/css-variables/variable-supports-05.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-06.html`](https://wpt.fyi/results/css/css-variables/variable-supports-06.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-07.html`](https://wpt.fyi/results/css/css-variables/variable-supports-07.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-08.html`](https://wpt.fyi/results/css/css-variables/variable-supports-08.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-09.html`](https://wpt.fyi/results/css/css-variables/variable-supports-09.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-10.html`](https://wpt.fyi/results/css/css-variables/variable-supports-10.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-11.html`](https://wpt.fyi/results/css/css-variables/variable-supports-11.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-12.html`](https://wpt.fyi/results/css/css-variables/variable-supports-12.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-13.html`](https://wpt.fyi/results/css/css-variables/variable-supports-13.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-14.html`](https://wpt.fyi/results/css/css-variables/variable-supports-14.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-15.html`](https://wpt.fyi/results/css/css-variables/variable-supports-15.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-16.html`](https://wpt.fyi/results/css/css-variables/variable-supports-16.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-17.html`](https://wpt.fyi/results/css/css-variables/variable-supports-17.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-18.html`](https://wpt.fyi/results/css/css-variables/variable-supports-18.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-19.html`](https://wpt.fyi/results/css/css-variables/variable-supports-19.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-20.html`](https://wpt.fyi/results/css/css-variables/variable-supports-20.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-21.html`](https://wpt.fyi/results/css/css-variables/variable-supports-21.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-22.html`](https://wpt.fyi/results/css/css-variables/variable-supports-22.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-23.html`](https://wpt.fyi/results/css/css-variables/variable-supports-23.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-24.html`](https://wpt.fyi/results/css/css-variables/variable-supports-24.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-25.html`](https://wpt.fyi/results/css/css-variables/variable-supports-25.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-26.html`](https://wpt.fyi/results/css/css-variables/variable-supports-26.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-27.html`](https://wpt.fyi/results/css/css-variables/variable-supports-27.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-28.html`](https://wpt.fyi/results/css/css-variables/variable-supports-28.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-29.html`](https://wpt.fyi/results/css/css-variables/variable-supports-29.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-30.html`](https://wpt.fyi/results/css/css-variables/variable-supports-30.html) | Pass | 1 / 1 | FS |  |  |
+| [`variable-supports-31.html`](https://wpt.fyi/results/css/css-variables/variable-supports-31.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-32.html`](https://wpt.fyi/results/css/css-variables/variable-supports-32.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-33.html`](https://wpt.fyi/results/css/css-variables/variable-supports-33.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-34.html`](https://wpt.fyi/results/css/css-variables/variable-supports-34.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-35.html`](https://wpt.fyi/results/css/css-variables/variable-supports-35.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-36.html`](https://wpt.fyi/results/css/css-variables/variable-supports-36.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-37.html`](https://wpt.fyi/results/css/css-variables/variable-supports-37.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-38.html`](https://wpt.fyi/results/css/css-variables/variable-supports-38.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-39.html`](https://wpt.fyi/results/css/css-variables/variable-supports-39.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-40.html`](https://wpt.fyi/results/css/css-variables/variable-supports-40.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-41.html`](https://wpt.fyi/results/css/css-variables/variable-supports-41.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-42.html`](https://wpt.fyi/results/css/css-variables/variable-supports-42.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-43.html`](https://wpt.fyi/results/css/css-variables/variable-supports-43.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-44.html`](https://wpt.fyi/results/css/css-variables/variable-supports-44.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-45.html`](https://wpt.fyi/results/css/css-variables/variable-supports-45.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-46.html`](https://wpt.fyi/results/css/css-variables/variable-supports-46.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-47.html`](https://wpt.fyi/results/css/css-variables/variable-supports-47.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-48.html`](https://wpt.fyi/results/css/css-variables/variable-supports-48.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-49.html`](https://wpt.fyi/results/css/css-variables/variable-supports-49.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-50.html`](https://wpt.fyi/results/css/css-variables/variable-supports-50.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-51.html`](https://wpt.fyi/results/css/css-variables/variable-supports-51.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-52.html`](https://wpt.fyi/results/css/css-variables/variable-supports-52.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-53.html`](https://wpt.fyi/results/css/css-variables/variable-supports-53.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-54.html`](https://wpt.fyi/results/css/css-variables/variable-supports-54.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-55.html`](https://wpt.fyi/results/css/css-variables/variable-supports-55.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-56.html`](https://wpt.fyi/results/css/css-variables/variable-supports-56.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-57.html`](https://wpt.fyi/results/css/css-variables/variable-supports-57.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-58.html`](https://wpt.fyi/results/css/css-variables/variable-supports-58.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-59.html`](https://wpt.fyi/results/css/css-variables/variable-supports-59.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-60.html`](https://wpt.fyi/results/css/css-variables/variable-supports-60.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-61.html`](https://wpt.fyi/results/css/css-variables/variable-supports-61.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-62.html`](https://wpt.fyi/results/css/css-variables/variable-supports-62.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-63.html`](https://wpt.fyi/results/css/css-variables/variable-supports-63.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-64.html`](https://wpt.fyi/results/css/css-variables/variable-supports-64.html) | Pass | 1 / 1 | FS |  |  |
+| [`variable-supports-65.html`](https://wpt.fyi/results/css/css-variables/variable-supports-65.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-66.html`](https://wpt.fyi/results/css/css-variables/variable-supports-66.html) | Pass | 1 / 1 | CFS |  |  |
+| [`variable-supports-67.html`](https://wpt.fyi/results/css/css-variables/variable-supports-67.html) | Pass | 1 / 1 | CFS |  |  |
+| [`vars-background-shorthand-001.html`](https://wpt.fyi/results/css/css-variables/vars-background-shorthand-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`vars-font-shorthand-001.html`](https://wpt.fyi/results/css/css-variables/vars-font-shorthand-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wide-keyword-fallback-001.html`](https://wpt.fyi/results/css/css-variables/wide-keyword-fallback-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wide-keyword-fallback-002.html`](https://wpt.fyi/results/css/css-variables/wide-keyword-fallback-002.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`long-variable-reference-crash.html`](https://wpt.fyi/results/css/css-variables/long-variable-reference-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`missing-closing-nested-fallback-crash.html`](https://wpt.fyi/results/css/css-variables/missing-closing-nested-fallback-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`url-syntax-crash.html`](https://wpt.fyi/results/css/css-variables/url-syntax-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`whitespace-in-fallback-crash.html`](https://wpt.fyi/results/css/css-variables/whitespace-in-fallback-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`long-variable-reference-crash.html`](https://wpt.fyi/results/css/css-variables/long-variable-reference-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`missing-closing-nested-fallback-crash.html`](https://wpt.fyi/results/css/css-variables/missing-closing-nested-fallback-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`url-syntax-crash.html`](https://wpt.fyi/results/css/css-variables/url-syntax-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`whitespace-in-fallback-crash.html`](https://wpt.fyi/results/css/css-variables/whitespace-in-fallback-crash.html) | Pass | 1 / 1 | CFS |  |  |

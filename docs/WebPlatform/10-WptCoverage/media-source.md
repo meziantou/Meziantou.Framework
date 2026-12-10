@@ -28,27 +28,27 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`SourceBuffer-abort-readyState.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort-readyState.html) | Fail | 1 / 2 | F S | TEST BUG | the `video/mp4` subtest requires `MediaSource.isTypeSupported('video/mp4')` (a type without codecs) to be true, while `mediasource-is-type-supported.html` requires it to be false for `video/webm`; the specification leaves the support of a type to the implementation (https://w3c.github.io/media-source/#dom-mediasource-istypesupported): as in Chromium (which fails these subtests too and is the only browser that passes `mediasource-is-type-supported.html`), a type that allows the `codecs` parameter is only supported with its codecs; Firefox and Safari pass because they support a type without codecs (they fail subtests of `mediasource-is-type-supported.html`) |
-| [`SourceBuffer-abort-removed.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort-removed.html) | Fail | 1 / 2 | F S | TEST BUG | the `video/mp4` subtest requires `MediaSource.isTypeSupported('video/mp4')` (a type without codecs) to be true, while `mediasource-is-type-supported.html` requires it to be false for `video/webm`; the specification leaves the support of a type to the implementation (https://w3c.github.io/media-source/#dom-mediasource-istypesupported): as in Chromium (which fails these subtests too and is the only browser that passes `mediasource-is-type-supported.html`), a type that allows the `codecs` parameter is only supported with its codecs; Firefox and Safari pass because they support a type without codecs (they fail subtests of `mediasource-is-type-supported.html`) |
-| [`SourceBuffer-abort-updating.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort-updating.html) | Fail | 1 / 2 | F S | TEST BUG | the `video/mp4` subtest requires `MediaSource.isTypeSupported('video/mp4')` (a type without codecs) to be true, while `mediasource-is-type-supported.html` requires it to be false for `video/webm`; the specification leaves the support of a type to the implementation (https://w3c.github.io/media-source/#dom-mediasource-istypesupported): as in Chromium (which fails these subtests too and is the only browser that passes `mediasource-is-type-supported.html`), a type that allows the `codecs` parameter is only supported with its codecs; Firefox and Safari pass because they support a type without codecs (they fail subtests of `mediasource-is-type-supported.html`) |
-| [`SourceBuffer-abort.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort.html) | Fail | 1 / 2 | F S | TEST BUG | the `video/mp4` subtest requires `MediaSource.isTypeSupported('video/mp4')` (a type without codecs) to be true, while `mediasource-is-type-supported.html` requires it to be false for `video/webm`; the specification leaves the support of a type to the implementation (https://w3c.github.io/media-source/#dom-mediasource-istypesupported): as in Chromium (which fails these subtests too and is the only browser that passes `mediasource-is-type-supported.html`), a type that allows the `codecs` parameter is only supported with its codecs; Firefox and Safari pass because they support a type without codecs (they fail subtests of `mediasource-is-type-supported.html`) |
+| [`SourceBuffer-abort-readyState.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort-readyState.html) | Fail | 1 / 2 | FS | TEST BUG | the `video/mp4` subtest requires `MediaSource.isTypeSupported('video/mp4')` (a type without codecs) to be true, while `mediasource-is-type-supported.html` requires it to be false for `video/webm`; the specification leaves the support of a type to the implementation (https://w3c.github.io/media-source/#dom-mediasource-istypesupported): as in Chromium (which fails these subtests too and is the only browser that passes `mediasource-is-type-supported.html`), a type that allows the `codecs` parameter is only supported with its codecs; Firefox and Safari pass because they support a type without codecs (they fail subtests of `mediasource-is-type-supported.html`) |
+| [`SourceBuffer-abort-removed.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort-removed.html) | Fail | 1 / 2 | FS | TEST BUG | the `video/mp4` subtest requires `MediaSource.isTypeSupported('video/mp4')` (a type without codecs) to be true, while `mediasource-is-type-supported.html` requires it to be false for `video/webm`; the specification leaves the support of a type to the implementation (https://w3c.github.io/media-source/#dom-mediasource-istypesupported): as in Chromium (which fails these subtests too and is the only browser that passes `mediasource-is-type-supported.html`), a type that allows the `codecs` parameter is only supported with its codecs; Firefox and Safari pass because they support a type without codecs (they fail subtests of `mediasource-is-type-supported.html`) |
+| [`SourceBuffer-abort-updating.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort-updating.html) | Fail | 1 / 2 | FS | TEST BUG | the `video/mp4` subtest requires `MediaSource.isTypeSupported('video/mp4')` (a type without codecs) to be true, while `mediasource-is-type-supported.html` requires it to be false for `video/webm`; the specification leaves the support of a type to the implementation (https://w3c.github.io/media-source/#dom-mediasource-istypesupported): as in Chromium (which fails these subtests too and is the only browser that passes `mediasource-is-type-supported.html`), a type that allows the `codecs` parameter is only supported with its codecs; Firefox and Safari pass because they support a type without codecs (they fail subtests of `mediasource-is-type-supported.html`) |
+| [`SourceBuffer-abort.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort.html) | Fail | 1 / 2 | FS | TEST BUG | the `video/mp4` subtest requires `MediaSource.isTypeSupported('video/mp4')` (a type without codecs) to be true, while `mediasource-is-type-supported.html` requires it to be false for `video/webm`; the specification leaves the support of a type to the implementation (https://w3c.github.io/media-source/#dom-mediasource-istypesupported): as in Chromium (which fails these subtests too and is the only browser that passes `mediasource-is-type-supported.html`), a type that allows the `codecs` parameter is only supported with its codecs; Firefox and Safari pass because they support a type without codecs (they fail subtests of `mediasource-is-type-supported.html`) |
 | [`SourceBuffer-appendWindowEnd-rounding.html`](https://wpt.fyi/results/media-source/SourceBuffer-appendWindowEnd-rounding.html) | Pass | 3 / 3 | F |  |  |
-| [`SourceBuffer-mp4-elst-empty-edit.html`](https://wpt.fyi/results/media-source/SourceBuffer-mp4-elst-empty-edit.html) | Pass | 4 / 4 | C F |  |  |
-| [`SourceBuffer-short-frame-endOfStream.html`](https://wpt.fyi/results/media-source/SourceBuffer-short-frame-endOfStream.html) | Pass | 2 / 2 | C F |  |  |
-| [`URL-createObjectURL-null.html`](https://wpt.fyi/results/media-source/URL-createObjectURL-null.html) | Pass | 1 / 1 | C F S |  |  |
+| [`SourceBuffer-mp4-elst-empty-edit.html`](https://wpt.fyi/results/media-source/SourceBuffer-mp4-elst-empty-edit.html) | Pass | 4 / 4 | CF |  |  |
+| [`SourceBuffer-short-frame-endOfStream.html`](https://wpt.fyi/results/media-source/SourceBuffer-short-frame-endOfStream.html) | Pass | 2 / 2 | CF |  |  |
+| [`URL-createObjectURL-null.html`](https://wpt.fyi/results/media-source/URL-createObjectURL-null.html) | Pass | 1 / 1 | CFS |  |  |
 | [`URL-createObjectURL-revoke.html`](https://wpt.fyi/results/media-source/URL-createObjectURL-revoke.html) | Pass | 3 / 3 | F |  |  |
-| [`URL-createObjectURL.html`](https://wpt.fyi/results/media-source/URL-createObjectURL.html) | Pass | 1 / 1 | C F S |  |  |
+| [`URL-createObjectURL.html`](https://wpt.fyi/results/media-source/URL-createObjectURL.html) | Pass | 1 / 1 | CFS |  |  |
 | [`dedicated-worker/managed/mediasource-manager-worker-play.html`](https://wpt.fyi/results/media-source/dedicated-worker/managed/mediasource-manager-worker-play.html) | Pass | 1 / 1 | S |  |  |
-| [`dedicated-worker/mediasource-worker-detach-element.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-detach-element.html) | Pass | 15 / 15 | C S |  |  |
-| [`dedicated-worker/mediasource-worker-duration.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-duration.html) | Pass | 1 / 1 | C S |  |  |
-| [`dedicated-worker/mediasource-worker-handle-transfer-to-shared-and-service-workers.https.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-handle-transfer-to-shared-and-service-workers.https.html) | Pass | 4 / 4 | C S |  |  |
+| [`dedicated-worker/mediasource-worker-detach-element.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-detach-element.html) | Pass | 15 / 15 | CS |  |  |
+| [`dedicated-worker/mediasource-worker-duration.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-duration.html) | Pass | 1 / 1 | CS |  |  |
+| [`dedicated-worker/mediasource-worker-handle-transfer-to-shared-and-service-workers.https.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-handle-transfer-to-shared-and-service-workers.https.html) | Pass | 4 / 4 | CS |  |  |
 | [`dedicated-worker/mediasource-worker-handle-transfer.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-handle-transfer.html) | Pass | 9 / 9 | C |  |  |
-| [`dedicated-worker/mediasource-worker-handle.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-handle.html) | Pass | 9 / 9 | C S |  |  |
-| [`dedicated-worker/mediasource-worker-objecturl.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-objecturl.html) | Pass | 5 / 5 | C S |  |  |
-| [`dedicated-worker/mediasource-worker-play-terminate-worker.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-play-terminate-worker.html) | Pass | 30 / 30 | C S |  |  |
-| [`dedicated-worker/mediasource-worker-play.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-play.html) | Pass | 1 / 1 | C S |  |  |
+| [`dedicated-worker/mediasource-worker-handle.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-handle.html) | Pass | 9 / 9 | CS |  |  |
+| [`dedicated-worker/mediasource-worker-objecturl.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-objecturl.html) | Pass | 5 / 5 | CS |  |  |
+| [`dedicated-worker/mediasource-worker-play-terminate-worker.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-play-terminate-worker.html) | Pass | 30 / 30 | CS |  |  |
+| [`dedicated-worker/mediasource-worker-play.html`](https://wpt.fyi/results/media-source/dedicated-worker/mediasource-worker-play.html) | Pass | 1 / 1 | CS |  |  |
 | [`idlharness.any.js`](https://wpt.fyi/results/media-source/idlharness.any.js) | Pass | 243 / 243 | none |  |  |
-| [`invalid-third-block.html`](https://wpt.fyi/results/media-source/invalid-third-block.html) | Pass | 1 / 1 | C F S |  |  |
+| [`invalid-third-block.html`](https://wpt.fyi/results/media-source/invalid-third-block.html) | Pass | 1 / 1 | CFS |  |  |
 | [`last-frame-dimensions.html`](https://wpt.fyi/results/media-source/last-frame-dimensions.html) | Pass | 2 / 2 | F |  |  |
 | [`managed/mediasource-manager-bufferedchange-append.html`](https://wpt.fyi/results/media-source/managed/mediasource-manager-bufferedchange-append.html) | Pass | 4 / 4 | S |  |  |
 | [`managed/mediasource-manager-bufferedchange-endofstream.html`](https://wpt.fyi/results/media-source/managed/mediasource-manager-bufferedchange-endofstream.html) | Pass | 2 / 2 | S |  |  |
@@ -57,71 +57,71 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`managed/mediasource-manager-interfaces.html`](https://wpt.fyi/results/media-source/managed/mediasource-manager-interfaces.html) | Pass | 4 / 4 | S |  |  |
 | [`managed/mediasource-manager-streaming-detach.html`](https://wpt.fyi/results/media-source/managed/mediasource-manager-streaming-detach.html) | Pass | 2 / 2 | none |  |  |
 | [`managed/mediasource-manager-streaming.html`](https://wpt.fyi/results/media-source/managed/mediasource-manager-streaming.html) | Pass | 2 / 2 | S |  |  |
-| [`mediasource-activesourcebuffers.html`](https://wpt.fyi/results/media-source/mediasource-activesourcebuffers.html) | Pass | 8 / 8 | C S |  |  |
-| [`mediasource-addsourcebuffer-mode.html`](https://wpt.fyi/results/media-source/mediasource-addsourcebuffer-mode.html) | Pass | 2 / 2 | C F S |  |  |
-| [`mediasource-addsourcebuffer.html`](https://wpt.fyi/results/media-source/mediasource-addsourcebuffer.html) | Pass | 11 / 11 | F S |  |  |
+| [`mediasource-activesourcebuffers.html`](https://wpt.fyi/results/media-source/mediasource-activesourcebuffers.html) | Pass | 8 / 8 | CS |  |  |
+| [`mediasource-addsourcebuffer-mode.html`](https://wpt.fyi/results/media-source/mediasource-addsourcebuffer-mode.html) | Pass | 2 / 2 | CFS |  |  |
+| [`mediasource-addsourcebuffer.html`](https://wpt.fyi/results/media-source/mediasource-addsourcebuffer.html) | Pass | 11 / 11 | FS |  |  |
 | [`mediasource-append-buffer.html`](https://wpt.fyi/results/media-source/mediasource-append-buffer.html) | Fail | 23 / 24 | none | TEST BUG | `Test appendBuffer events order.` expects the `loadeddata` event before the `updateend` event of the append of the media segment: as in the browsers (Chromium, Firefox and Safari fail the same assertion), the ready state of the media element rises asynchronously, after the events of the append |
-| [`mediasource-appendbuffer-quota-exceeded.html`](https://wpt.fyi/results/media-source/mediasource-appendbuffer-quota-exceeded.html) | Pass | 1 / 1 | C F |  |  |
-| [`mediasource-appendbuffer-sharedarraybuffer.window.js`](https://wpt.fyi/results/media-source/mediasource-appendbuffer-sharedarraybuffer.window.js) | Pass | 2 / 2 | C F S |  |  |
-| [`mediasource-appendwindow.html`](https://wpt.fyi/results/media-source/mediasource-appendwindow.html) | Pass | 7 / 7 | C F S |  |  |
-| [`mediasource-attach-stops-delaying-load-event.html`](https://wpt.fyi/results/media-source/mediasource-attach-stops-delaying-load-event.html) | Pass | 1 / 1 | C F S |  |  |
+| [`mediasource-appendbuffer-quota-exceeded.html`](https://wpt.fyi/results/media-source/mediasource-appendbuffer-quota-exceeded.html) | Pass | 1 / 1 | CF |  |  |
+| [`mediasource-appendbuffer-sharedarraybuffer.window.js`](https://wpt.fyi/results/media-source/mediasource-appendbuffer-sharedarraybuffer.window.js) | Pass | 2 / 2 | CFS |  |  |
+| [`mediasource-appendwindow.html`](https://wpt.fyi/results/media-source/mediasource-appendwindow.html) | Pass | 7 / 7 | CFS |  |  |
+| [`mediasource-attach-stops-delaying-load-event.html`](https://wpt.fyi/results/media-source/mediasource-attach-stops-delaying-load-event.html) | Pass | 1 / 1 | CFS |  |  |
 | [`mediasource-avtracks.html`](https://wpt.fyi/results/media-source/mediasource-avtracks.html) | Pass | 4 / 4 | S |  |  |
-| [`mediasource-buffered-seek.html`](https://wpt.fyi/results/media-source/mediasource-buffered-seek.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-buffered.html`](https://wpt.fyi/results/media-source/mediasource-buffered.html) | Pass | 8 / 8 | F S |  |  |
-| [`mediasource-changetype-play-implicit.html`](https://wpt.fyi/results/media-source/mediasource-changetype-play-implicit.html) | Pass | 16 / 16 | F S |  |  |
-| [`mediasource-changetype-play-negative.html`](https://wpt.fyi/results/media-source/mediasource-changetype-play-negative.html) | Pass | 49 / 49 | F S |  |  |
+| [`mediasource-buffered-seek.html`](https://wpt.fyi/results/media-source/mediasource-buffered-seek.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-buffered.html`](https://wpt.fyi/results/media-source/mediasource-buffered.html) | Pass | 8 / 8 | FS |  |  |
+| [`mediasource-changetype-play-implicit.html`](https://wpt.fyi/results/media-source/mediasource-changetype-play-implicit.html) | Pass | 16 / 16 | FS |  |  |
+| [`mediasource-changetype-play-negative.html`](https://wpt.fyi/results/media-source/mediasource-changetype-play-negative.html) | Pass | 49 / 49 | FS |  |  |
 | [`mediasource-changetype-play-without-codecs-parameter.html`](https://wpt.fyi/results/media-source/mediasource-changetype-play-without-codecs-parameter.html) | Pass | 19 / 19 | F |  |  |
-| [`mediasource-changetype-play.html`](https://wpt.fyi/results/media-source/mediasource-changetype-play.html) | Pass | 19 / 19 | C F |  |  |
-| [`mediasource-changetype.html`](https://wpt.fyi/results/media-source/mediasource-changetype.html) | Pass | 8 / 8 | C F S |  |  |
-| [`mediasource-closed.html`](https://wpt.fyi/results/media-source/mediasource-closed.html) | Pass | 10 / 10 | C F S |  |  |
-| [`mediasource-config-change-mp4-a-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-mp4-a-bitrate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-config-change-mp4-av-audio-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-mp4-av-audio-bitrate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-config-change-mp4-av-framesize.html`](https://wpt.fyi/results/media-source/mediasource-config-change-mp4-av-framesize.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-config-change-mp4-av-video-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-mp4-av-video-bitrate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-config-change-mp4-v-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-mp4-v-bitrate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-config-change-mp4-v-framerate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-mp4-v-framerate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-config-change-mp4-v-framesize.html`](https://wpt.fyi/results/media-source/mediasource-config-change-mp4-v-framesize.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-config-change-webm-a-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-webm-a-bitrate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-config-change-webm-av-audio-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-webm-av-audio-bitrate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-config-change-webm-av-framesize.html`](https://wpt.fyi/results/media-source/mediasource-config-change-webm-av-framesize.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-config-change-webm-av-video-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-webm-av-video-bitrate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-config-change-webm-v-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-webm-v-bitrate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-config-change-webm-v-framerate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-webm-v-framerate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-config-change-webm-v-framesize.html`](https://wpt.fyi/results/media-source/mediasource-config-change-webm-v-framesize.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-correct-frames-after-reappend.html`](https://wpt.fyi/results/media-source/mediasource-correct-frames-after-reappend.html) | Error | 0 / 1 | C F | REQUIRES(media) | the tests draw the frames of the video on a canvas and read the color of their pixels to identify the frame that is played: the media backend of the tests decodes nothing (its frames are black) |
-| [`mediasource-correct-frames.html`](https://wpt.fyi/results/media-source/mediasource-correct-frames.html) | Error | 0 / 1 | C F | REQUIRES(media) | the tests draw the frames of the video on a canvas and read the color of their pixels to identify the frame that is played: the media backend of the tests decodes nothing (its frames are black) |
-| [`mediasource-detach.html`](https://wpt.fyi/results/media-source/mediasource-detach.html) | Pass | 2 / 2 | C S |  |  |
-| [`mediasource-duration-boundaryconditions.html`](https://wpt.fyi/results/media-source/mediasource-duration-boundaryconditions.html) | Pass | 13 / 13 | C F S |  |  |
-| [`mediasource-duration.html`](https://wpt.fyi/results/media-source/mediasource-duration.html) | Pass | 9 / 9 | C S |  |  |
-| [`mediasource-endofstream-invaliderror.html`](https://wpt.fyi/results/media-source/mediasource-endofstream-invaliderror.html) | Pass | 6 / 6 | C F S |  |  |
-| [`mediasource-endofstream.html`](https://wpt.fyi/results/media-source/mediasource-endofstream.html) | Pass | 3 / 3 | F S |  |  |
-| [`mediasource-errors.html`](https://wpt.fyi/results/media-source/mediasource-errors.html) | Pass | 7 / 7 | C F |  |  |
-| [`mediasource-getvideoplaybackquality.html`](https://wpt.fyi/results/media-source/mediasource-getvideoplaybackquality.html) | Pass | 1 / 1 | C S |  |  |
-| [`mediasource-h264-play-starved.html`](https://wpt.fyi/results/media-source/mediasource-h264-play-starved.html) | Pass | 1 / 1 | C F S |  |  |
+| [`mediasource-changetype-play.html`](https://wpt.fyi/results/media-source/mediasource-changetype-play.html) | Pass | 19 / 19 | CF |  |  |
+| [`mediasource-changetype.html`](https://wpt.fyi/results/media-source/mediasource-changetype.html) | Pass | 8 / 8 | CFS |  |  |
+| [`mediasource-closed.html`](https://wpt.fyi/results/media-source/mediasource-closed.html) | Pass | 10 / 10 | CFS |  |  |
+| [`mediasource-config-change-mp4-a-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-mp4-a-bitrate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-config-change-mp4-av-audio-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-mp4-av-audio-bitrate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-config-change-mp4-av-framesize.html`](https://wpt.fyi/results/media-source/mediasource-config-change-mp4-av-framesize.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-config-change-mp4-av-video-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-mp4-av-video-bitrate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-config-change-mp4-v-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-mp4-v-bitrate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-config-change-mp4-v-framerate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-mp4-v-framerate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-config-change-mp4-v-framesize.html`](https://wpt.fyi/results/media-source/mediasource-config-change-mp4-v-framesize.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-config-change-webm-a-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-webm-a-bitrate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-config-change-webm-av-audio-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-webm-av-audio-bitrate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-config-change-webm-av-framesize.html`](https://wpt.fyi/results/media-source/mediasource-config-change-webm-av-framesize.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-config-change-webm-av-video-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-webm-av-video-bitrate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-config-change-webm-v-bitrate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-webm-v-bitrate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-config-change-webm-v-framerate.html`](https://wpt.fyi/results/media-source/mediasource-config-change-webm-v-framerate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-config-change-webm-v-framesize.html`](https://wpt.fyi/results/media-source/mediasource-config-change-webm-v-framesize.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-correct-frames-after-reappend.html`](https://wpt.fyi/results/media-source/mediasource-correct-frames-after-reappend.html) | Error | 0 / 1 | CF | REQUIRES(media) | the tests draw the frames of the video on a canvas and read the color of their pixels to identify the frame that is played: the media backend of the tests decodes nothing (its frames are black) |
+| [`mediasource-correct-frames.html`](https://wpt.fyi/results/media-source/mediasource-correct-frames.html) | Error | 0 / 1 | CF | REQUIRES(media) | the tests draw the frames of the video on a canvas and read the color of their pixels to identify the frame that is played: the media backend of the tests decodes nothing (its frames are black) |
+| [`mediasource-detach.html`](https://wpt.fyi/results/media-source/mediasource-detach.html) | Pass | 2 / 2 | CS |  |  |
+| [`mediasource-duration-boundaryconditions.html`](https://wpt.fyi/results/media-source/mediasource-duration-boundaryconditions.html) | Pass | 13 / 13 | CFS |  |  |
+| [`mediasource-duration.html`](https://wpt.fyi/results/media-source/mediasource-duration.html) | Pass | 9 / 9 | CS |  |  |
+| [`mediasource-endofstream-invaliderror.html`](https://wpt.fyi/results/media-source/mediasource-endofstream-invaliderror.html) | Pass | 6 / 6 | CFS |  |  |
+| [`mediasource-endofstream.html`](https://wpt.fyi/results/media-source/mediasource-endofstream.html) | Pass | 3 / 3 | FS |  |  |
+| [`mediasource-errors.html`](https://wpt.fyi/results/media-source/mediasource-errors.html) | Pass | 7 / 7 | CF |  |  |
+| [`mediasource-getvideoplaybackquality.html`](https://wpt.fyi/results/media-source/mediasource-getvideoplaybackquality.html) | Pass | 1 / 1 | CS |  |  |
+| [`mediasource-h264-play-starved.html`](https://wpt.fyi/results/media-source/mediasource-h264-play-starved.html) | Pass | 1 / 1 | CFS |  |  |
 | [`mediasource-iamf-playback.html`](https://wpt.fyi/results/media-source/mediasource-iamf-playback.html) | Pass | 1 / 1 | C |  |  |
-| [`mediasource-invalid-codec.html`](https://wpt.fyi/results/media-source/mediasource-invalid-codec.html) | Pass | 2 / 2 | C F S |  |  |
+| [`mediasource-invalid-codec.html`](https://wpt.fyi/results/media-source/mediasource-invalid-codec.html) | Pass | 2 / 2 | CFS |  |  |
 | [`mediasource-is-type-supported.html`](https://wpt.fyi/results/media-source/mediasource-is-type-supported.html) | Pass | 55 / 55 | C |  |  |
-| [`mediasource-liveseekable.html`](https://wpt.fyi/results/media-source/mediasource-liveseekable.html) | Pass | 10 / 10 | C F S |  |  |
-| [`mediasource-mpeg-audio-metadata.html`](https://wpt.fyi/results/media-source/mediasource-mpeg-audio-metadata.html) | Pass | 6 / 6 | C F |  |  |
-| [`mediasource-multiple-attach.html`](https://wpt.fyi/results/media-source/mediasource-multiple-attach.html) | Pass | 3 / 3 | C F S |  |  |
-| [`mediasource-play-then-seek-back.html`](https://wpt.fyi/results/media-source/mediasource-play-then-seek-back.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-play.html`](https://wpt.fyi/results/media-source/mediasource-play.html) | Pass | 1 / 1 | C F S |  |  |
+| [`mediasource-liveseekable.html`](https://wpt.fyi/results/media-source/mediasource-liveseekable.html) | Pass | 10 / 10 | CFS |  |  |
+| [`mediasource-mpeg-audio-metadata.html`](https://wpt.fyi/results/media-source/mediasource-mpeg-audio-metadata.html) | Pass | 6 / 6 | CF |  |  |
+| [`mediasource-multiple-attach.html`](https://wpt.fyi/results/media-source/mediasource-multiple-attach.html) | Pass | 3 / 3 | CFS |  |  |
+| [`mediasource-play-then-seek-back.html`](https://wpt.fyi/results/media-source/mediasource-play-then-seek-back.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-play.html`](https://wpt.fyi/results/media-source/mediasource-play.html) | Pass | 1 / 1 | CFS |  |  |
 | [`mediasource-preload.html`](https://wpt.fyi/results/media-source/mediasource-preload.html) | Timeout | 7 / 9 | C | TEST BUG | the two `preload=none` subtests with a `blob:` URL that references no media source (revoked or corrupted) expect an `error` event: the URL is then fetched as any resource, and `preload=none` defers the fetch as specified, so no event is fired (Firefox and Safari time out too; Chromium resolves the URL at once) |
-| [`mediasource-redundant-seek.html`](https://wpt.fyi/results/media-source/mediasource-redundant-seek.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-remove-preserves-currentTime.html`](https://wpt.fyi/results/media-source/mediasource-remove-preserves-currentTime.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-remove.html`](https://wpt.fyi/results/media-source/mediasource-remove.html) | Pass | 17 / 17 | F S |  |  |
-| [`mediasource-removesourcebuffer.html`](https://wpt.fyi/results/media-source/mediasource-removesourcebuffer.html) | Pass | 7 / 7 | C F S |  |  |
-| [`mediasource-replay.html`](https://wpt.fyi/results/media-source/mediasource-replay.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mediasource-seek-beyond-duration.html`](https://wpt.fyi/results/media-source/mediasource-seek-beyond-duration.html) | Pass | 2 / 2 | C F S |  |  |
-| [`mediasource-seek-during-pending-seek.html`](https://wpt.fyi/results/media-source/mediasource-seek-during-pending-seek.html) | Pass | 2 / 2 | C F S |  |  |
-| [`mediasource-seek-unbuffered-readystate.html`](https://wpt.fyi/results/media-source/mediasource-seek-unbuffered-readystate.html) | Pass | 3 / 3 | C F S |  |  |
-| [`mediasource-seekable.html`](https://wpt.fyi/results/media-source/mediasource-seekable.html) | Pass | 3 / 3 | C F S |  |  |
-| [`mediasource-sequencemode-append-buffer.html`](https://wpt.fyi/results/media-source/mediasource-sequencemode-append-buffer.html) | Pass | 3 / 3 | F S |  |  |
-| [`mediasource-sourcebuffer-mode-timestamps.html`](https://wpt.fyi/results/media-source/mediasource-sourcebuffer-mode-timestamps.html) | Pass | 2 / 2 | C F S |  |  |
-| [`mediasource-sourcebuffer-mode.html`](https://wpt.fyi/results/media-source/mediasource-sourcebuffer-mode.html) | Pass | 6 / 6 | C F |  |  |
-| [`mediasource-sourcebufferlist.html`](https://wpt.fyi/results/media-source/mediasource-sourcebufferlist.html) | Pass | 5 / 5 | C F |  |  |
-| [`mediasource-timestamp-offset.html`](https://wpt.fyi/results/media-source/mediasource-timestamp-offset.html) | Pass | 15 / 15 | C F S |  |  |
-| [`waiting-for-audio.html`](https://wpt.fyi/results/media-source/waiting-for-audio.html) | Pass | 1 / 1 | C F S |  |  |
+| [`mediasource-redundant-seek.html`](https://wpt.fyi/results/media-source/mediasource-redundant-seek.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-remove-preserves-currentTime.html`](https://wpt.fyi/results/media-source/mediasource-remove-preserves-currentTime.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-remove.html`](https://wpt.fyi/results/media-source/mediasource-remove.html) | Pass | 17 / 17 | FS |  |  |
+| [`mediasource-removesourcebuffer.html`](https://wpt.fyi/results/media-source/mediasource-removesourcebuffer.html) | Pass | 7 / 7 | CFS |  |  |
+| [`mediasource-replay.html`](https://wpt.fyi/results/media-source/mediasource-replay.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mediasource-seek-beyond-duration.html`](https://wpt.fyi/results/media-source/mediasource-seek-beyond-duration.html) | Pass | 2 / 2 | CFS |  |  |
+| [`mediasource-seek-during-pending-seek.html`](https://wpt.fyi/results/media-source/mediasource-seek-during-pending-seek.html) | Pass | 2 / 2 | CFS |  |  |
+| [`mediasource-seek-unbuffered-readystate.html`](https://wpt.fyi/results/media-source/mediasource-seek-unbuffered-readystate.html) | Pass | 3 / 3 | CFS |  |  |
+| [`mediasource-seekable.html`](https://wpt.fyi/results/media-source/mediasource-seekable.html) | Pass | 3 / 3 | CFS |  |  |
+| [`mediasource-sequencemode-append-buffer.html`](https://wpt.fyi/results/media-source/mediasource-sequencemode-append-buffer.html) | Pass | 3 / 3 | FS |  |  |
+| [`mediasource-sourcebuffer-mode-timestamps.html`](https://wpt.fyi/results/media-source/mediasource-sourcebuffer-mode-timestamps.html) | Pass | 2 / 2 | CFS |  |  |
+| [`mediasource-sourcebuffer-mode.html`](https://wpt.fyi/results/media-source/mediasource-sourcebuffer-mode.html) | Pass | 6 / 6 | CF |  |  |
+| [`mediasource-sourcebufferlist.html`](https://wpt.fyi/results/media-source/mediasource-sourcebufferlist.html) | Pass | 5 / 5 | CF |  |  |
+| [`mediasource-timestamp-offset.html`](https://wpt.fyi/results/media-source/mediasource-timestamp-offset.html) | Pass | 15 / 15 | CFS |  |  |
+| [`waiting-for-audio.html`](https://wpt.fyi/results/media-source/waiting-for-audio.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 

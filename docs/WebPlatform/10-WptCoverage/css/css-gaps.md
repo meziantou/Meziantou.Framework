@@ -54,52 +54,52 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animation/rule-width-interpolation-multiple-values-001.html`](https://wpt.fyi/results/css/css-gaps/animation/rule-width-interpolation-multiple-values-001.html) | Pass | 48 / 48 | C |  |  |
 | [`animation/rule-width-interpolation-multiple-values-002.html`](https://wpt.fyi/results/css/css-gaps/animation/rule-width-interpolation-multiple-values-002.html) | Pass | 48 / 48 | C |  |  |
 | [`animation/rule-width-interpolation-repeaters.html`](https://wpt.fyi/results/css/css-gaps/animation/rule-width-interpolation-repeaters.html) | Pass | 252 / 252 | C |  |  |
-| [`grid/grid-gap-decorations-028.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-028.html) | Pass | 2 / 2 | C F S |  |  |
+| [`grid/grid-gap-decorations-028.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-028.html) | Pass | 2 / 2 | CFS |  |  |
 | [`parsing/gap-decorations-bidirectional-shorthands.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-bidirectional-shorthands.html) | Pass | 14 / 14 | C |  |  |
 | [`parsing/gap-decorations-col-rule-width.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-col-rule-width.html) | Pass | 3 / 3 | C |  |  |
 | [`parsing/gap-decorations-color-computed.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-color-computed.html) | Pass | 33 / 33 | C |  |  |
-| [`parsing/gap-decorations-color-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-color-invalid.html) | Pass | 18 / 18 | C F S |  |  |
+| [`parsing/gap-decorations-color-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-color-invalid.html) | Pass | 18 / 18 | CFS |  |  |
 | [`parsing/gap-decorations-color-valid.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-color-valid.html) | Pass | 45 / 45 | C |  |  |
-| [`parsing/gap-decorations-important.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-important.html) | Pass | 1 / 1 | C F S |  |  |
+| [`parsing/gap-decorations-important.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-important.html) | Pass | 1 / 1 | CFS |  |  |
 | [`parsing/gap-decorations-rule-shorthand-computed.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-rule-shorthand-computed.html) | Pass | 39 / 39 | C |  |  |
-| [`parsing/gap-decorations-rule-shorthand-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-rule-shorthand-invalid.html) | Pass | 27 / 27 | C F S |  |  |
+| [`parsing/gap-decorations-rule-shorthand-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-rule-shorthand-invalid.html) | Pass | 27 / 27 | CFS |  |  |
 | [`parsing/gap-decorations-rule-shorthand-valid.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-rule-shorthand-valid.html) | Pass | 75 / 75 | C |  |  |
 | [`parsing/gap-decorations-rule-shorthand.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-rule-shorthand.html) | Pass | 240 / 240 | C |  |  |
 | [`parsing/gap-decorations-style-computed.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-style-computed.html) | Pass | 63 / 63 | C |  |  |
-| [`parsing/gap-decorations-style-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-style-invalid.html) | Pass | 18 / 18 | C F S |  |  |
+| [`parsing/gap-decorations-style-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-style-invalid.html) | Pass | 18 / 18 | CFS |  |  |
 | [`parsing/gap-decorations-style-valid.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-style-valid.html) | Pass | 45 / 45 | C |  |  |
 | [`parsing/gap-decorations-width-computed.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-width-computed.html) | Pass | 24 / 24 | C |  |  |
-| [`parsing/gap-decorations-width-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-width-invalid.html) | Pass | 27 / 27 | C F S |  |  |
+| [`parsing/gap-decorations-width-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-width-invalid.html) | Pass | 27 / 27 | CFS |  |  |
 | [`parsing/gap-decorations-width-valid.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-width-valid.html) | Pass | 45 / 45 | C |  |  |
 | [`parsing/rule-break-computed.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-break-computed.html) | Pass | 9 / 9 | C |  |  |
-| [`parsing/rule-break-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-break-invalid.html) | Pass | 12 / 12 | C F S |  |  |
+| [`parsing/rule-break-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-break-invalid.html) | Pass | 12 / 12 | CFS |  |  |
 | [`parsing/rule-break-shorthand.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-break-shorthand.html) | Pass | 9 / 9 | C |  |  |
 | [`parsing/rule-break-valid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-break-valid.html) | Pass | 9 / 9 | C |  |  |
 | [`parsing/rule-inset-bidirectional-shorthand.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-bidirectional-shorthand.html) | Pass | 81 / 81 | C |  |  |
 | [`parsing/rule-inset-cap-bidirectional-shorthand.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-cap-bidirectional-shorthand.html) | Pass | 25 / 25 | C |  |  |
 | [`parsing/rule-inset-cap-junction-computed.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-cap-junction-computed.html) | Pass | 48 / 48 | C |  |  |
-| [`parsing/rule-inset-cap-junction-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-cap-junction-invalid.html) | Pass | 60 / 60 | C F S |  |  |
+| [`parsing/rule-inset-cap-junction-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-cap-junction-invalid.html) | Pass | 60 / 60 | CFS |  |  |
 | [`parsing/rule-inset-cap-junction-shorthand.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-cap-junction-shorthand.html) | Pass | 60 / 60 | C |  |  |
 | [`parsing/rule-inset-cap-junction-valid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-cap-junction-valid.html) | Pass | 48 / 48 | C |  |  |
 | [`parsing/rule-inset-cap-start-end-computed.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-cap-start-end-computed.html) | Pass | 32 / 32 | C |  |  |
-| [`parsing/rule-inset-cap-start-end-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-cap-start-end-invalid.html) | Pass | 24 / 24 | C F S |  |  |
+| [`parsing/rule-inset-cap-start-end-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-cap-start-end-invalid.html) | Pass | 24 / 24 | CFS |  |  |
 | [`parsing/rule-inset-computed.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-computed.html) | Pass | 45 / 45 | C |  |  |
-| [`parsing/rule-inset-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-invalid.html) | Pass | 30 / 30 | C F S |  |  |
+| [`parsing/rule-inset-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-invalid.html) | Pass | 30 / 30 | CFS |  |  |
 | [`parsing/rule-inset-junction-bidirectional-shorthand.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-junction-bidirectional-shorthand.html) | Pass | 25 / 25 | C |  |  |
 | [`parsing/rule-inset-junction-start-end-computed.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-junction-start-end-computed.html) | Pass | 32 / 32 | C |  |  |
-| [`parsing/rule-inset-junction-start-end-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-junction-start-end-invalid.html) | Pass | 24 / 24 | C F S |  |  |
+| [`parsing/rule-inset-junction-start-end-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-junction-start-end-invalid.html) | Pass | 24 / 24 | CFS |  |  |
 | [`parsing/rule-inset-shorthand.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-shorthand.html) | Pass | 100 / 100 | C |  |  |
 | [`parsing/rule-inset-start-end-bidirectional-shorthand.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-start-end-bidirectional-shorthand.html) | Pass | 50 / 50 | C |  |  |
 | [`parsing/rule-inset-start-end-computed.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-start-end-computed.html) | Pass | 36 / 36 | C |  |  |
-| [`parsing/rule-inset-start-end-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-start-end-invalid.html) | Pass | 48 / 48 | C F S |  |  |
+| [`parsing/rule-inset-start-end-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-start-end-invalid.html) | Pass | 48 / 48 | CFS |  |  |
 | [`parsing/rule-inset-start-end-shorthand.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-start-end-shorthand.html) | Pass | 60 / 60 | C |  |  |
 | [`parsing/rule-inset-start-end-valid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-start-end-valid.html) | Pass | 36 / 36 | C |  |  |
 | [`parsing/rule-inset-valid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-inset-valid.html) | Pass | 51 / 51 | C |  |  |
 | [`parsing/rule-overlap-computed.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-overlap-computed.html) | Pass | 2 / 2 | C |  |  |
-| [`parsing/rule-overlap-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-overlap-invalid.html) | Pass | 5 / 5 | C F S |  |  |
+| [`parsing/rule-overlap-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-overlap-invalid.html) | Pass | 5 / 5 | CFS |  |  |
 | [`parsing/rule-overlap-valid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-overlap-valid.html) | Pass | 2 / 2 | C |  |  |
 | [`parsing/rule-visibility-items-computed.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-visibility-items-computed.html) | Pass | 12 / 12 | C |  |  |
-| [`parsing/rule-visibility-items-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-visibility-items-invalid.html) | Pass | 15 / 15 | C F S |  |  |
+| [`parsing/rule-visibility-items-invalid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-visibility-items-invalid.html) | Pass | 15 / 15 | CFS |  |  |
 | [`parsing/rule-visibility-items-shorthand.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-visibility-items-shorthand.html) | Pass | 12 / 12 | C |  |  |
 | [`parsing/rule-visibility-items-valid.html`](https://wpt.fyi/results/css/css-gaps/parsing/rule-visibility-items-valid.html) | Pass | 12 / 12 | C |  |  |
 
@@ -108,14 +108,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`parsing/gap-decorations-rule-shorthand-from-longhands.tentative.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-rule-shorthand-from-longhands.tentative.html) | Pass | 16 / 16 | C |  |  |
-| [`parsing/gap-decorations-rule-shorthand-roundtrip.tentative.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-rule-shorthand-roundtrip.tentative.html) | Pass | 3 / 3 | C F |  |  |
+| [`parsing/gap-decorations-rule-shorthand-roundtrip.tentative.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-rule-shorthand-roundtrip.tentative.html) | Pass | 3 / 3 | CF |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`agnostic/gap-decorations-003.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`agnostic/gap-decorations-004.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`agnostic/gap-decorations-003.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`agnostic/gap-decorations-004.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`agnostic/gap-rule-layout-invalidation-row.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-rule-layout-invalidation-row.html) | Pass | 1 / 1 | C |  |  |
 | [`agnostic/gap-rule-layout-invalidation.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-rule-layout-invalidation.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/flex-gap-decorations-001.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-001.html) | Pass | 1 / 1 | C |  |  |
@@ -172,7 +172,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`flex/flex-gap-decorations-054.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-054.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/flex-gap-decorations-055.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-055.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/flex-gap-decorations-056.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-056.html) | Pass | 1 / 1 | C |  |  |
-| [`flex/flex-gap-decorations-057.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-057.html) | Pass | 1 / 1 | C F S |  |  |
+| [`flex/flex-gap-decorations-057.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-057.html) | Pass | 1 / 1 | CFS |  |  |
 | [`flex/flex-gap-decorations-058.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-058.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/flex-gap-decorations-059.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-059.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/flex-gap-decorations-060.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-060.html) | Pass | 1 / 1 | C |  |  |
@@ -183,7 +183,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`flex/flex-gap-decorations-066.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-066.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/flex-gap-decorations-067.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-067.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/flex-gap-decorations-068.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-068.html) | Pass | 1 / 1 | C |  |  |
-| [`flex/flex-gap-decorations-069.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-069.html) | Pass | 1 / 1 | C F S |  |  |
+| [`flex/flex-gap-decorations-069.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-069.html) | Pass | 1 / 1 | CFS |  |  |
 | [`flex/flex-gap-decorations-070.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-070.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/flex-gap-decorations-auto-repeat-flex-direction-reverse.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-auto-repeat-flex-direction-reverse.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/flex-gap-decorations-direction-inset.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-direction-inset.html) | Pass | 1 / 1 | C |  |  |
@@ -197,8 +197,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`flex/flex-gap-decorations-multi-value-wrap-reverse.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-multi-value-wrap-reverse.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/flex-gap-decorations-multi-value-writing-mode.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-multi-value-writing-mode.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/flex-gap-decorations-overlap-join-wrap-reverse.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-overlap-join-wrap-reverse.html) | Pass | 1 / 1 | C |  |  |
-| [`flex/flex-gap-decorations-repaint-on-child-resize.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-repaint-on-child-resize.html) | Pass | 1 / 1 | C F S |  |  |
-| [`flex/flex-gap-decorations-repaint-on-container-shift.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-repaint-on-container-shift.html) | Pass | 1 / 1 | C F S |  |  |
+| [`flex/flex-gap-decorations-repaint-on-child-resize.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-repaint-on-child-resize.html) | Pass | 1 / 1 | CFS |  |  |
+| [`flex/flex-gap-decorations-repaint-on-container-shift.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-repaint-on-container-shift.html) | Pass | 1 / 1 | CFS |  |  |
 | [`flex/flex-gap-decorations-writing-mode.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-writing-mode.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/fragmentation/flex-gap-decorations-fragmentation-001.html`](https://wpt.fyi/results/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-001.html) | Pass | 1 / 1 | C |  |  |
 | [`flex/fragmentation/flex-gap-decorations-fragmentation-002.html`](https://wpt.fyi/results/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-002.html) | Pass | 1 / 1 | C |  |  |
@@ -275,7 +275,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/column-gap-decorations-040.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-040.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-041.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-041.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-aligned-spanners.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-aligned-spanners.html) | Pass | 1 / 1 | C |  |  |
-| [`grid-lanes/column-gap-decorations-auto-fit-all-collapsed.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-auto-fit-all-collapsed.html) | Pass | 1 / 1 | C F S |  |  |
+| [`grid-lanes/column-gap-decorations-auto-fit-all-collapsed.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-auto-fit-all-collapsed.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid-lanes/column-gap-decorations-auto-fit-collapsed-leading.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-auto-fit-collapsed-leading.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-auto-fit-collapsed-list.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-auto-fit-collapsed-list.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-auto-fit-dynamic-add.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-auto-fit-dynamic-add.html) | Pass | 1 / 1 | C |  |  |
@@ -291,7 +291,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/column-gap-decorations-inset-overlap-join-fill-reverse.tentative.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join-fill-reverse.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-inset-overlap-join-multi-width.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join-multi-width.html) | Fail | 0 / 1 | C | BUG | `overlap-join` at the junction before a spanning item where two row rules of different widths cross the column rule (`row-rule-width: 4px, 12px`): the column rule is extended by half of the 4px rule of the first track instead of half of the 12px rule, the widest crossing rule the test expects (https://drafts.csswg.org/css-gaps-1/#inset), so it ends 4px short (32 pixels) |
 | [`grid-lanes/column-gap-decorations-inset-overlap-join.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join.html) | Pass | 1 / 1 | C |  |  |
-| [`grid-lanes/column-gap-decorations-inset-overlap-negative.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-negative.html) | Pass | 1 / 1 | C F |  |  |
+| [`grid-lanes/column-gap-decorations-inset-overlap-negative.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-negative.html) | Pass | 1 / 1 | CF |  |  |
 | [`grid-lanes/column-gap-decorations-inset-overlap-spanner.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-spanner.html) | Pass | 1 / 1 | F |  |  |
 | [`grid-lanes/column-gap-decorations-inset-overlapping-gutters-percentage.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-overlapping-gutters-percentage.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-inset-percentage.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-percentage.html) | Pass | 1 / 1 | C |  |  |
@@ -322,12 +322,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-around-010.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-around-010.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-around-011.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-around-011.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-around-012.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-around-012.html) | Pass | 1 / 1 | C |  |  |
-| [`grid-lanes/column-gap-decorations-rule-visibility-items-between-001.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`grid-lanes/column-gap-decorations-rule-visibility-items-between-001.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-between-002.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-002.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-between-003.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-003.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-between-004.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-004.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-between-005.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-005.html) | Pass | 1 / 1 | C |  |  |
-| [`grid-lanes/column-gap-decorations-rule-visibility-items-between-006.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`grid-lanes/column-gap-decorations-rule-visibility-items-between-006.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-006.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-between-007.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-007.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-between-008.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-008.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-between-009.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-009.html) | Pass | 1 / 1 | C |  |  |
@@ -338,12 +338,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-between-014.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-014.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-between-015.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-015.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-between-016.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-016.html) | Pass | 1 / 1 | C |  |  |
-| [`grid-lanes/column-gap-decorations-rule-visibility-items-between-017.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-017.html) | Pass | 1 / 1 | C F S |  |  |
+| [`grid-lanes/column-gap-decorations-rule-visibility-items-between-017.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-017.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-between-018.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-018.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-between-self-alignment.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-self-alignment.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-empty-all.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-empty-all.html) | Pass | 1 / 1 | C |  |  |
-| [`grid-lanes/column-gap-decorations-rule-visibility-items-empty-around.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-empty-around.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid-lanes/column-gap-decorations-rule-visibility-items-empty-between.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-empty-between.html) | Pass | 1 / 1 | C F S |  |  |
+| [`grid-lanes/column-gap-decorations-rule-visibility-items-empty-around.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-empty-around.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid-lanes/column-gap-decorations-rule-visibility-items-empty-between.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-empty-between.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-repaint-all-to-around.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-repaint-all-to-around.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-rule-visibility-items-repaint-normal-to-between.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-repaint-normal-to-between.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-spanner-after-empty-lanes.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-spanner-after-empty-lanes.html) | Pass | 1 / 1 | C |  |  |
@@ -433,10 +433,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/row-gap-decorations-rule-visibility-items-around-008.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-around-008.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/row-gap-decorations-rule-visibility-items-between-001.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-between-001.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/row-gap-decorations-rule-visibility-items-between-002.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-between-002.html) | Pass | 1 / 1 | C |  |  |
-| [`grid-lanes/row-gap-decorations-rule-visibility-items-between-003.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-between-003.html) | Pass | 1 / 1 | C S |  |  |
+| [`grid-lanes/row-gap-decorations-rule-visibility-items-between-003.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-between-003.html) | Pass | 1 / 1 | CS |  |  |
 | [`grid-lanes/row-gap-decorations-rule-visibility-items-between-004.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-between-004.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/row-gap-decorations-rule-visibility-items-between-005.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-between-005.html) | Pass | 1 / 1 | C |  |  |
-| [`grid-lanes/row-gap-decorations-rule-visibility-items-between-006.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-between-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`grid-lanes/row-gap-decorations-rule-visibility-items-between-006.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-between-006.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid-lanes/row-gap-decorations-rule-visibility-items-between-007.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-between-007.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/row-gap-decorations-rule-visibility-items-between-008.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-between-008.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/row-gap-decorations-rule-visibility-items-between-009.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-between-009.html) | Pass | 1 / 1 | C |  |  |
@@ -445,8 +445,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/row-gap-decorations-rule-visibility-items-between-012.tentative.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-between-012.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/row-gap-decorations-rule-visibility-items-between-self-alignment.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-between-self-alignment.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/row-gap-decorations-rule-visibility-items-empty-all.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-empty-all.html) | Pass | 1 / 1 | C |  |  |
-| [`grid-lanes/row-gap-decorations-rule-visibility-items-empty-around.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-empty-around.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid-lanes/row-gap-decorations-rule-visibility-items-empty-between.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-empty-between.html) | Pass | 1 / 1 | C F S |  |  |
+| [`grid-lanes/row-gap-decorations-rule-visibility-items-empty-around.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-empty-around.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid-lanes/row-gap-decorations-rule-visibility-items-empty-between.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-empty-between.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid-lanes/row-gap-decorations-rule-visibility-items-repaint-all-to-around.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-repaint-all-to-around.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/row-gap-decorations-rule-visibility-items-repaint-normal-to-between.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-repaint-normal-to-between.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/row-gap-decorations-spanner-after-empty-lanes.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-spanner-after-empty-lanes.html) | Pass | 1 / 1 | C |  |  |
@@ -457,13 +457,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/row-subgrid-parent-rule-break-none.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-subgrid-parent-rule-break-none.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/row-subgrid-rule-visibility-around-parent-between.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-subgrid-rule-visibility-around-parent-between.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/row-subgrid-rule-visibility-between.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-subgrid-rule-visibility-between.html) | Pass | 1 / 1 | C |  |  |
-| [`grid/fragmentation/grid-gap-decorations-fragmentation-001.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`grid/fragmentation/grid-gap-decorations-fragmentation-002.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`grid/fragmentation/grid-gap-decorations-fragmentation-003.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-003.html) | Pass | 1 / 1 | C F |  |  |
-| [`grid/fragmentation/grid-gap-decorations-fragmentation-004.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/fragmentation/grid-gap-decorations-fragmentation-005.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-005.html) | Pass | 1 / 1 | C F |  |  |
-| [`grid/fragmentation/grid-gap-decorations-fragmentation-006.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-006.html) | Pass | 1 / 1 | C F |  |  |
-| [`grid/fragmentation/grid-gap-decorations-fragmentation-007.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-007.html) | Pass | 1 / 1 | C F |  |  |
+| [`grid/fragmentation/grid-gap-decorations-fragmentation-001.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`grid/fragmentation/grid-gap-decorations-fragmentation-002.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`grid/fragmentation/grid-gap-decorations-fragmentation-003.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-003.html) | Pass | 1 / 1 | CF |  |  |
+| [`grid/fragmentation/grid-gap-decorations-fragmentation-004.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/fragmentation/grid-gap-decorations-fragmentation-005.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-005.html) | Pass | 1 / 1 | CF |  |  |
+| [`grid/fragmentation/grid-gap-decorations-fragmentation-006.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-006.html) | Pass | 1 / 1 | CF |  |  |
+| [`grid/fragmentation/grid-gap-decorations-fragmentation-007.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-007.html) | Pass | 1 / 1 | CF |  |  |
 | [`grid/fragmentation/grid-gap-decorations-fragmentation-008.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-008.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/fragmentation/grid-gap-decorations-fragmentation-009.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-009.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/fragmentation/grid-gap-decorations-fragmentation-010.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-010.html) | Pass | 1 / 1 | C |  |  |
@@ -535,7 +535,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid/grid-gap-decorations-039.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-039.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-gap-decorations-040.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-040.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-gap-decorations-042.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-042.html) | Pass | 1 / 1 | C |  |  |
-| [`grid/grid-gap-decorations-045.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-045.html) | Pass | 1 / 1 | C F S |  |  |
+| [`grid/grid-gap-decorations-045.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-045.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid/grid-gap-decorations-046.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-046.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-gap-decorations-047.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-047.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-gap-decorations-048.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-048.html) | Pass | 1 / 1 | C |  |  |
@@ -573,26 +573,26 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid/grid-gap-decorations-090.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-090.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-gap-decorations-091.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-091.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-gap-decorations-092.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-092.html) | Pass | 1 / 1 | C |  |  |
-| [`grid/grid-gap-decorations-collapsed-all-auto-fit.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-collapsed-all-auto-fit.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-collapsed-leading-auto-fit.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-collapsed-leading-auto-fit.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-collapsed-leading-spanner.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-collapsed-leading-spanner.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-collapsed-middle-auto-fit.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-collapsed-middle-auto-fit.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-collapsed-middle-spanner.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-collapsed-middle-spanner.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-collapsed-trailing-auto-fit.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-collapsed-trailing-auto-fit.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-collapsed-trailing-spanner.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-collapsed-trailing-spanner.html) | Pass | 1 / 1 | C F S |  |  |
+| [`grid/grid-gap-decorations-collapsed-all-auto-fit.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-collapsed-all-auto-fit.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-collapsed-leading-auto-fit.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-collapsed-leading-auto-fit.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-collapsed-leading-spanner.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-collapsed-leading-spanner.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-collapsed-middle-auto-fit.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-collapsed-middle-auto-fit.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-collapsed-middle-spanner.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-collapsed-middle-spanner.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-collapsed-trailing-auto-fit.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-collapsed-trailing-auto-fit.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-collapsed-trailing-spanner.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-collapsed-trailing-spanner.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid/grid-gap-decorations-column-rule-between-spanning-items.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-column-rule-between-spanning-items.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-gap-decorations-direction-inset.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-direction-inset.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-gap-decorations-multi-value-direction.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-multi-value-direction.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-gap-decorations-multi-value-writing-mode.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-multi-value-writing-mode.html) | Pass | 1 / 1 | C |  |  |
-| [`grid/grid-gap-decorations-repaint-on-child-resize.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-repaint-on-child-resize.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-repaint-on-item-position-change.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-repaint-on-item-position-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-repaint-on-item-span-change.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-repaint-on-item-span-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-visited-alpha-clamp.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-visited-alpha-clamp.html) | Pass | 1 / 1 | C F S |  |  |
+| [`grid/grid-gap-decorations-repaint-on-child-resize.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-repaint-on-child-resize.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-repaint-on-item-position-change.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-repaint-on-item-position-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-repaint-on-item-span-change.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-repaint-on-item-span-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-visited-alpha-clamp.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-visited-alpha-clamp.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid/grid-gap-decorations-writing-mode.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-writing-mode.html) | Pass | 1 / 1 | C |  |  |
-| [`grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-001.html`](https://wpt.fyi/results/css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-001.html) | Pass | 1 / 1 | C F |  |  |
+| [`grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-001.html`](https://wpt.fyi/results/css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-001.html) | Pass | 1 / 1 | CF |  |  |
 | [`grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-002.html`](https://wpt.fyi/results/css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-002.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-003.html`](https://wpt.fyi/results/css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-003.html) | Pass | 1 / 1 | C |  |  |
-| [`grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-004.html`](https://wpt.fyi/results/css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-004.html`](https://wpt.fyi/results/css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-005.html`](https://wpt.fyi/results/css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-005.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-006.html`](https://wpt.fyi/results/css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-006.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-007.html`](https://wpt.fyi/results/css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-007.html) | Pass | 1 / 1 | C |  |  |
@@ -647,10 +647,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`multicol/multicol-column-rule-fixed-row-shorter-than-container.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-column-rule-fixed-row-shorter-than-container.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-001.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-001.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-002.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-002.html) | Pass | 1 / 1 | C |  |  |
-| [`multicol/multicol-gap-decorations-003.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`multicol/multicol-gap-decorations-003.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`multicol/multicol-gap-decorations-004.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-004.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-005.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-005.html) | Pass | 1 / 1 | C |  |  |
-| [`multicol/multicol-gap-decorations-006.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-006.html) | Pass | 1 / 1 | C F |  |  |
+| [`multicol/multicol-gap-decorations-006.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-006.html) | Pass | 1 / 1 | CF |  |  |
 | [`multicol/multicol-gap-decorations-007.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-007.html) | Pass | 1 / 1 | none |  |  |
 | [`multicol/multicol-gap-decorations-008.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-008.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-009.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-009.html) | Pass | 1 / 1 | C |  |  |
@@ -659,11 +659,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`multicol/multicol-gap-decorations-012.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-012.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-013.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-013.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-014.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-014.html) | Pass | 1 / 1 | C |  |  |
-| [`multicol/multicol-gap-decorations-015.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`multicol/multicol-gap-decorations-016.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-016.html) | Pass | 1 / 1 | C F S |  |  |
+| [`multicol/multicol-gap-decorations-015.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`multicol/multicol-gap-decorations-016.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-016.html) | Pass | 1 / 1 | CFS |  |  |
 | [`multicol/multicol-gap-decorations-017.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-017.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-018.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-018.html) | Pass | 1 / 1 | C |  |  |
-| [`multicol/multicol-gap-decorations-019.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-019.html) | Pass | 1 / 1 | C F |  |  |
+| [`multicol/multicol-gap-decorations-019.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-019.html) | Pass | 1 / 1 | CF |  |  |
 | [`multicol/multicol-gap-decorations-020.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-020.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-021.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-021.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-022.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-022.html) | Pass | 1 / 1 | C |  |  |
@@ -674,8 +674,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`multicol/multicol-gap-decorations-027.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-027.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-028.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-028.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-029.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-029.html) | Pass | 1 / 1 | C |  |  |
-| [`multicol/multicol-gap-decorations-030.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-030.html) | Pass | 1 / 1 | C F S |  |  |
-| [`multicol/multicol-gap-decorations-031.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-031.html) | Pass | 1 / 1 | C F S |  |  |
+| [`multicol/multicol-gap-decorations-030.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-030.html) | Pass | 1 / 1 | CFS |  |  |
+| [`multicol/multicol-gap-decorations-031.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-031.html) | Pass | 1 / 1 | CFS |  |  |
 | [`multicol/multicol-gap-decorations-032.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-032.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-033.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-033.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-034.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-034.html) | Pass | 1 / 1 | C |  |  |
@@ -684,12 +684,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`multicol/multicol-gap-decorations-037.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-037.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-038.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-038.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-039.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-039.html) | Pass | 1 / 1 | C |  |  |
-| [`multicol/multicol-gap-decorations-040.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-040.html) | Pass | 1 / 1 | C F S |  |  |
+| [`multicol/multicol-gap-decorations-040.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-040.html) | Pass | 1 / 1 | CFS |  |  |
 | [`multicol/multicol-gap-decorations-direction-inset.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-direction-inset.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-multi-value-direction.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-multi-value-direction.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-multi-value-writing-mode.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-multi-value-writing-mode.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-overlap-join-spanner.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-overlap-join-spanner.html) | Pass | 1 / 1 | C |  |  |
-| [`multicol/multicol-gap-decorations-repaint-on-content-resize.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-repaint-on-content-resize.html) | Pass | 1 / 1 | C F S |  |  |
+| [`multicol/multicol-gap-decorations-repaint-on-content-resize.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-repaint-on-content-resize.html) | Pass | 1 / 1 | CFS |  |  |
 | [`multicol/multicol-gap-decorations-visibility-all-empty-columns.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-visibility-all-empty-columns.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol/multicol-gap-decorations-writing-mode.html`](https://wpt.fyi/results/css/css-gaps/multicol/multicol-gap-decorations-writing-mode.html) | Pass | 1 / 1 | C |  |  |
 
@@ -697,24 +697,24 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`agnostic/gap-decorations-007-crash.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-007-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`agnostic/gap-decorations-008-crash.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-008-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`agnostic/gap-decorations-009-crash.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-009-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`agnostic/gap-decorations-010-crash.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-010-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`agnostic/gap-decorations-011-crash.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-011-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation/rule-color-interpolation-conversion-crash.html`](https://wpt.fyi/results/css/css-gaps/animation/rule-color-interpolation-conversion-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`flex/flex-gap-decorations-026-crash.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-026-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`flex/fragmentation/flex-gap-decorations-fragmentation-022-crash.html`](https://wpt.fyi/results/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-022-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`flex/fragmentation/flex-gap-decorations-fragmentation-023-crash.html`](https://wpt.fyi/results/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-023-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`flex/fragmentation/flex-gap-decorations-fragmentation-024-crash.html`](https://wpt.fyi/results/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-024-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid-lanes/column-gap-decorations-coincident-aligned-spanner-edges-crash.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-coincident-aligned-spanner-edges-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/fragmentation/grid-gap-decorations-fragmentation-018-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-018-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/fragmentation/grid-gap-decorations-fragmentation-019-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-019-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/fragmentation/grid-gap-decorations-fragmentation-038-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-038-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-041-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-041-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-043-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-043-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-044-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-044-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-058-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-058-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-059-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-059-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`grid/grid-gap-decorations-060-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-060-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`parsing/gap-decorations-rule-initial-value-crash.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-rule-initial-value-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`agnostic/gap-decorations-007-crash.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-007-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`agnostic/gap-decorations-008-crash.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-008-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`agnostic/gap-decorations-009-crash.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-009-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`agnostic/gap-decorations-010-crash.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-010-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`agnostic/gap-decorations-011-crash.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-011-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation/rule-color-interpolation-conversion-crash.html`](https://wpt.fyi/results/css/css-gaps/animation/rule-color-interpolation-conversion-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`flex/flex-gap-decorations-026-crash.html`](https://wpt.fyi/results/css/css-gaps/flex/flex-gap-decorations-026-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`flex/fragmentation/flex-gap-decorations-fragmentation-022-crash.html`](https://wpt.fyi/results/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-022-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`flex/fragmentation/flex-gap-decorations-fragmentation-023-crash.html`](https://wpt.fyi/results/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-023-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`flex/fragmentation/flex-gap-decorations-fragmentation-024-crash.html`](https://wpt.fyi/results/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-024-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid-lanes/column-gap-decorations-coincident-aligned-spanner-edges-crash.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-coincident-aligned-spanner-edges-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/fragmentation/grid-gap-decorations-fragmentation-018-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-018-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/fragmentation/grid-gap-decorations-fragmentation-019-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-019-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/fragmentation/grid-gap-decorations-fragmentation-038-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-038-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-041-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-041-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-043-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-043-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-044-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-044-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-058-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-058-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-059-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-059-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid/grid-gap-decorations-060-crash.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-060-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`parsing/gap-decorations-rule-initial-value-crash.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-rule-initial-value-crash.html) | Pass | 1 / 1 | CFS |  |  |

@@ -28,27 +28,27 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`abort-during-validation.https.html`](https://wpt.fyi/results/digital-credentials/abort-during-validation.https.html) | Pass | 3 / 3 | none |  |  |
 | [`allow-attribute-with-create.https.html`](https://wpt.fyi/results/digital-credentials/allow-attribute-with-create.https.html) | Pass | 12 / 12 | C |  |  |
-| [`allow-attribute-with-get.https.html`](https://wpt.fyi/results/digital-credentials/allow-attribute-with-get.https.html) | Pass | 12 / 12 | C S |  |  |
+| [`allow-attribute-with-get.https.html`](https://wpt.fyi/results/digital-credentials/allow-attribute-with-get.https.html) | Pass | 12 / 12 | CS |  |  |
 | [`bfcache-pending-request.https.html`](https://wpt.fyi/results/digital-credentials/bfcache-pending-request.https.html) | Fail | 0 / 1 | C | TEST RUNNER | `test_driver.action_sequence()` does not accept the window handle of `test_driver.create_window()` as its context (`__wpt_actions_create` converts the context to a `Window`), so the click in the new window rejects with a `TypeError` before the request starts |
 | [`concurrent-requests.https.html`](https://wpt.fyi/results/digital-credentials/concurrent-requests.https.html) | Pass | 3 / 3 | C |  |  |
 | [`create-enabled-on-self-origin-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/create-enabled-on-self-origin-by-permissions-policy.https.sub.html) | Pass | 4 / 4 | C |  |  |
 | [`create-non-fully-active.https.html`](https://wpt.fyi/results/digital-credentials/create-non-fully-active.https.html) | Fail | 1 / 3 | none | TEST BUG | the tests create digital credentials with the `openid4vci` issuance protocol, which is not a value of `DigitalCredentialIssuanceProtocol` (`openid4vci-v1`, https://w3c-fedid.github.io/digital-credentials/#dom-digitalcredentialissuanceprotocol): the request is filtered out, so `create()` rejects with a TypeError (and `set_virtual_wallet_behavior()` rejects the protocol with an invalid argument error) |
 | [`create.disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/create.disabled-by-permissions-policy.https.sub.html) | Pass | 3 / 3 | C |  |  |
 | [`default-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/default-permissions-policy.https.sub.html) | Pass | 2 / 2 | C |  |  |
-| [`digital-credential-user-agent-allows-protocol.https.html`](https://wpt.fyi/results/digital-credentials/digital-credential-user-agent-allows-protocol.https.html) | Pass | 1 / 1 | C S |  |  |
+| [`digital-credential-user-agent-allows-protocol.https.html`](https://wpt.fyi/results/digital-credentials/digital-credential-user-agent-allows-protocol.https.html) | Pass | 1 / 1 | CS |  |  |
 | [`get-enabled-on-self-origin-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/get-enabled-on-self-origin-by-permissions-policy.https.sub.html) | Pass | 4 / 4 | C |  |  |
 | [`get-mdoc-request-validation.https.html`](https://wpt.fyi/results/digital-credentials/get-mdoc-request-validation.https.html) | Pass | 2 / 2 | none |  |  |
 | [`get-non-fully-active.https.html`](https://wpt.fyi/results/digital-credentials/get-non-fully-active.https.html) | Pass | 3 / 3 | none |  |  |
 | [`get-opaque-origin-combinations.https.html`](https://wpt.fyi/results/digital-credentials/get-opaque-origin-combinations.https.html) | Pass | 13 / 13 | S |  |  |
-| [`get-opaque-origin-top-level-allow-same-origin.https.html`](https://wpt.fyi/results/digital-credentials/get-opaque-origin-top-level-allow-same-origin.https.html) | Pass | 1 / 1 | C S |  |  |
+| [`get-opaque-origin-top-level-allow-same-origin.https.html`](https://wpt.fyi/results/digital-credentials/get-opaque-origin-top-level-allow-same-origin.https.html) | Pass | 1 / 1 | CS |  |  |
 | [`get-opaque-origin-top-level.https.html`](https://wpt.fyi/results/digital-credentials/get-opaque-origin-top-level.https.html) | Pass | 1 / 1 | S |  |  |
 | [`get-openid4vp-request-validation.https.html`](https://wpt.fyi/results/digital-credentials/get-openid4vp-request-validation.https.html) | Pass | 39 / 39 | none |  |  |
 | [`get.disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/get.disabled-by-permissions-policy.https.sub.html) | Pass | 3 / 3 | C |  |  |
 | [`get.https.html`](https://wpt.fyi/results/digital-credentials/get.https.html) | Pass | 18 / 18 | none |  |  |
-| [`historical.any.js`](https://wpt.fyi/results/digital-credentials/historical.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`historical.any.js`](https://wpt.fyi/results/digital-credentials/historical.any.js) | Pass | 2 / 2 | CFS |  |  |
 | [`initial-about-blank-navigation.https.html`](https://wpt.fyi/results/digital-credentials/initial-about-blank-navigation.https.html) | Pass | 3 / 3 | none |  |  |
 | [`late-chooser-response.https.html`](https://wpt.fyi/results/digital-credentials/late-chooser-response.https.html) | Pass | 1 / 1 | C |  |  |
-| [`non-secure-contexts.http.html`](https://wpt.fyi/results/digital-credentials/non-secure-contexts.http.html) | Pass | 1 / 1 | C F S |  |  |
+| [`non-secure-contexts.http.html`](https://wpt.fyi/results/digital-credentials/non-secure-contexts.http.html) | Pass | 1 / 1 | CFS |  |  |
 | [`protocol-filtering-mdoc.https.html`](https://wpt.fyi/results/digital-credentials/protocol-filtering-mdoc.https.html) | Pass | 8 / 8 | C |  |  |
 | [`protocol-filtering-openid4vp.https.html`](https://wpt.fyi/results/digital-credentials/protocol-filtering-openid4vp.https.html) | Pass | 13 / 13 | none |  |  |
 | [`removed-iframe-next-request.https.html`](https://wpt.fyi/results/digital-credentials/removed-iframe-next-request.https.html) | Pass | 2 / 2 | C |  |  |

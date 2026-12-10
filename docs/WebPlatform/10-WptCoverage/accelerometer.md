@@ -27,7 +27,7 @@ description: "The results of the web-platform-tests of accelerometer, and why th
 | [`Accelerometer-iframe-access.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-iframe-access.https.html) | Pass | 12 / 12 | C |  |  |
 | [`Accelerometer-supported-by-permissions-policy.html`](https://wpt.fyi/results/accelerometer/Accelerometer-supported-by-permissions-policy.html) | Pass | 1 / 1 | C |  |  |
 | [`Accelerometer.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer.https.html) | Pass | 20 / 20 | C |  |  |
-| [`Accelerometer_insecure_context.html`](https://wpt.fyi/results/accelerometer/Accelerometer_insecure_context.html) | Pass | 3 / 3 | C F S |  |  |
+| [`Accelerometer_insecure_context.html`](https://wpt.fyi/results/accelerometer/Accelerometer_insecure_context.html) | Pass | 3 / 3 | CFS |  |  |
 | [`GravitySensor.https.html`](https://wpt.fyi/results/accelerometer/GravitySensor.https.html) | Pass | 20 / 20 | C |  |  |
 | [`LinearAccelerationSensor.https.html`](https://wpt.fyi/results/accelerometer/LinearAccelerationSensor.https.html) | Pass | 20 / 20 | C |  |  |
 | [`idlharness.https.window.js`](https://wpt.fyi/results/accelerometer/idlharness.https.window.js) | Pass | 38 / 38 | C |  |  |

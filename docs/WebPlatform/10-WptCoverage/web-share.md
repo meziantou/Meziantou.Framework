@@ -20,7 +20,7 @@ description: "The results of the web-platform-tests of web-share, and why the te
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`canShare-files.https.html`](https://wpt.fyi/results/web-share/canShare-files.https.html) | Pass | 6 / 6 | S |  |  |
-| [`canShare-insecure.http.html`](https://wpt.fyi/results/web-share/canShare-insecure.http.html) | Pass | 1 / 1 | C F S |  |  |
+| [`canShare-insecure.http.html`](https://wpt.fyi/results/web-share/canShare-insecure.http.html) | Pass | 1 / 1 | CFS |  |  |
 | [`canShare.https.html`](https://wpt.fyi/results/web-share/canShare.https.html) | Pass | 6 / 6 | S |  |  |
 | [`disabled-by-permissions-policy-cross-origin.https.sub.html`](https://wpt.fyi/results/web-share/disabled-by-permissions-policy-cross-origin.https.sub.html) | Pass | 6 / 6 | S |  |  |
 | [`disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/web-share/disabled-by-permissions-policy.https.sub.html) | Pass | 2 / 2 | none |  |  |
@@ -28,7 +28,7 @@ description: "The results of the web-platform-tests of web-share, and why the te
 | [`share-consume-activation.https.html`](https://wpt.fyi/results/web-share/share-consume-activation.https.html) | Pass | 1 / 1 | S |  |  |
 | [`share-empty.https.html`](https://wpt.fyi/results/web-share/share-empty.https.html) | Pass | 6 / 6 | S |  |  |
 | [`share-file-url-with-base-tag.https.html`](https://wpt.fyi/results/web-share/share-file-url-with-base-tag.https.html) | Pass | 3 / 3 | S |  |  |
-| [`share-securecontext.http.html`](https://wpt.fyi/results/web-share/share-securecontext.http.html) | Pass | 1 / 1 | C F S |  |  |
+| [`share-securecontext.http.html`](https://wpt.fyi/results/web-share/share-securecontext.http.html) | Pass | 1 / 1 | CFS |  |  |
 | [`share-sharePromise-internal-slot.https.html`](https://wpt.fyi/results/web-share/share-sharePromise-internal-slot.https.html) | Pass | 1 / 1 | S |  |  |
 | [`share-url-invalid.https.html`](https://wpt.fyi/results/web-share/share-url-invalid.https.html) | Pass | 8 / 8 | S |  |  |
 | [`share-without-user-gesture.https.html`](https://wpt.fyi/results/web-share/share-without-user-gesture.https.html) | Pass | 1 / 1 | S |  |  |

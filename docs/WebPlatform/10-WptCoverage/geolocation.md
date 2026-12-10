@@ -27,26 +27,26 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`PositionOptions.https.html`](https://wpt.fyi/results/geolocation/PositionOptions.https.html) | Pass | 6 / 6 | C |  |  |
-| [`clearWatch_TypeError.https.html`](https://wpt.fyi/results/geolocation/clearWatch_TypeError.https.html) | Pass | 7 / 7 | C F S |  |  |
+| [`clearWatch_TypeError.https.html`](https://wpt.fyi/results/geolocation/clearWatch_TypeError.https.html) | Pass | 7 / 7 | CFS |  |  |
 | [`disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/geolocation/disabled-by-permissions-policy.https.sub.html) | Pass | 3 / 3 | C |  |  |
 | [`enabled-by-permission-policy-attribute-redirect-on-load.https.sub.html`](https://wpt.fyi/results/geolocation/enabled-by-permission-policy-attribute-redirect-on-load.https.sub.html) | Pass | 2 / 2 | C |  |  |
-| [`enabled-by-permission-policy-attribute.https.sub.html`](https://wpt.fyi/results/geolocation/enabled-by-permission-policy-attribute.https.sub.html) | Pass | 2 / 2 | C F |  |  |
+| [`enabled-by-permission-policy-attribute.https.sub.html`](https://wpt.fyi/results/geolocation/enabled-by-permission-policy-attribute.https.sub.html) | Pass | 2 / 2 | CF |  |  |
 | [`enabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/geolocation/enabled-by-permissions-policy.https.sub.html) | Pass | 3 / 3 | C |  |  |
 | [`enabled-on-self-origin-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/geolocation/enabled-on-self-origin-by-permissions-policy.https.sub.html) | Pass | 3 / 3 | C |  |  |
 | [`getCurrentPosition-accuracyMode-cache.https.html`](https://wpt.fyi/results/geolocation/getCurrentPosition-accuracyMode-cache.https.html) | Fail | 0 / 2 | none | NOT IMPLEMENTED | the `accuracyMode` member of `PositionOptions` (approximate positions), which is not in the vendored IDL of the Geolocation specification |
 | [`getCurrentPosition-accuracyMode.https.html`](https://wpt.fyi/results/geolocation/getCurrentPosition-accuracyMode.https.html) | Fail | 1 / 2 | none | NOT IMPLEMENTED | the `accuracyMode` member of `PositionOptions` (approximate positions), which is not in the vendored IDL of the Geolocation specification |
 | [`getCurrentPosition-error.https.html`](https://wpt.fyi/results/geolocation/getCurrentPosition-error.https.html) | Pass | 1 / 1 | C |  |  |
 | [`getCurrentPosition-success.https.html`](https://wpt.fyi/results/geolocation/getCurrentPosition-success.https.html) | Pass | 2 / 2 | C |  |  |
-| [`getCurrentPosition_TypeError.https.html`](https://wpt.fyi/results/geolocation/getCurrentPosition_TypeError.https.html) | Pass | 7 / 7 | C F S |  |  |
-| [`getCurrentPosition_permission_deny.https.html`](https://wpt.fyi/results/geolocation/getCurrentPosition_permission_deny.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`getCurrentPosition_TypeError.https.html`](https://wpt.fyi/results/geolocation/getCurrentPosition_TypeError.https.html) | Pass | 7 / 7 | CFS |  |  |
+| [`getCurrentPosition_permission_deny.https.html`](https://wpt.fyi/results/geolocation/getCurrentPosition_permission_deny.https.html) | Pass | 1 / 1 | CF |  |  |
 | [`heading-stationary.https.html`](https://wpt.fyi/results/geolocation/heading-stationary.https.html) | Pass | 2 / 2 | C |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/geolocation/idlharness.https.window.js) | Pass | 68 / 68 | C F S |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/geolocation/idlharness.https.window.js) | Pass | 68 / 68 | CFS |  |  |
 | [`non-fully-active.https.html`](https://wpt.fyi/results/geolocation/non-fully-active.https.html) | Fail | 2 / 4 | none | TEST BUG | the error callback subtests check `assert_false(result.timedOut)` on a result without a `timedOut` property (`undefined` is not `false`), so they fail whenever the error callback is called |
-| [`non-secure-context-https-iframe.http.sub.html`](https://wpt.fyi/results/geolocation/non-secure-context-https-iframe.http.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`non-secure-contexts.http.html`](https://wpt.fyi/results/geolocation/non-secure-contexts.http.html) | Pass | 4 / 4 | C F S |  |  |
-| [`permission.https.html`](https://wpt.fyi/results/geolocation/permission.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`non-secure-context-https-iframe.http.sub.html`](https://wpt.fyi/results/geolocation/non-secure-context-https-iframe.http.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`non-secure-contexts.http.html`](https://wpt.fyi/results/geolocation/non-secure-contexts.http.html) | Pass | 4 / 4 | CFS |  |  |
+| [`permission.https.html`](https://wpt.fyi/results/geolocation/permission.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`tojson.https.window.js`](https://wpt.fyi/results/geolocation/tojson.https.window.js) | Pass | 1 / 1 | C |  |  |
 | [`watchPosition-accuracyMode.https.html`](https://wpt.fyi/results/geolocation/watchPosition-accuracyMode.https.html) | Fail | 1 / 2 | none | NOT IMPLEMENTED | 1 of 2 subtests: the `accuracyMode` member of `PositionOptions` (approximate positions), which is not in the vendored IDL of the Geolocation specification |
-| [`watchPosition_TypeError.https.html`](https://wpt.fyi/results/geolocation/watchPosition_TypeError.https.html) | Pass | 7 / 7 | C F S |  |  |
-| [`watchPosition_permission_deny.https.html`](https://wpt.fyi/results/geolocation/watchPosition_permission_deny.https.html) | Pass | 2 / 2 | C F |  |  |
-| [`watchposition-timeout.https.window.js`](https://wpt.fyi/results/geolocation/watchposition-timeout.https.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`watchPosition_TypeError.https.html`](https://wpt.fyi/results/geolocation/watchPosition_TypeError.https.html) | Pass | 7 / 7 | CFS |  |  |
+| [`watchPosition_permission_deny.https.html`](https://wpt.fyi/results/geolocation/watchPosition_permission_deny.https.html) | Pass | 2 / 2 | CF |  |  |
+| [`watchposition-timeout.https.window.js`](https://wpt.fyi/results/geolocation/watchposition-timeout.https.window.js) | Pass | 1 / 1 | CF |  |  |

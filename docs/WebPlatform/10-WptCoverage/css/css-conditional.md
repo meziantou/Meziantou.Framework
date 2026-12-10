@@ -30,126 +30,126 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`at-media-matches-002.html`](https://wpt.fyi/results/css/css-conditional/at-media-matches-002.html) | Pass | 2 / 2 | S |  |  |
 | [`at-supports-at-rule-serialization.html`](https://wpt.fyi/results/css/css-conditional/at-supports-at-rule-serialization.html) | Pass | 26 / 26 | F |  |  |
 | [`at-supports-matches.html`](https://wpt.fyi/results/css/css-conditional/at-supports-matches.html) | Pass | 2 / 2 | S |  |  |
-| [`at-supports-named-feature-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-named-feature-001.html) | Pass | 9 / 9 | C F |  |  |
-| [`at-supports-whitespace.html`](https://wpt.fyi/results/css/css-conditional/at-supports-whitespace.html) | Pass | 16 / 16 | C F S |  |  |
-| [`container-queries-basic.html`](https://wpt.fyi/results/css/css-conditional/container-queries-basic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/animation-container-size.html`](https://wpt.fyi/results/css/css-conditional/container-queries/animation-container-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/animation-container-type-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/animation-container-type-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/animation-custom-property-style-query.html`](https://wpt.fyi/results/css/css-conditional/container-queries/animation-custom-property-style-query.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/animation-nested-animation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/animation-nested-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/animation-nested-transition.html`](https://wpt.fyi/results/css/css-conditional/container-queries/animation-nested-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/aspect-ratio-feature-evaluation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/aspect-ratio-feature-evaluation.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/at-container-parsing.html`](https://wpt.fyi/results/css/css-conditional/container-queries/at-container-parsing.html) | Pass | 117 / 117 | C F S |  |  |
-| [`container-queries/at-container-serialization.html`](https://wpt.fyi/results/css/css-conditional/container-queries/at-container-serialization.html) | Pass | 19 / 19 | C F S |  |  |
-| [`container-queries/at-container-style-parsing.html`](https://wpt.fyi/results/css/css-conditional/container-queries/at-container-style-parsing.html) | Pass | 41 / 41 | C F S |  |  |
-| [`container-queries/at-container-style-serialization.html`](https://wpt.fyi/results/css/css-conditional/container-queries/at-container-style-serialization.html) | Pass | 17 / 17 | C F S |  |  |
-| [`container-queries/auto-scrollbars.html`](https://wpt.fyi/results/css/css-conditional/container-queries/auto-scrollbars.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/backdrop-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/backdrop-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/calc-evaluation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/calc-evaluation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/canvas-as-container-005.html`](https://wpt.fyi/results/css/css-conditional/container-queries/canvas-as-container-005.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/canvas-as-container-006.html`](https://wpt.fyi/results/css/css-conditional/container-queries/canvas-as-container-006.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/column-spanner-in-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/column-spanner-in-container.html) | Pass | 3 / 3 | C F S |  |  |
-| [`container-queries/comma-separated-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/comma-separated-invalidation.html) | Pass | 3 / 3 | C F S |  |  |
-| [`container-queries/comma-separated-skip-invalid.html`](https://wpt.fyi/results/css/css-conditional/container-queries/comma-separated-skip-invalid.html) | Pass | 2 / 2 | C F |  |  |
-| [`container-queries/conditional-container-status.html`](https://wpt.fyi/results/css/css-conditional/container-queries/conditional-container-status.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/container-computed.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-computed.html) | Pass | 14 / 14 | C F S |  |  |
-| [`container-queries/container-for-shadow-dom.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-for-shadow-dom.html) | Pass | 21 / 21 | C F S |  |  |
-| [`container-queries/container-for-slot-descendants.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-for-slot-descendants.html) | Pass | 8 / 8 | C F |  |  |
-| [`container-queries/container-ident-function.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-ident-function.html) | Pass | 4 / 4 | C F S |  |  |
-| [`container-queries/container-inheritance.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-inheritance.html) | Pass | 4 / 4 | C F S |  |  |
-| [`container-queries/container-inner-at-rules.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-inner-at-rules.html) | Pass | 6 / 6 | C F S |  |  |
-| [`container-queries/container-inside-multicol-with-table.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-inside-multicol-with-table.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/container-longhand-animation-type.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-longhand-animation-type.html) | Pass | 3 / 3 | C F S |  |  |
-| [`container-queries/container-name-computed.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-name-computed.html) | Pass | 10 / 10 | C F S |  |  |
-| [`container-queries/container-name-host-nested-tree-scoped.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-name-host-nested-tree-scoped.html) | Pass | 2 / 2 | C F |  |  |
-| [`container-queries/container-name-host-slotted-tree-scoped.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-name-host-slotted-tree-scoped.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/container-name-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-name-invalidation.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/container-name-parsing.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-name-parsing.html) | Pass | 29 / 29 | C F S |  |  |
-| [`container-queries/container-name-tree-scoped.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-name-tree-scoped.html) | Pass | 4 / 4 | C F |  |  |
-| [`container-queries/container-nested.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-nested.html) | Pass | 14 / 14 | C F S |  |  |
-| [`container-queries/container-parsing.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-parsing.html) | Pass | 48 / 48 | C F S |  |  |
-| [`container-queries/container-rule-cssom.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-rule-cssom.html) | Pass | 8 / 8 | C F S |  |  |
-| [`container-queries/container-selection-unknown-features.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-selection-unknown-features.html) | Pass | 3 / 3 | C F S |  |  |
-| [`container-queries/container-selection.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-selection.html) | Pass | 21 / 21 | C F S |  |  |
-| [`container-queries/container-size-invalidation-after-load.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-size-invalidation-after-load.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/container-size-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-size-invalidation.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/container-size-nested-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-size-nested-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/container-size-rem-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-size-rem-change.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/container-size-shadow-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-size-shadow-invalidation.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/container-type-computed.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-type-computed.html) | Pass | 5 / 5 | C F S |  |  |
-| [`container-queries/container-type-containment.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-type-containment.html) | Pass | 4 / 4 | C F S |  |  |
-| [`container-queries/container-type-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-type-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/container-type-layout-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-type-layout-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/container-type-parsing.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-type-parsing.html) | Pass | 30 / 30 | C F S |  |  |
-| [`container-queries/container-units-animation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-animation.html) | Pass | 24 / 24 | C F S |  |  |
-| [`container-queries/container-units-auto.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-auto.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/container-units-basic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-basic.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/container-units-computational-independence.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-computational-independence.html) | Pass | 6 / 6 | C S |  |  |
-| [`container-queries/container-units-content-box.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-content-box.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/container-units-in-at-container-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-in-at-container-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/container-units-in-at-container-fallback.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-in-at-container-fallback.html) | Pass | 1 / 1 | C F |  |  |
-| [`container-queries/container-units-in-at-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-in-at-container.html) | Pass | 18 / 18 | C F S |  |  |
-| [`container-queries/container-units-ineligible-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-ineligible-container.html) | Pass | 9 / 9 | C F S |  |  |
-| [`container-queries/container-units-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-invalidation.html) | Pass | 5 / 5 | C F S |  |  |
-| [`container-queries/container-units-media-queries.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-media-queries.html) | Pass | 8 / 8 | C F S |  |  |
-| [`container-queries/container-units-selection.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-selection.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/container-units-shadow.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-shadow.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/container-units-small-viewport-fallback.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-small-viewport-fallback.html) | Pass | 1 / 1 | C F S |  |  |
+| [`at-supports-named-feature-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-named-feature-001.html) | Pass | 9 / 9 | CF |  |  |
+| [`at-supports-whitespace.html`](https://wpt.fyi/results/css/css-conditional/at-supports-whitespace.html) | Pass | 16 / 16 | CFS |  |  |
+| [`container-queries-basic.html`](https://wpt.fyi/results/css/css-conditional/container-queries-basic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/animation-container-size.html`](https://wpt.fyi/results/css/css-conditional/container-queries/animation-container-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/animation-container-type-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/animation-container-type-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/animation-custom-property-style-query.html`](https://wpt.fyi/results/css/css-conditional/container-queries/animation-custom-property-style-query.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/animation-nested-animation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/animation-nested-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/animation-nested-transition.html`](https://wpt.fyi/results/css/css-conditional/container-queries/animation-nested-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/aspect-ratio-feature-evaluation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/aspect-ratio-feature-evaluation.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/at-container-parsing.html`](https://wpt.fyi/results/css/css-conditional/container-queries/at-container-parsing.html) | Pass | 117 / 117 | CFS |  |  |
+| [`container-queries/at-container-serialization.html`](https://wpt.fyi/results/css/css-conditional/container-queries/at-container-serialization.html) | Pass | 19 / 19 | CFS |  |  |
+| [`container-queries/at-container-style-parsing.html`](https://wpt.fyi/results/css/css-conditional/container-queries/at-container-style-parsing.html) | Pass | 41 / 41 | CFS |  |  |
+| [`container-queries/at-container-style-serialization.html`](https://wpt.fyi/results/css/css-conditional/container-queries/at-container-style-serialization.html) | Pass | 17 / 17 | CFS |  |  |
+| [`container-queries/auto-scrollbars.html`](https://wpt.fyi/results/css/css-conditional/container-queries/auto-scrollbars.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/backdrop-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/backdrop-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/calc-evaluation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/calc-evaluation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/canvas-as-container-005.html`](https://wpt.fyi/results/css/css-conditional/container-queries/canvas-as-container-005.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/canvas-as-container-006.html`](https://wpt.fyi/results/css/css-conditional/container-queries/canvas-as-container-006.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/column-spanner-in-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/column-spanner-in-container.html) | Pass | 3 / 3 | CFS |  |  |
+| [`container-queries/comma-separated-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/comma-separated-invalidation.html) | Pass | 3 / 3 | CFS |  |  |
+| [`container-queries/comma-separated-skip-invalid.html`](https://wpt.fyi/results/css/css-conditional/container-queries/comma-separated-skip-invalid.html) | Pass | 2 / 2 | CF |  |  |
+| [`container-queries/conditional-container-status.html`](https://wpt.fyi/results/css/css-conditional/container-queries/conditional-container-status.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/container-computed.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-computed.html) | Pass | 14 / 14 | CFS |  |  |
+| [`container-queries/container-for-shadow-dom.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-for-shadow-dom.html) | Pass | 21 / 21 | CFS |  |  |
+| [`container-queries/container-for-slot-descendants.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-for-slot-descendants.html) | Pass | 8 / 8 | CF |  |  |
+| [`container-queries/container-ident-function.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-ident-function.html) | Pass | 4 / 4 | CFS |  |  |
+| [`container-queries/container-inheritance.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-inheritance.html) | Pass | 4 / 4 | CFS |  |  |
+| [`container-queries/container-inner-at-rules.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-inner-at-rules.html) | Pass | 6 / 6 | CFS |  |  |
+| [`container-queries/container-inside-multicol-with-table.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-inside-multicol-with-table.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/container-longhand-animation-type.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-longhand-animation-type.html) | Pass | 3 / 3 | CFS |  |  |
+| [`container-queries/container-name-computed.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-name-computed.html) | Pass | 10 / 10 | CFS |  |  |
+| [`container-queries/container-name-host-nested-tree-scoped.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-name-host-nested-tree-scoped.html) | Pass | 2 / 2 | CF |  |  |
+| [`container-queries/container-name-host-slotted-tree-scoped.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-name-host-slotted-tree-scoped.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/container-name-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-name-invalidation.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/container-name-parsing.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-name-parsing.html) | Pass | 29 / 29 | CFS |  |  |
+| [`container-queries/container-name-tree-scoped.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-name-tree-scoped.html) | Pass | 4 / 4 | CF |  |  |
+| [`container-queries/container-nested.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-nested.html) | Pass | 14 / 14 | CFS |  |  |
+| [`container-queries/container-parsing.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-parsing.html) | Pass | 48 / 48 | CFS |  |  |
+| [`container-queries/container-rule-cssom.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-rule-cssom.html) | Pass | 8 / 8 | CFS |  |  |
+| [`container-queries/container-selection-unknown-features.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-selection-unknown-features.html) | Pass | 3 / 3 | CFS |  |  |
+| [`container-queries/container-selection.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-selection.html) | Pass | 21 / 21 | CFS |  |  |
+| [`container-queries/container-size-invalidation-after-load.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-size-invalidation-after-load.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/container-size-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-size-invalidation.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/container-size-nested-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-size-nested-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/container-size-rem-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-size-rem-change.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/container-size-shadow-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-size-shadow-invalidation.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/container-type-computed.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-type-computed.html) | Pass | 5 / 5 | CFS |  |  |
+| [`container-queries/container-type-containment.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-type-containment.html) | Pass | 4 / 4 | CFS |  |  |
+| [`container-queries/container-type-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-type-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/container-type-layout-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-type-layout-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/container-type-parsing.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-type-parsing.html) | Pass | 30 / 30 | CFS |  |  |
+| [`container-queries/container-units-animation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-animation.html) | Pass | 24 / 24 | CFS |  |  |
+| [`container-queries/container-units-auto.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-auto.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/container-units-basic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-basic.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/container-units-computational-independence.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-computational-independence.html) | Pass | 6 / 6 | CS |  |  |
+| [`container-queries/container-units-content-box.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-content-box.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/container-units-in-at-container-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-in-at-container-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/container-units-in-at-container-fallback.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-in-at-container-fallback.html) | Pass | 1 / 1 | CF |  |  |
+| [`container-queries/container-units-in-at-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-in-at-container.html) | Pass | 18 / 18 | CFS |  |  |
+| [`container-queries/container-units-ineligible-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-ineligible-container.html) | Pass | 9 / 9 | CFS |  |  |
+| [`container-queries/container-units-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-invalidation.html) | Pass | 5 / 5 | CFS |  |  |
+| [`container-queries/container-units-media-queries.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-media-queries.html) | Pass | 8 / 8 | CFS |  |  |
+| [`container-queries/container-units-selection.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-selection.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/container-units-shadow.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-shadow.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/container-units-small-viewport-fallback.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-small-viewport-fallback.html) | Pass | 1 / 1 | CFS |  |  |
 | [`container-queries/container-units-svglength.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-svglength.html) | Fail | 5 / 7 | C | NOT IMPLEMENTED | `calc()` in an `SVGLength`, and setting the `value` of an `SVGLength` with a CSS unit (it keeps the unit instead of becoming a number) |
-| [`container-queries/container-units-typed-om.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-typed-om.html) | Pass | 24 / 24 | C F S |  |  |
-| [`container-queries/content-box-size-invalidation-border-box.html`](https://wpt.fyi/results/css/css-conditional/container-queries/content-box-size-invalidation-border-box.html) | Pass | 4 / 4 | C S |  |  |
-| [`container-queries/counters-flex-circular.html`](https://wpt.fyi/results/css/css-conditional/container-queries/counters-flex-circular.html) | Pass | 4 / 4 | C F S |  |  |
-| [`container-queries/custom-property-style-queries.html`](https://wpt.fyi/results/css/css-conditional/container-queries/custom-property-style-queries.html) | Pass | 78 / 78 | C F S |  |  |
-| [`container-queries/custom-property-style-query-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/custom-property-style-query-change.html) | Pass | 6 / 6 | C F S |  |  |
-| [`container-queries/custom-property-style-query-multiline-var.html`](https://wpt.fyi/results/css/css-conditional/container-queries/custom-property-style-query-multiline-var.html) | Pass | 5 / 5 | C S |  |  |
-| [`container-queries/deep-nested-inline-size-containers.html`](https://wpt.fyi/results/css/css-conditional/container-queries/deep-nested-inline-size-containers.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/display-contents-dynamic-style-queries.html`](https://wpt.fyi/results/css/css-conditional/container-queries/display-contents-dynamic-style-queries.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/display-contents-style-query-descendant-restyle.html`](https://wpt.fyi/results/css/css-conditional/container-queries/display-contents-style-query-descendant-restyle.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/display-contents.html`](https://wpt.fyi/results/css/css-conditional/container-queries/display-contents.html) | Pass | 3 / 3 | C F S |  |  |
-| [`container-queries/display-none.html`](https://wpt.fyi/results/css/css-conditional/container-queries/display-none.html) | Pass | 19 / 19 | C S |  |  |
-| [`container-queries/font-relative-calc-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/font-relative-calc-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/font-relative-units-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/font-relative-units-dynamic.html) | Pass | 12 / 12 | C F S |  |  |
-| [`container-queries/font-relative-units.html`](https://wpt.fyi/results/css/css-conditional/container-queries/font-relative-units.html) | Pass | 12 / 12 | C F S |  |  |
-| [`container-queries/fragmented-container-001.html`](https://wpt.fyi/results/css/css-conditional/container-queries/fragmented-container-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/get-animations.html`](https://wpt.fyi/results/css/css-conditional/container-queries/get-animations.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/grid-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/grid-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/grid-item-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/grid-item-container.html) | Pass | 1 / 1 | C F S |  |  |
+| [`container-queries/container-units-typed-om.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-typed-om.html) | Pass | 24 / 24 | CFS |  |  |
+| [`container-queries/content-box-size-invalidation-border-box.html`](https://wpt.fyi/results/css/css-conditional/container-queries/content-box-size-invalidation-border-box.html) | Pass | 4 / 4 | CS |  |  |
+| [`container-queries/counters-flex-circular.html`](https://wpt.fyi/results/css/css-conditional/container-queries/counters-flex-circular.html) | Pass | 4 / 4 | CFS |  |  |
+| [`container-queries/custom-property-style-queries.html`](https://wpt.fyi/results/css/css-conditional/container-queries/custom-property-style-queries.html) | Pass | 78 / 78 | CFS |  |  |
+| [`container-queries/custom-property-style-query-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/custom-property-style-query-change.html) | Pass | 6 / 6 | CFS |  |  |
+| [`container-queries/custom-property-style-query-multiline-var.html`](https://wpt.fyi/results/css/css-conditional/container-queries/custom-property-style-query-multiline-var.html) | Pass | 5 / 5 | CS |  |  |
+| [`container-queries/deep-nested-inline-size-containers.html`](https://wpt.fyi/results/css/css-conditional/container-queries/deep-nested-inline-size-containers.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/display-contents-dynamic-style-queries.html`](https://wpt.fyi/results/css/css-conditional/container-queries/display-contents-dynamic-style-queries.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/display-contents-style-query-descendant-restyle.html`](https://wpt.fyi/results/css/css-conditional/container-queries/display-contents-style-query-descendant-restyle.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/display-contents.html`](https://wpt.fyi/results/css/css-conditional/container-queries/display-contents.html) | Pass | 3 / 3 | CFS |  |  |
+| [`container-queries/display-none.html`](https://wpt.fyi/results/css/css-conditional/container-queries/display-none.html) | Pass | 19 / 19 | CS |  |  |
+| [`container-queries/font-relative-calc-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/font-relative-calc-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/font-relative-units-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/font-relative-units-dynamic.html) | Pass | 12 / 12 | CFS |  |  |
+| [`container-queries/font-relative-units.html`](https://wpt.fyi/results/css/css-conditional/container-queries/font-relative-units.html) | Pass | 12 / 12 | CFS |  |  |
+| [`container-queries/fragmented-container-001.html`](https://wpt.fyi/results/css/css-conditional/container-queries/fragmented-container-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/get-animations.html`](https://wpt.fyi/results/css/css-conditional/container-queries/get-animations.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/grid-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/grid-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/grid-item-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/grid-item-container.html) | Pass | 1 / 1 | CFS |  |  |
 | [`container-queries/idlharness.html`](https://wpt.fyi/results/css/css-conditional/container-queries/idlharness.html) | Fail | 34 / 43 | none | NOT IMPLEMENTED | `CSSSupportsConditionRule` (`@supports-condition`) |
-| [`container-queries/iframe-in-container-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/iframe-in-container-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/iframe-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/iframe-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/ineligible-containment.html`](https://wpt.fyi/results/css/css-conditional/container-queries/ineligible-containment.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/inheritance-from-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/inheritance-from-container.html) | Pass | 4 / 4 | C F S |  |  |
-| [`container-queries/inline-size-and-min-width.html`](https://wpt.fyi/results/css/css-conditional/container-queries/inline-size-and-min-width.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/inline-size-containment-vertical-rl.html`](https://wpt.fyi/results/css/css-conditional/container-queries/inline-size-containment-vertical-rl.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/inline-size-containment.html`](https://wpt.fyi/results/css/css-conditional/container-queries/inline-size-containment.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/layout-dependent-focus.html`](https://wpt.fyi/results/css/css-conditional/container-queries/layout-dependent-focus.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/multicol-container-001.html`](https://wpt.fyi/results/css/css-conditional/container-queries/multicol-container-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/multiple-size-containers-comma-separated-queries.html`](https://wpt.fyi/results/css/css-conditional/container-queries/multiple-size-containers-comma-separated-queries.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/multiple-style-containers-comma-separated-queries.html`](https://wpt.fyi/results/css/css-conditional/container-queries/multiple-style-containers-comma-separated-queries.html) | Pass | 2 / 2 | C F S |  |  |
+| [`container-queries/iframe-in-container-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/iframe-in-container-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/iframe-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/iframe-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/ineligible-containment.html`](https://wpt.fyi/results/css/css-conditional/container-queries/ineligible-containment.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/inheritance-from-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/inheritance-from-container.html) | Pass | 4 / 4 | CFS |  |  |
+| [`container-queries/inline-size-and-min-width.html`](https://wpt.fyi/results/css/css-conditional/container-queries/inline-size-and-min-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/inline-size-containment-vertical-rl.html`](https://wpt.fyi/results/css/css-conditional/container-queries/inline-size-containment-vertical-rl.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/inline-size-containment.html`](https://wpt.fyi/results/css/css-conditional/container-queries/inline-size-containment.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/layout-dependent-focus.html`](https://wpt.fyi/results/css/css-conditional/container-queries/layout-dependent-focus.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/multicol-container-001.html`](https://wpt.fyi/results/css/css-conditional/container-queries/multicol-container-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/multiple-size-containers-comma-separated-queries.html`](https://wpt.fyi/results/css/css-conditional/container-queries/multiple-size-containers-comma-separated-queries.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/multiple-style-containers-comma-separated-queries.html`](https://wpt.fyi/results/css/css-conditional/container-queries/multiple-style-containers-comma-separated-queries.html) | Pass | 2 / 2 | CFS |  |  |
 | [`container-queries/nested-query-containers.html`](https://wpt.fyi/results/css/css-conditional/container-queries/nested-query-containers.html) | Pass | 32 / 32 | C |  |  |
-| [`container-queries/nested-size-container-box-tree-changes.html`](https://wpt.fyi/results/css/css-conditional/container-queries/nested-size-container-box-tree-changes.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/nested-size-style-container-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/nested-size-style-container-invalidation.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/nested-style-size-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/nested-style-size-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/never-match-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/never-match-container.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/no-layout-containment-scroll.html`](https://wpt.fyi/results/css/css-conditional/container-queries/no-layout-containment-scroll.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/orthogonal-wm-container-query.html`](https://wpt.fyi/results/css/css-conditional/container-queries/orthogonal-wm-container-query.html) | Pass | 2 / 2 | C F S |  |  |
+| [`container-queries/nested-size-container-box-tree-changes.html`](https://wpt.fyi/results/css/css-conditional/container-queries/nested-size-container-box-tree-changes.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/nested-size-style-container-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/nested-size-style-container-invalidation.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/nested-style-size-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/nested-style-size-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/never-match-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/never-match-container.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/no-layout-containment-scroll.html`](https://wpt.fyi/results/css/css-conditional/container-queries/no-layout-containment-scroll.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/orthogonal-wm-container-query.html`](https://wpt.fyi/results/css/css-conditional/container-queries/orthogonal-wm-container-query.html) | Pass | 2 / 2 | CFS |  |  |
 | [`container-queries/percentage-padding-orthogonal.html`](https://wpt.fyi/results/css/css-conditional/container-queries/percentage-padding-orthogonal.html) | Pass | 6 / 6 | C |  |  |
-| [`container-queries/pseudo-elements-001.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-001.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/pseudo-elements-003.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-003.html) | Pass | 8 / 8 | C F S |  |  |
-| [`container-queries/pseudo-elements-004.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-004.html) | Pass | 12 / 12 | C F S |  |  |
-| [`container-queries/pseudo-elements-005.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-005.html) | Pass | 3 / 3 | C F S |  |  |
-| [`container-queries/pseudo-elements-006.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-006.html) | Pass | 8 / 8 | C F S |  |  |
-| [`container-queries/pseudo-elements-007.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-007.html) | Pass | 12 / 12 | C F S |  |  |
-| [`container-queries/pseudo-elements-008.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-008.html) | Pass | 9 / 9 | C F S |  |  |
-| [`container-queries/pseudo-elements-013.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-013.html) | Pass | 3 / 3 | C F S |  |  |
-| [`container-queries/query-container-name-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/query-container-name-dynamic.html) | Pass | 3 / 3 | C S |  |  |
-| [`container-queries/query-container-name.html`](https://wpt.fyi/results/css/css-conditional/container-queries/query-container-name.html) | Pass | 5 / 5 | C F S |  |  |
-| [`container-queries/query-content-box.html`](https://wpt.fyi/results/css/css-conditional/container-queries/query-content-box.html) | Pass | 6 / 6 | C S |  |  |
-| [`container-queries/query-evaluation-style.html`](https://wpt.fyi/results/css/css-conditional/container-queries/query-evaluation-style.html) | Pass | 91 / 91 | C F S |  |  |
-| [`container-queries/query-evaluation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/query-evaluation.html) | Pass | 38 / 38 | C F S |  |  |
+| [`container-queries/pseudo-elements-001.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-001.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/pseudo-elements-003.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-003.html) | Pass | 8 / 8 | CFS |  |  |
+| [`container-queries/pseudo-elements-004.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-004.html) | Pass | 12 / 12 | CFS |  |  |
+| [`container-queries/pseudo-elements-005.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-005.html) | Pass | 3 / 3 | CFS |  |  |
+| [`container-queries/pseudo-elements-006.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-006.html) | Pass | 8 / 8 | CFS |  |  |
+| [`container-queries/pseudo-elements-007.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-007.html) | Pass | 12 / 12 | CFS |  |  |
+| [`container-queries/pseudo-elements-008.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-008.html) | Pass | 9 / 9 | CFS |  |  |
+| [`container-queries/pseudo-elements-013.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-013.html) | Pass | 3 / 3 | CFS |  |  |
+| [`container-queries/query-container-name-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/query-container-name-dynamic.html) | Pass | 3 / 3 | CS |  |  |
+| [`container-queries/query-container-name.html`](https://wpt.fyi/results/css/css-conditional/container-queries/query-container-name.html) | Pass | 5 / 5 | CFS |  |  |
+| [`container-queries/query-content-box.html`](https://wpt.fyi/results/css/css-conditional/container-queries/query-content-box.html) | Pass | 6 / 6 | CS |  |  |
+| [`container-queries/query-evaluation-style.html`](https://wpt.fyi/results/css/css-conditional/container-queries/query-evaluation-style.html) | Pass | 91 / 91 | CFS |  |  |
+| [`container-queries/query-evaluation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/query-evaluation.html) | Pass | 38 / 38 | CFS |  |  |
 | [`container-queries/query-style-color-powerless.html`](https://wpt.fyi/results/css/css-conditional/container-queries/query-style-color-powerless.html) | Pass | 9 / 9 | none |  |  |
-| [`container-queries/reattach-container-with-dirty-child.html`](https://wpt.fyi/results/css/css-conditional/container-queries/reattach-container-with-dirty-child.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/registered-color-style-queries.html`](https://wpt.fyi/results/css/css-conditional/container-queries/registered-color-style-queries.html) | Pass | 2 / 2 | C F S |  |  |
+| [`container-queries/reattach-container-with-dirty-child.html`](https://wpt.fyi/results/css/css-conditional/container-queries/reattach-container-with-dirty-child.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/registered-color-style-queries.html`](https://wpt.fyi/results/css/css-conditional/container-queries/registered-color-style-queries.html) | Pass | 2 / 2 | CFS |  |  |
 | [`container-queries/scroll-state/at-container-scrollable-parsing.html`](https://wpt.fyi/results/css/css-conditional/container-queries/scroll-state/at-container-scrollable-parsing.html) | Pass | 23 / 23 | C |  |  |
 | [`container-queries/scroll-state/at-container-scrollable-serialization.html`](https://wpt.fyi/results/css/css-conditional/container-queries/scroll-state/at-container-scrollable-serialization.html) | Pass | 5 / 5 | C |  |  |
 | [`container-queries/scroll-state/at-container-scrolled-parsing.html`](https://wpt.fyi/results/css/css-conditional/container-queries/scroll-state/at-container-scrolled-parsing.html) | Pass | 23 / 23 | C |  |  |
@@ -205,63 +205,63 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`container-queries/scroll-state/scroll-state-stuck-pseudo.html`](https://wpt.fyi/results/css/css-conditional/container-queries/scroll-state/scroll-state-stuck-pseudo.html) | Pass | 2 / 2 | C |  |  |
 | [`container-queries/scroll-state/scroll-state-stuck-writing-direction.html`](https://wpt.fyi/results/css/css-conditional/container-queries/scroll-state/scroll-state-stuck-writing-direction.html) | Pass | 6 / 6 | C |  |  |
 | [`container-queries/scroll-state/scroll-state-target-query-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/scroll-state/scroll-state-target-query-change.html) | Pass | 2 / 2 | C |  |  |
-| [`container-queries/sibling-layout-dependency.html`](https://wpt.fyi/results/css/css-conditional/container-queries/sibling-layout-dependency.html) | Pass | 4 / 4 | C S |  |  |
-| [`container-queries/size-container-auto-height.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-container-auto-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/size-container-no-principal-box.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-container-no-principal-box.html) | Pass | 6 / 6 | C F S |  |  |
-| [`container-queries/size-container-writing-mode-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-container-writing-mode-change.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/size-feature-evaluation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-feature-evaluation.html) | Pass | 56 / 56 | C F S |  |  |
-| [`container-queries/size-feature-fractional.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-feature-fractional.html) | Pass | 32 / 32 | C F S |  |  |
+| [`container-queries/sibling-layout-dependency.html`](https://wpt.fyi/results/css/css-conditional/container-queries/sibling-layout-dependency.html) | Pass | 4 / 4 | CS |  |  |
+| [`container-queries/size-container-auto-height.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-container-auto-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/size-container-no-principal-box.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-container-no-principal-box.html) | Pass | 6 / 6 | CFS |  |  |
+| [`container-queries/size-container-writing-mode-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-container-writing-mode-change.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/size-feature-evaluation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-feature-evaluation.html) | Pass | 56 / 56 | CFS |  |  |
+| [`container-queries/size-feature-fractional.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-feature-fractional.html) | Pass | 32 / 32 | CFS |  |  |
 | [`container-queries/size-query-with-var.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-query-with-var.html) | Pass | 11 / 11 | F |  |  |
-| [`container-queries/style-change-in-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-change-in-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/style-container-for-shadow-dom.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-container-for-shadow-dom.html) | Pass | 12 / 12 | C F S |  |  |
-| [`container-queries/style-container-invalidation-inheritance.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-container-invalidation-inheritance.html) | Pass | 2 / 2 | C F S |  |  |
+| [`container-queries/style-change-in-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-change-in-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/style-container-for-shadow-dom.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-container-for-shadow-dom.html) | Pass | 12 / 12 | CFS |  |  |
+| [`container-queries/style-container-invalidation-inheritance.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-container-invalidation-inheritance.html) | Pass | 2 / 2 | CFS |  |  |
 | [`container-queries/style-container-size-unit-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-container-size-unit-invalidation.html) | Pass | 7 / 7 | C |  |  |
-| [`container-queries/style-container-viewport-unit-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-container-viewport-unit-invalidation.html) | Pass | 1 / 1 | C F |  |  |
-| [`container-queries/style-not-sharing-float.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-not-sharing-float.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/style-query-attr-change-svg.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-attr-change-svg.html) | Pass | 3 / 3 | C F |  |  |
-| [`container-queries/style-query-change-with-ancestor-zoom.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-change-with-ancestor-zoom.html) | Pass | 3 / 3 | C F S |  |  |
-| [`container-queries/style-query-container-name-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-container-name-change.html) | Pass | 1 / 1 | C F S |  |  |
+| [`container-queries/style-container-viewport-unit-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-container-viewport-unit-invalidation.html) | Pass | 1 / 1 | CF |  |  |
+| [`container-queries/style-not-sharing-float.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-not-sharing-float.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/style-query-attr-change-svg.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-attr-change-svg.html) | Pass | 3 / 3 | CF |  |  |
+| [`container-queries/style-query-change-with-ancestor-zoom.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-change-with-ancestor-zoom.html) | Pass | 3 / 3 | CFS |  |  |
+| [`container-queries/style-query-container-name-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-container-name-change.html) | Pass | 1 / 1 | CFS |  |  |
 | [`container-queries/style-query-custom-attr-braces-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-custom-attr-braces-change.html) | Fail | 2 / 4 | F | NOT IMPLEMENTED | the first argument of `attr()` written in a `{}` block (https://drafts.csswg.org/css-values-5/#component-function-commas): `attr({data-untyped})` is not unwrapped, so it never matches |
-| [`container-queries/style-query-custom-attr-change-named-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-custom-attr-change-named-container.html) | Pass | 2 / 2 | C F |  |  |
-| [`container-queries/style-query-custom-attr-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-custom-attr-change.html) | Pass | 2 / 2 | C F |  |  |
+| [`container-queries/style-query-custom-attr-change-named-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-custom-attr-change-named-container.html) | Pass | 2 / 2 | CF |  |  |
+| [`container-queries/style-query-custom-attr-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-custom-attr-change.html) | Pass | 2 / 2 | CF |  |  |
 | [`container-queries/style-query-custom-attr-nested-name-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-custom-attr-nested-name-change.html) | Pass | 10 / 10 | F |  |  |
-| [`container-queries/style-query-document-element.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-document-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/style-query-no-cycle.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-no-cycle.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/style-query-registered-custom-em-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-registered-custom-em-change.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/style-query-registered-custom-rem-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-registered-custom-rem-change.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/style-query-registered-custom-removed-initial.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-registered-custom-removed-initial.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/style-query-registered-custom-root-relative-units-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-registered-custom-root-relative-units-change.html) | Pass | 4 / 4 | C F S |  |  |
-| [`container-queries/style-query-unset-on-root.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-unset-on-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/style-query-with-container-name-custom-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-with-container-name-custom-change.html) | Pass | 3 / 3 | C F S |  |  |
-| [`container-queries/style-query-with-unknown-width.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-with-unknown-width.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/style-range-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-range-dynamic.html) | Pass | 7 / 7 | C F S |  |  |
-| [`container-queries/style-range-var-in-function-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-range-var-in-function-change.html) | Pass | 3 / 3 | C F S |  |  |
-| [`container-queries/svg-foreignobject-child-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/svg-foreignobject-child-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/svg-root-size-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/svg-root-size-container.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/top-layer-dialog-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/top-layer-dialog-container.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-queries/top-layer-dialog.html`](https://wpt.fyi/results/css/css-conditional/container-queries/top-layer-dialog.html) | Pass | 4 / 4 | C F S |  |  |
-| [`container-queries/top-layer-nested-dialog.html`](https://wpt.fyi/results/css/css-conditional/container-queries/top-layer-nested-dialog.html) | Pass | 3 / 3 | C F S |  |  |
+| [`container-queries/style-query-document-element.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-document-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/style-query-no-cycle.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-no-cycle.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/style-query-registered-custom-em-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-registered-custom-em-change.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/style-query-registered-custom-rem-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-registered-custom-rem-change.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/style-query-registered-custom-removed-initial.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-registered-custom-removed-initial.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/style-query-registered-custom-root-relative-units-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-registered-custom-root-relative-units-change.html) | Pass | 4 / 4 | CFS |  |  |
+| [`container-queries/style-query-unset-on-root.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-unset-on-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/style-query-with-container-name-custom-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-with-container-name-custom-change.html) | Pass | 3 / 3 | CFS |  |  |
+| [`container-queries/style-query-with-unknown-width.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-with-unknown-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/style-range-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-range-dynamic.html) | Pass | 7 / 7 | CFS |  |  |
+| [`container-queries/style-range-var-in-function-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-range-var-in-function-change.html) | Pass | 3 / 3 | CFS |  |  |
+| [`container-queries/svg-foreignobject-child-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/svg-foreignobject-child-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/svg-root-size-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/svg-root-size-container.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/top-layer-dialog-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/top-layer-dialog-container.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-queries/top-layer-dialog.html`](https://wpt.fyi/results/css/css-conditional/container-queries/top-layer-dialog.html) | Pass | 4 / 4 | CFS |  |  |
+| [`container-queries/top-layer-nested-dialog.html`](https://wpt.fyi/results/css/css-conditional/container-queries/top-layer-nested-dialog.html) | Pass | 3 / 3 | CFS |  |  |
 | [`container-queries/transition-scrollbars.html`](https://wpt.fyi/results/css/css-conditional/container-queries/transition-scrollbars.html) | Pass | 1 / 1 | C |  |  |
-| [`container-queries/transition-style-change-event-002.html`](https://wpt.fyi/results/css/css-conditional/container-queries/transition-style-change-event-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/transition-style-change-event.html`](https://wpt.fyi/results/css/css-conditional/container-queries/transition-style-change-event.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/unsupported-axis.html`](https://wpt.fyi/results/css/css-conditional/container-queries/unsupported-axis.html) | Pass | 16 / 16 | C F S |  |  |
+| [`container-queries/transition-style-change-event-002.html`](https://wpt.fyi/results/css/css-conditional/container-queries/transition-style-change-event-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/transition-style-change-event.html`](https://wpt.fyi/results/css/css-conditional/container-queries/transition-style-change-event.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/unsupported-axis.html`](https://wpt.fyi/results/css/css-conditional/container-queries/unsupported-axis.html) | Pass | 16 / 16 | CFS |  |  |
 | [`container-queries/var-evaluation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/var-evaluation.html) | Pass | 1 / 1 | F |  |  |
-| [`container-queries/viewport-units-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/viewport-units-dynamic.html) | Pass | 1 / 1 | C F |  |  |
-| [`container-queries/viewport-units.html`](https://wpt.fyi/results/css/css-conditional/container-queries/viewport-units.html) | Pass | 2 / 2 | C F S |  |  |
-| [`container-rule-malformed-prelude.html`](https://wpt.fyi/results/css/css-conditional/container-rule-malformed-prelude.html) | Pass | 1 / 1 | C F S |  |  |
+| [`container-queries/viewport-units-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/viewport-units-dynamic.html) | Pass | 1 / 1 | CF |  |  |
+| [`container-queries/viewport-units.html`](https://wpt.fyi/results/css/css-conditional/container-queries/viewport-units.html) | Pass | 2 / 2 | CFS |  |  |
+| [`container-rule-malformed-prelude.html`](https://wpt.fyi/results/css/css-conditional/container-rule-malformed-prelude.html) | Pass | 1 / 1 | CFS |  |  |
 | [`idlharness.html`](https://wpt.fyi/results/css/css-conditional/idlharness.html) | Pass | 46 / 46 | S |  |  |
-| [`js/001.html`](https://wpt.fyi/results/css/css-conditional/js/001.html) | Pass | 10 / 10 | C F S |  |  |
+| [`js/001.html`](https://wpt.fyi/results/css/css-conditional/js/001.html) | Pass | 10 / 10 | CFS |  |  |
 | [`js/CSS-supports-CSSStyleDeclaration.html`](https://wpt.fyi/results/css/css-conditional/js/CSS-supports-CSSStyleDeclaration.html) | Pass | 1,495 / 1,495 | F |  |  |
-| [`js/CSS-supports-L3.html`](https://wpt.fyi/results/css/css-conditional/js/CSS-supports-L3.html) | Pass | 17 / 17 | C F S |  |  |
-| [`js/CSS-supports-L4.html`](https://wpt.fyi/results/css/css-conditional/js/CSS-supports-L4.html) | Pass | 18 / 18 | C F S |  |  |
-| [`js/CSS-supports-L5.html`](https://wpt.fyi/results/css/css-conditional/js/CSS-supports-L5.html) | Pass | 9 / 9 | C F S |  |  |
-| [`js/CSS-supports-details-content-pseudo-parsing.html`](https://wpt.fyi/results/css/css-conditional/js/CSS-supports-details-content-pseudo-parsing.html) | Pass | 8 / 8 | C F |  |  |
-| [`js/CSS-supports-selector-detecting-invalid-in-logical-combinations.html`](https://wpt.fyi/results/css/css-conditional/js/CSS-supports-selector-detecting-invalid-in-logical-combinations.html) | Pass | 5 / 5 | C F S |  |  |
-| [`js/CSS-supports-selector-picker.html`](https://wpt.fyi/results/css/css-conditional/js/CSS-supports-selector-picker.html) | Pass | 6 / 6 | C S |  |  |
-| [`js/conditional-CSSGroupingRule.html`](https://wpt.fyi/results/css/css-conditional/js/conditional-CSSGroupingRule.html) | Pass | 34 / 34 | C F S |  |  |
-| [`js/supports-at-rule.html`](https://wpt.fyi/results/css/css-conditional/js/supports-at-rule.html) | Pass | 25 / 25 | C F S |  |  |
-| [`js/supports-conditionText.html`](https://wpt.fyi/results/css/css-conditional/js/supports-conditionText.html) | Pass | 15 / 15 | C F S |  |  |
-| [`supports-basic.html`](https://wpt.fyi/results/css/css-conditional/supports-basic.html) | Pass | 1 / 1 | C F S |  |  |
+| [`js/CSS-supports-L3.html`](https://wpt.fyi/results/css/css-conditional/js/CSS-supports-L3.html) | Pass | 17 / 17 | CFS |  |  |
+| [`js/CSS-supports-L4.html`](https://wpt.fyi/results/css/css-conditional/js/CSS-supports-L4.html) | Pass | 18 / 18 | CFS |  |  |
+| [`js/CSS-supports-L5.html`](https://wpt.fyi/results/css/css-conditional/js/CSS-supports-L5.html) | Pass | 9 / 9 | CFS |  |  |
+| [`js/CSS-supports-details-content-pseudo-parsing.html`](https://wpt.fyi/results/css/css-conditional/js/CSS-supports-details-content-pseudo-parsing.html) | Pass | 8 / 8 | CF |  |  |
+| [`js/CSS-supports-selector-detecting-invalid-in-logical-combinations.html`](https://wpt.fyi/results/css/css-conditional/js/CSS-supports-selector-detecting-invalid-in-logical-combinations.html) | Pass | 5 / 5 | CFS |  |  |
+| [`js/CSS-supports-selector-picker.html`](https://wpt.fyi/results/css/css-conditional/js/CSS-supports-selector-picker.html) | Pass | 6 / 6 | CS |  |  |
+| [`js/conditional-CSSGroupingRule.html`](https://wpt.fyi/results/css/css-conditional/js/conditional-CSSGroupingRule.html) | Pass | 34 / 34 | CFS |  |  |
+| [`js/supports-at-rule.html`](https://wpt.fyi/results/css/css-conditional/js/supports-at-rule.html) | Pass | 25 / 25 | CFS |  |  |
+| [`js/supports-conditionText.html`](https://wpt.fyi/results/css/css-conditional/js/supports-conditionText.html) | Pass | 15 / 15 | CFS |  |  |
+| [`supports-basic.html`](https://wpt.fyi/results/css/css-conditional/supports-basic.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
@@ -269,8 +269,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`container-queries/scroll-state/scroll-state-stuck-snapshot-after-scroll.tentative.html`](https://wpt.fyi/results/css/css-conditional/container-queries/scroll-state/scroll-state-stuck-snapshot-after-scroll.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`container-queries/scroll-state/scroll-state-stuck-snapshot.tentative.html`](https://wpt.fyi/results/css/css-conditional/container-queries/scroll-state/scroll-state-stuck-snapshot.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`container-queries/style-query-guaranteed-invalid.tentative.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-guaranteed-invalid.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/style-query-registered-custom-invalid.tentative.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-registered-custom-invalid.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`container-queries/style-query-guaranteed-invalid.tentative.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-guaranteed-invalid.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/style-query-registered-custom-invalid.tentative.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-registered-custom-invalid.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`match-container-change-event.tentative.html`](https://wpt.fyi/results/css/css-conditional/match-container-change-event.tentative.html) | Pass | 17 / 17 | none |  |  |
 | [`match-container.tentative.html`](https://wpt.fyi/results/css/css-conditional/match-container.tentative.html) | Pass | 29 / 29 | none |  |  |
 
@@ -278,246 +278,246 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`at-media-001.html`](https://wpt.fyi/results/css/css-conditional/at-media-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-media-002.html`](https://wpt.fyi/results/css/css-conditional/at-media-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-media-003.html`](https://wpt.fyi/results/css/css-conditional/at-media-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-media-content-001.html`](https://wpt.fyi/results/css/css-conditional/at-media-content-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-media-content-002.html`](https://wpt.fyi/results/css/css-conditional/at-media-content-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-media-content-003.html`](https://wpt.fyi/results/css/css-conditional/at-media-content-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-media-content-004.html`](https://wpt.fyi/results/css/css-conditional/at-media-content-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-media-dynamic-001.html`](https://wpt.fyi/results/css/css-conditional/at-media-dynamic-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-media-whitespace-optional-001.html`](https://wpt.fyi/results/css/css-conditional/at-media-whitespace-optional-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-media-whitespace-optional-002.html`](https://wpt.fyi/results/css/css-conditional/at-media-whitespace-optional-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-002.html`](https://wpt.fyi/results/css/css-conditional/at-supports-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-003.html`](https://wpt.fyi/results/css/css-conditional/at-supports-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-004.html`](https://wpt.fyi/results/css/css-conditional/at-supports-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-005.html`](https://wpt.fyi/results/css/css-conditional/at-supports-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-006.html`](https://wpt.fyi/results/css/css-conditional/at-supports-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-007.html`](https://wpt.fyi/results/css/css-conditional/at-supports-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-008.html`](https://wpt.fyi/results/css/css-conditional/at-supports-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-009.html`](https://wpt.fyi/results/css/css-conditional/at-supports-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-010.html`](https://wpt.fyi/results/css/css-conditional/at-supports-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-011.html`](https://wpt.fyi/results/css/css-conditional/at-supports-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-012.html`](https://wpt.fyi/results/css/css-conditional/at-supports-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-013.html`](https://wpt.fyi/results/css/css-conditional/at-supports-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-014.html`](https://wpt.fyi/results/css/css-conditional/at-supports-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-015.html`](https://wpt.fyi/results/css/css-conditional/at-supports-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-016.html`](https://wpt.fyi/results/css/css-conditional/at-supports-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-017.html`](https://wpt.fyi/results/css/css-conditional/at-supports-017.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-018.html`](https://wpt.fyi/results/css/css-conditional/at-supports-018.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-019.html`](https://wpt.fyi/results/css/css-conditional/at-supports-019.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-020.html`](https://wpt.fyi/results/css/css-conditional/at-supports-020.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-021.html`](https://wpt.fyi/results/css/css-conditional/at-supports-021.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-022.html`](https://wpt.fyi/results/css/css-conditional/at-supports-022.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-023.html`](https://wpt.fyi/results/css/css-conditional/at-supports-023.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-024.html`](https://wpt.fyi/results/css/css-conditional/at-supports-024.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-025.html`](https://wpt.fyi/results/css/css-conditional/at-supports-025.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-026.html`](https://wpt.fyi/results/css/css-conditional/at-supports-026.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-027.html`](https://wpt.fyi/results/css/css-conditional/at-supports-027.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-028.html`](https://wpt.fyi/results/css/css-conditional/at-supports-028.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-029.html`](https://wpt.fyi/results/css/css-conditional/at-supports-029.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-030.html`](https://wpt.fyi/results/css/css-conditional/at-supports-030.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-031.html`](https://wpt.fyi/results/css/css-conditional/at-supports-031.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-032.html`](https://wpt.fyi/results/css/css-conditional/at-supports-032.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-033.html`](https://wpt.fyi/results/css/css-conditional/at-supports-033.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-034.html`](https://wpt.fyi/results/css/css-conditional/at-supports-034.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-035.html`](https://wpt.fyi/results/css/css-conditional/at-supports-035.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-036.html`](https://wpt.fyi/results/css/css-conditional/at-supports-036.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-037.html`](https://wpt.fyi/results/css/css-conditional/at-supports-037.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-038.html`](https://wpt.fyi/results/css/css-conditional/at-supports-038.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-039.html`](https://wpt.fyi/results/css/css-conditional/at-supports-039.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-043.html`](https://wpt.fyi/results/css/css-conditional/at-supports-043.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-044.html`](https://wpt.fyi/results/css/css-conditional/at-supports-044.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-045.html`](https://wpt.fyi/results/css/css-conditional/at-supports-045.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-046.html`](https://wpt.fyi/results/css/css-conditional/at-supports-046.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-048.html`](https://wpt.fyi/results/css/css-conditional/at-supports-048.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-at-rule-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-at-rule-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-at-rule-002.html`](https://wpt.fyi/results/css/css-conditional/at-supports-at-rule-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-at-rule-003.html`](https://wpt.fyi/results/css/css-conditional/at-supports-at-rule-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-at-rule-004.html`](https://wpt.fyi/results/css/css-conditional/at-supports-at-rule-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-at-rule-005.html`](https://wpt.fyi/results/css/css-conditional/at-supports-at-rule-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-at-rule-006.html`](https://wpt.fyi/results/css/css-conditional/at-supports-at-rule-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-content-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-content-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-content-002.html`](https://wpt.fyi/results/css/css-conditional/at-supports-content-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-content-003.html`](https://wpt.fyi/results/css/css-conditional/at-supports-content-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-content-004.html`](https://wpt.fyi/results/css/css-conditional/at-supports-content-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-font-format-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-font-format-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-font-tech-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-font-tech-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`at-media-001.html`](https://wpt.fyi/results/css/css-conditional/at-media-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-media-002.html`](https://wpt.fyi/results/css/css-conditional/at-media-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-media-003.html`](https://wpt.fyi/results/css/css-conditional/at-media-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-media-content-001.html`](https://wpt.fyi/results/css/css-conditional/at-media-content-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-media-content-002.html`](https://wpt.fyi/results/css/css-conditional/at-media-content-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-media-content-003.html`](https://wpt.fyi/results/css/css-conditional/at-media-content-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-media-content-004.html`](https://wpt.fyi/results/css/css-conditional/at-media-content-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-media-dynamic-001.html`](https://wpt.fyi/results/css/css-conditional/at-media-dynamic-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-media-whitespace-optional-001.html`](https://wpt.fyi/results/css/css-conditional/at-media-whitespace-optional-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-media-whitespace-optional-002.html`](https://wpt.fyi/results/css/css-conditional/at-media-whitespace-optional-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-002.html`](https://wpt.fyi/results/css/css-conditional/at-supports-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-003.html`](https://wpt.fyi/results/css/css-conditional/at-supports-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-004.html`](https://wpt.fyi/results/css/css-conditional/at-supports-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-005.html`](https://wpt.fyi/results/css/css-conditional/at-supports-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-006.html`](https://wpt.fyi/results/css/css-conditional/at-supports-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-007.html`](https://wpt.fyi/results/css/css-conditional/at-supports-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-008.html`](https://wpt.fyi/results/css/css-conditional/at-supports-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-009.html`](https://wpt.fyi/results/css/css-conditional/at-supports-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-010.html`](https://wpt.fyi/results/css/css-conditional/at-supports-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-011.html`](https://wpt.fyi/results/css/css-conditional/at-supports-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-012.html`](https://wpt.fyi/results/css/css-conditional/at-supports-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-013.html`](https://wpt.fyi/results/css/css-conditional/at-supports-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-014.html`](https://wpt.fyi/results/css/css-conditional/at-supports-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-015.html`](https://wpt.fyi/results/css/css-conditional/at-supports-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-016.html`](https://wpt.fyi/results/css/css-conditional/at-supports-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-017.html`](https://wpt.fyi/results/css/css-conditional/at-supports-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-018.html`](https://wpt.fyi/results/css/css-conditional/at-supports-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-019.html`](https://wpt.fyi/results/css/css-conditional/at-supports-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-020.html`](https://wpt.fyi/results/css/css-conditional/at-supports-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-021.html`](https://wpt.fyi/results/css/css-conditional/at-supports-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-022.html`](https://wpt.fyi/results/css/css-conditional/at-supports-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-023.html`](https://wpt.fyi/results/css/css-conditional/at-supports-023.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-024.html`](https://wpt.fyi/results/css/css-conditional/at-supports-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-025.html`](https://wpt.fyi/results/css/css-conditional/at-supports-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-026.html`](https://wpt.fyi/results/css/css-conditional/at-supports-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-027.html`](https://wpt.fyi/results/css/css-conditional/at-supports-027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-028.html`](https://wpt.fyi/results/css/css-conditional/at-supports-028.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-029.html`](https://wpt.fyi/results/css/css-conditional/at-supports-029.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-030.html`](https://wpt.fyi/results/css/css-conditional/at-supports-030.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-031.html`](https://wpt.fyi/results/css/css-conditional/at-supports-031.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-032.html`](https://wpt.fyi/results/css/css-conditional/at-supports-032.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-033.html`](https://wpt.fyi/results/css/css-conditional/at-supports-033.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-034.html`](https://wpt.fyi/results/css/css-conditional/at-supports-034.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-035.html`](https://wpt.fyi/results/css/css-conditional/at-supports-035.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-036.html`](https://wpt.fyi/results/css/css-conditional/at-supports-036.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-037.html`](https://wpt.fyi/results/css/css-conditional/at-supports-037.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-038.html`](https://wpt.fyi/results/css/css-conditional/at-supports-038.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-039.html`](https://wpt.fyi/results/css/css-conditional/at-supports-039.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-043.html`](https://wpt.fyi/results/css/css-conditional/at-supports-043.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-044.html`](https://wpt.fyi/results/css/css-conditional/at-supports-044.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-045.html`](https://wpt.fyi/results/css/css-conditional/at-supports-045.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-046.html`](https://wpt.fyi/results/css/css-conditional/at-supports-046.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-048.html`](https://wpt.fyi/results/css/css-conditional/at-supports-048.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-at-rule-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-at-rule-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-at-rule-002.html`](https://wpt.fyi/results/css/css-conditional/at-supports-at-rule-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-at-rule-003.html`](https://wpt.fyi/results/css/css-conditional/at-supports-at-rule-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-at-rule-004.html`](https://wpt.fyi/results/css/css-conditional/at-supports-at-rule-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-at-rule-005.html`](https://wpt.fyi/results/css/css-conditional/at-supports-at-rule-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-at-rule-006.html`](https://wpt.fyi/results/css/css-conditional/at-supports-at-rule-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-content-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-content-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-content-002.html`](https://wpt.fyi/results/css/css-conditional/at-supports-content-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-content-003.html`](https://wpt.fyi/results/css/css-conditional/at-supports-content-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-content-004.html`](https://wpt.fyi/results/css/css-conditional/at-supports-content-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-font-format-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-font-format-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-font-tech-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-font-tech-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`at-supports-namespace-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-namespace-001.html) | Pass | 1 / 1 | none |  |  |
-| [`at-supports-namespace-002.html`](https://wpt.fyi/results/css/css-conditional/at-supports-namespace-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`at-supports-selector-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-selector-002.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-selector-003.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-selector-004.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-selector-details-content-before.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-details-content-before.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-selector-details-content.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-details-content.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-selector-detecting-invalid-in-logical-combinations.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-detecting-invalid-in-logical-combinations.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-selector-file-selector-button.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-file-selector-button.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-selector-picker-icon.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-picker-icon.html) | Pass | 1 / 1 | C S |  |  |
-| [`at-supports-selector-picker.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-picker.html) | Pass | 1 / 1 | C S |  |  |
-| [`at-supports-selector-placeholder.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-placeholder.html) | Pass | 1 / 1 | C F S |  |  |
-| [`at-supports-selector-webkit-slider-thumb.tentative.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-webkit-slider-thumb.tentative.html) | Fail | 0 / 1 | C S | NOT IMPLEMENTED | the `::-webkit-slider-thumb` pseudo-element: `@supports selector(input::-webkit-slider-thumb)` is false (the unknown `-webkit-` pseudo-elements are parsed, as the Compatibility Standard requires, but they are not supported) |
-| [`container-queries/canvas-as-container-001.html`](https://wpt.fyi/results/css/css-conditional/container-queries/canvas-as-container-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/canvas-as-container-002.html`](https://wpt.fyi/results/css/css-conditional/container-queries/canvas-as-container-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/canvas-as-container-003.html`](https://wpt.fyi/results/css/css-conditional/container-queries/canvas-as-container-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/canvas-as-container-004.html`](https://wpt.fyi/results/css/css-conditional/container-queries/canvas-as-container-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/change-display-in-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/change-display-in-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/chrome-legacy-skip-recalc.html`](https://wpt.fyi/results/css/css-conditional/container-queries/chrome-legacy-skip-recalc.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/container-for-cue.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-for-cue.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/container-units-gradient-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-gradient-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/container-units-gradient.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-gradient.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/container-units-rule-cache.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-rule-cache.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/container-units-selection-pseudo.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-selection-pseudo.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/container-units-sharing-via-rule-node.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-sharing-via-rule-node.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/counters-in-container-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/counters-in-container-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/counters-in-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/counters-in-container.html) | Pass | 1 / 1 | C F S |  |  |
+| [`at-supports-namespace-002.html`](https://wpt.fyi/results/css/css-conditional/at-supports-namespace-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`at-supports-selector-001.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-selector-002.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-selector-003.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-selector-004.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-selector-details-content-before.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-details-content-before.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-selector-details-content.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-details-content.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-selector-detecting-invalid-in-logical-combinations.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-detecting-invalid-in-logical-combinations.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-selector-file-selector-button.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-file-selector-button.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-selector-picker-icon.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-picker-icon.html) | Pass | 1 / 1 | CS |  |  |
+| [`at-supports-selector-picker.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-picker.html) | Pass | 1 / 1 | CS |  |  |
+| [`at-supports-selector-placeholder.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-placeholder.html) | Pass | 1 / 1 | CFS |  |  |
+| [`at-supports-selector-webkit-slider-thumb.tentative.html`](https://wpt.fyi/results/css/css-conditional/at-supports-selector-webkit-slider-thumb.tentative.html) | Fail | 0 / 1 | CS | NOT IMPLEMENTED | the `::-webkit-slider-thumb` pseudo-element: `@supports selector(input::-webkit-slider-thumb)` is false (the unknown `-webkit-` pseudo-elements are parsed, as the Compatibility Standard requires, but they are not supported) |
+| [`container-queries/canvas-as-container-001.html`](https://wpt.fyi/results/css/css-conditional/container-queries/canvas-as-container-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/canvas-as-container-002.html`](https://wpt.fyi/results/css/css-conditional/container-queries/canvas-as-container-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/canvas-as-container-003.html`](https://wpt.fyi/results/css/css-conditional/container-queries/canvas-as-container-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/canvas-as-container-004.html`](https://wpt.fyi/results/css/css-conditional/container-queries/canvas-as-container-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/change-display-in-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/change-display-in-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/chrome-legacy-skip-recalc.html`](https://wpt.fyi/results/css/css-conditional/container-queries/chrome-legacy-skip-recalc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/container-for-cue.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-for-cue.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/container-units-gradient-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-gradient-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/container-units-gradient.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-gradient.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/container-units-rule-cache.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-rule-cache.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/container-units-selection-pseudo.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-selection-pseudo.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/container-units-sharing-via-rule-node.html`](https://wpt.fyi/results/css/css-conditional/container-queries/container-units-sharing-via-rule-node.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/counters-in-container-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/counters-in-container-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/counters-in-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/counters-in-container.html) | Pass | 1 / 1 | CFS |  |  |
 | [`container-queries/custom-layout-container-001.https.html`](https://wpt.fyi/results/css/css-conditional/container-queries/custom-layout-container-001.https.html) | Pass | 1 / 1 | C |  |  |
-| [`container-queries/dialog-backdrop-create.html`](https://wpt.fyi/results/css/css-conditional/container-queries/dialog-backdrop-create.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/dialog-backdrop-remove.html`](https://wpt.fyi/results/css/css-conditional/container-queries/dialog-backdrop-remove.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/display-in-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/display-in-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/fieldset-legend-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/fieldset-legend-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/first-letter-outside-size-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/first-letter-outside-size-container.html) | Pass | 1 / 1 | C S |  |  |
-| [`container-queries/flex-basis-with-container-type.html`](https://wpt.fyi/results/css/css-conditional/container-queries/flex-basis-with-container-type.html) | Pass | 1 / 1 | C F S |  |  |
+| [`container-queries/dialog-backdrop-create.html`](https://wpt.fyi/results/css/css-conditional/container-queries/dialog-backdrop-create.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/dialog-backdrop-remove.html`](https://wpt.fyi/results/css/css-conditional/container-queries/dialog-backdrop-remove.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/display-in-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/display-in-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/fieldset-legend-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/fieldset-legend-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/first-letter-outside-size-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/first-letter-outside-size-container.html) | Pass | 1 / 1 | CS |  |  |
+| [`container-queries/flex-basis-with-container-type.html`](https://wpt.fyi/results/css/css-conditional/container-queries/flex-basis-with-container-type.html) | Pass | 1 / 1 | CFS |  |  |
 | [`container-queries/inline-size-bfc-floats.html`](https://wpt.fyi/results/css/css-conditional/container-queries/inline-size-bfc-floats.html) | Pass | 1 / 1 | C |  |  |
-| [`container-queries/inner-first-line-non-matching.html`](https://wpt.fyi/results/css/css-conditional/container-queries/inner-first-line-non-matching.html) | Pass | 1 / 1 | C S |  |  |
-| [`container-queries/multicol-inside-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/multicol-inside-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/multiple-conditions-001.html`](https://wpt.fyi/results/css/css-conditional/container-queries/multiple-conditions-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/no-layout-containment-abspos-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/no-layout-containment-abspos-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/no-layout-containment-abspos.html`](https://wpt.fyi/results/css/css-conditional/container-queries/no-layout-containment-abspos.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/no-layout-containment-baseline.html`](https://wpt.fyi/results/css/css-conditional/container-queries/no-layout-containment-baseline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/no-layout-containment-fixedpos-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/no-layout-containment-fixedpos-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/no-layout-containment-fixedpos.html`](https://wpt.fyi/results/css/css-conditional/container-queries/no-layout-containment-fixedpos.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/pseudo-elements-002.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/pseudo-elements-002b.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-002b.html) | Pass | 1 / 1 | C S |  |  |
-| [`container-queries/pseudo-elements-009.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-009.html) | Pass | 1 / 1 | C S |  |  |
-| [`container-queries/pseudo-elements-010.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-010.html) | Pass | 1 / 1 | C S |  |  |
-| [`container-queries/pseudo-elements-011.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/pseudo-elements-012.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-012.html) | Pass | 1 / 1 | C F S |  |  |
+| [`container-queries/inner-first-line-non-matching.html`](https://wpt.fyi/results/css/css-conditional/container-queries/inner-first-line-non-matching.html) | Pass | 1 / 1 | CS |  |  |
+| [`container-queries/multicol-inside-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/multicol-inside-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/multiple-conditions-001.html`](https://wpt.fyi/results/css/css-conditional/container-queries/multiple-conditions-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/no-layout-containment-abspos-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/no-layout-containment-abspos-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/no-layout-containment-abspos.html`](https://wpt.fyi/results/css/css-conditional/container-queries/no-layout-containment-abspos.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/no-layout-containment-baseline.html`](https://wpt.fyi/results/css/css-conditional/container-queries/no-layout-containment-baseline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/no-layout-containment-fixedpos-dynamic.html`](https://wpt.fyi/results/css/css-conditional/container-queries/no-layout-containment-fixedpos-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/no-layout-containment-fixedpos.html`](https://wpt.fyi/results/css/css-conditional/container-queries/no-layout-containment-fixedpos.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/pseudo-elements-002.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/pseudo-elements-002b.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-002b.html) | Pass | 1 / 1 | CS |  |  |
+| [`container-queries/pseudo-elements-009.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-009.html) | Pass | 1 / 1 | CS |  |  |
+| [`container-queries/pseudo-elements-010.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-010.html) | Pass | 1 / 1 | CS |  |  |
+| [`container-queries/pseudo-elements-011.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/pseudo-elements-012.html`](https://wpt.fyi/results/css/css-conditional/container-queries/pseudo-elements-012.html) | Pass | 1 / 1 | CFS |  |  |
 | [`container-queries/query-style-color.html`](https://wpt.fyi/results/css/css-conditional/container-queries/query-style-color.html) | Pass | 1 / 1 | F |  |  |
-| [`container-queries/resize-while-content-visibility-hidden.html`](https://wpt.fyi/results/css/css-conditional/container-queries/resize-while-content-visibility-hidden.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/scrollbar-container-units-block.html`](https://wpt.fyi/results/css/css-conditional/container-queries/scrollbar-container-units-block.html) | Pass | 1 / 1 | C S |  |  |
-| [`container-queries/scrollbar-container-units-inline.html`](https://wpt.fyi/results/css/css-conditional/container-queries/scrollbar-container-units-inline.html) | Pass | 1 / 1 | C S |  |  |
-| [`container-queries/size-container-popover-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-container-popover-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/size-container-with-quotes.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-container-with-quotes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/style-negation-with-container-name.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-negation-with-container-name.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/style-query-attr-tainted.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-attr-tainted.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/svg-foreignobject-no-size-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/svg-foreignobject-no-size-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/svg-g-no-size-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/svg-g-no-size-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/table-inside-container-changing-display.html`](https://wpt.fyi/results/css/css-conditional/container-queries/table-inside-container-changing-display.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/top-layer-dialog-backdrop.html`](https://wpt.fyi/results/css/css-conditional/container-queries/top-layer-dialog-backdrop.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/whitespace-update-after-removal.html`](https://wpt.fyi/results/css/css-conditional/container-queries/whitespace-update-after-removal.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-001.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-002.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-003.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-003.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-004.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-004.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-005.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-005.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-006.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-006.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-007.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-007.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-008.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-008.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-009.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-009.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-010.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-010.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-011.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-011.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-012.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-012.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-013.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-013.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-014.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-014.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-015.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-015.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-016.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-016.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-017.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-017.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-018.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-018.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-019.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-019.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-020.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-020.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-021.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-021.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-022.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-022.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-023.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-023.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-024.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-024.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-025.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-025.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-026.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-026.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-029.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-029.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-030.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-030.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-031.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-031.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-032.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-032.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-033.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-033.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-034.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-034.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-035.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-035.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-036.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-036.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-037.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-037.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-038.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-038.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-039.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-039.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-040.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-040.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-041.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-041.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-042.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-042.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-043.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-043.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-044.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-044.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-045.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-045.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`css-supports-046.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-046.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`container-queries/resize-while-content-visibility-hidden.html`](https://wpt.fyi/results/css/css-conditional/container-queries/resize-while-content-visibility-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/scrollbar-container-units-block.html`](https://wpt.fyi/results/css/css-conditional/container-queries/scrollbar-container-units-block.html) | Pass | 1 / 1 | CS |  |  |
+| [`container-queries/scrollbar-container-units-inline.html`](https://wpt.fyi/results/css/css-conditional/container-queries/scrollbar-container-units-inline.html) | Pass | 1 / 1 | CS |  |  |
+| [`container-queries/size-container-popover-change.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-container-popover-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/size-container-with-quotes.html`](https://wpt.fyi/results/css/css-conditional/container-queries/size-container-with-quotes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/style-negation-with-container-name.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-negation-with-container-name.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/style-query-attr-tainted.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-attr-tainted.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/svg-foreignobject-no-size-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/svg-foreignobject-no-size-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/svg-g-no-size-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/svg-g-no-size-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/table-inside-container-changing-display.html`](https://wpt.fyi/results/css/css-conditional/container-queries/table-inside-container-changing-display.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/top-layer-dialog-backdrop.html`](https://wpt.fyi/results/css/css-conditional/container-queries/top-layer-dialog-backdrop.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/whitespace-update-after-removal.html`](https://wpt.fyi/results/css/css-conditional/container-queries/whitespace-update-after-removal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-001.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-002.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-003.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-004.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-005.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-005.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-006.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-006.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-007.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-007.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-008.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-008.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-009.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-009.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-010.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-010.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-011.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-011.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-012.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-012.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-013.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-013.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-014.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-014.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-015.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-015.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-016.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-016.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-017.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-017.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-018.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-018.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-019.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-019.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-020.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-020.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-021.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-021.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-022.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-022.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-023.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-023.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-024.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-024.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-025.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-025.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-026.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-026.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-029.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-029.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-030.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-030.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-031.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-031.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-032.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-032.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-033.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-033.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-034.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-034.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-035.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-035.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-036.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-036.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-037.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-037.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-038.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-038.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-039.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-039.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-040.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-040.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-041.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-041.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-042.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-042.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-043.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-043.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-044.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-044.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-045.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-045.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`css-supports-046.xht`](https://wpt.fyi/results/css/css-conditional/css-supports-046.xht) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`container-queries/crashtests/br-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/br-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/canvas-as-container-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/canvas-as-container-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-bug-1289718-000-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-1289718-000-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-bug-1289718-001-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-1289718-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-bug-1346969-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-1346969-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-bug-1362391-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-1362391-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-bug-1429955-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-1429955-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-bug-1505250-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-1505250-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-bug-346264227-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-346264227-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-bug-372358471-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-372358471-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-bug-385317081-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-385317081-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-bug-439886903-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-439886903-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-bug-491994185-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-491994185-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-bug-589815788-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-589815788-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-custom-highlight-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-custom-highlight-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-layout-root-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-layout-root-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-quotes-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-quotes-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/chrome-remove-insert-evaluator-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-remove-insert-evaluator-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/columns-in-table-001-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/columns-in-table-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/columns-in-table-002-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/columns-in-table-002-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/container-in-canvas-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/container-in-canvas-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/container-query-nested-oof-invalidation-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/container-query-nested-oof-invalidation-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/container-type-change-chrome-legacy-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/container-type-change-chrome-legacy-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/dialog-backdrop-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/dialog-backdrop-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/dialog-backdrop-display-none-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/dialog-backdrop-display-none-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/dirty-rowgroup-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/dirty-rowgroup-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/flex-in-columns-000-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/flex-in-columns-000-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/flex-in-columns-001-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/flex-in-columns-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/flex-in-columns-002-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/flex-in-columns-002-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/flex-in-columns-003-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/flex-in-columns-003-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/focus-inside-content-visibility-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/focus-inside-content-visibility-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/force-sibling-style-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/force-sibling-style-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/grid-in-columns-000-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/grid-in-columns-000-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/grid-in-columns-001-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/grid-in-columns-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/grid-in-columns-002-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/grid-in-columns-002-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/grid-in-columns-003-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/grid-in-columns-003-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/iframe-init-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/iframe-init-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/inline-multicol-inside-container-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/inline-multicol-inside-container-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/inline-with-columns-000-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/inline-with-columns-000-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/inline-with-columns-001-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/inline-with-columns-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/input-column-group-container-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/input-column-group-container-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/input-placeholder-inline-size-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/input-placeholder-inline-size-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/marker-gcs-after-disconnect-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/marker-gcs-after-disconnect-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/math-block-container-child-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/math-block-container-child-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/mathml-container-type-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/mathml-container-type-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/orthogonal-replaced-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/orthogonal-replaced-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/pseudo-container-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/pseudo-container-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/remove-dom-child-change-style.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/remove-dom-child-change-style.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/reversed-ol-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/reversed-ol-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/size-change-during-transition-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/size-change-during-transition-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/svg-layout-root-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/svg-layout-root-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/svg-resource-in-container-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/svg-resource-in-container-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/svg-text-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/svg-text-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/table-in-columns-000-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/table-in-columns-000-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/table-in-columns-001-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/table-in-columns-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/table-in-columns-002-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/table-in-columns-002-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/table-in-columns-003-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/table-in-columns-003-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/table-in-columns-004-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/table-in-columns-004-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/table-in-columns-005-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/table-in-columns-005-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/top-layer-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/top-layer-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/crashtests/top-layer-nested-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/top-layer-nested-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/no-layout-containment-subgrid-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/no-layout-containment-subgrid-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`container-queries/position-sticky-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/position-sticky-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/abspos-remove-after-container-query-crash.html`](https://wpt.fyi/results/css/css-conditional/crashtests/abspos-remove-after-container-query-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/supports-malformed.html`](https://wpt.fyi/results/css/css-conditional/crashtests/supports-malformed.html) | Pass | 1 / 1 | C F S |  |  |
+| [`container-queries/crashtests/br-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/br-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/canvas-as-container-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/canvas-as-container-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-bug-1289718-000-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-1289718-000-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-bug-1289718-001-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-1289718-001-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-bug-1346969-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-1346969-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-bug-1362391-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-1362391-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-bug-1429955-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-1429955-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-bug-1505250-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-1505250-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-bug-346264227-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-346264227-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-bug-372358471-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-372358471-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-bug-385317081-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-385317081-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-bug-439886903-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-439886903-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-bug-491994185-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-491994185-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-bug-589815788-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-bug-589815788-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-custom-highlight-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-custom-highlight-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-layout-root-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-layout-root-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-quotes-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-quotes-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/chrome-remove-insert-evaluator-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/chrome-remove-insert-evaluator-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/columns-in-table-001-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/columns-in-table-001-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/columns-in-table-002-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/columns-in-table-002-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/container-in-canvas-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/container-in-canvas-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/container-query-nested-oof-invalidation-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/container-query-nested-oof-invalidation-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/container-type-change-chrome-legacy-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/container-type-change-chrome-legacy-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/dialog-backdrop-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/dialog-backdrop-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/dialog-backdrop-display-none-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/dialog-backdrop-display-none-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/dirty-rowgroup-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/dirty-rowgroup-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/flex-in-columns-000-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/flex-in-columns-000-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/flex-in-columns-001-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/flex-in-columns-001-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/flex-in-columns-002-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/flex-in-columns-002-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/flex-in-columns-003-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/flex-in-columns-003-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/focus-inside-content-visibility-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/focus-inside-content-visibility-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/force-sibling-style-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/force-sibling-style-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/grid-in-columns-000-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/grid-in-columns-000-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/grid-in-columns-001-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/grid-in-columns-001-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/grid-in-columns-002-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/grid-in-columns-002-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/grid-in-columns-003-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/grid-in-columns-003-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/iframe-init-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/iframe-init-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/inline-multicol-inside-container-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/inline-multicol-inside-container-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/inline-with-columns-000-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/inline-with-columns-000-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/inline-with-columns-001-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/inline-with-columns-001-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/input-column-group-container-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/input-column-group-container-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/input-placeholder-inline-size-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/input-placeholder-inline-size-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/marker-gcs-after-disconnect-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/marker-gcs-after-disconnect-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/math-block-container-child-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/math-block-container-child-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/mathml-container-type-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/mathml-container-type-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/orthogonal-replaced-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/orthogonal-replaced-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/pseudo-container-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/pseudo-container-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/remove-dom-child-change-style.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/remove-dom-child-change-style.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/reversed-ol-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/reversed-ol-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/size-change-during-transition-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/size-change-during-transition-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/svg-layout-root-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/svg-layout-root-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/svg-resource-in-container-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/svg-resource-in-container-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/svg-text-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/svg-text-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/table-in-columns-000-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/table-in-columns-000-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/table-in-columns-001-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/table-in-columns-001-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/table-in-columns-002-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/table-in-columns-002-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/table-in-columns-003-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/table-in-columns-003-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/table-in-columns-004-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/table-in-columns-004-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/table-in-columns-005-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/table-in-columns-005-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/top-layer-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/top-layer-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/crashtests/top-layer-nested-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/top-layer-nested-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/no-layout-containment-subgrid-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/no-layout-containment-subgrid-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`container-queries/position-sticky-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/position-sticky-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/abspos-remove-after-container-query-crash.html`](https://wpt.fyi/results/css/css-conditional/crashtests/abspos-remove-after-container-query-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/supports-malformed.html`](https://wpt.fyi/results/css/css-conditional/crashtests/supports-malformed.html) | Pass | 1 / 1 | CFS |  |  |

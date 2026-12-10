@@ -19,16 +19,16 @@ description: "The results of the web-platform-tests of mediacapture-fromelement,
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`HTMLCanvasElement-getImageData-noframe.html`](https://wpt.fyi/results/mediacapture-fromelement/HTMLCanvasElement-getImageData-noframe.html) | Pass | 1 / 1 | C F |  |  |
+| [`HTMLCanvasElement-getImageData-noframe.html`](https://wpt.fyi/results/mediacapture-fromelement/HTMLCanvasElement-getImageData-noframe.html) | Pass | 1 / 1 | CF |  |  |
 | [`capture-audio-unaffected-volume.html`](https://wpt.fyi/results/mediacapture-fromelement/capture-audio-unaffected-volume.html) | Pass | 4 / 4 | F |  |  |
-| [`capture-muted.html`](https://wpt.fyi/results/mediacapture-fromelement/capture-muted.html) | Pass | 3 / 3 | C F |  |  |
-| [`capture.html`](https://wpt.fyi/results/mediacapture-fromelement/capture.html) | Pass | 6 / 6 | C F |  |  |
+| [`capture-muted.html`](https://wpt.fyi/results/mediacapture-fromelement/capture-muted.html) | Pass | 3 / 3 | CF |  |  |
+| [`capture.html`](https://wpt.fyi/results/mediacapture-fromelement/capture.html) | Pass | 6 / 6 | CF |  |  |
 | [`creation.html`](https://wpt.fyi/results/mediacapture-fromelement/creation.html) | Pass | 6 / 6 | C |  |  |
-| [`cross-origin.html`](https://wpt.fyi/results/mediacapture-fromelement/cross-origin.html) | Pass | 1 / 1 | C F |  |  |
+| [`cross-origin.html`](https://wpt.fyi/results/mediacapture-fromelement/cross-origin.html) | Pass | 1 / 1 | CF |  |  |
 | [`ended.html`](https://wpt.fyi/results/mediacapture-fromelement/ended.html) | Pass | 6 / 6 | C |  |  |
-| [`historical.html`](https://wpt.fyi/results/mediacapture-fromelement/historical.html) | Pass | 1 / 1 | F S |  |  |
+| [`historical.html`](https://wpt.fyi/results/mediacapture-fromelement/historical.html) | Pass | 1 / 1 | FS |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/mediacapture-fromelement/idlharness.window.js) | Pass | 30 / 30 | C |  |  |
-| [`restart-after-ended.html`](https://wpt.fyi/results/mediacapture-fromelement/restart-after-ended.html) | Pass | 3 / 3 | C F |  |  |
+| [`restart-after-ended.html`](https://wpt.fyi/results/mediacapture-fromelement/restart-after-ended.html) | Pass | 3 / 3 | CF |  |  |
 | [`src-reset.html`](https://wpt.fyi/results/mediacapture-fromelement/src-reset.html) | Pass | 7 / 7 | F |  |  |
 
 ## Tentative tests

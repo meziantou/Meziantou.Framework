@@ -27,6 +27,6 @@ description: "The results of the web-platform-tests of content-dpr, and why the 
 |---|---|--:|---|---|---|
 | [`content-dpr-various-elements.html`](https://wpt.fyi/results/content-dpr/content-dpr-various-elements.html) | Pass | 1 / 1 | none |  |  |
 | [`image-pseudo-element-content-dpr.html`](https://wpt.fyi/results/content-dpr/image-pseudo-element-content-dpr.html) | Pass | 1 / 1 | C |  |  |
-| [`image-with-content-dpr-and-explicit-dimensions.html`](https://wpt.fyi/results/content-dpr/image-with-content-dpr-and-explicit-dimensions.html) | Pass | 1 / 1 | C F S |  |  |
+| [`image-with-content-dpr-and-explicit-dimensions.html`](https://wpt.fyi/results/content-dpr/image-with-content-dpr-and-explicit-dimensions.html) | Pass | 1 / 1 | CFS |  |  |
 | [`tiled-background-image-with-content-dpr.html`](https://wpt.fyi/results/content-dpr/tiled-background-image-with-content-dpr.html) | Pass | 1 / 1 | C |  |  |
 | [`tiled-background-svg-image-with-content-dpr.html`](https://wpt.fyi/results/content-dpr/tiled-background-svg-image-with-content-dpr.html) | Pass | 1 / 1 | C |  |  |

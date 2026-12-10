@@ -36,7 +36,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`include-site.https.html`](https://wpt.fyi/results/device-bound-session-credentials/include-site.https.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | Device Bound Session Credentials |
 | [`multiple-credentials.https.html`](https://wpt.fyi/results/device-bound-session-credentials/multiple-credentials.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Device Bound Session Credentials |
 | [`multiple-registrations.https.html`](https://wpt.fyi/results/device-bound-session-credentials/multiple-registrations.https.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | Device Bound Session Credentials |
-| [`not-secure-connection.html`](https://wpt.fyi/results/device-bound-session-credentials/not-secure-connection.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | Device Bound Session Credentials |
+| [`not-secure-connection.html`](https://wpt.fyi/results/device-bound-session-credentials/not-secure-connection.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | Device Bound Session Credentials |
 | [`refresh-does-not-send-challenge.https.html`](https://wpt.fyi/results/device-bound-session-credentials/refresh-does-not-send-challenge.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Device Bound Session Credentials |
 | [`refresh-replaces-config.https.html`](https://wpt.fyi/results/device-bound-session-credentials/refresh-replaces-config.https.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | Device Bound Session Credentials |
 | [`refresh-with-continue-false.https.html`](https://wpt.fyi/results/device-bound-session-credentials/refresh-with-continue-false.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Device Bound Session Credentials |

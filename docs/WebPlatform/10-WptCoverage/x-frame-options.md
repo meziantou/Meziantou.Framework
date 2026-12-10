@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of x-frame-options, and why 
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`deny.html`](https://wpt.fyi/results/x-frame-options/deny.html) | Pass | 10 / 10 | C F S |  |  |
-| [`get-decode-split.html`](https://wpt.fyi/results/x-frame-options/get-decode-split.html) | Pass | 8 / 8 | F S |  |  |
-| [`invalid.html`](https://wpt.fyi/results/x-frame-options/invalid.html) | Pass | 18 / 18 | C F S |  |  |
-| [`multiple.html`](https://wpt.fyi/results/x-frame-options/multiple.html) | Pass | 110 / 110 | C F S |  |  |
-| [`redirect.html`](https://wpt.fyi/results/x-frame-options/redirect.html) | Pass | 1 / 1 | C F S |  |  |
-| [`sameorigin.sub.html`](https://wpt.fyi/results/x-frame-options/sameorigin.sub.html) | Pass | 10 / 10 | C F S |  |  |
+| [`deny.html`](https://wpt.fyi/results/x-frame-options/deny.html) | Pass | 10 / 10 | CFS |  |  |
+| [`get-decode-split.html`](https://wpt.fyi/results/x-frame-options/get-decode-split.html) | Pass | 8 / 8 | FS |  |  |
+| [`invalid.html`](https://wpt.fyi/results/x-frame-options/invalid.html) | Pass | 18 / 18 | CFS |  |  |
+| [`multiple.html`](https://wpt.fyi/results/x-frame-options/multiple.html) | Pass | 110 / 110 | CFS |  |  |
+| [`redirect.html`](https://wpt.fyi/results/x-frame-options/redirect.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sameorigin.sub.html`](https://wpt.fyi/results/x-frame-options/sameorigin.sub.html) | Pass | 10 / 10 | CFS |  |  |

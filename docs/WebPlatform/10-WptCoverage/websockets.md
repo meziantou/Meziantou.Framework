@@ -28,216 +28,216 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`Close-1000-reason.any.js`](https://wpt.fyi/results/websockets/Close-1000-reason.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-1000-verify-code.any.js`](https://wpt.fyi/results/websockets/Close-1000-verify-code.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-1000.any.js`](https://wpt.fyi/results/websockets/Close-1000.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-1005-verify-code.any.js`](https://wpt.fyi/results/websockets/Close-1005-verify-code.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-1005.any.js`](https://wpt.fyi/results/websockets/Close-1005.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-2999-reason.any.js`](https://wpt.fyi/results/websockets/Close-2999-reason.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-3000-reason.any.js`](https://wpt.fyi/results/websockets/Close-3000-reason.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-3000-verify-code.any.js`](https://wpt.fyi/results/websockets/Close-3000-verify-code.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-4999-reason.any.js`](https://wpt.fyi/results/websockets/Close-4999-reason.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-Reason-124Bytes.any.js`](https://wpt.fyi/results/websockets/Close-Reason-124Bytes.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-delayed.any.js`](https://wpt.fyi/results/websockets/Close-delayed.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-onlyReason.any.js`](https://wpt.fyi/results/websockets/Close-onlyReason.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-readyState-Closed.any.js`](https://wpt.fyi/results/websockets/Close-readyState-Closed.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-readyState-Closing.any.js`](https://wpt.fyi/results/websockets/Close-readyState-Closing.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-reason-unpaired-surrogates.any.js`](https://wpt.fyi/results/websockets/Close-reason-unpaired-surrogates.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-server-initiated-close.any.js`](https://wpt.fyi/results/websockets/Close-server-initiated-close.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Close-undefined.any.js`](https://wpt.fyi/results/websockets/Close-undefined.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Create-asciiSep-protocol-string.any.js`](https://wpt.fyi/results/websockets/Create-asciiSep-protocol-string.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`Close-1000-reason.any.js`](https://wpt.fyi/results/websockets/Close-1000-reason.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-1000-verify-code.any.js`](https://wpt.fyi/results/websockets/Close-1000-verify-code.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-1000.any.js`](https://wpt.fyi/results/websockets/Close-1000.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-1005-verify-code.any.js`](https://wpt.fyi/results/websockets/Close-1005-verify-code.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-1005.any.js`](https://wpt.fyi/results/websockets/Close-1005.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-2999-reason.any.js`](https://wpt.fyi/results/websockets/Close-2999-reason.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-3000-reason.any.js`](https://wpt.fyi/results/websockets/Close-3000-reason.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-3000-verify-code.any.js`](https://wpt.fyi/results/websockets/Close-3000-verify-code.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-4999-reason.any.js`](https://wpt.fyi/results/websockets/Close-4999-reason.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-Reason-124Bytes.any.js`](https://wpt.fyi/results/websockets/Close-Reason-124Bytes.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-delayed.any.js`](https://wpt.fyi/results/websockets/Close-delayed.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-onlyReason.any.js`](https://wpt.fyi/results/websockets/Close-onlyReason.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-readyState-Closed.any.js`](https://wpt.fyi/results/websockets/Close-readyState-Closed.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-readyState-Closing.any.js`](https://wpt.fyi/results/websockets/Close-readyState-Closing.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-reason-unpaired-surrogates.any.js`](https://wpt.fyi/results/websockets/Close-reason-unpaired-surrogates.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-server-initiated-close.any.js`](https://wpt.fyi/results/websockets/Close-server-initiated-close.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Close-undefined.any.js`](https://wpt.fyi/results/websockets/Close-undefined.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Create-asciiSep-protocol-string.any.js`](https://wpt.fyi/results/websockets/Create-asciiSep-protocol-string.any.js) | Pass | 6 / 6 | CFS |  |  |
 | [`Create-blocked-port.any.js`](https://wpt.fyi/results/websockets/Create-blocked-port.any.js) | Fail | 670 / 672 | F | TEST RUNNER | `META: pac` (the proxy auto-config `resources/https-proxy.sub.pac`) is not supported: `bad-port-<port>.wpt` is not routed to the WPT server, so the `Basic check` WebSocket to an allowed port fails |
-| [`Create-extensions-empty.any.js`](https://wpt.fyi/results/websockets/Create-extensions-empty.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Create-http-urls.any.js`](https://wpt.fyi/results/websockets/Create-http-urls.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`Create-invalid-urls.any.js`](https://wpt.fyi/results/websockets/Create-invalid-urls.any.js) | Pass | 16 / 16 | F S |  |  |
-| [`Create-non-absolute-url.any.js`](https://wpt.fyi/results/websockets/Create-non-absolute-url.any.js) | Pass | 10 / 10 | C F S |  |  |
-| [`Create-nonAscii-protocol-string.any.js`](https://wpt.fyi/results/websockets/Create-nonAscii-protocol-string.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Create-on-worker-shutdown.any.js`](https://wpt.fyi/results/websockets/Create-on-worker-shutdown.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`Create-protocol-with-space.any.js`](https://wpt.fyi/results/websockets/Create-protocol-with-space.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`Create-extensions-empty.any.js`](https://wpt.fyi/results/websockets/Create-extensions-empty.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Create-http-urls.any.js`](https://wpt.fyi/results/websockets/Create-http-urls.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`Create-invalid-urls.any.js`](https://wpt.fyi/results/websockets/Create-invalid-urls.any.js) | Pass | 16 / 16 | FS |  |  |
+| [`Create-non-absolute-url.any.js`](https://wpt.fyi/results/websockets/Create-non-absolute-url.any.js) | Pass | 10 / 10 | CFS |  |  |
+| [`Create-nonAscii-protocol-string.any.js`](https://wpt.fyi/results/websockets/Create-nonAscii-protocol-string.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Create-on-worker-shutdown.any.js`](https://wpt.fyi/results/websockets/Create-on-worker-shutdown.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`Create-protocol-with-space.any.js`](https://wpt.fyi/results/websockets/Create-protocol-with-space.any.js) | Pass | 6 / 6 | CFS |  |  |
 | [`Create-protocols-repeated-case-insensitive.any.js`](https://wpt.fyi/results/websockets/Create-protocols-repeated-case-insensitive.any.js) | Pass | 6 / 6 | none |  |  |
-| [`Create-protocols-repeated.any.js`](https://wpt.fyi/results/websockets/Create-protocols-repeated.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Create-url-with-space.any.js`](https://wpt.fyi/results/websockets/Create-url-with-space.any.js) | Pass | 6 / 6 | F S |  |  |
-| [`Create-url-with-windows-1252-encoding.html`](https://wpt.fyi/results/websockets/Create-url-with-windows-1252-encoding.html) | Pass | 1 / 1 | C F S |  |  |
-| [`Create-valid-url-array-protocols.any.js`](https://wpt.fyi/results/websockets/Create-valid-url-array-protocols.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Create-valid-url-binaryType-blob.any.js`](https://wpt.fyi/results/websockets/Create-valid-url-binaryType-blob.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Create-valid-url-protocol-empty.any.js`](https://wpt.fyi/results/websockets/Create-valid-url-protocol-empty.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Create-valid-url-protocol-setCorrectly.any.js`](https://wpt.fyi/results/websockets/Create-valid-url-protocol-setCorrectly.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Create-valid-url-protocol-string.any.js`](https://wpt.fyi/results/websockets/Create-valid-url-protocol-string.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Create-valid-url-protocol.any.js`](https://wpt.fyi/results/websockets/Create-valid-url-protocol.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Create-valid-url.any.js`](https://wpt.fyi/results/websockets/Create-valid-url.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-0byte-data.any.js`](https://wpt.fyi/results/websockets/Send-0byte-data.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-65K-data.any.js`](https://wpt.fyi/results/websockets/Send-65K-data.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-before-open.any.js`](https://wpt.fyi/results/websockets/Send-before-open.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-binary-65K-arraybuffer.any.js`](https://wpt.fyi/results/websockets/Send-binary-65K-arraybuffer.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-binary-arraybuffer.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybuffer.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-binary-arraybufferview-float16.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-float16.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-binary-arraybufferview-float32.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-float32.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-binary-arraybufferview-float64.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-float64.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-binary-arraybufferview-int16-offset.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-int16-offset.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-binary-arraybufferview-int32.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-int32.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-binary-arraybufferview-int8.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-int8.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-binary-arraybufferview-uint16-offset-length.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-uint16-offset-length.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-binary-arraybufferview-uint32-offset.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-uint32-offset.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-binary-arraybufferview-uint8-offset-length.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-uint8-offset-length.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-binary-arraybufferview-uint8-offset.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-uint8-offset.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-binary-blob.any.js`](https://wpt.fyi/results/websockets/Send-binary-blob.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-data.any.js`](https://wpt.fyi/results/websockets/Send-data.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-data.worker.js`](https://wpt.fyi/results/websockets/Send-data.worker.js) | Pass | 3 / 3 | C F S |  |  |
-| [`Send-null.any.js`](https://wpt.fyi/results/websockets/Send-null.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-paired-surrogates.any.js`](https://wpt.fyi/results/websockets/Send-paired-surrogates.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-unicode-data.any.js`](https://wpt.fyi/results/websockets/Send-unicode-data.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`Send-unpaired-surrogates.any.js`](https://wpt.fyi/results/websockets/Send-unpaired-surrogates.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`back-forward-cache-with-closed-websocket-connection.window.js`](https://wpt.fyi/results/websockets/back-forward-cache-with-closed-websocket-connection.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`back-forward-cache-with-open-websocket-connection-and-close-it-in-pagehide.window.js`](https://wpt.fyi/results/websockets/back-forward-cache-with-open-websocket-connection-and-close-it-in-pagehide.window.js) | Pass | 1 / 1 | C S |  |  |
+| [`Create-protocols-repeated.any.js`](https://wpt.fyi/results/websockets/Create-protocols-repeated.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Create-url-with-space.any.js`](https://wpt.fyi/results/websockets/Create-url-with-space.any.js) | Pass | 6 / 6 | FS |  |  |
+| [`Create-url-with-windows-1252-encoding.html`](https://wpt.fyi/results/websockets/Create-url-with-windows-1252-encoding.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Create-valid-url-array-protocols.any.js`](https://wpt.fyi/results/websockets/Create-valid-url-array-protocols.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Create-valid-url-binaryType-blob.any.js`](https://wpt.fyi/results/websockets/Create-valid-url-binaryType-blob.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Create-valid-url-protocol-empty.any.js`](https://wpt.fyi/results/websockets/Create-valid-url-protocol-empty.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Create-valid-url-protocol-setCorrectly.any.js`](https://wpt.fyi/results/websockets/Create-valid-url-protocol-setCorrectly.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Create-valid-url-protocol-string.any.js`](https://wpt.fyi/results/websockets/Create-valid-url-protocol-string.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Create-valid-url-protocol.any.js`](https://wpt.fyi/results/websockets/Create-valid-url-protocol.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Create-valid-url.any.js`](https://wpt.fyi/results/websockets/Create-valid-url.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-0byte-data.any.js`](https://wpt.fyi/results/websockets/Send-0byte-data.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-65K-data.any.js`](https://wpt.fyi/results/websockets/Send-65K-data.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-before-open.any.js`](https://wpt.fyi/results/websockets/Send-before-open.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-binary-65K-arraybuffer.any.js`](https://wpt.fyi/results/websockets/Send-binary-65K-arraybuffer.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-binary-arraybuffer.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybuffer.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-binary-arraybufferview-float16.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-float16.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-binary-arraybufferview-float32.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-float32.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-binary-arraybufferview-float64.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-float64.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-binary-arraybufferview-int16-offset.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-int16-offset.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-binary-arraybufferview-int32.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-int32.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-binary-arraybufferview-int8.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-int8.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-binary-arraybufferview-uint16-offset-length.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-uint16-offset-length.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-binary-arraybufferview-uint32-offset.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-uint32-offset.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-binary-arraybufferview-uint8-offset-length.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-uint8-offset-length.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-binary-arraybufferview-uint8-offset.any.js`](https://wpt.fyi/results/websockets/Send-binary-arraybufferview-uint8-offset.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-binary-blob.any.js`](https://wpt.fyi/results/websockets/Send-binary-blob.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-data.any.js`](https://wpt.fyi/results/websockets/Send-data.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-data.worker.js`](https://wpt.fyi/results/websockets/Send-data.worker.js) | Pass | 3 / 3 | CFS |  |  |
+| [`Send-null.any.js`](https://wpt.fyi/results/websockets/Send-null.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-paired-surrogates.any.js`](https://wpt.fyi/results/websockets/Send-paired-surrogates.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-unicode-data.any.js`](https://wpt.fyi/results/websockets/Send-unicode-data.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`Send-unpaired-surrogates.any.js`](https://wpt.fyi/results/websockets/Send-unpaired-surrogates.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`back-forward-cache-with-closed-websocket-connection.window.js`](https://wpt.fyi/results/websockets/back-forward-cache-with-closed-websocket-connection.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`back-forward-cache-with-open-websocket-connection-and-close-it-in-pagehide.window.js`](https://wpt.fyi/results/websockets/back-forward-cache-with-open-websocket-connection-and-close-it-in-pagehide.window.js) | Pass | 1 / 1 | CS |  |  |
 | [`back-forward-cache-with-open-websocket-connection.window.js`](https://wpt.fyi/results/websockets/back-forward-cache-with-open-websocket-connection.window.js) | Pass | 1 / 1 | F |  |  |
-| [`basic-auth.any.js`](https://wpt.fyi/results/websockets/basic-auth.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`basic-auth.any.js`](https://wpt.fyi/results/websockets/basic-auth.any.js) | Pass | 6 / 6 | CFS |  |  |
 | [`binary/001.html`](https://wpt.fyi/results/websockets/binary/001.html) | Fail | 3 / 4 | none | TEST RUNNER | the `?wpt_flags=websocket-h3` variant: the runner does not emulate the WebSocket over HTTP/3 server of wptserve, whose port `websocket-h3-https` is not in the ports of `WptServer`, so `{{ports[websocket-h3-https][0]}}` of `constants.sub.js` is not substituted and the URL `wss://web-platform.test:{{ports[websocket-h3-https][0]}}/echo` is invalid |
-| [`binary/002.html`](https://wpt.fyi/results/websockets/binary/002.html) | Pass | 3 / 3 | C F S |  |  |
-| [`binary/004.html`](https://wpt.fyi/results/websockets/binary/004.html) | Pass | 3 / 3 | C F S |  |  |
-| [`binary/005.html`](https://wpt.fyi/results/websockets/binary/005.html) | Pass | 3 / 3 | C F S |  |  |
-| [`binaryType-wrong-value.any.js`](https://wpt.fyi/results/websockets/binaryType-wrong-value.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`bufferedAmount-unchanged-by-sync-xhr.any.js`](https://wpt.fyi/results/websockets/bufferedAmount-unchanged-by-sync-xhr.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`close-invalid.any.js`](https://wpt.fyi/results/websockets/close-invalid.any.js) | Pass | 36 / 36 | C F S |  |  |
-| [`closing-handshake/002.html`](https://wpt.fyi/results/websockets/closing-handshake/002.html) | Pass | 3 / 3 | C F S |  |  |
-| [`closing-handshake/003.html`](https://wpt.fyi/results/websockets/closing-handshake/003.html) | Pass | 3 / 3 | C F S |  |  |
-| [`closing-handshake/004.html`](https://wpt.fyi/results/websockets/closing-handshake/004.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructor.any.js`](https://wpt.fyi/results/websockets/constructor.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`constructor/001.html`](https://wpt.fyi/results/websockets/constructor/001.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructor/004.html`](https://wpt.fyi/results/websockets/constructor/004.html) | Pass | 483 / 483 | C F S |  |  |
-| [`constructor/005.html`](https://wpt.fyi/results/websockets/constructor/005.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructor/006.html`](https://wpt.fyi/results/websockets/constructor/006.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructor/007.html`](https://wpt.fyi/results/websockets/constructor/007.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructor/008.html`](https://wpt.fyi/results/websockets/constructor/008.html) | Pass | 8 / 8 | C F S |  |  |
-| [`constructor/009.html`](https://wpt.fyi/results/websockets/constructor/009.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructor/010.html`](https://wpt.fyi/results/websockets/constructor/010.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructor/011.html`](https://wpt.fyi/results/websockets/constructor/011.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructor/012.html`](https://wpt.fyi/results/websockets/constructor/012.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructor/013.html`](https://wpt.fyi/results/websockets/constructor/013.html) | Pass | 3 / 3 | C F |  |  |
-| [`constructor/014.html`](https://wpt.fyi/results/websockets/constructor/014.html) | Pass | 2 / 2 | C F S |  |  |
-| [`constructor/016.html`](https://wpt.fyi/results/websockets/constructor/016.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructor/017.html`](https://wpt.fyi/results/websockets/constructor/017.html) | Pass | 6 / 6 | C F S |  |  |
-| [`constructor/018.html`](https://wpt.fyi/results/websockets/constructor/018.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructor/019.html`](https://wpt.fyi/results/websockets/constructor/019.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructor/020.html`](https://wpt.fyi/results/websockets/constructor/020.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructor/021.html`](https://wpt.fyi/results/websockets/constructor/021.html) | Pass | 3 / 3 | C F S |  |  |
-| [`constructor/022.html`](https://wpt.fyi/results/websockets/constructor/022.html) | Pass | 3 / 3 | C F S |  |  |
+| [`binary/002.html`](https://wpt.fyi/results/websockets/binary/002.html) | Pass | 3 / 3 | CFS |  |  |
+| [`binary/004.html`](https://wpt.fyi/results/websockets/binary/004.html) | Pass | 3 / 3 | CFS |  |  |
+| [`binary/005.html`](https://wpt.fyi/results/websockets/binary/005.html) | Pass | 3 / 3 | CFS |  |  |
+| [`binaryType-wrong-value.any.js`](https://wpt.fyi/results/websockets/binaryType-wrong-value.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`bufferedAmount-unchanged-by-sync-xhr.any.js`](https://wpt.fyi/results/websockets/bufferedAmount-unchanged-by-sync-xhr.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`close-invalid.any.js`](https://wpt.fyi/results/websockets/close-invalid.any.js) | Pass | 36 / 36 | CFS |  |  |
+| [`closing-handshake/002.html`](https://wpt.fyi/results/websockets/closing-handshake/002.html) | Pass | 3 / 3 | CFS |  |  |
+| [`closing-handshake/003.html`](https://wpt.fyi/results/websockets/closing-handshake/003.html) | Pass | 3 / 3 | CFS |  |  |
+| [`closing-handshake/004.html`](https://wpt.fyi/results/websockets/closing-handshake/004.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructor.any.js`](https://wpt.fyi/results/websockets/constructor.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`constructor/001.html`](https://wpt.fyi/results/websockets/constructor/001.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructor/004.html`](https://wpt.fyi/results/websockets/constructor/004.html) | Pass | 483 / 483 | CFS |  |  |
+| [`constructor/005.html`](https://wpt.fyi/results/websockets/constructor/005.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructor/006.html`](https://wpt.fyi/results/websockets/constructor/006.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructor/007.html`](https://wpt.fyi/results/websockets/constructor/007.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructor/008.html`](https://wpt.fyi/results/websockets/constructor/008.html) | Pass | 8 / 8 | CFS |  |  |
+| [`constructor/009.html`](https://wpt.fyi/results/websockets/constructor/009.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructor/010.html`](https://wpt.fyi/results/websockets/constructor/010.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructor/011.html`](https://wpt.fyi/results/websockets/constructor/011.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructor/012.html`](https://wpt.fyi/results/websockets/constructor/012.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructor/013.html`](https://wpt.fyi/results/websockets/constructor/013.html) | Pass | 3 / 3 | CF |  |  |
+| [`constructor/014.html`](https://wpt.fyi/results/websockets/constructor/014.html) | Pass | 2 / 2 | CFS |  |  |
+| [`constructor/016.html`](https://wpt.fyi/results/websockets/constructor/016.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructor/017.html`](https://wpt.fyi/results/websockets/constructor/017.html) | Pass | 6 / 6 | CFS |  |  |
+| [`constructor/018.html`](https://wpt.fyi/results/websockets/constructor/018.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructor/019.html`](https://wpt.fyi/results/websockets/constructor/019.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructor/020.html`](https://wpt.fyi/results/websockets/constructor/020.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructor/021.html`](https://wpt.fyi/results/websockets/constructor/021.html) | Pass | 3 / 3 | CFS |  |  |
+| [`constructor/022.html`](https://wpt.fyi/results/websockets/constructor/022.html) | Pass | 3 / 3 | CFS |  |  |
 | [`constructor/option-bag.any.js`](https://wpt.fyi/results/websockets/constructor/option-bag.any.js) | Fail | 0 / 8 | C | NOT IMPLEMENTED | the options dictionary of the constructor (`new WebSocket(url, { protocols })`), a proposal that is not in the WebSockets Standard |
 | [`constructor/target-address-space.any.js`](https://wpt.fyi/results/websockets/constructor/target-address-space.any.js) | Fail | 0 / 24 | C | NOT IMPLEMENTED | the options dictionary of the constructor and its `targetAddressSpace` member (Local Network Access) |
-| [`constructor/third-param-ignored.any.js`](https://wpt.fyi/results/websockets/constructor/third-param-ignored.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`cookies/001.html`](https://wpt.fyi/results/websockets/cookies/001.html) | Pass | 3 / 3 | C F S |  |  |
-| [`cookies/002.html`](https://wpt.fyi/results/websockets/cookies/002.html) | Pass | 3 / 3 | C F S |  |  |
-| [`cookies/003.html`](https://wpt.fyi/results/websockets/cookies/003.html) | Pass | 3 / 3 | C F S |  |  |
-| [`cookies/004.html`](https://wpt.fyi/results/websockets/cookies/004.html) | Pass | 2 / 2 | C F S |  |  |
-| [`cookies/005.html`](https://wpt.fyi/results/websockets/cookies/005.html) | Pass | 2 / 2 | C F S |  |  |
-| [`cookies/006.html`](https://wpt.fyi/results/websockets/cookies/006.html) | Pass | 3 / 3 | C F S |  |  |
+| [`constructor/third-param-ignored.any.js`](https://wpt.fyi/results/websockets/constructor/third-param-ignored.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`cookies/001.html`](https://wpt.fyi/results/websockets/cookies/001.html) | Pass | 3 / 3 | CFS |  |  |
+| [`cookies/002.html`](https://wpt.fyi/results/websockets/cookies/002.html) | Pass | 3 / 3 | CFS |  |  |
+| [`cookies/003.html`](https://wpt.fyi/results/websockets/cookies/003.html) | Pass | 3 / 3 | CFS |  |  |
+| [`cookies/004.html`](https://wpt.fyi/results/websockets/cookies/004.html) | Pass | 2 / 2 | CFS |  |  |
+| [`cookies/005.html`](https://wpt.fyi/results/websockets/cookies/005.html) | Pass | 2 / 2 | CFS |  |  |
+| [`cookies/006.html`](https://wpt.fyi/results/websockets/cookies/006.html) | Pass | 3 / 3 | CFS |  |  |
 | [`cookies/007.html`](https://wpt.fyi/results/websockets/cookies/007.html) | Pass | 3 / 3 | F |  |  |
 | [`cookies/cross-origin-cookie-set.html`](https://wpt.fyi/results/websockets/cookies/cross-origin-cookie-set.html) | Fail | 0 / 1 | F | TEST BUG | the cookie without `SameSite` attribute set by the response of a cross-site WebSocket handshake is `Lax` by default, so it is not stored (fails in Chrome and Safari, which also treat the cookies as `Lax` by default) |
 | [`cookies/third-party-cookie-accepted.https.html`](https://wpt.fyi/results/websockets/cookies/third-party-cookie-accepted.https.html) | Pass | 1 / 1 | C |  |  |
-| [`eventhandlers.any.js`](https://wpt.fyi/results/websockets/eventhandlers.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`extended-payload-length.html`](https://wpt.fyi/results/websockets/extended-payload-length.html) | Pass | 12 / 12 | C F S |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/websockets/idlharness.any.js) | Pass | 124 / 124 | C F S |  |  |
-| [`interfaces/CloseEvent/clean-close.html`](https://wpt.fyi/results/websockets/interfaces/CloseEvent/clean-close.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/CloseEvent/constructor.html`](https://wpt.fyi/results/websockets/interfaces/CloseEvent/constructor.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/CloseEvent/historical.html`](https://wpt.fyi/results/websockets/interfaces/CloseEvent/historical.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-arraybuffer.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-arraybuffer.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-blob.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-blob.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-defineProperty-getter.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-defineProperty-getter.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-defineProperty-setter.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-defineProperty-setter.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-deleting.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-deleting.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-getting.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-getting.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-initial.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-initial.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-large.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-large.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-readonly.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-readonly.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-unicode.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-unicode.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/close/close-basic.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/close/close-basic.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/close/close-connecting-async.any.js`](https://wpt.fyi/results/websockets/interfaces/WebSocket/close/close-connecting-async.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`interfaces/WebSocket/close/close-connecting.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/close/close-connecting.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/close/close-multiple.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/close/close-multiple.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/close/close-nested.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/close/close-nested.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/close/close-replace.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/close/close-replace.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/close/close-return.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/close/close-return.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/constants/001.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/constants/001.html) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WebSocket/constants/002.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/constants/002.html) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WebSocket/constants/003.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/constants/003.html) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WebSocket/constants/004.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/constants/004.html) | Pass | 16 / 16 | C F S |  |  |
-| [`interfaces/WebSocket/constants/005.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/constants/005.html) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WebSocket/constants/006.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/constants/006.html) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WebSocket/events/001.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/001.html) | Pass | 12 / 12 | C F S |  |  |
-| [`interfaces/WebSocket/events/002.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/002.html) | Pass | 12 / 12 | C F S |  |  |
-| [`interfaces/WebSocket/events/003.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/003.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/events/004.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/004.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/events/006.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/006.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/events/007.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/007.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/events/008.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/008.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/events/009.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/009.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/events/010.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/010.html) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WebSocket/events/011.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/011.html) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WebSocket/events/012.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/012.html) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WebSocket/events/013.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/013.html) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WebSocket/events/014.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/014.html) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WebSocket/events/015.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/015.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/events/016.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/016.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/events/017.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/017.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/events/018.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/018.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/events/019.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/019.html) | Pass | 8 / 8 | C F S |  |  |
-| [`interfaces/WebSocket/events/020.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/020.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/extensions/001.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/extensions/001.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/protocol/protocol-initial.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/protocol/protocol-initial.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/readyState/001.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/001.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/readyState/002.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/002.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/readyState/003.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/003.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/readyState/004.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/004.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/readyState/005.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/005.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/readyState/006.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/006.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/readyState/007.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/007.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/readyState/008.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/008.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/send/001.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/001.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/send/002.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/002.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/send/003.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/003.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/send/004.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/004.html) | Pass | 6 / 6 | C F S |  |  |
-| [`interfaces/WebSocket/send/005.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/005.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/send/006.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/006.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/send/007.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/007.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/send/008.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/008.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/send/009.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/009.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/send/010.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/010.html) | Pass | 22 / 22 | C F S |  |  |
-| [`interfaces/WebSocket/send/011.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/011.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/send/012.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/012.html) | Pass | 3 / 3 | C F S |  |  |
-| [`interfaces/WebSocket/url/001.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/url/001.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/url/002.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/url/002.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/url/003.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/url/003.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/url/004.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/url/004.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/url/005.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/url/005.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/url/006.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/url/006.html) | Pass | 2 / 2 | C F S |  |  |
-| [`interfaces/WebSocket/url/resolve.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/url/resolve.html) | Pass | 2 / 2 | C F S |  |  |
-| [`keeping-connection-open/001.html`](https://wpt.fyi/results/websockets/keeping-connection-open/001.html) | Pass | 3 / 3 | C F S |  |  |
+| [`eventhandlers.any.js`](https://wpt.fyi/results/websockets/eventhandlers.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`extended-payload-length.html`](https://wpt.fyi/results/websockets/extended-payload-length.html) | Pass | 12 / 12 | CFS |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/websockets/idlharness.any.js) | Pass | 124 / 124 | CFS |  |  |
+| [`interfaces/CloseEvent/clean-close.html`](https://wpt.fyi/results/websockets/interfaces/CloseEvent/clean-close.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/CloseEvent/constructor.html`](https://wpt.fyi/results/websockets/interfaces/CloseEvent/constructor.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/CloseEvent/historical.html`](https://wpt.fyi/results/websockets/interfaces/CloseEvent/historical.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-arraybuffer.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-arraybuffer.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-blob.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-blob.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-defineProperty-getter.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-defineProperty-getter.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-defineProperty-setter.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-defineProperty-setter.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-deleting.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-deleting.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-getting.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-getting.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-initial.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-initial.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-large.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-large.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-readonly.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-readonly.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/bufferedAmount/bufferedAmount-unicode.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-unicode.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/close/close-basic.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/close/close-basic.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/close/close-connecting-async.any.js`](https://wpt.fyi/results/websockets/interfaces/WebSocket/close/close-connecting-async.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`interfaces/WebSocket/close/close-connecting.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/close/close-connecting.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/close/close-multiple.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/close/close-multiple.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/close/close-nested.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/close/close-nested.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/close/close-replace.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/close/close-replace.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/close/close-return.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/close/close-return.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/constants/001.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/constants/001.html) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WebSocket/constants/002.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/constants/002.html) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WebSocket/constants/003.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/constants/003.html) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WebSocket/constants/004.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/constants/004.html) | Pass | 16 / 16 | CFS |  |  |
+| [`interfaces/WebSocket/constants/005.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/constants/005.html) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WebSocket/constants/006.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/constants/006.html) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WebSocket/events/001.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/001.html) | Pass | 12 / 12 | CFS |  |  |
+| [`interfaces/WebSocket/events/002.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/002.html) | Pass | 12 / 12 | CFS |  |  |
+| [`interfaces/WebSocket/events/003.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/003.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/events/004.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/004.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/events/006.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/006.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/events/007.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/007.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/events/008.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/008.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/events/009.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/009.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/events/010.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/010.html) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WebSocket/events/011.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/011.html) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WebSocket/events/012.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/012.html) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WebSocket/events/013.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/013.html) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WebSocket/events/014.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/014.html) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WebSocket/events/015.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/015.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/events/016.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/016.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/events/017.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/017.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/events/018.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/018.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/events/019.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/019.html) | Pass | 8 / 8 | CFS |  |  |
+| [`interfaces/WebSocket/events/020.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/events/020.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/extensions/001.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/extensions/001.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/protocol/protocol-initial.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/protocol/protocol-initial.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/readyState/001.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/001.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/readyState/002.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/002.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/readyState/003.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/003.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/readyState/004.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/004.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/readyState/005.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/005.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/readyState/006.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/006.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/readyState/007.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/007.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/readyState/008.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/readyState/008.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/send/001.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/001.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/send/002.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/002.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/send/003.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/003.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/send/004.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/004.html) | Pass | 6 / 6 | CFS |  |  |
+| [`interfaces/WebSocket/send/005.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/005.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/send/006.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/006.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/send/007.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/007.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/send/008.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/008.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/send/009.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/009.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/send/010.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/010.html) | Pass | 22 / 22 | CFS |  |  |
+| [`interfaces/WebSocket/send/011.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/011.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/send/012.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/send/012.html) | Pass | 3 / 3 | CFS |  |  |
+| [`interfaces/WebSocket/url/001.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/url/001.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/url/002.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/url/002.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/url/003.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/url/003.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/url/004.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/url/004.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/url/005.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/url/005.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/url/006.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/url/006.html) | Pass | 2 / 2 | CFS |  |  |
+| [`interfaces/WebSocket/url/resolve.html`](https://wpt.fyi/results/websockets/interfaces/WebSocket/url/resolve.html) | Pass | 2 / 2 | CFS |  |  |
+| [`keeping-connection-open/001.html`](https://wpt.fyi/results/websockets/keeping-connection-open/001.html) | Pass | 3 / 3 | CFS |  |  |
 | [`mixed-content.https.any.js`](https://wpt.fyi/results/websockets/mixed-content.https.any.js) | Pass | 3 / 3 | F |  |  |
-| [`multi-globals/message-received.html`](https://wpt.fyi/results/websockets/multi-globals/message-received.html) | Pass | 2 / 2 | C F S |  |  |
-| [`multi-globals/url-parsing/url-parsing.html`](https://wpt.fyi/results/websockets/multi-globals/url-parsing/url-parsing.html) | Pass | 1 / 1 | C F S |  |  |
-| [`opening-handshake/001.html`](https://wpt.fyi/results/websockets/opening-handshake/001.html) | Pass | 3 / 3 | C F S |  |  |
-| [`opening-handshake/002.html`](https://wpt.fyi/results/websockets/opening-handshake/002.html) | Pass | 3 / 3 | C F S |  |  |
-| [`opening-handshake/003-sets-origin.worker.js`](https://wpt.fyi/results/websockets/opening-handshake/003-sets-origin.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`opening-handshake/003.html`](https://wpt.fyi/results/websockets/opening-handshake/003.html) | Pass | 2 / 2 | C F S |  |  |
-| [`opening-handshake/005.html`](https://wpt.fyi/results/websockets/opening-handshake/005.html) | Pass | 2 / 2 | C F S |  |  |
-| [`opening-handshake/006.html`](https://wpt.fyi/results/websockets/opening-handshake/006.html) | Pass | 2 / 2 | C F S |  |  |
-| [`opening-handshake/received-301-code.html`](https://wpt.fyi/results/websockets/opening-handshake/received-301-code.html) | Pass | 1 / 1 | C F S |  |  |
-| [`referrer.any.js`](https://wpt.fyi/results/websockets/referrer.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`remove-own-iframe-during-onerror.window.js`](https://wpt.fyi/results/websockets/remove-own-iframe-during-onerror.window.js) | Pass | 3 / 3 | C F S |  |  |
-| [`security/001.html`](https://wpt.fyi/results/websockets/security/001.html) | Pass | 2 / 2 | C F S |  |  |
-| [`security/002.html`](https://wpt.fyi/results/websockets/security/002.html) | Pass | 2 / 2 | C F S |  |  |
-| [`send-data-isolation.sub.html`](https://wpt.fyi/results/websockets/send-data-isolation.sub.html) | Pass | 3 / 3 | C F S |  |  |
+| [`multi-globals/message-received.html`](https://wpt.fyi/results/websockets/multi-globals/message-received.html) | Pass | 2 / 2 | CFS |  |  |
+| [`multi-globals/url-parsing/url-parsing.html`](https://wpt.fyi/results/websockets/multi-globals/url-parsing/url-parsing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`opening-handshake/001.html`](https://wpt.fyi/results/websockets/opening-handshake/001.html) | Pass | 3 / 3 | CFS |  |  |
+| [`opening-handshake/002.html`](https://wpt.fyi/results/websockets/opening-handshake/002.html) | Pass | 3 / 3 | CFS |  |  |
+| [`opening-handshake/003-sets-origin.worker.js`](https://wpt.fyi/results/websockets/opening-handshake/003-sets-origin.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`opening-handshake/003.html`](https://wpt.fyi/results/websockets/opening-handshake/003.html) | Pass | 2 / 2 | CFS |  |  |
+| [`opening-handshake/005.html`](https://wpt.fyi/results/websockets/opening-handshake/005.html) | Pass | 2 / 2 | CFS |  |  |
+| [`opening-handshake/006.html`](https://wpt.fyi/results/websockets/opening-handshake/006.html) | Pass | 2 / 2 | CFS |  |  |
+| [`opening-handshake/received-301-code.html`](https://wpt.fyi/results/websockets/opening-handshake/received-301-code.html) | Pass | 1 / 1 | CFS |  |  |
+| [`referrer.any.js`](https://wpt.fyi/results/websockets/referrer.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`remove-own-iframe-during-onerror.window.js`](https://wpt.fyi/results/websockets/remove-own-iframe-during-onerror.window.js) | Pass | 3 / 3 | CFS |  |  |
+| [`security/001.html`](https://wpt.fyi/results/websockets/security/001.html) | Pass | 2 / 2 | CFS |  |  |
+| [`security/002.html`](https://wpt.fyi/results/websockets/security/002.html) | Pass | 2 / 2 | CFS |  |  |
+| [`send-data-isolation.sub.html`](https://wpt.fyi/results/websockets/send-data-isolation.sub.html) | Pass | 3 / 3 | CFS |  |  |
 | [`send-many-64K-messages-with-backpressure.any.js`](https://wpt.fyi/results/websockets/send-many-64K-messages-with-backpressure.any.js) | Pass | 9 / 9 | none |  |  |
-| [`unload-a-document/001.html`](https://wpt.fyi/results/websockets/unload-a-document/001.html) | Pass | 3 / 3 | C F |  |  |
+| [`unload-a-document/001.html`](https://wpt.fyi/results/websockets/unload-a-document/001.html) | Pass | 3 / 3 | CF |  |  |
 | [`unload-a-document/002.html`](https://wpt.fyi/results/websockets/unload-a-document/002.html) | Fail | 0 / 3 | S | OUT OF SCOPE | the test expects the popup to be restored from the back/forward cache by `history.back()`; the popup is opened without `noopener`, and the back/forward cache does not keep the documents of a popup that its opener can script (as in Chromium), so it is loaded again and reports that the document was discarded |
-| [`unload-a-document/003.html`](https://wpt.fyi/results/websockets/unload-a-document/003.html) | Pass | 1 / 1 | C F |  |  |
+| [`unload-a-document/003.html`](https://wpt.fyi/results/websockets/unload-a-document/003.html) | Pass | 1 / 1 | CF |  |  |
 | [`unload-a-document/004.html`](https://wpt.fyi/results/websockets/unload-a-document/004.html) | Fail | 0 / 1 | none | OUT OF SCOPE | the test expects the document of the iframe to be restored from the back/forward cache by `history.back()`; as in the browsers, only the documents of the top-level traversables are kept in the back/forward cache, so the document of the iframe is loaded again and reports that it was discarded |
-| [`unload-a-document/005.html`](https://wpt.fyi/results/websockets/unload-a-document/005.html) | Pass | 3 / 3 | C F S |  |  |
+| [`unload-a-document/005.html`](https://wpt.fyi/results/websockets/unload-a-document/005.html) | Pass | 3 / 3 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`back-forward-cache-closes-open-websocket-connection.tentative.window.js`](https://wpt.fyi/results/websockets/back-forward-cache-closes-open-websocket-connection.tentative.window.js) | Fail | 0 / 1 | C S | NOT IMPLEMENTED | the tentative tests expect the behaviors of Chromium: a page served with `Cache-Control: no-store` is kept in the back/forward cache, and an open WebSocket is closed when its page enters it. As in the other browsers, a document whose response has `Cache-Control: no-store` is not cached, and a WebSocket that is still connecting or open once the `pagehide` event handlers ran makes the document unsalvageable (https://html.spec.whatwg.org/multipage/document-lifecycle.html#unloading-document-cleanup-steps), so the BFCache executor reports a failed precondition |
+| [`back-forward-cache-closes-open-websocket-connection.tentative.window.js`](https://wpt.fyi/results/websockets/back-forward-cache-closes-open-websocket-connection.tentative.window.js) | Fail | 0 / 1 | CS | NOT IMPLEMENTED | the tentative tests expect the behaviors of Chromium: a page served with `Cache-Control: no-store` is kept in the back/forward cache, and an open WebSocket is closed when its page enters it. As in the other browsers, a document whose response has `Cache-Control: no-store` is not cached, and a WebSocket that is still connecting or open once the `pagehide` event handlers ran makes the document unsalvageable (https://html.spec.whatwg.org/multipage/document-lifecycle.html#unloading-document-cleanup-steps), so the BFCache executor reports a failed precondition |
 | [`back-forward-cache-with-closed-websocket-connection-ccns.tentative.window.js`](https://wpt.fyi/results/websockets/back-forward-cache-with-closed-websocket-connection-ccns.tentative.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the tentative tests expect the behaviors of Chromium: a page served with `Cache-Control: no-store` is kept in the back/forward cache, and an open WebSocket is closed when its page enters it. As in the other browsers, a document whose response has `Cache-Control: no-store` is not cached, and a WebSocket that is still connecting or open once the `pagehide` event handlers ran makes the document unsalvageable (https://html.spec.whatwg.org/multipage/document-lifecycle.html#unloading-document-cleanup-steps), so the BFCache executor reports a failed precondition |
 | [`back-forward-cache-with-open-websocket-connection-ccns.tentative.window.js`](https://wpt.fyi/results/websockets/back-forward-cache-with-open-websocket-connection-ccns.tentative.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the tentative tests expect the behaviors of Chromium: a page served with `Cache-Control: no-store` is kept in the back/forward cache, and an open WebSocket is closed when its page enters it. As in the other browsers, a document whose response has `Cache-Control: no-store` is not cached, and a WebSocket that is still connecting or open once the `pagehide` event handlers ran makes the document unsalvageable (https://html.spec.whatwg.org/multipage/document-lifecycle.html#unloading-document-cleanup-steps), so the BFCache executor reports a failed precondition |
 | [`stream/tentative/abort.any.js`](https://wpt.fyi/results/websockets/stream/tentative/abort.any.js) | Pass | 30 / 30 | C |  |  |

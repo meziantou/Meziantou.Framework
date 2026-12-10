@@ -26,18 +26,18 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`buffered-does-not-sync-invoke.html`](https://wpt.fyi/results/performance-timeline/buffered-does-not-sync-invoke.html) | Pass | 1 / 1 | C F S |  |  |
-| [`buffered-flag-after-timeout.any.js`](https://wpt.fyi/results/performance-timeline/buffered-flag-after-timeout.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`buffered-flag-observer.any.js`](https://wpt.fyi/results/performance-timeline/buffered-flag-observer.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`case-sensitivity.any.js`](https://wpt.fyi/results/performance-timeline/case-sensitivity.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`buffered-does-not-sync-invoke.html`](https://wpt.fyi/results/performance-timeline/buffered-does-not-sync-invoke.html) | Pass | 1 / 1 | CFS |  |  |
+| [`buffered-flag-after-timeout.any.js`](https://wpt.fyi/results/performance-timeline/buffered-flag-after-timeout.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`buffered-flag-observer.any.js`](https://wpt.fyi/results/performance-timeline/buffered-flag-observer.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`case-sensitivity.any.js`](https://wpt.fyi/results/performance-timeline/case-sensitivity.any.js) | Pass | 6 / 6 | CFS |  |  |
 | [`droppedentriescount.any.js`](https://wpt.fyi/results/performance-timeline/droppedentriescount.any.js) | Pass | 10 / 10 | C |  |  |
-| [`get-invalid-entries.html`](https://wpt.fyi/results/performance-timeline/get-invalid-entries.html) | Pass | 1 / 1 | C F S |  |  |
-| [`getEntriesByName-sort.html`](https://wpt.fyi/results/performance-timeline/getEntriesByName-sort.html) | Pass | 1 / 1 | C F S |  |  |
-| [`getEntriesByName-type.html`](https://wpt.fyi/results/performance-timeline/getEntriesByName-type.html) | Pass | 1 / 1 | C F S |  |  |
+| [`get-invalid-entries.html`](https://wpt.fyi/results/performance-timeline/get-invalid-entries.html) | Pass | 1 / 1 | CFS |  |  |
+| [`getEntriesByName-sort.html`](https://wpt.fyi/results/performance-timeline/getEntriesByName-sort.html) | Pass | 1 / 1 | CFS |  |  |
+| [`getEntriesByName-type.html`](https://wpt.fyi/results/performance-timeline/getEntriesByName-type.html) | Pass | 1 / 1 | CFS |  |  |
 | [`idlharness.any.js`](https://wpt.fyi/results/performance-timeline/idlharness.any.js) | Pass | 171 / 171 | C |  |  |
-| [`multiple-buffered-flag-observers.any.js`](https://wpt.fyi/results/performance-timeline/multiple-buffered-flag-observers.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`multiple-buffered-flag-observers.any.js`](https://wpt.fyi/results/performance-timeline/multiple-buffered-flag-observers.any.js) | Pass | 2 / 2 | CFS |  |  |
 | [`navigation-id-worker-created-entries.html`](https://wpt.fyi/results/performance-timeline/navigation-id-worker-created-entries.html) | Pass | 1 / 1 | C |  |  |
-| [`not-clonable.html`](https://wpt.fyi/results/performance-timeline/not-clonable.html) | Pass | 1 / 1 | C F S |  |  |
+| [`not-clonable.html`](https://wpt.fyi/results/performance-timeline/not-clonable.html) | Pass | 1 / 1 | CFS |  |  |
 | [`not-restored-reasons/abort-block-bfcache.window.js`](https://wpt.fyi/results/performance-timeline/not-restored-reasons/abort-block-bfcache.window.js) | Timeout | 0 / 0 | C | NOT IMPLEMENTED | `PerformanceNavigationTiming.notRestoredReasons` (the `NotRestoredReasons` interfaces) |
 | [`not-restored-reasons/attributes.window.js`](https://wpt.fyi/results/performance-timeline/not-restored-reasons/attributes.window.js) | Fail | 0 / 1 | C | NOT IMPLEMENTED | `PerformanceNavigationTiming.notRestoredReasons` (the `NotRestoredReasons` interfaces) |
 | [`not-restored-reasons/bfcache-reasons-stay.window.js`](https://wpt.fyi/results/performance-timeline/not-restored-reasons/bfcache-reasons-stay.window.js) | Fail | 0 / 1 | C | NOT IMPLEMENTED | `PerformanceNavigationTiming.notRestoredReasons` (the `NotRestoredReasons` interfaces) |
@@ -51,33 +51,33 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`not-restored-reasons/reload.window.js`](https://wpt.fyi/results/performance-timeline/not-restored-reasons/reload.window.js) | Fail | 0 / 1 | C | NOT IMPLEMENTED | `PerformanceNavigationTiming.notRestoredReasons` (the `NotRestoredReasons` interfaces) |
 | [`not-restored-reasons/same-origin-bfcache.window.js`](https://wpt.fyi/results/performance-timeline/not-restored-reasons/same-origin-bfcache.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | `PerformanceNavigationTiming.notRestoredReasons` (the `NotRestoredReasons` interfaces) |
 | [`not-restored-reasons/same-origin-replace.window.js`](https://wpt.fyi/results/performance-timeline/not-restored-reasons/same-origin-replace.window.js) | Fail | 0 / 1 | C | NOT IMPLEMENTED | `PerformanceNavigationTiming.notRestoredReasons` (the `NotRestoredReasons` interfaces) |
-| [`observer-buffered-false.any.js`](https://wpt.fyi/results/performance-timeline/observer-buffered-false.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`performanceentry-tojson.any.js`](https://wpt.fyi/results/performance-timeline/performanceentry-tojson.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`po-callback-mutate.any.js`](https://wpt.fyi/results/performance-timeline/po-callback-mutate.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`po-disconnect-removes-observed-types.any.js`](https://wpt.fyi/results/performance-timeline/po-disconnect-removes-observed-types.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`po-disconnect.any.js`](https://wpt.fyi/results/performance-timeline/po-disconnect.any.js) | Pass | 10 / 10 | C F S |  |  |
-| [`po-entries-sort.any.js`](https://wpt.fyi/results/performance-timeline/po-entries-sort.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`po-getentries.any.js`](https://wpt.fyi/results/performance-timeline/po-getentries.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`po-mark-measure.any.js`](https://wpt.fyi/results/performance-timeline/po-mark-measure.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`po-observe-repeated-type.any.js`](https://wpt.fyi/results/performance-timeline/po-observe-repeated-type.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`po-observe-type.any.js`](https://wpt.fyi/results/performance-timeline/po-observe-type.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`po-observe.any.js`](https://wpt.fyi/results/performance-timeline/po-observe.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`po-observe.html`](https://wpt.fyi/results/performance-timeline/po-observe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`po-resource.html`](https://wpt.fyi/results/performance-timeline/po-resource.html) | Pass | 1 / 1 | C F S |  |  |
-| [`po-takeRecords.any.js`](https://wpt.fyi/results/performance-timeline/po-takeRecords.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`supportedEntryTypes-cross-realm-access.html`](https://wpt.fyi/results/performance-timeline/supportedEntryTypes-cross-realm-access.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observer-buffered-false.any.js`](https://wpt.fyi/results/performance-timeline/observer-buffered-false.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`performanceentry-tojson.any.js`](https://wpt.fyi/results/performance-timeline/performanceentry-tojson.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`po-callback-mutate.any.js`](https://wpt.fyi/results/performance-timeline/po-callback-mutate.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`po-disconnect-removes-observed-types.any.js`](https://wpt.fyi/results/performance-timeline/po-disconnect-removes-observed-types.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`po-disconnect.any.js`](https://wpt.fyi/results/performance-timeline/po-disconnect.any.js) | Pass | 10 / 10 | CFS |  |  |
+| [`po-entries-sort.any.js`](https://wpt.fyi/results/performance-timeline/po-entries-sort.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`po-getentries.any.js`](https://wpt.fyi/results/performance-timeline/po-getentries.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`po-mark-measure.any.js`](https://wpt.fyi/results/performance-timeline/po-mark-measure.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`po-observe-repeated-type.any.js`](https://wpt.fyi/results/performance-timeline/po-observe-repeated-type.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`po-observe-type.any.js`](https://wpt.fyi/results/performance-timeline/po-observe-type.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`po-observe.any.js`](https://wpt.fyi/results/performance-timeline/po-observe.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`po-observe.html`](https://wpt.fyi/results/performance-timeline/po-observe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`po-resource.html`](https://wpt.fyi/results/performance-timeline/po-resource.html) | Pass | 1 / 1 | CFS |  |  |
+| [`po-takeRecords.any.js`](https://wpt.fyi/results/performance-timeline/po-takeRecords.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`supportedEntryTypes-cross-realm-access.html`](https://wpt.fyi/results/performance-timeline/supportedEntryTypes-cross-realm-access.html) | Pass | 1 / 1 | CFS |  |  |
 | [`supportedEntryTypes.any.js`](https://wpt.fyi/results/performance-timeline/supportedEntryTypes.any.js) | Pass | 4 / 4 | C |  |  |
-| [`timing-removed-iframe.html`](https://wpt.fyi/results/performance-timeline/timing-removed-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`webtiming-resolution.any.js`](https://wpt.fyi/results/performance-timeline/webtiming-resolution.any.js) | Pass | 4 / 4 | C F S |  |  |
-| [`worker-with-performance-observer.html`](https://wpt.fyi/results/performance-timeline/worker-with-performance-observer.html) | Pass | 1 / 1 | C F S |  |  |
+| [`timing-removed-iframe.html`](https://wpt.fyi/results/performance-timeline/timing-removed-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webtiming-resolution.any.js`](https://wpt.fyi/results/performance-timeline/webtiming-resolution.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`worker-with-performance-observer.html`](https://wpt.fyi/results/performance-timeline/worker-with-performance-observer.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`back-forward-cache-restoration.tentative.html`](https://wpt.fyi/results/performance-timeline/back-forward-cache-restoration.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the `back-forward-cache-restoration` entry type (`BackForwardCacheRestoration`): no entry is queued when a document is restored from the back/forward cache |
-| [`buffered-flag-with-entryTypes-observer.tentative.any.js`](https://wpt.fyi/results/performance-timeline/buffered-flag-with-entryTypes-observer.tentative.any.js) | Fail | 0 / 2 | C F S | NOT IMPLEMENTED | the tentative `buffered` option with `entryTypes`: `observe()` throws a `TypeError` when `entryTypes` is used with another member, as specified |
-| [`navigation-id-detached-frame.tentative.html`](https://wpt.fyi/results/performance-timeline/navigation-id-detached-frame.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`buffered-flag-with-entryTypes-observer.tentative.any.js`](https://wpt.fyi/results/performance-timeline/buffered-flag-with-entryTypes-observer.tentative.any.js) | Fail | 0 / 2 | CFS | NOT IMPLEMENTED | the tentative `buffered` option with `entryTypes`: `observe()` throws a `TypeError` when `entryTypes` is used with another member, as specified |
+| [`navigation-id-detached-frame.tentative.html`](https://wpt.fyi/results/performance-timeline/navigation-id-detached-frame.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation-id-element-timing.tentative.html`](https://wpt.fyi/results/performance-timeline/navigation-id-element-timing.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`navigation-id-initial-load.tentative.html`](https://wpt.fyi/results/performance-timeline/navigation-id-initial-load.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`navigation-id-long-task-task-attribution.tentative.html`](https://wpt.fyi/results/performance-timeline/navigation-id-long-task-task-attribution.tentative.html) | Pass | 1 / 1 | C |  |  |

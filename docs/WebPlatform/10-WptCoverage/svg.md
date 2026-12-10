@@ -28,835 +28,835 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animations/accumulate-values-width-animation.html`](https://wpt.fyi/results/svg/animations/accumulate-values-width-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/additive-color-precision-animation.html`](https://wpt.fyi/results/svg/animations/additive-color-precision-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/additive-from-to-width-animation.html`](https://wpt.fyi/results/svg/animations/additive-from-to-width-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/additive-type-by-animation.html`](https://wpt.fyi/results/svg/animations/additive-type-by-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/additive-values-width-animation.html`](https://wpt.fyi/results/svg/animations/additive-values-width-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animVal-basics.html`](https://wpt.fyi/results/svg/animations/animVal-basics.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-calcMode-spline-by.html`](https://wpt.fyi/results/svg/animations/animate-calcMode-spline-by.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-calcMode-spline-from-by.html`](https://wpt.fyi/results/svg/animations/animate-calcMode-spline-from-by.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-calcMode-spline-from-to.html`](https://wpt.fyi/results/svg/animations/animate-calcMode-spline-from-to.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-calcMode-spline-to.html`](https://wpt.fyi/results/svg/animations/animate-calcMode-spline-to.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-calcMode-spline-values.html`](https://wpt.fyi/results/svg/animations/animate-calcMode-spline-values.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-color-calcMode-discrete.html`](https://wpt.fyi/results/svg/animations/animate-color-calcMode-discrete.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-color-fill-currentColor.html`](https://wpt.fyi/results/svg/animations/animate-color-fill-currentColor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-color-fill-from-by.html`](https://wpt.fyi/results/svg/animations/animate-color-fill-from-by.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-color-transparent.html`](https://wpt.fyi/results/svg/animations/animate-color-transparent.html) | Pass | 1 / 1 | C S |  |  |
-| [`animations/animate-css-xml-attributeType.html`](https://wpt.fyi/results/svg/animations/animate-css-xml-attributeType.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/animate-currentColor.html`](https://wpt.fyi/results/svg/animations/animate-currentColor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-currentcolor-in-visited-link.html`](https://wpt.fyi/results/svg/animations/animate-currentcolor-in-visited-link.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/animate-dynamic-update-attributeName.html`](https://wpt.fyi/results/svg/animations/animate-dynamic-update-attributeName.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-elem-02-t-drt.html`](https://wpt.fyi/results/svg/animations/animate-elem-02-t-drt.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-elem-14-t-drt.html`](https://wpt.fyi/results/svg/animations/animate-elem-14-t-drt.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-elem-15-t-drt.html`](https://wpt.fyi/results/svg/animations/animate-elem-15-t-drt.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-elem-16-t-drt.html`](https://wpt.fyi/results/svg/animations/animate-elem-16-t-drt.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-elem-17-t-drt.html`](https://wpt.fyi/results/svg/animations/animate-elem-17-t-drt.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-elem-18-t-drt.html`](https://wpt.fyi/results/svg/animations/animate-elem-18-t-drt.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-elem-19-t-drt.html`](https://wpt.fyi/results/svg/animations/animate-elem-19-t-drt.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-end-attribute-numeric-precision.html`](https://wpt.fyi/results/svg/animations/animate-end-attribute-numeric-precision.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-fill-freeze-with-repeatDur.html`](https://wpt.fyi/results/svg/animations/animate-fill-freeze-with-repeatDur.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-from-to-keyTimes.html`](https://wpt.fyi/results/svg/animations/animate-from-to-keyTimes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-gradient-transform.html`](https://wpt.fyi/results/svg/animations/animate-gradient-transform.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-inherit-css-property.html`](https://wpt.fyi/results/svg/animations/animate-inherit-css-property.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-insert-begin.html`](https://wpt.fyi/results/svg/animations/animate-insert-begin.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-insert-no-begin.html`](https://wpt.fyi/results/svg/animations/animate-insert-no-begin.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-keySplines.html`](https://wpt.fyi/results/svg/animations/animate-keySplines.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-marker-orient-from-angle-to-angle.html`](https://wpt.fyi/results/svg/animations/animate-marker-orient-from-angle-to-angle.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-marker-orient-from-angle-to-auto.html`](https://wpt.fyi/results/svg/animations/animate-marker-orient-from-angle-to-auto.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-marker-orient-from-auto-to-auto-start-reverse.html`](https://wpt.fyi/results/svg/animations/animate-marker-orient-from-auto-to-auto-start-reverse.html) | Pass | 1 / 1 | F S |  |  |
-| [`animations/animate-marker-orient-to-angle.html`](https://wpt.fyi/results/svg/animations/animate-marker-orient-to-angle.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-number-calcMode-discrete-keyTimes.html`](https://wpt.fyi/results/svg/animations/animate-number-calcMode-discrete-keyTimes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-number-calcMode-discrete.html`](https://wpt.fyi/results/svg/animations/animate-number-calcMode-discrete.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-path-arc-zero-radius.html`](https://wpt.fyi/results/svg/animations/animate-path-arc-zero-radius.html) | Pass | 5 / 5 | C F |  |  |
-| [`animations/animate-path-from-to-accumulate-sum-empty-base.html`](https://wpt.fyi/results/svg/animations/animate-path-from-to-accumulate-sum-empty-base.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-reset-freeze.html`](https://wpt.fyi/results/svg/animations/animate-reset-freeze.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-stop-currentcolor-ci.html`](https://wpt.fyi/results/svg/animations/animate-stop-currentcolor-ci.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-stop-currentcolor-escaped.html`](https://wpt.fyi/results/svg/animations/animate-stop-currentcolor-escaped.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-stop-currentcolor.html`](https://wpt.fyi/results/svg/animations/animate-stop-currentcolor.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/accumulate-values-width-animation.html`](https://wpt.fyi/results/svg/animations/accumulate-values-width-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/additive-color-precision-animation.html`](https://wpt.fyi/results/svg/animations/additive-color-precision-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/additive-from-to-width-animation.html`](https://wpt.fyi/results/svg/animations/additive-from-to-width-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/additive-type-by-animation.html`](https://wpt.fyi/results/svg/animations/additive-type-by-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/additive-values-width-animation.html`](https://wpt.fyi/results/svg/animations/additive-values-width-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animVal-basics.html`](https://wpt.fyi/results/svg/animations/animVal-basics.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-calcMode-spline-by.html`](https://wpt.fyi/results/svg/animations/animate-calcMode-spline-by.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-calcMode-spline-from-by.html`](https://wpt.fyi/results/svg/animations/animate-calcMode-spline-from-by.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-calcMode-spline-from-to.html`](https://wpt.fyi/results/svg/animations/animate-calcMode-spline-from-to.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-calcMode-spline-to.html`](https://wpt.fyi/results/svg/animations/animate-calcMode-spline-to.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-calcMode-spline-values.html`](https://wpt.fyi/results/svg/animations/animate-calcMode-spline-values.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-color-calcMode-discrete.html`](https://wpt.fyi/results/svg/animations/animate-color-calcMode-discrete.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-color-fill-currentColor.html`](https://wpt.fyi/results/svg/animations/animate-color-fill-currentColor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-color-fill-from-by.html`](https://wpt.fyi/results/svg/animations/animate-color-fill-from-by.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-color-transparent.html`](https://wpt.fyi/results/svg/animations/animate-color-transparent.html) | Pass | 1 / 1 | CS |  |  |
+| [`animations/animate-css-xml-attributeType.html`](https://wpt.fyi/results/svg/animations/animate-css-xml-attributeType.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/animate-currentColor.html`](https://wpt.fyi/results/svg/animations/animate-currentColor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-currentcolor-in-visited-link.html`](https://wpt.fyi/results/svg/animations/animate-currentcolor-in-visited-link.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/animate-dynamic-update-attributeName.html`](https://wpt.fyi/results/svg/animations/animate-dynamic-update-attributeName.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-elem-02-t-drt.html`](https://wpt.fyi/results/svg/animations/animate-elem-02-t-drt.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-elem-14-t-drt.html`](https://wpt.fyi/results/svg/animations/animate-elem-14-t-drt.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-elem-15-t-drt.html`](https://wpt.fyi/results/svg/animations/animate-elem-15-t-drt.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-elem-16-t-drt.html`](https://wpt.fyi/results/svg/animations/animate-elem-16-t-drt.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-elem-17-t-drt.html`](https://wpt.fyi/results/svg/animations/animate-elem-17-t-drt.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-elem-18-t-drt.html`](https://wpt.fyi/results/svg/animations/animate-elem-18-t-drt.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-elem-19-t-drt.html`](https://wpt.fyi/results/svg/animations/animate-elem-19-t-drt.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-end-attribute-numeric-precision.html`](https://wpt.fyi/results/svg/animations/animate-end-attribute-numeric-precision.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-fill-freeze-with-repeatDur.html`](https://wpt.fyi/results/svg/animations/animate-fill-freeze-with-repeatDur.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-from-to-keyTimes.html`](https://wpt.fyi/results/svg/animations/animate-from-to-keyTimes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-gradient-transform.html`](https://wpt.fyi/results/svg/animations/animate-gradient-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-inherit-css-property.html`](https://wpt.fyi/results/svg/animations/animate-inherit-css-property.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-insert-begin.html`](https://wpt.fyi/results/svg/animations/animate-insert-begin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-insert-no-begin.html`](https://wpt.fyi/results/svg/animations/animate-insert-no-begin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-keySplines.html`](https://wpt.fyi/results/svg/animations/animate-keySplines.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-marker-orient-from-angle-to-angle.html`](https://wpt.fyi/results/svg/animations/animate-marker-orient-from-angle-to-angle.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-marker-orient-from-angle-to-auto.html`](https://wpt.fyi/results/svg/animations/animate-marker-orient-from-angle-to-auto.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-marker-orient-from-auto-to-auto-start-reverse.html`](https://wpt.fyi/results/svg/animations/animate-marker-orient-from-auto-to-auto-start-reverse.html) | Pass | 1 / 1 | FS |  |  |
+| [`animations/animate-marker-orient-to-angle.html`](https://wpt.fyi/results/svg/animations/animate-marker-orient-to-angle.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-number-calcMode-discrete-keyTimes.html`](https://wpt.fyi/results/svg/animations/animate-number-calcMode-discrete-keyTimes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-number-calcMode-discrete.html`](https://wpt.fyi/results/svg/animations/animate-number-calcMode-discrete.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-path-arc-zero-radius.html`](https://wpt.fyi/results/svg/animations/animate-path-arc-zero-radius.html) | Pass | 5 / 5 | CF |  |  |
+| [`animations/animate-path-from-to-accumulate-sum-empty-base.html`](https://wpt.fyi/results/svg/animations/animate-path-from-to-accumulate-sum-empty-base.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-reset-freeze.html`](https://wpt.fyi/results/svg/animations/animate-reset-freeze.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-stop-currentcolor-ci.html`](https://wpt.fyi/results/svg/animations/animate-stop-currentcolor-ci.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-stop-currentcolor-escaped.html`](https://wpt.fyi/results/svg/animations/animate-stop-currentcolor-escaped.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-stop-currentcolor.html`](https://wpt.fyi/results/svg/animations/animate-stop-currentcolor.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/animateMotion-base.html`](https://wpt.fyi/results/svg/animations/animateMotion-base.html) | Pass | 1 / 1 | F |  |  |
-| [`animations/animateMotion-calcMode-discrete-accumulate.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-accumulate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animateMotion-calcMode-discrete-from-to-trailing-junk.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-from-to-trailing-junk.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animateMotion-calcMode-discrete-from-to.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-from-to.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animateMotion-calcMode-discrete-keyPoints.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-keyPoints.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animateMotion-calcMode-discrete-keyTimes.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-keyTimes.html) | Pass | 1 / 1 | C F |  |  |
+| [`animations/animateMotion-calcMode-discrete-accumulate.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-accumulate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animateMotion-calcMode-discrete-from-to-trailing-junk.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-from-to-trailing-junk.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animateMotion-calcMode-discrete-from-to.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-from-to.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animateMotion-calcMode-discrete-keyPoints.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-keyPoints.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animateMotion-calcMode-discrete-keyTimes.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-keyTimes.html) | Pass | 1 / 1 | CF |  |  |
 | [`animations/animateMotion-calcMode-discrete-path-curves.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-path-curves.html) | Pass | 1 / 1 | C |  |  |
-| [`animations/animateMotion-calcMode-discrete-path.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-path.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/animateMotion-calcMode-discrete-values.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-values.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/animateMotion-calcMode-discrete-path.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-path.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/animateMotion-calcMode-discrete-values.html`](https://wpt.fyi/results/svg/animations/animateMotion-calcMode-discrete-values.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/animateMotion-circle.html`](https://wpt.fyi/results/svg/animations/animateMotion-circle.html) | Pass | 1 / 1 | F |  |  |
-| [`animations/animateMotion-display-none.html`](https://wpt.fyi/results/svg/animations/animateMotion-display-none.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/animateMotion-display-none.html`](https://wpt.fyi/results/svg/animations/animateMotion-display-none.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/animateMotion-ellipse.html`](https://wpt.fyi/results/svg/animations/animateMotion-ellipse.html) | Pass | 1 / 1 | F |  |  |
-| [`animations/animateMotion-fill-freeze.html`](https://wpt.fyi/results/svg/animations/animateMotion-fill-freeze.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animateMotion-fill-remove.html`](https://wpt.fyi/results/svg/animations/animateMotion-fill-remove.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animateMotion-from-to-rotate-auto-horizontal.html`](https://wpt.fyi/results/svg/animations/animateMotion-from-to-rotate-auto-horizontal.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animateMotion-from-to-rotate-auto-no-motion.html`](https://wpt.fyi/results/svg/animations/animateMotion-from-to-rotate-auto-no-motion.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animateMotion-from-to-rotate-auto.html`](https://wpt.fyi/results/svg/animations/animateMotion-from-to-rotate-auto.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animateMotion-keyPoints-001.html`](https://wpt.fyi/results/svg/animations/animateMotion-keyPoints-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animateMotion-keyPoints-002.html`](https://wpt.fyi/results/svg/animations/animateMotion-keyPoints-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/animateMotion-fill-freeze.html`](https://wpt.fyi/results/svg/animations/animateMotion-fill-freeze.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animateMotion-fill-remove.html`](https://wpt.fyi/results/svg/animations/animateMotion-fill-remove.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animateMotion-from-to-rotate-auto-horizontal.html`](https://wpt.fyi/results/svg/animations/animateMotion-from-to-rotate-auto-horizontal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animateMotion-from-to-rotate-auto-no-motion.html`](https://wpt.fyi/results/svg/animations/animateMotion-from-to-rotate-auto-no-motion.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animateMotion-from-to-rotate-auto.html`](https://wpt.fyi/results/svg/animations/animateMotion-from-to-rotate-auto.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animateMotion-keyPoints-001.html`](https://wpt.fyi/results/svg/animations/animateMotion-keyPoints-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animateMotion-keyPoints-002.html`](https://wpt.fyi/results/svg/animations/animateMotion-keyPoints-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/animateMotion-line.html`](https://wpt.fyi/results/svg/animations/animateMotion-line.html) | Pass | 1 / 1 | F |  |  |
-| [`animations/animateMotion-mpath.html`](https://wpt.fyi/results/svg/animations/animateMotion-mpath.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animateMotion-multiple.html`](https://wpt.fyi/results/svg/animations/animateMotion-multiple.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animateMotion-path-accumulate-sum.html`](https://wpt.fyi/results/svg/animations/animateMotion-path-accumulate-sum.html) | Pass | 20 / 20 | C F S |  |  |
-| [`animations/animateMotion-path-moveto-only.html`](https://wpt.fyi/results/svg/animations/animateMotion-path-moveto-only.html) | Pass | 4 / 4 | C F S |  |  |
-| [`animations/animateMotion-path-zero-length-subpaths.html`](https://wpt.fyi/results/svg/animations/animateMotion-path-zero-length-subpaths.html) | Pass | 3 / 3 | C F S |  |  |
+| [`animations/animateMotion-mpath.html`](https://wpt.fyi/results/svg/animations/animateMotion-mpath.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animateMotion-multiple.html`](https://wpt.fyi/results/svg/animations/animateMotion-multiple.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animateMotion-path-accumulate-sum.html`](https://wpt.fyi/results/svg/animations/animateMotion-path-accumulate-sum.html) | Pass | 20 / 20 | CFS |  |  |
+| [`animations/animateMotion-path-moveto-only.html`](https://wpt.fyi/results/svg/animations/animateMotion-path-moveto-only.html) | Pass | 4 / 4 | CFS |  |  |
+| [`animations/animateMotion-path-zero-length-subpaths.html`](https://wpt.fyi/results/svg/animations/animateMotion-path-zero-length-subpaths.html) | Pass | 3 / 3 | CFS |  |  |
 | [`animations/animateMotion-rect.html`](https://wpt.fyi/results/svg/animations/animateMotion-rect.html) | Pass | 1 / 1 | F |  |  |
-| [`animations/animateMotion-rotate-angle-dynamic.html`](https://wpt.fyi/results/svg/animations/animateMotion-rotate-angle-dynamic.html) | Pass | 6 / 6 | C F S |  |  |
-| [`animations/animateMotion-rotate-angle.html`](https://wpt.fyi/results/svg/animations/animateMotion-rotate-angle.html) | Pass | 8 / 8 | C F S |  |  |
-| [`animations/animateMotion-spline-invalid-keyTimes.html`](https://wpt.fyi/results/svg/animations/animateMotion-spline-invalid-keyTimes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animateMotion-still.html`](https://wpt.fyi/results/svg/animations/animateMotion-still.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animateTransform-pattern-transform.html`](https://wpt.fyi/results/svg/animations/animateTransform-pattern-transform.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/attribute-value-unaffected-by-animation-001.html`](https://wpt.fyi/results/svg/animations/attribute-value-unaffected-by-animation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/attribute-value-unaffected-by-animation-002.html`](https://wpt.fyi/results/svg/animations/attribute-value-unaffected-by-animation-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/attributeTypes.html`](https://wpt.fyi/results/svg/animations/attributeTypes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/begin-attribute-mutation.html`](https://wpt.fyi/results/svg/animations/begin-attribute-mutation.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/animateMotion-rotate-angle-dynamic.html`](https://wpt.fyi/results/svg/animations/animateMotion-rotate-angle-dynamic.html) | Pass | 6 / 6 | CFS |  |  |
+| [`animations/animateMotion-rotate-angle.html`](https://wpt.fyi/results/svg/animations/animateMotion-rotate-angle.html) | Pass | 8 / 8 | CFS |  |  |
+| [`animations/animateMotion-spline-invalid-keyTimes.html`](https://wpt.fyi/results/svg/animations/animateMotion-spline-invalid-keyTimes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animateMotion-still.html`](https://wpt.fyi/results/svg/animations/animateMotion-still.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animateTransform-pattern-transform.html`](https://wpt.fyi/results/svg/animations/animateTransform-pattern-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/attribute-value-unaffected-by-animation-001.html`](https://wpt.fyi/results/svg/animations/attribute-value-unaffected-by-animation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/attribute-value-unaffected-by-animation-002.html`](https://wpt.fyi/results/svg/animations/attribute-value-unaffected-by-animation-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/attributeTypes.html`](https://wpt.fyi/results/svg/animations/attributeTypes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/begin-attribute-mutation.html`](https://wpt.fyi/results/svg/animations/begin-attribute-mutation.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/begin-end-accesskey-not-event-name.html`](https://wpt.fyi/results/svg/animations/begin-end-accesskey-not-event-name.html) | Pass | 7 / 7 | F |  |  |
-| [`animations/begin-event.svg`](https://wpt.fyi/results/svg/animations/begin-event.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/beginelement-instance-time-1.html`](https://wpt.fyi/results/svg/animations/beginelement-instance-time-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/beginevents-1.html`](https://wpt.fyi/results/svg/animations/beginevents-1.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/change-css-property-while-animating-fill-freeze.html`](https://wpt.fyi/results/svg/animations/change-css-property-while-animating-fill-freeze.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/change-css-property-while-animating-fill-remove.html`](https://wpt.fyi/results/svg/animations/change-css-property-while-animating-fill-remove.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/change-target-while-animating-SVG-property.html`](https://wpt.fyi/results/svg/animations/change-target-while-animating-SVG-property.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/conditional-processing-02.html`](https://wpt.fyi/results/svg/animations/conditional-processing-02.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/correct-events-for-short-animations-with-syncbases.html`](https://wpt.fyi/results/svg/animations/correct-events-for-short-animations-with-syncbases.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/custom-events.html`](https://wpt.fyi/results/svg/animations/custom-events.html) | Pass | 6 / 6 | C F S |  |  |
-| [`animations/cyclic-syncbase-2.html`](https://wpt.fyi/results/svg/animations/cyclic-syncbase-2.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/cyclic-syncbase-events.html`](https://wpt.fyi/results/svg/animations/cyclic-syncbase-events.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/cyclic-syncbase.html`](https://wpt.fyi/results/svg/animations/cyclic-syncbase.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/dependent-begin-on-syncbase.html`](https://wpt.fyi/results/svg/animations/dependent-begin-on-syncbase.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/dependent-end-on-syncbase.html`](https://wpt.fyi/results/svg/animations/dependent-end-on-syncbase.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/end-attribute-change-end-time.html`](https://wpt.fyi/results/svg/animations/end-attribute-change-end-time.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/end-event.svg`](https://wpt.fyi/results/svg/animations/end-event.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/event-listeners.html`](https://wpt.fyi/results/svg/animations/event-listeners.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/eventbase-non-svg-element.html`](https://wpt.fyi/results/svg/animations/eventbase-non-svg-element.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/first-interval-in-the-past-contribute.html`](https://wpt.fyi/results/svg/animations/first-interval-in-the-past-contribute.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/first-interval-in-the-past-dont-contribute.html`](https://wpt.fyi/results/svg/animations/first-interval-in-the-past-dont-contribute.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/force-use-shadow-tree-recreation-while-animating.html`](https://wpt.fyi/results/svg/animations/force-use-shadow-tree-recreation-while-animating.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/historical.html`](https://wpt.fyi/results/svg/animations/historical.html) | Pass | 2 / 2 | C F S |  |  |
-| [`animations/interval-restart-events.html`](https://wpt.fyi/results/svg/animations/interval-restart-events.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/invalid-attribute-type-does-not-block-begin-event.html`](https://wpt.fyi/results/svg/animations/invalid-attribute-type-does-not-block-begin-event.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/keysplines-x-limits.html`](https://wpt.fyi/results/svg/animations/keysplines-x-limits.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/keysplines-y-limits.html`](https://wpt.fyi/results/svg/animations/keysplines-y-limits.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/multiple-animations-ending.html`](https://wpt.fyi/results/svg/animations/multiple-animations-ending.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/multiple-animations-fill-freeze.html`](https://wpt.fyi/results/svg/animations/multiple-animations-fill-freeze.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/multiple-begin-additive-animation.html`](https://wpt.fyi/results/svg/animations/multiple-begin-additive-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/non-additive-type-by-animation.html`](https://wpt.fyi/results/svg/animations/non-additive-type-by-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/non-additive-type-from-by-animation.html`](https://wpt.fyi/results/svg/animations/non-additive-type-from-by-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/onbegin.svg`](https://wpt.fyi/results/svg/animations/onbegin.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/onend.svg`](https://wpt.fyi/results/svg/animations/onend.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/onrepeat.svg`](https://wpt.fyi/results/svg/animations/onrepeat.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/pause-and-seek-before-begin.html`](https://wpt.fyi/results/svg/animations/pause-and-seek-before-begin.html) | Pass | 2 / 2 | C F S |  |  |
-| [`animations/pruning-first-interval.html`](https://wpt.fyi/results/svg/animations/pruning-first-interval.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/reinserting-svg-into-document.html`](https://wpt.fyi/results/svg/animations/reinserting-svg-into-document.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/remove-animation-element-while-animation-is-running.html`](https://wpt.fyi/results/svg/animations/remove-animation-element-while-animation-is-running.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/repeat-event.svg`](https://wpt.fyi/results/svg/animations/repeat-event.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/repeat-iteration-event-001.svg`](https://wpt.fyi/results/svg/animations/repeat-iteration-event-001.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/repeat-iteration-event-002.svg`](https://wpt.fyi/results/svg/animations/repeat-iteration-event-002.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/repeat-iteration-event-003.svg`](https://wpt.fyi/results/svg/animations/repeat-iteration-event-003.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/repeat-iteration-event-004.svg`](https://wpt.fyi/results/svg/animations/repeat-iteration-event-004.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/repeat-iteration-event-005.svg`](https://wpt.fyi/results/svg/animations/repeat-iteration-event-005.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/repeat-iteration-event-006.svg`](https://wpt.fyi/results/svg/animations/repeat-iteration-event-006.svg) | Pass | 1 / 1 | C F |  |  |
-| [`animations/repeatcount-attribute-mutation.html`](https://wpt.fyi/results/svg/animations/repeatcount-attribute-mutation.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/begin-event.svg`](https://wpt.fyi/results/svg/animations/begin-event.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/beginelement-instance-time-1.html`](https://wpt.fyi/results/svg/animations/beginelement-instance-time-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/beginevents-1.html`](https://wpt.fyi/results/svg/animations/beginevents-1.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/change-css-property-while-animating-fill-freeze.html`](https://wpt.fyi/results/svg/animations/change-css-property-while-animating-fill-freeze.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/change-css-property-while-animating-fill-remove.html`](https://wpt.fyi/results/svg/animations/change-css-property-while-animating-fill-remove.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/change-target-while-animating-SVG-property.html`](https://wpt.fyi/results/svg/animations/change-target-while-animating-SVG-property.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/conditional-processing-02.html`](https://wpt.fyi/results/svg/animations/conditional-processing-02.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/correct-events-for-short-animations-with-syncbases.html`](https://wpt.fyi/results/svg/animations/correct-events-for-short-animations-with-syncbases.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/custom-events.html`](https://wpt.fyi/results/svg/animations/custom-events.html) | Pass | 6 / 6 | CFS |  |  |
+| [`animations/cyclic-syncbase-2.html`](https://wpt.fyi/results/svg/animations/cyclic-syncbase-2.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/cyclic-syncbase-events.html`](https://wpt.fyi/results/svg/animations/cyclic-syncbase-events.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/cyclic-syncbase.html`](https://wpt.fyi/results/svg/animations/cyclic-syncbase.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/dependent-begin-on-syncbase.html`](https://wpt.fyi/results/svg/animations/dependent-begin-on-syncbase.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/dependent-end-on-syncbase.html`](https://wpt.fyi/results/svg/animations/dependent-end-on-syncbase.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/end-attribute-change-end-time.html`](https://wpt.fyi/results/svg/animations/end-attribute-change-end-time.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/end-event.svg`](https://wpt.fyi/results/svg/animations/end-event.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/event-listeners.html`](https://wpt.fyi/results/svg/animations/event-listeners.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/eventbase-non-svg-element.html`](https://wpt.fyi/results/svg/animations/eventbase-non-svg-element.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/first-interval-in-the-past-contribute.html`](https://wpt.fyi/results/svg/animations/first-interval-in-the-past-contribute.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/first-interval-in-the-past-dont-contribute.html`](https://wpt.fyi/results/svg/animations/first-interval-in-the-past-dont-contribute.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/force-use-shadow-tree-recreation-while-animating.html`](https://wpt.fyi/results/svg/animations/force-use-shadow-tree-recreation-while-animating.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/historical.html`](https://wpt.fyi/results/svg/animations/historical.html) | Pass | 2 / 2 | CFS |  |  |
+| [`animations/interval-restart-events.html`](https://wpt.fyi/results/svg/animations/interval-restart-events.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/invalid-attribute-type-does-not-block-begin-event.html`](https://wpt.fyi/results/svg/animations/invalid-attribute-type-does-not-block-begin-event.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/keysplines-x-limits.html`](https://wpt.fyi/results/svg/animations/keysplines-x-limits.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/keysplines-y-limits.html`](https://wpt.fyi/results/svg/animations/keysplines-y-limits.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/multiple-animations-ending.html`](https://wpt.fyi/results/svg/animations/multiple-animations-ending.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/multiple-animations-fill-freeze.html`](https://wpt.fyi/results/svg/animations/multiple-animations-fill-freeze.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/multiple-begin-additive-animation.html`](https://wpt.fyi/results/svg/animations/multiple-begin-additive-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/non-additive-type-by-animation.html`](https://wpt.fyi/results/svg/animations/non-additive-type-by-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/non-additive-type-from-by-animation.html`](https://wpt.fyi/results/svg/animations/non-additive-type-from-by-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/onbegin.svg`](https://wpt.fyi/results/svg/animations/onbegin.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/onend.svg`](https://wpt.fyi/results/svg/animations/onend.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/onrepeat.svg`](https://wpt.fyi/results/svg/animations/onrepeat.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/pause-and-seek-before-begin.html`](https://wpt.fyi/results/svg/animations/pause-and-seek-before-begin.html) | Pass | 2 / 2 | CFS |  |  |
+| [`animations/pruning-first-interval.html`](https://wpt.fyi/results/svg/animations/pruning-first-interval.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/reinserting-svg-into-document.html`](https://wpt.fyi/results/svg/animations/reinserting-svg-into-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/remove-animation-element-while-animation-is-running.html`](https://wpt.fyi/results/svg/animations/remove-animation-element-while-animation-is-running.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/repeat-event.svg`](https://wpt.fyi/results/svg/animations/repeat-event.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/repeat-iteration-event-001.svg`](https://wpt.fyi/results/svg/animations/repeat-iteration-event-001.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/repeat-iteration-event-002.svg`](https://wpt.fyi/results/svg/animations/repeat-iteration-event-002.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/repeat-iteration-event-003.svg`](https://wpt.fyi/results/svg/animations/repeat-iteration-event-003.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/repeat-iteration-event-004.svg`](https://wpt.fyi/results/svg/animations/repeat-iteration-event-004.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/repeat-iteration-event-005.svg`](https://wpt.fyi/results/svg/animations/repeat-iteration-event-005.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/repeat-iteration-event-006.svg`](https://wpt.fyi/results/svg/animations/repeat-iteration-event-006.svg) | Pass | 1 / 1 | CF |  |  |
+| [`animations/repeatcount-attribute-mutation.html`](https://wpt.fyi/results/svg/animations/repeatcount-attribute-mutation.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/repeatn-remove-add-animation.html`](https://wpt.fyi/results/svg/animations/repeatn-remove-add-animation.html) | Pass | 1 / 1 | C |  |  |
-| [`animations/restart-never-and-begin-click.html`](https://wpt.fyi/results/svg/animations/restart-never-and-begin-click.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/scripted/SVGAnimationElement-exceptions.html`](https://wpt.fyi/results/svg/animations/scripted/SVGAnimationElement-exceptions.html) | Pass | 2 / 2 | C F S |  |  |
-| [`animations/scripted/SVGAnimationElement-getStartTime.html`](https://wpt.fyi/results/svg/animations/scripted/SVGAnimationElement-getStartTime.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/scripted/animatetransform-type-missing-value-default.html`](https://wpt.fyi/results/svg/animations/scripted/animatetransform-type-missing-value-default.html) | Pass | 4 / 4 | C F |  |  |
-| [`animations/scripted/end-element-on-inactive-element.svg`](https://wpt.fyi/results/svg/animations/scripted/end-element-on-inactive-element.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/scripted/eventbase-after-removal.html`](https://wpt.fyi/results/svg/animations/scripted/eventbase-after-removal.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/scripted/keypoints-attribute-trailing-semi.html`](https://wpt.fyi/results/svg/animations/scripted/keypoints-attribute-trailing-semi.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/scripted/keytimes-attribute-trailing-semi.html`](https://wpt.fyi/results/svg/animations/scripted/keytimes-attribute-trailing-semi.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/scripted/onhover-syncbases.html`](https://wpt.fyi/results/svg/animations/scripted/onhover-syncbases.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/scripted/paced-value-animation-overwrites-keyTimes.html`](https://wpt.fyi/results/svg/animations/scripted/paced-value-animation-overwrites-keyTimes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/scripted/smil-values-empty-segments.html`](https://wpt.fyi/results/svg/animations/scripted/smil-values-empty-segments.html) | Pass | 4 / 4 | C F S |  |  |
-| [`animations/scripted/syncbase-after-removal.html`](https://wpt.fyi/results/svg/animations/scripted/syncbase-after-removal.html) | Pass | 1 / 1 | C F |  |  |
+| [`animations/restart-never-and-begin-click.html`](https://wpt.fyi/results/svg/animations/restart-never-and-begin-click.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/scripted/SVGAnimationElement-exceptions.html`](https://wpt.fyi/results/svg/animations/scripted/SVGAnimationElement-exceptions.html) | Pass | 2 / 2 | CFS |  |  |
+| [`animations/scripted/SVGAnimationElement-getStartTime.html`](https://wpt.fyi/results/svg/animations/scripted/SVGAnimationElement-getStartTime.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/scripted/animatetransform-type-missing-value-default.html`](https://wpt.fyi/results/svg/animations/scripted/animatetransform-type-missing-value-default.html) | Pass | 4 / 4 | CF |  |  |
+| [`animations/scripted/end-element-on-inactive-element.svg`](https://wpt.fyi/results/svg/animations/scripted/end-element-on-inactive-element.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/scripted/eventbase-after-removal.html`](https://wpt.fyi/results/svg/animations/scripted/eventbase-after-removal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/scripted/keypoints-attribute-trailing-semi.html`](https://wpt.fyi/results/svg/animations/scripted/keypoints-attribute-trailing-semi.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/scripted/keytimes-attribute-trailing-semi.html`](https://wpt.fyi/results/svg/animations/scripted/keytimes-attribute-trailing-semi.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/scripted/onhover-syncbases.html`](https://wpt.fyi/results/svg/animations/scripted/onhover-syncbases.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/scripted/paced-value-animation-overwrites-keyTimes.html`](https://wpt.fyi/results/svg/animations/scripted/paced-value-animation-overwrites-keyTimes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/scripted/smil-values-empty-segments.html`](https://wpt.fyi/results/svg/animations/scripted/smil-values-empty-segments.html) | Pass | 4 / 4 | CFS |  |  |
+| [`animations/scripted/syncbase-after-removal.html`](https://wpt.fyi/results/svg/animations/scripted/syncbase-after-removal.html) | Pass | 1 / 1 | CF |  |  |
 | [`animations/seek-repeat-event-condition.html`](https://wpt.fyi/results/svg/animations/seek-repeat-event-condition.html) | Fail | 0 / 1 | S | TEST BUG | the test expects the iterations skipped by `setCurrentTime()` before the timeline starts to fire one `repeatEvent`, but a seek fires no `repeatEvent` (https://www.w3.org/TR/SMIL3/smil-timing.html#q110: the events of the skipped intervals are not raised), as `seeking-events-5.html` and `seeking-events-6.html` (the same seek before the start, with the browsers) require: the `repeat(3)` condition is resolved for the skipped iterations and the dependent begins, but the count of repeat events is 0 |
 | [`animations/seek-to-zero-clears-stale-instance-times.html`](https://wpt.fyi/results/svg/animations/seek-to-zero-clears-stale-instance-times.html) | Pass | 1 / 1 | C |  |  |
-| [`animations/seeking-events-1.html`](https://wpt.fyi/results/svg/animations/seeking-events-1.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/seeking-events-2.html`](https://wpt.fyi/results/svg/animations/seeking-events-2.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/seeking-events-3.html`](https://wpt.fyi/results/svg/animations/seeking-events-3.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/seeking-events-4.html`](https://wpt.fyi/results/svg/animations/seeking-events-4.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/seeking-events-5.html`](https://wpt.fyi/results/svg/animations/seeking-events-5.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/seeking-events-6.html`](https://wpt.fyi/results/svg/animations/seeking-events-6.html) | Pass | 1 / 1 | C F |  |  |
+| [`animations/seeking-events-1.html`](https://wpt.fyi/results/svg/animations/seeking-events-1.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/seeking-events-2.html`](https://wpt.fyi/results/svg/animations/seeking-events-2.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/seeking-events-3.html`](https://wpt.fyi/results/svg/animations/seeking-events-3.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/seeking-events-4.html`](https://wpt.fyi/results/svg/animations/seeking-events-4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/seeking-events-5.html`](https://wpt.fyi/results/svg/animations/seeking-events-5.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/seeking-events-6.html`](https://wpt.fyi/results/svg/animations/seeking-events-6.html) | Pass | 1 / 1 | CF |  |  |
 | [`animations/seeking-events-7.html`](https://wpt.fyi/results/svg/animations/seeking-events-7.html) | Pass | 1 / 1 | C |  |  |
 | [`animations/seeking-events-8.html`](https://wpt.fyi/results/svg/animations/seeking-events-8.html) | Pass | 1 / 1 | C |  |  |
-| [`animations/seeking-to-large-time.html`](https://wpt.fyi/results/svg/animations/seeking-to-large-time.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/set-dynamic-attributeName-css-property-cleanup.html`](https://wpt.fyi/results/svg/animations/set-dynamic-attributeName-css-property-cleanup.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/set-target-inserted-after-animation.html`](https://wpt.fyi/results/svg/animations/set-target-inserted-after-animation.html) | Pass | 2 / 2 | C F |  |  |
-| [`animations/short-simple-duration-and-fractional-repeatcount.html`](https://wpt.fyi/results/svg/animations/short-simple-duration-and-fractional-repeatcount.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/single-values-animation.html`](https://wpt.fyi/results/svg/animations/single-values-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/slider-switch.html`](https://wpt.fyi/results/svg/animations/slider-switch.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/smil-clock-value-large-hours.html`](https://wpt.fyi/results/svg/animations/smil-clock-value-large-hours.html) | Pass | 2 / 2 | C F S |  |  |
-| [`animations/smil-clock-value-parsing.html`](https://wpt.fyi/results/svg/animations/smil-clock-value-parsing.html) | Pass | 18 / 18 | C F S |  |  |
-| [`animations/smil-detach-releases-animated-presentation-attribute.html`](https://wpt.fyi/results/svg/animations/smil-detach-releases-animated-presentation-attribute.html) | Pass | 4 / 4 | C F S |  |  |
-| [`animations/smil-values-trailing-semicolon.html`](https://wpt.fyi/results/svg/animations/smil-values-trailing-semicolon.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/spaces-at-end-of-path-data.html`](https://wpt.fyi/results/svg/animations/spaces-at-end-of-path-data.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgangle-animation-deg-to-grad.html`](https://wpt.fyi/results/svg/animations/svgangle-animation-deg-to-grad.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgangle-animation-deg-to-rad.html`](https://wpt.fyi/results/svg/animations/svgangle-animation-deg-to-rad.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgangle-animation-grad-to-deg.html`](https://wpt.fyi/results/svg/animations/svgangle-animation-grad-to-deg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgangle-animation-grad-to-rad.html`](https://wpt.fyi/results/svg/animations/svgangle-animation-grad-to-rad.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgangle-animation-rad-to-deg.html`](https://wpt.fyi/results/svg/animations/svgangle-animation-rad-to-deg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgangle-animation-rad-to-grad.html`](https://wpt.fyi/results/svg/animations/svgangle-animation-rad-to-grad.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/seeking-to-large-time.html`](https://wpt.fyi/results/svg/animations/seeking-to-large-time.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/set-dynamic-attributeName-css-property-cleanup.html`](https://wpt.fyi/results/svg/animations/set-dynamic-attributeName-css-property-cleanup.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/set-target-inserted-after-animation.html`](https://wpt.fyi/results/svg/animations/set-target-inserted-after-animation.html) | Pass | 2 / 2 | CF |  |  |
+| [`animations/short-simple-duration-and-fractional-repeatcount.html`](https://wpt.fyi/results/svg/animations/short-simple-duration-and-fractional-repeatcount.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/single-values-animation.html`](https://wpt.fyi/results/svg/animations/single-values-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/slider-switch.html`](https://wpt.fyi/results/svg/animations/slider-switch.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/smil-clock-value-large-hours.html`](https://wpt.fyi/results/svg/animations/smil-clock-value-large-hours.html) | Pass | 2 / 2 | CFS |  |  |
+| [`animations/smil-clock-value-parsing.html`](https://wpt.fyi/results/svg/animations/smil-clock-value-parsing.html) | Pass | 18 / 18 | CFS |  |  |
+| [`animations/smil-detach-releases-animated-presentation-attribute.html`](https://wpt.fyi/results/svg/animations/smil-detach-releases-animated-presentation-attribute.html) | Pass | 4 / 4 | CFS |  |  |
+| [`animations/smil-values-trailing-semicolon.html`](https://wpt.fyi/results/svg/animations/smil-values-trailing-semicolon.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/spaces-at-end-of-path-data.html`](https://wpt.fyi/results/svg/animations/spaces-at-end-of-path-data.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgangle-animation-deg-to-grad.html`](https://wpt.fyi/results/svg/animations/svgangle-animation-deg-to-grad.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgangle-animation-deg-to-rad.html`](https://wpt.fyi/results/svg/animations/svgangle-animation-deg-to-rad.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgangle-animation-grad-to-deg.html`](https://wpt.fyi/results/svg/animations/svgangle-animation-grad-to-deg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgangle-animation-grad-to-rad.html`](https://wpt.fyi/results/svg/animations/svgangle-animation-grad-to-rad.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgangle-animation-rad-to-deg.html`](https://wpt.fyi/results/svg/animations/svgangle-animation-rad-to-deg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgangle-animation-rad-to-grad.html`](https://wpt.fyi/results/svg/animations/svgangle-animation-rad-to-grad.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/svgangle-animation-unitType.html`](https://wpt.fyi/results/svg/animations/svgangle-animation-unitType.html) | Pass | 1 / 1 | F |  |  |
-| [`animations/svgboolean-animation-1.html`](https://wpt.fyi/results/svg/animations/svgboolean-animation-1.html) | Pass | 1 / 1 | C S |  |  |
-| [`animations/svgboolean-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgboolean-animation-invalid-value-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgcolor-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgcolor-animation-invalid-value-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgenum-animation-1.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgenum-animation-10.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-10.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgenum-animation-11.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-11.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgenum-animation-12.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-12.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgenum-animation-13.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-13.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgenum-animation-2.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgenum-animation-3.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgenum-animation-4.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-4.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgenum-animation-5.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-5.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgenum-animation-6.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-6.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgenum-animation-7.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-7.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgenum-animation-8.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-8.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgenum-animation-9.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-9.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svginteger-animation-1.html`](https://wpt.fyi/results/svg/animations/svginteger-animation-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svginteger-animation-2.html`](https://wpt.fyi/results/svg/animations/svginteger-animation-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svginteger-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svginteger-animation-invalid-value-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgintegeroptionalinteger-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgintegeroptionalinteger-animation-invalid-value-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgintegeroptionalinteger-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgintegeroptionalinteger-animation-invalid-value-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-additive-by-1.html`](https://wpt.fyi/results/svg/animations/svglength-additive-by-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-additive-by-2.html`](https://wpt.fyi/results/svg/animations/svglength-additive-by-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-additive-by-3.html`](https://wpt.fyi/results/svg/animations/svglength-additive-by-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-additive-by-4.html`](https://wpt.fyi/results/svg/animations/svglength-additive-by-4.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-additive-by-6.html`](https://wpt.fyi/results/svg/animations/svglength-additive-by-6.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/svgboolean-animation-1.html`](https://wpt.fyi/results/svg/animations/svgboolean-animation-1.html) | Pass | 1 / 1 | CS |  |  |
+| [`animations/svgboolean-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgboolean-animation-invalid-value-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgcolor-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgcolor-animation-invalid-value-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgenum-animation-1.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgenum-animation-10.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-10.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgenum-animation-11.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-11.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgenum-animation-12.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-12.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgenum-animation-13.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-13.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgenum-animation-2.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgenum-animation-3.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgenum-animation-4.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgenum-animation-5.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-5.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgenum-animation-6.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-6.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgenum-animation-7.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-7.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgenum-animation-8.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-8.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgenum-animation-9.html`](https://wpt.fyi/results/svg/animations/svgenum-animation-9.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svginteger-animation-1.html`](https://wpt.fyi/results/svg/animations/svginteger-animation-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svginteger-animation-2.html`](https://wpt.fyi/results/svg/animations/svginteger-animation-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svginteger-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svginteger-animation-invalid-value-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgintegeroptionalinteger-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgintegeroptionalinteger-animation-invalid-value-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgintegeroptionalinteger-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgintegeroptionalinteger-animation-invalid-value-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-additive-by-1.html`](https://wpt.fyi/results/svg/animations/svglength-additive-by-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-additive-by-2.html`](https://wpt.fyi/results/svg/animations/svglength-additive-by-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-additive-by-3.html`](https://wpt.fyi/results/svg/animations/svglength-additive-by-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-additive-by-4.html`](https://wpt.fyi/results/svg/animations/svglength-additive-by-4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-additive-by-6.html`](https://wpt.fyi/results/svg/animations/svglength-additive-by-6.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/svglength-additive-by-7.html`](https://wpt.fyi/results/svg/animations/svglength-additive-by-7.html) | Pass | 1 / 1 | C |  |  |
 | [`animations/svglength-additive-by-8.html`](https://wpt.fyi/results/svg/animations/svglength-additive-by-8.html) | Pass | 1 / 1 | C |  |  |
-| [`animations/svglength-additive-from-by-1.html`](https://wpt.fyi/results/svg/animations/svglength-additive-from-by-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-additive-from-by-2.html`](https://wpt.fyi/results/svg/animations/svglength-additive-from-by-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-additive-from-by-3.html`](https://wpt.fyi/results/svg/animations/svglength-additive-from-by-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-additive-from-by-4.html`](https://wpt.fyi/results/svg/animations/svglength-additive-from-by-4.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-LengthModeHeight.html`](https://wpt.fyi/results/svg/animations/svglength-animation-LengthModeHeight.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-LengthModeOther.html`](https://wpt.fyi/results/svg/animations/svglength-animation-LengthModeOther.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-LengthModeWidth.html`](https://wpt.fyi/results/svg/animations/svglength-animation-LengthModeWidth.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-invalid-value-3.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-invalid-value-4.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-4.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-invalid-value-5.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-5.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-invalid-value-6.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-6.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-invalid-value-7.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-7.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-invalid-value-8.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-8.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-invalid-value-9.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-9.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-number-to-number.html`](https://wpt.fyi/results/svg/animations/svglength-animation-number-to-number.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-px-to-cm.html`](https://wpt.fyi/results/svg/animations/svglength-animation-px-to-cm.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-px-to-ems.html`](https://wpt.fyi/results/svg/animations/svglength-animation-px-to-ems.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-px-to-in.html`](https://wpt.fyi/results/svg/animations/svglength-animation-px-to-in.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-px-to-number.html`](https://wpt.fyi/results/svg/animations/svglength-animation-px-to-number.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-px-to-pc.html`](https://wpt.fyi/results/svg/animations/svglength-animation-px-to-pc.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-px-to-pt.html`](https://wpt.fyi/results/svg/animations/svglength-animation-px-to-pt.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-px-to-px.html`](https://wpt.fyi/results/svg/animations/svglength-animation-px-to-px.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-unitType.html`](https://wpt.fyi/results/svg/animations/svglength-animation-unitType.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglength-animation-values.html`](https://wpt.fyi/results/svg/animations/svglength-animation-values.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglengthlist-animation-1.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglengthlist-animation-2.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglengthlist-animation-3.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglengthlist-animation-4.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-4.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglengthlist-animation-5.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-5.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglengthlist-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-invalid-value-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglengthlist-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-invalid-value-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglengthlist-animation-invalid-value-3.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-invalid-value-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svglengthlist-animation-percentage.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-percentage.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/svglength-additive-from-by-1.html`](https://wpt.fyi/results/svg/animations/svglength-additive-from-by-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-additive-from-by-2.html`](https://wpt.fyi/results/svg/animations/svglength-additive-from-by-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-additive-from-by-3.html`](https://wpt.fyi/results/svg/animations/svglength-additive-from-by-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-additive-from-by-4.html`](https://wpt.fyi/results/svg/animations/svglength-additive-from-by-4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-LengthModeHeight.html`](https://wpt.fyi/results/svg/animations/svglength-animation-LengthModeHeight.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-LengthModeOther.html`](https://wpt.fyi/results/svg/animations/svglength-animation-LengthModeOther.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-LengthModeWidth.html`](https://wpt.fyi/results/svg/animations/svglength-animation-LengthModeWidth.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-invalid-value-3.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-invalid-value-4.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-invalid-value-5.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-5.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-invalid-value-6.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-6.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-invalid-value-7.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-7.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-invalid-value-8.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-8.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-invalid-value-9.html`](https://wpt.fyi/results/svg/animations/svglength-animation-invalid-value-9.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-number-to-number.html`](https://wpt.fyi/results/svg/animations/svglength-animation-number-to-number.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-px-to-cm.html`](https://wpt.fyi/results/svg/animations/svglength-animation-px-to-cm.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-px-to-ems.html`](https://wpt.fyi/results/svg/animations/svglength-animation-px-to-ems.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-px-to-in.html`](https://wpt.fyi/results/svg/animations/svglength-animation-px-to-in.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-px-to-number.html`](https://wpt.fyi/results/svg/animations/svglength-animation-px-to-number.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-px-to-pc.html`](https://wpt.fyi/results/svg/animations/svglength-animation-px-to-pc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-px-to-pt.html`](https://wpt.fyi/results/svg/animations/svglength-animation-px-to-pt.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-px-to-px.html`](https://wpt.fyi/results/svg/animations/svglength-animation-px-to-px.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-unitType.html`](https://wpt.fyi/results/svg/animations/svglength-animation-unitType.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglength-animation-values.html`](https://wpt.fyi/results/svg/animations/svglength-animation-values.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglengthlist-animation-1.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglengthlist-animation-2.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglengthlist-animation-3.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglengthlist-animation-4.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglengthlist-animation-5.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-5.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglengthlist-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-invalid-value-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglengthlist-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-invalid-value-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglengthlist-animation-invalid-value-3.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-invalid-value-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svglengthlist-animation-percentage.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-percentage.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/svglengthlist-animation-unitType.html`](https://wpt.fyi/results/svg/animations/svglengthlist-animation-unitType.html) | Pass | 1 / 1 | F |  |  |
-| [`animations/svgnumber-animation-1.html`](https://wpt.fyi/results/svg/animations/svgnumber-animation-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumber-animation-2.html`](https://wpt.fyi/results/svg/animations/svgnumber-animation-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumber-animation-3.html`](https://wpt.fyi/results/svg/animations/svgnumber-animation-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumber-animation-4.html`](https://wpt.fyi/results/svg/animations/svgnumber-animation-4.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumber-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgnumber-animation-invalid-value-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumber-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgnumber-animation-invalid-value-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumber-to-animation-valid-value-1.html`](https://wpt.fyi/results/svg/animations/svgnumber-to-animation-valid-value-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumberlist-animation-1.html`](https://wpt.fyi/results/svg/animations/svgnumberlist-animation-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumberlist-animation-2.html`](https://wpt.fyi/results/svg/animations/svgnumberlist-animation-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumberlist-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgnumberlist-animation-invalid-value-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumberlist-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgnumberlist-animation-invalid-value-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumberlist-animation-invalid-value-3.html`](https://wpt.fyi/results/svg/animations/svgnumberlist-animation-invalid-value-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumberoptionalnumber-animation-1.html`](https://wpt.fyi/results/svg/animations/svgnumberoptionalnumber-animation-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumberoptionalnumber-animation-2.html`](https://wpt.fyi/results/svg/animations/svgnumberoptionalnumber-animation-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumberoptionalnumber-animation-3.html`](https://wpt.fyi/results/svg/animations/svgnumberoptionalnumber-animation-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumberoptionalnumber-animation-4.html`](https://wpt.fyi/results/svg/animations/svgnumberoptionalnumber-animation-4.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumberoptionalnumber-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgnumberoptionalnumber-animation-invalid-value-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgnumberoptionalnumber-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgnumberoptionalnumber-animation-invalid-value-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgpath-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgpath-animation-invalid-value-1.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/svgnumber-animation-1.html`](https://wpt.fyi/results/svg/animations/svgnumber-animation-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumber-animation-2.html`](https://wpt.fyi/results/svg/animations/svgnumber-animation-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumber-animation-3.html`](https://wpt.fyi/results/svg/animations/svgnumber-animation-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumber-animation-4.html`](https://wpt.fyi/results/svg/animations/svgnumber-animation-4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumber-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgnumber-animation-invalid-value-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumber-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgnumber-animation-invalid-value-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumber-to-animation-valid-value-1.html`](https://wpt.fyi/results/svg/animations/svgnumber-to-animation-valid-value-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumberlist-animation-1.html`](https://wpt.fyi/results/svg/animations/svgnumberlist-animation-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumberlist-animation-2.html`](https://wpt.fyi/results/svg/animations/svgnumberlist-animation-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumberlist-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgnumberlist-animation-invalid-value-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumberlist-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgnumberlist-animation-invalid-value-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumberlist-animation-invalid-value-3.html`](https://wpt.fyi/results/svg/animations/svgnumberlist-animation-invalid-value-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumberoptionalnumber-animation-1.html`](https://wpt.fyi/results/svg/animations/svgnumberoptionalnumber-animation-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumberoptionalnumber-animation-2.html`](https://wpt.fyi/results/svg/animations/svgnumberoptionalnumber-animation-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumberoptionalnumber-animation-3.html`](https://wpt.fyi/results/svg/animations/svgnumberoptionalnumber-animation-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumberoptionalnumber-animation-4.html`](https://wpt.fyi/results/svg/animations/svgnumberoptionalnumber-animation-4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumberoptionalnumber-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgnumberoptionalnumber-animation-invalid-value-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgnumberoptionalnumber-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgnumberoptionalnumber-animation-invalid-value-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgpath-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgpath-animation-invalid-value-1.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/svgpath-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgpath-animation-invalid-value-2.html) | Pass | 1 / 1 | C |  |  |
-| [`animations/svgpointlist-animation-1.html`](https://wpt.fyi/results/svg/animations/svgpointlist-animation-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgpointlist-animation-2.html`](https://wpt.fyi/results/svg/animations/svgpointlist-animation-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgpointlist-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgpointlist-animation-invalid-value-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgpointlist-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgpointlist-animation-invalid-value-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgpointlist-animation-invalid-value-3.html`](https://wpt.fyi/results/svg/animations/svgpointlist-animation-invalid-value-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgrect-animation-1.html`](https://wpt.fyi/results/svg/animations/svgrect-animation-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgrect-animation-2.html`](https://wpt.fyi/results/svg/animations/svgrect-animation-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgrect-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgrect-animation-invalid-value-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgstring-animation-1.html`](https://wpt.fyi/results/svg/animations/svgstring-animation-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgstring-animation-fallback-to-discrete.html`](https://wpt.fyi/results/svg/animations/svgstring-animation-fallback-to-discrete.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgtransform-animation-1.html`](https://wpt.fyi/results/svg/animations/svgtransform-animation-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgtransform-animation-discrete.html`](https://wpt.fyi/results/svg/animations/svgtransform-animation-discrete.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgtransformlist-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgtransformlist-animation-invalid-value-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgtransformlist-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgtransformlist-animation-invalid-value-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgtransformlist-animation-invalid-value-3.html`](https://wpt.fyi/results/svg/animations/svgtransformlist-animation-invalid-value-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/switching-animated-target-to-unknown-element.html`](https://wpt.fyi/results/svg/animations/switching-animated-target-to-unknown-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/syncbase-escaped-dots.html`](https://wpt.fyi/results/svg/animations/syncbase-escaped-dots.html) | Pass | 2 / 2 | C F S |  |  |
-| [`animations/syncbase-offset-overflow.html`](https://wpt.fyi/results/svg/animations/syncbase-offset-overflow.html) | Pass | 2 / 2 | C F |  |  |
-| [`animations/syncbase-remove-add-while-running.html`](https://wpt.fyi/results/svg/animations/syncbase-remove-add-while-running.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/syncbases-with-tangled-dependencies.html`](https://wpt.fyi/results/svg/animations/syncbases-with-tangled-dependencies.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/SVGTransformList.consolidate-01.html`](https://wpt.fyi/results/svg/coordinate-systems/SVGTransformList.consolidate-01.html) | Pass | 3 / 3 | C F S |  |  |
-| [`coordinate-systems/SVGTransformList.list-01.html`](https://wpt.fyi/results/svg/coordinate-systems/SVGTransformList.list-01.html) | Pass | 14 / 14 | C F S |  |  |
-| [`coordinate-systems/SVGTransformList.list-02.html`](https://wpt.fyi/results/svg/coordinate-systems/SVGTransformList.list-02.html) | Pass | 4 / 4 | C F S |  |  |
-| [`coordinate-systems/outer-svg-intrinsic-size-001.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-intrinsic-size-001.html) | Pass | 15 / 15 | C F S |  |  |
-| [`coordinate-systems/outer-svg-intrinsic-size-002.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-intrinsic-size-002.html) | Pass | 15 / 15 | C F S |  |  |
-| [`coordinate-systems/outer-svg-resize-001e.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-resize-001e.html) | Pass | 3 / 3 | C F S |  |  |
-| [`coordinate-systems/outer-svg-resize-001o.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-resize-001o.html) | Pass | 3 / 3 | C F S |  |  |
+| [`animations/svgpointlist-animation-1.html`](https://wpt.fyi/results/svg/animations/svgpointlist-animation-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgpointlist-animation-2.html`](https://wpt.fyi/results/svg/animations/svgpointlist-animation-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgpointlist-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgpointlist-animation-invalid-value-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgpointlist-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgpointlist-animation-invalid-value-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgpointlist-animation-invalid-value-3.html`](https://wpt.fyi/results/svg/animations/svgpointlist-animation-invalid-value-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgrect-animation-1.html`](https://wpt.fyi/results/svg/animations/svgrect-animation-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgrect-animation-2.html`](https://wpt.fyi/results/svg/animations/svgrect-animation-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgrect-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgrect-animation-invalid-value-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgstring-animation-1.html`](https://wpt.fyi/results/svg/animations/svgstring-animation-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgstring-animation-fallback-to-discrete.html`](https://wpt.fyi/results/svg/animations/svgstring-animation-fallback-to-discrete.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgtransform-animation-1.html`](https://wpt.fyi/results/svg/animations/svgtransform-animation-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgtransform-animation-discrete.html`](https://wpt.fyi/results/svg/animations/svgtransform-animation-discrete.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgtransformlist-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgtransformlist-animation-invalid-value-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgtransformlist-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgtransformlist-animation-invalid-value-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgtransformlist-animation-invalid-value-3.html`](https://wpt.fyi/results/svg/animations/svgtransformlist-animation-invalid-value-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/switching-animated-target-to-unknown-element.html`](https://wpt.fyi/results/svg/animations/switching-animated-target-to-unknown-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/syncbase-escaped-dots.html`](https://wpt.fyi/results/svg/animations/syncbase-escaped-dots.html) | Pass | 2 / 2 | CFS |  |  |
+| [`animations/syncbase-offset-overflow.html`](https://wpt.fyi/results/svg/animations/syncbase-offset-overflow.html) | Pass | 2 / 2 | CF |  |  |
+| [`animations/syncbase-remove-add-while-running.html`](https://wpt.fyi/results/svg/animations/syncbase-remove-add-while-running.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/syncbases-with-tangled-dependencies.html`](https://wpt.fyi/results/svg/animations/syncbases-with-tangled-dependencies.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/SVGTransformList.consolidate-01.html`](https://wpt.fyi/results/svg/coordinate-systems/SVGTransformList.consolidate-01.html) | Pass | 3 / 3 | CFS |  |  |
+| [`coordinate-systems/SVGTransformList.list-01.html`](https://wpt.fyi/results/svg/coordinate-systems/SVGTransformList.list-01.html) | Pass | 14 / 14 | CFS |  |  |
+| [`coordinate-systems/SVGTransformList.list-02.html`](https://wpt.fyi/results/svg/coordinate-systems/SVGTransformList.list-02.html) | Pass | 4 / 4 | CFS |  |  |
+| [`coordinate-systems/outer-svg-intrinsic-size-001.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-intrinsic-size-001.html) | Pass | 15 / 15 | CFS |  |  |
+| [`coordinate-systems/outer-svg-intrinsic-size-002.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-intrinsic-size-002.html) | Pass | 15 / 15 | CFS |  |  |
+| [`coordinate-systems/outer-svg-resize-001e.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-resize-001e.html) | Pass | 3 / 3 | CFS |  |  |
+| [`coordinate-systems/outer-svg-resize-001o.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-resize-001o.html) | Pass | 3 / 3 | CFS |  |  |
 | [`coordinate-systems/outer-svg-transform-attribute-computed-style.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-computed-style.html) | Pass | 13 / 13 | S |  |  |
-| [`coordinate-systems/outer-svg-transform-attribute-scrollable-overflow.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-scrollable-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/svgtransformlist-replaceitem.html`](https://wpt.fyi/results/svg/coordinate-systems/svgtransformlist-replaceitem.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/transform-translate-single-parameter.html`](https://wpt.fyi/results/svg/coordinate-systems/transform-translate-single-parameter.html) | Pass | 1 / 1 | C F S |  |  |
+| [`coordinate-systems/outer-svg-transform-attribute-scrollable-overflow.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-scrollable-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/svgtransformlist-replaceitem.html`](https://wpt.fyi/results/svg/coordinate-systems/svgtransformlist-replaceitem.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/transform-translate-single-parameter.html`](https://wpt.fyi/results/svg/coordinate-systems/transform-translate-single-parameter.html) | Pass | 1 / 1 | CFS |  |  |
 | [`embedded/attr-image-fetchpriority.optional.html`](https://wpt.fyi/results/svg/embedded/attr-image-fetchpriority.optional.html) | Fail | 0 / 2 | F | NOT IMPLEMENTED | `fetchPriority` of SVG `<image>`: not in SVG 2 (an open proposal, w3c/svgwg#925; optional test) |
-| [`embedded/image-crossorigin.sub.html`](https://wpt.fyi/results/svg/embedded/image-crossorigin.sub.html) | Pass | 4 / 4 | C F S |  |  |
+| [`embedded/image-crossorigin.sub.html`](https://wpt.fyi/results/svg/embedded/image-crossorigin.sub.html) | Pass | 4 / 4 | CFS |  |  |
 | [`embedded/image-referrerpolicy-reflection.html`](https://wpt.fyi/results/svg/embedded/image-referrerpolicy-reflection.html) | Pass | 12 / 12 | F |  |  |
-| [`embedded/image-referrerpolicy.html`](https://wpt.fyi/results/svg/embedded/image-referrerpolicy.html) | Pass | 4 / 4 | C F |  |  |
-| [`extensibility/foreignObject/containing-block.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/containing-block.html) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/display-contents-svg-text-append-data.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/display-contents-svg-text-append-data.html) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/getboundingclientrect.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/getboundingclientrect.html) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/properties.svg`](https://wpt.fyi/results/svg/extensibility/foreignObject/properties.svg) | Pass | 4 / 4 | C S |  |  |
-| [`extensibility/interfaces/foreignObject-graphics.svg`](https://wpt.fyi/results/svg/extensibility/interfaces/foreignObject-graphics.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`fonts/zero-font-size-adjust-no-glyphs-font.html`](https://wpt.fyi/results/svg/fonts/zero-font-size-adjust-no-glyphs-font.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fonts/zero-font-size-adjust-no-glyphs-zero-height-font.html`](https://wpt.fyi/results/svg/fonts/zero-font-size-adjust-no-glyphs-zero-height-font.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fonts/zero-font-size-adjust.html`](https://wpt.fyi/results/svg/fonts/zero-font-size-adjust.html) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/animations/cx-composition.html`](https://wpt.fyi/results/svg/geometry/animations/cx-composition.html) | Pass | 30 / 30 | C F S |  |  |
-| [`geometry/animations/cy-composition.html`](https://wpt.fyi/results/svg/geometry/animations/cy-composition.html) | Pass | 30 / 30 | C F S |  |  |
-| [`geometry/animations/r-composition.html`](https://wpt.fyi/results/svg/geometry/animations/r-composition.html) | Pass | 30 / 30 | C F S |  |  |
-| [`geometry/animations/rx-composition.html`](https://wpt.fyi/results/svg/geometry/animations/rx-composition.html) | Pass | 30 / 30 | C F S |  |  |
-| [`geometry/animations/ry-composition.html`](https://wpt.fyi/results/svg/geometry/animations/ry-composition.html) | Pass | 30 / 30 | C F S |  |  |
-| [`geometry/animations/x-composition.html`](https://wpt.fyi/results/svg/geometry/animations/x-composition.html) | Pass | 30 / 30 | C F S |  |  |
-| [`geometry/animations/y-composition.html`](https://wpt.fyi/results/svg/geometry/animations/y-composition.html) | Pass | 30 / 30 | C F S |  |  |
-| [`geometry/inheritance.svg`](https://wpt.fyi/results/svg/geometry/inheritance.svg) | Pass | 14 / 14 | C F S |  |  |
-| [`geometry/parsing/cx-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cx-attribute-invalid.svg) | Pass | 4 / 4 | C F S |  |  |
-| [`geometry/parsing/cx-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cx-attribute-valid.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`geometry/parsing/cx-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/cx-computed.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`geometry/parsing/cx-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cx-invalid.svg) | Pass | 3 / 3 | F S |  |  |
-| [`geometry/parsing/cx-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cx-valid.svg) | Pass | 5 / 5 | C F S |  |  |
-| [`geometry/parsing/cy-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cy-attribute-invalid.svg) | Pass | 4 / 4 | C F S |  |  |
-| [`geometry/parsing/cy-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cy-attribute-valid.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`geometry/parsing/cy-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/cy-computed.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`geometry/parsing/cy-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cy-invalid.svg) | Pass | 3 / 3 | F S |  |  |
-| [`geometry/parsing/cy-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cy-valid.svg) | Pass | 5 / 5 | C F S |  |  |
-| [`geometry/parsing/ellipse-rx-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ellipse-rx-attribute-invalid.svg) | Pass | 6 / 6 | F S |  |  |
-| [`geometry/parsing/ellipse-rx-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ellipse-rx-attribute-valid.svg) | Pass | 5 / 5 | F S |  |  |
-| [`geometry/parsing/ellipse-ry-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ellipse-ry-attribute-invalid.svg) | Pass | 6 / 6 | F S |  |  |
-| [`geometry/parsing/ellipse-ry-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ellipse-ry-attribute-valid.svg) | Pass | 5 / 5 | F S |  |  |
+| [`embedded/image-referrerpolicy.html`](https://wpt.fyi/results/svg/embedded/image-referrerpolicy.html) | Pass | 4 / 4 | CF |  |  |
+| [`extensibility/foreignObject/containing-block.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/containing-block.html) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/display-contents-svg-text-append-data.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/display-contents-svg-text-append-data.html) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/getboundingclientrect.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/getboundingclientrect.html) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/properties.svg`](https://wpt.fyi/results/svg/extensibility/foreignObject/properties.svg) | Pass | 4 / 4 | CS |  |  |
+| [`extensibility/interfaces/foreignObject-graphics.svg`](https://wpt.fyi/results/svg/extensibility/interfaces/foreignObject-graphics.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`fonts/zero-font-size-adjust-no-glyphs-font.html`](https://wpt.fyi/results/svg/fonts/zero-font-size-adjust-no-glyphs-font.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fonts/zero-font-size-adjust-no-glyphs-zero-height-font.html`](https://wpt.fyi/results/svg/fonts/zero-font-size-adjust-no-glyphs-zero-height-font.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fonts/zero-font-size-adjust.html`](https://wpt.fyi/results/svg/fonts/zero-font-size-adjust.html) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/animations/cx-composition.html`](https://wpt.fyi/results/svg/geometry/animations/cx-composition.html) | Pass | 30 / 30 | CFS |  |  |
+| [`geometry/animations/cy-composition.html`](https://wpt.fyi/results/svg/geometry/animations/cy-composition.html) | Pass | 30 / 30 | CFS |  |  |
+| [`geometry/animations/r-composition.html`](https://wpt.fyi/results/svg/geometry/animations/r-composition.html) | Pass | 30 / 30 | CFS |  |  |
+| [`geometry/animations/rx-composition.html`](https://wpt.fyi/results/svg/geometry/animations/rx-composition.html) | Pass | 30 / 30 | CFS |  |  |
+| [`geometry/animations/ry-composition.html`](https://wpt.fyi/results/svg/geometry/animations/ry-composition.html) | Pass | 30 / 30 | CFS |  |  |
+| [`geometry/animations/x-composition.html`](https://wpt.fyi/results/svg/geometry/animations/x-composition.html) | Pass | 30 / 30 | CFS |  |  |
+| [`geometry/animations/y-composition.html`](https://wpt.fyi/results/svg/geometry/animations/y-composition.html) | Pass | 30 / 30 | CFS |  |  |
+| [`geometry/inheritance.svg`](https://wpt.fyi/results/svg/geometry/inheritance.svg) | Pass | 14 / 14 | CFS |  |  |
+| [`geometry/parsing/cx-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cx-attribute-invalid.svg) | Pass | 4 / 4 | CFS |  |  |
+| [`geometry/parsing/cx-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cx-attribute-valid.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`geometry/parsing/cx-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/cx-computed.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`geometry/parsing/cx-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cx-invalid.svg) | Pass | 3 / 3 | FS |  |  |
+| [`geometry/parsing/cx-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cx-valid.svg) | Pass | 5 / 5 | CFS |  |  |
+| [`geometry/parsing/cy-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cy-attribute-invalid.svg) | Pass | 4 / 4 | CFS |  |  |
+| [`geometry/parsing/cy-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cy-attribute-valid.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`geometry/parsing/cy-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/cy-computed.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`geometry/parsing/cy-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cy-invalid.svg) | Pass | 3 / 3 | FS |  |  |
+| [`geometry/parsing/cy-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/cy-valid.svg) | Pass | 5 / 5 | CFS |  |  |
+| [`geometry/parsing/ellipse-rx-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ellipse-rx-attribute-invalid.svg) | Pass | 6 / 6 | FS |  |  |
+| [`geometry/parsing/ellipse-rx-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ellipse-rx-attribute-valid.svg) | Pass | 5 / 5 | FS |  |  |
+| [`geometry/parsing/ellipse-ry-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ellipse-ry-attribute-invalid.svg) | Pass | 6 / 6 | FS |  |  |
+| [`geometry/parsing/ellipse-ry-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ellipse-ry-attribute-valid.svg) | Pass | 5 / 5 | FS |  |  |
 | [`geometry/parsing/height-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/height-attribute-invalid.svg) | Pass | 7 / 7 | S |  |  |
-| [`geometry/parsing/height-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/height-attribute-valid.svg) | Pass | 4 / 4 | C S |  |  |
-| [`geometry/parsing/height-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/height-computed.svg) | Pass | 34 / 34 | C S |  |  |
-| [`geometry/parsing/negative-presentation-attribute-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/negative-presentation-attribute-computed.svg) | Pass | 4 / 4 | F S |  |  |
-| [`geometry/parsing/r-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/r-attribute-invalid.svg) | Pass | 6 / 6 | F S |  |  |
-| [`geometry/parsing/r-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/r-attribute-valid.svg) | Pass | 4 / 4 | C F S |  |  |
-| [`geometry/parsing/r-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/r-computed.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`geometry/parsing/r-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/r-invalid.svg) | Pass | 5 / 5 | F S |  |  |
-| [`geometry/parsing/r-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/r-valid.svg) | Pass | 5 / 5 | C F S |  |  |
-| [`geometry/parsing/rx-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/rx-attribute-invalid.svg) | Pass | 6 / 6 | F S |  |  |
-| [`geometry/parsing/rx-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/rx-attribute-valid.svg) | Pass | 5 / 5 | F S |  |  |
-| [`geometry/parsing/rx-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/rx-computed.svg) | Pass | 7 / 7 | C F S |  |  |
-| [`geometry/parsing/rx-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/rx-invalid.svg) | Pass | 4 / 4 | F S |  |  |
-| [`geometry/parsing/rx-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/rx-valid.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`geometry/parsing/ry-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ry-attribute-invalid.svg) | Pass | 6 / 6 | F S |  |  |
-| [`geometry/parsing/ry-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ry-attribute-valid.svg) | Pass | 5 / 5 | F S |  |  |
-| [`geometry/parsing/ry-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/ry-computed.svg) | Pass | 7 / 7 | C F S |  |  |
-| [`geometry/parsing/ry-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ry-invalid.svg) | Pass | 4 / 4 | F S |  |  |
-| [`geometry/parsing/ry-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ry-valid.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`geometry/parsing/sizing-properties-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/sizing-properties-computed.svg) | Pass | 14 / 14 | C S |  |  |
+| [`geometry/parsing/height-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/height-attribute-valid.svg) | Pass | 4 / 4 | CS |  |  |
+| [`geometry/parsing/height-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/height-computed.svg) | Pass | 34 / 34 | CS |  |  |
+| [`geometry/parsing/negative-presentation-attribute-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/negative-presentation-attribute-computed.svg) | Pass | 4 / 4 | FS |  |  |
+| [`geometry/parsing/r-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/r-attribute-invalid.svg) | Pass | 6 / 6 | FS |  |  |
+| [`geometry/parsing/r-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/r-attribute-valid.svg) | Pass | 4 / 4 | CFS |  |  |
+| [`geometry/parsing/r-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/r-computed.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`geometry/parsing/r-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/r-invalid.svg) | Pass | 5 / 5 | FS |  |  |
+| [`geometry/parsing/r-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/r-valid.svg) | Pass | 5 / 5 | CFS |  |  |
+| [`geometry/parsing/rx-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/rx-attribute-invalid.svg) | Pass | 6 / 6 | FS |  |  |
+| [`geometry/parsing/rx-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/rx-attribute-valid.svg) | Pass | 5 / 5 | FS |  |  |
+| [`geometry/parsing/rx-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/rx-computed.svg) | Pass | 7 / 7 | CFS |  |  |
+| [`geometry/parsing/rx-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/rx-invalid.svg) | Pass | 4 / 4 | FS |  |  |
+| [`geometry/parsing/rx-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/rx-valid.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`geometry/parsing/ry-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ry-attribute-invalid.svg) | Pass | 6 / 6 | FS |  |  |
+| [`geometry/parsing/ry-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ry-attribute-valid.svg) | Pass | 5 / 5 | FS |  |  |
+| [`geometry/parsing/ry-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/ry-computed.svg) | Pass | 7 / 7 | CFS |  |  |
+| [`geometry/parsing/ry-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ry-invalid.svg) | Pass | 4 / 4 | FS |  |  |
+| [`geometry/parsing/ry-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/ry-valid.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`geometry/parsing/sizing-properties-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/sizing-properties-computed.svg) | Pass | 14 / 14 | CS |  |  |
 | [`geometry/parsing/width-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/width-attribute-invalid.svg) | Pass | 7 / 7 | S |  |  |
-| [`geometry/parsing/width-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/width-attribute-valid.svg) | Pass | 4 / 4 | C S |  |  |
-| [`geometry/parsing/width-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/width-computed.svg) | Pass | 34 / 34 | C S |  |  |
-| [`geometry/parsing/x-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/x-attribute-invalid.svg) | Pass | 4 / 4 | C F S |  |  |
-| [`geometry/parsing/x-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/x-attribute-valid.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`geometry/parsing/x-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/x-computed.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`geometry/parsing/x-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/x-invalid.svg) | Pass | 3 / 3 | F S |  |  |
-| [`geometry/parsing/x-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/x-valid.svg) | Pass | 5 / 5 | C F S |  |  |
-| [`geometry/parsing/y-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/y-attribute-invalid.svg) | Pass | 4 / 4 | C F S |  |  |
-| [`geometry/parsing/y-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/y-attribute-valid.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`geometry/parsing/y-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/y-computed.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`geometry/parsing/y-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/y-invalid.svg) | Pass | 3 / 3 | F S |  |  |
-| [`geometry/parsing/y-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/y-valid.svg) | Pass | 5 / 5 | C F S |  |  |
-| [`geometry/svg-baseval-in-display-none.html`](https://wpt.fyi/results/svg/geometry/svg-baseval-in-display-none.html) | Pass | 3 / 3 | C F S |  |  |
-| [`geometry/svg-geometry-apis-in-non-rendered-elements.html`](https://wpt.fyi/results/svg/geometry/svg-geometry-apis-in-non-rendered-elements.html) | Pass | 36 / 36 | C F S |  |  |
-| [`geometry/svg-get-bounding-client-rect-in-non-rendered-elements.html`](https://wpt.fyi/results/svg/geometry/svg-get-bounding-client-rect-in-non-rendered-elements.html) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/svg-image-intrinsic-size-with-cssstyle-auto-dynamic-image-change.html`](https://wpt.fyi/results/svg/geometry/svg-image-intrinsic-size-with-cssstyle-auto-dynamic-image-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/svg-image-intrinsic-size-with-cssstyle-auto.html`](https://wpt.fyi/results/svg/geometry/svg-image-intrinsic-size-with-cssstyle-auto.html) | Pass | 32 / 32 | C F S |  |  |
-| [`geometry/svg-length-convert-to-percentage-precision.html`](https://wpt.fyi/results/svg/geometry/svg-length-convert-to-percentage-precision.html) | Pass | 4 / 4 | C F S |  |  |
+| [`geometry/parsing/width-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/width-attribute-valid.svg) | Pass | 4 / 4 | CS |  |  |
+| [`geometry/parsing/width-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/width-computed.svg) | Pass | 34 / 34 | CS |  |  |
+| [`geometry/parsing/x-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/x-attribute-invalid.svg) | Pass | 4 / 4 | CFS |  |  |
+| [`geometry/parsing/x-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/x-attribute-valid.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`geometry/parsing/x-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/x-computed.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`geometry/parsing/x-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/x-invalid.svg) | Pass | 3 / 3 | FS |  |  |
+| [`geometry/parsing/x-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/x-valid.svg) | Pass | 5 / 5 | CFS |  |  |
+| [`geometry/parsing/y-attribute-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/y-attribute-invalid.svg) | Pass | 4 / 4 | CFS |  |  |
+| [`geometry/parsing/y-attribute-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/y-attribute-valid.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`geometry/parsing/y-computed.svg`](https://wpt.fyi/results/svg/geometry/parsing/y-computed.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`geometry/parsing/y-invalid.svg`](https://wpt.fyi/results/svg/geometry/parsing/y-invalid.svg) | Pass | 3 / 3 | FS |  |  |
+| [`geometry/parsing/y-valid.svg`](https://wpt.fyi/results/svg/geometry/parsing/y-valid.svg) | Pass | 5 / 5 | CFS |  |  |
+| [`geometry/svg-baseval-in-display-none.html`](https://wpt.fyi/results/svg/geometry/svg-baseval-in-display-none.html) | Pass | 3 / 3 | CFS |  |  |
+| [`geometry/svg-geometry-apis-in-non-rendered-elements.html`](https://wpt.fyi/results/svg/geometry/svg-geometry-apis-in-non-rendered-elements.html) | Pass | 36 / 36 | CFS |  |  |
+| [`geometry/svg-get-bounding-client-rect-in-non-rendered-elements.html`](https://wpt.fyi/results/svg/geometry/svg-get-bounding-client-rect-in-non-rendered-elements.html) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/svg-image-intrinsic-size-with-cssstyle-auto-dynamic-image-change.html`](https://wpt.fyi/results/svg/geometry/svg-image-intrinsic-size-with-cssstyle-auto-dynamic-image-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/svg-image-intrinsic-size-with-cssstyle-auto.html`](https://wpt.fyi/results/svg/geometry/svg-image-intrinsic-size-with-cssstyle-auto.html) | Pass | 32 / 32 | CFS |  |  |
+| [`geometry/svg-length-convert-to-percentage-precision.html`](https://wpt.fyi/results/svg/geometry/svg-length-convert-to-percentage-precision.html) | Pass | 4 / 4 | CFS |  |  |
 | [`historical.html`](https://wpt.fyi/results/svg/historical.html) | Pass | 68 / 68 | F |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/svg/idlharness.window.js) | Fail | 1,678 / 1,685 | none | NOT IMPLEMENTED | the `ShadowAnimation` interface of SVG 2 (https://svgwg.org/svg2-draft/struct.html#InterfaceShadowAnimation), the read-only mirrors of the animations of the referenced elements on their element instances: the `use` elements have no shadow tree of element instances (the referenced content is rendered in place), so the 7 subtests of the interface fail (no browser implements it) |
-| [`interact/focus-inside-hidden-svg-containers-01.html`](https://wpt.fyi/results/svg/interact/focus-inside-hidden-svg-containers-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interact/focus-inside-hidden-svg-containers-02.html`](https://wpt.fyi/results/svg/interact/focus-inside-hidden-svg-containers-02.html) | Pass | 1 / 1 | C F |  |  |
-| [`interact/focus-inside-hidden-svg-containers-03.html`](https://wpt.fyi/results/svg/interact/focus-inside-hidden-svg-containers-03.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interact/focus-inside-hidden-svg-containers-04.html`](https://wpt.fyi/results/svg/interact/focus-inside-hidden-svg-containers-04.html) | Pass | 13 / 13 | C F |  |  |
-| [`interact/image-load-error-events.html`](https://wpt.fyi/results/svg/interact/image-load-error-events.html) | Pass | 5 / 5 | C F S |  |  |
-| [`interact/inheritance.svg`](https://wpt.fyi/results/svg/interact/inheritance.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`interact/parsing/pointer-events-computed.svg`](https://wpt.fyi/results/svg/interact/parsing/pointer-events-computed.svg) | Pass | 11 / 11 | C S |  |  |
-| [`interact/parsing/pointer-events-invalid.svg`](https://wpt.fyi/results/svg/interact/parsing/pointer-events-invalid.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`interact/parsing/pointer-events-valid.svg`](https://wpt.fyi/results/svg/interact/parsing/pointer-events-valid.svg) | Pass | 11 / 11 | C S |  |  |
-| [`interact/script-common.html`](https://wpt.fyi/results/svg/interact/script-common.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interact/script-content.svg`](https://wpt.fyi/results/svg/interact/script-content.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`interact/script-load-error-events.html`](https://wpt.fyi/results/svg/interact/script-load-error-events.html) | Pass | 5 / 5 | C F S |  |  |
-| [`interact/scripted/async-01.svg`](https://wpt.fyi/results/svg/interact/scripted/async-01.svg) | Pass | 1 / 1 | C F |  |  |
-| [`interact/scripted/async-02.html`](https://wpt.fyi/results/svg/interact/scripted/async-02.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interact/scripted/async-03.html`](https://wpt.fyi/results/svg/interact/scripted/async-03.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interact/scripted/async-04.html`](https://wpt.fyi/results/svg/interact/scripted/async-04.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interact/scripted/composed.window.svg`](https://wpt.fyi/results/svg/interact/scripted/composed.window.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`interact/focus-inside-hidden-svg-containers-01.html`](https://wpt.fyi/results/svg/interact/focus-inside-hidden-svg-containers-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interact/focus-inside-hidden-svg-containers-02.html`](https://wpt.fyi/results/svg/interact/focus-inside-hidden-svg-containers-02.html) | Pass | 1 / 1 | CF |  |  |
+| [`interact/focus-inside-hidden-svg-containers-03.html`](https://wpt.fyi/results/svg/interact/focus-inside-hidden-svg-containers-03.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interact/focus-inside-hidden-svg-containers-04.html`](https://wpt.fyi/results/svg/interact/focus-inside-hidden-svg-containers-04.html) | Pass | 13 / 13 | CF |  |  |
+| [`interact/image-load-error-events.html`](https://wpt.fyi/results/svg/interact/image-load-error-events.html) | Pass | 5 / 5 | CFS |  |  |
+| [`interact/inheritance.svg`](https://wpt.fyi/results/svg/interact/inheritance.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`interact/parsing/pointer-events-computed.svg`](https://wpt.fyi/results/svg/interact/parsing/pointer-events-computed.svg) | Pass | 11 / 11 | CS |  |  |
+| [`interact/parsing/pointer-events-invalid.svg`](https://wpt.fyi/results/svg/interact/parsing/pointer-events-invalid.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`interact/parsing/pointer-events-valid.svg`](https://wpt.fyi/results/svg/interact/parsing/pointer-events-valid.svg) | Pass | 11 / 11 | CS |  |  |
+| [`interact/script-common.html`](https://wpt.fyi/results/svg/interact/script-common.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interact/script-content.svg`](https://wpt.fyi/results/svg/interact/script-content.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`interact/script-load-error-events.html`](https://wpt.fyi/results/svg/interact/script-load-error-events.html) | Pass | 5 / 5 | CFS |  |  |
+| [`interact/scripted/async-01.svg`](https://wpt.fyi/results/svg/interact/scripted/async-01.svg) | Pass | 1 / 1 | CF |  |  |
+| [`interact/scripted/async-02.html`](https://wpt.fyi/results/svg/interact/scripted/async-02.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interact/scripted/async-03.html`](https://wpt.fyi/results/svg/interact/scripted/async-03.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interact/scripted/async-04.html`](https://wpt.fyi/results/svg/interact/scripted/async-04.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interact/scripted/composed.window.svg`](https://wpt.fyi/results/svg/interact/scripted/composed.window.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`interact/scripted/defer-01.svg`](https://wpt.fyi/results/svg/interact/scripted/defer-01.svg) | Pass | 1 / 1 | F |  |  |
-| [`interact/scripted/defer-02.html`](https://wpt.fyi/results/svg/interact/scripted/defer-02.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interact/scripted/ellipse-hittest.html`](https://wpt.fyi/results/svg/interact/scripted/ellipse-hittest.html) | Pass | 24 / 24 | C S |  |  |
+| [`interact/scripted/defer-02.html`](https://wpt.fyi/results/svg/interact/scripted/defer-02.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interact/scripted/ellipse-hittest.html`](https://wpt.fyi/results/svg/interact/scripted/ellipse-hittest.html) | Pass | 24 / 24 | CS |  |  |
 | [`interact/scripted/embedded-document-root-focus.html`](https://wpt.fyi/results/svg/interact/scripted/embedded-document-root-focus.html) | Fail | 2 / 4 | C | NOT IMPLEMENTED | 2 of 4 subtests: the root `svg` element of an SVG document (in an `iframe` and in an `object`) is not focusable: without `tabindex`, only the SVG `a` elements with a link are focusable areas (`Focus.IsFocusableByDefault`), so `focus()` on the document element does not focus it, and no `focus` event is fired (https://w3c.github.io/svgwg/svg2-draft/interact.html#Focus) |
-| [`interact/scripted/focus-events.svg`](https://wpt.fyi/results/svg/interact/scripted/focus-events.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`interact/scripted/focus-tabindex-default-value.svg`](https://wpt.fyi/results/svg/interact/scripted/focus-tabindex-default-value.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`interact/scripted/focus-tabindex-invalid-value.svg`](https://wpt.fyi/results/svg/interact/scripted/focus-tabindex-invalid-value.svg) | Pass | 48 / 48 | C F S |  |  |
+| [`interact/scripted/focus-events.svg`](https://wpt.fyi/results/svg/interact/scripted/focus-events.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`interact/scripted/focus-tabindex-default-value.svg`](https://wpt.fyi/results/svg/interact/scripted/focus-tabindex-default-value.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`interact/scripted/focus-tabindex-invalid-value.svg`](https://wpt.fyi/results/svg/interact/scripted/focus-tabindex-invalid-value.svg) | Pass | 48 / 48 | CFS |  |  |
 | [`interact/scripted/module-01.svg`](https://wpt.fyi/results/svg/interact/scripted/module-01.svg) | Pass | 1 / 1 | F |  |  |
-| [`interact/scripted/module-02.html`](https://wpt.fyi/results/svg/interact/scripted/module-02.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interact/scripted/non-scaling-stroke-ancestor-transform-change-hittest.html`](https://wpt.fyi/results/svg/interact/scripted/non-scaling-stroke-ancestor-transform-change-hittest.html) | Pass | 4 / 4 | C F |  |  |
-| [`interact/scripted/non-scaling-stroke-transform-change-hittest.html`](https://wpt.fyi/results/svg/interact/scripted/non-scaling-stroke-transform-change-hittest.html) | Pass | 2 / 2 | C F |  |  |
-| [`interact/scripted/pointer-events-fill-stroke-hittest.html`](https://wpt.fyi/results/svg/interact/scripted/pointer-events-fill-stroke-hittest.html) | Pass | 8,910 / 8,910 | C F S |  |  |
-| [`interact/scripted/pointer-events-getBoundingClientRect.html`](https://wpt.fyi/results/svg/interact/scripted/pointer-events-getBoundingClientRect.html) | Pass | 72 / 72 | C F S |  |  |
-| [`interact/scripted/rect-hittest-001.html`](https://wpt.fyi/results/svg/interact/scripted/rect-hittest-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`interact/scripted/rect-hittest-002.html`](https://wpt.fyi/results/svg/interact/scripted/rect-hittest-002.html) | Pass | 53 / 53 | C S |  |  |
+| [`interact/scripted/module-02.html`](https://wpt.fyi/results/svg/interact/scripted/module-02.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interact/scripted/non-scaling-stroke-ancestor-transform-change-hittest.html`](https://wpt.fyi/results/svg/interact/scripted/non-scaling-stroke-ancestor-transform-change-hittest.html) | Pass | 4 / 4 | CF |  |  |
+| [`interact/scripted/non-scaling-stroke-transform-change-hittest.html`](https://wpt.fyi/results/svg/interact/scripted/non-scaling-stroke-transform-change-hittest.html) | Pass | 2 / 2 | CF |  |  |
+| [`interact/scripted/pointer-events-fill-stroke-hittest.html`](https://wpt.fyi/results/svg/interact/scripted/pointer-events-fill-stroke-hittest.html) | Pass | 8,910 / 8,910 | CFS |  |  |
+| [`interact/scripted/pointer-events-getBoundingClientRect.html`](https://wpt.fyi/results/svg/interact/scripted/pointer-events-getBoundingClientRect.html) | Pass | 72 / 72 | CFS |  |  |
+| [`interact/scripted/rect-hittest-001.html`](https://wpt.fyi/results/svg/interact/scripted/rect-hittest-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`interact/scripted/rect-hittest-002.html`](https://wpt.fyi/results/svg/interact/scripted/rect-hittest-002.html) | Pass | 53 / 53 | CS |  |  |
 | [`interact/scripted/script-crossorigin-reflection.html`](https://wpt.fyi/results/svg/interact/scripted/script-crossorigin-reflection.html) | Pass | 8 / 8 | F |  |  |
-| [`interact/scripted/script-crossorigin.html`](https://wpt.fyi/results/svg/interact/scripted/script-crossorigin.html) | Pass | 3 / 3 | F S |  |  |
+| [`interact/scripted/script-crossorigin.html`](https://wpt.fyi/results/svg/interact/scripted/script-crossorigin.html) | Pass | 3 / 3 | FS |  |  |
 | [`interact/scripted/script-referrerpolicy-idl.html`](https://wpt.fyi/results/svg/interact/scripted/script-referrerpolicy-idl.html) | Pass | 1 / 1 | F |  |  |
 | [`interact/scripted/script-referrerpolicy.html`](https://wpt.fyi/results/svg/interact/scripted/script-referrerpolicy.html) | Pass | 3 / 3 | F |  |  |
-| [`interact/scripted/svg-pointer-events-bbox.html`](https://wpt.fyi/results/svg/interact/scripted/svg-pointer-events-bbox.html) | Pass | 31 / 31 | C S |  |  |
-| [`interact/scripted/svg-root-border-radius.html`](https://wpt.fyi/results/svg/interact/scripted/svg-root-border-radius.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interact/scripted/svg-small-big-path.html`](https://wpt.fyi/results/svg/interact/scripted/svg-small-big-path.html) | Pass | 5 / 5 | C F S |  |  |
+| [`interact/scripted/svg-pointer-events-bbox.html`](https://wpt.fyi/results/svg/interact/scripted/svg-pointer-events-bbox.html) | Pass | 31 / 31 | CS |  |  |
+| [`interact/scripted/svg-root-border-radius.html`](https://wpt.fyi/results/svg/interact/scripted/svg-root-border-radius.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interact/scripted/svg-small-big-path.html`](https://wpt.fyi/results/svg/interact/scripted/svg-small-big-path.html) | Pass | 5 / 5 | CFS |  |  |
 | [`interact/scripted/tabindex-focus-flag.svg`](https://wpt.fyi/results/svg/interact/scripted/tabindex-focus-flag.svg) | Fail | 36 / 39 | none | TEST BUG | `audio[controls]`, `video[controls]` and `canvas[tabindex]` are children of an SVG `g` element: SVG 2 does not render HTML elements outside of a `foreignObject` (https://svgwg.org/svg2-draft/render.html#Rendered-vs-NonRendered), and an element is a focusable area only when it is being rendered, delegates its rendering to its children or is relevant canvas fallback content (HTML §6.6.2 Data model), so they are not focusable; the test expects them focusable (the `iframe` passes because focusing it focuses its document) |
-| [`interact/scripted/text-hittest-001.html`](https://wpt.fyi/results/svg/interact/scripted/text-hittest-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interact/scripted/text-hittest-002.html`](https://wpt.fyi/results/svg/interact/scripted/text-hittest-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`interact/scripted/text-hittest-003.html`](https://wpt.fyi/results/svg/interact/scripted/text-hittest-003.html) | Pass | 1 / 1 | C F |  |  |
-| [`interact/scripted/transformed-group-hittest.html`](https://wpt.fyi/results/svg/interact/scripted/transformed-group-hittest.html) | Pass | 21 / 21 | C F S |  |  |
-| [`linking/scripted/a-download-click.svg`](https://wpt.fyi/results/svg/linking/scripted/a-download-click.svg) | Pass | 1 / 1 | C F |  |  |
-| [`linking/scripted/a-hyperlinkutils-getter-setter.html`](https://wpt.fyi/results/svg/linking/scripted/a-hyperlinkutils-getter-setter.html) | Pass | 45 / 45 | C S |  |  |
-| [`linking/scripted/a-hyperlinkutils-getter.html`](https://wpt.fyi/results/svg/linking/scripted/a-hyperlinkutils-getter.html) | Pass | 30 / 30 | C F S |  |  |
+| [`interact/scripted/text-hittest-001.html`](https://wpt.fyi/results/svg/interact/scripted/text-hittest-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interact/scripted/text-hittest-002.html`](https://wpt.fyi/results/svg/interact/scripted/text-hittest-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`interact/scripted/text-hittest-003.html`](https://wpt.fyi/results/svg/interact/scripted/text-hittest-003.html) | Pass | 1 / 1 | CF |  |  |
+| [`interact/scripted/transformed-group-hittest.html`](https://wpt.fyi/results/svg/interact/scripted/transformed-group-hittest.html) | Pass | 21 / 21 | CFS |  |  |
+| [`linking/scripted/a-download-click.svg`](https://wpt.fyi/results/svg/linking/scripted/a-download-click.svg) | Pass | 1 / 1 | CF |  |  |
+| [`linking/scripted/a-hyperlinkutils-getter-setter.html`](https://wpt.fyi/results/svg/linking/scripted/a-hyperlinkutils-getter-setter.html) | Pass | 45 / 45 | CS |  |  |
+| [`linking/scripted/a-hyperlinkutils-getter.html`](https://wpt.fyi/results/svg/linking/scripted/a-hyperlinkutils-getter.html) | Pass | 30 / 30 | CFS |  |  |
 | [`linking/scripted/a-hyperlinkutils-setter-href-xlink-href.html`](https://wpt.fyi/results/svg/linking/scripted/a-hyperlinkutils-setter-href-xlink-href.html) | Pass | 18 / 18 | C |  |  |
-| [`linking/scripted/a-referrerpolicy-navigation.html`](https://wpt.fyi/results/svg/linking/scripted/a-referrerpolicy-navigation.html) | Pass | 5 / 5 | C F S |  |  |
-| [`linking/scripted/a-referrerpolicy-reflection.html`](https://wpt.fyi/results/svg/linking/scripted/a-referrerpolicy-reflection.html) | Pass | 11 / 11 | C F S |  |  |
-| [`linking/scripted/a.hreflang-getter-01.svg`](https://wpt.fyi/results/svg/linking/scripted/a.hreflang-getter-01.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`linking/scripted/a.hreflang-setter-01.svg`](https://wpt.fyi/results/svg/linking/scripted/a.hreflang-setter-01.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/scripted/a.hyperlink-getter-01.svg`](https://wpt.fyi/results/svg/linking/scripted/a.hyperlink-getter-01.svg) | Pass | 3 / 3 | C F S |  |  |
+| [`linking/scripted/a-referrerpolicy-navigation.html`](https://wpt.fyi/results/svg/linking/scripted/a-referrerpolicy-navigation.html) | Pass | 5 / 5 | CFS |  |  |
+| [`linking/scripted/a-referrerpolicy-reflection.html`](https://wpt.fyi/results/svg/linking/scripted/a-referrerpolicy-reflection.html) | Pass | 11 / 11 | CFS |  |  |
+| [`linking/scripted/a.hreflang-getter-01.svg`](https://wpt.fyi/results/svg/linking/scripted/a.hreflang-getter-01.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`linking/scripted/a.hreflang-setter-01.svg`](https://wpt.fyi/results/svg/linking/scripted/a.hreflang-setter-01.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/scripted/a.hyperlink-getter-01.svg`](https://wpt.fyi/results/svg/linking/scripted/a.hyperlink-getter-01.svg) | Pass | 3 / 3 | CFS |  |  |
 | [`linking/scripted/a.ping-functionality.html`](https://wpt.fyi/results/svg/linking/scripted/a.ping-functionality.html) | Pass | 3 / 3 | C |  |  |
-| [`linking/scripted/a.referrer-invalid-value.html`](https://wpt.fyi/results/svg/linking/scripted/a.referrer-invalid-value.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/scripted/a.rel-getter-01.svg`](https://wpt.fyi/results/svg/linking/scripted/a.rel-getter-01.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`linking/scripted/a.rel-noopener-policy.html`](https://wpt.fyi/results/svg/linking/scripted/a.rel-noopener-policy.html) | Pass | 8 / 8 | C F S |  |  |
-| [`linking/scripted/a.rel-noreferrer-policy.html`](https://wpt.fyi/results/svg/linking/scripted/a.rel-noreferrer-policy.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/scripted/a.rel-setter-01.svg`](https://wpt.fyi/results/svg/linking/scripted/a.rel-setter-01.svg) | Pass | 2 / 2 | C F S |  |  |
+| [`linking/scripted/a.referrer-invalid-value.html`](https://wpt.fyi/results/svg/linking/scripted/a.referrer-invalid-value.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/scripted/a.rel-getter-01.svg`](https://wpt.fyi/results/svg/linking/scripted/a.rel-getter-01.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`linking/scripted/a.rel-noopener-policy.html`](https://wpt.fyi/results/svg/linking/scripted/a.rel-noopener-policy.html) | Pass | 8 / 8 | CFS |  |  |
+| [`linking/scripted/a.rel-noreferrer-policy.html`](https://wpt.fyi/results/svg/linking/scripted/a.rel-noreferrer-policy.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/scripted/a.rel-setter-01.svg`](https://wpt.fyi/results/svg/linking/scripted/a.rel-setter-01.svg) | Pass | 2 / 2 | CFS |  |  |
 | [`linking/scripted/a.target-dynamic-update.html`](https://wpt.fyi/results/svg/linking/scripted/a.target-dynamic-update.html) | Pass | 4 / 4 | C |  |  |
-| [`linking/scripted/a.type-getter-01.svg`](https://wpt.fyi/results/svg/linking/scripted/a.type-getter-01.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`linking/scripted/a.type-getter-02.svg`](https://wpt.fyi/results/svg/linking/scripted/a.type-getter-02.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`linking/scripted/a.type-setter-01.svg`](https://wpt.fyi/results/svg/linking/scripted/a.type-setter-01.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`linking/scripted/a.type-getter-01.svg`](https://wpt.fyi/results/svg/linking/scripted/a.type-getter-01.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`linking/scripted/a.type-getter-02.svg`](https://wpt.fyi/results/svg/linking/scripted/a.type-getter-02.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`linking/scripted/a.type-setter-01.svg`](https://wpt.fyi/results/svg/linking/scripted/a.type-setter-01.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`linking/scripted/href-animate-element.html`](https://wpt.fyi/results/svg/linking/scripted/href-animate-element.html) | Pass | 4 / 4 | F |  |  |
 | [`linking/scripted/href-mpath-element.html`](https://wpt.fyi/results/svg/linking/scripted/href-mpath-element.html) | Pass | 3 / 3 | F |  |  |
-| [`linking/scripted/href-script-element-markup.html`](https://wpt.fyi/results/svg/linking/scripted/href-script-element-markup.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/scripted/href-script-element.html`](https://wpt.fyi/results/svg/linking/scripted/href-script-element.html) | Pass | 3 / 3 | C F S |  |  |
-| [`linking/scripted/rellist-feature-detection.svg`](https://wpt.fyi/results/svg/linking/scripted/rellist-feature-detection.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/scripted/xlink-href-compat.html`](https://wpt.fyi/results/svg/linking/scripted/xlink-href-compat.html) | Pass | 12 / 12 | C F |  |  |
-| [`painting/animations/stroke-dasharray-composition.html`](https://wpt.fyi/results/svg/painting/animations/stroke-dasharray-composition.html) | Pass | 136 / 136 | C F S |  |  |
-| [`painting/animations/stroke-dashoffset-composition.html`](https://wpt.fyi/results/svg/painting/animations/stroke-dashoffset-composition.html) | Pass | 30 / 30 | C F S |  |  |
-| [`painting/animations/stroke-width-composition.html`](https://wpt.fyi/results/svg/painting/animations/stroke-width-composition.html) | Pass | 30 / 30 | C F S |  |  |
-| [`painting/color-interpolation-animation.html`](https://wpt.fyi/results/svg/painting/color-interpolation-animation.html) | Pass | 42 / 42 | C F S |  |  |
-| [`painting/fill-rule-no-interpolation.html`](https://wpt.fyi/results/svg/painting/fill-rule-no-interpolation.html) | Pass | 42 / 42 | C F S |  |  |
-| [`painting/inheritance.svg`](https://wpt.fyi/results/svg/painting/inheritance.svg) | Pass | 38 / 38 | F S |  |  |
-| [`painting/paint-stroke.html`](https://wpt.fyi/results/svg/painting/paint-stroke.html) | Pass | 8 / 8 | C F |  |  |
-| [`painting/parsing/color-interpolation-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/color-interpolation-computed.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`painting/parsing/color-interpolation-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/color-interpolation-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/color-interpolation-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/color-interpolation-valid.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`painting/parsing/fill-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-computed.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`painting/parsing/fill-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-invalid.svg) | Pass | 5 / 5 | C F S |  |  |
-| [`painting/parsing/fill-opacity-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-opacity-computed.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`painting/parsing/fill-opacity-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-opacity-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/fill-opacity-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-opacity-valid.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`painting/parsing/fill-rule-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-rule-computed.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/fill-rule-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-rule-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/fill-rule-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-rule-valid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/fill-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-valid.svg) | Pass | 7 / 7 | C F |  |  |
-| [`painting/parsing/image-rendering-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/image-rendering-computed.svg) | Pass | 3 / 3 | F S |  |  |
-| [`painting/parsing/image-rendering-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/image-rendering-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/image-rendering-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/image-rendering-valid.svg) | Pass | 3 / 3 | F S |  |  |
-| [`painting/parsing/marker-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-computed.svg) | Pass | 5 / 5 | C S |  |  |
-| [`painting/parsing/marker-end-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-end-computed.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`painting/parsing/marker-end-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-end-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/marker-end-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-end-valid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/marker-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/marker-mid-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-mid-computed.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`painting/parsing/marker-mid-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-mid-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/marker-mid-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-mid-valid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/marker-shorthand.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-shorthand.svg) | Pass | 8 / 8 | C F S |  |  |
-| [`painting/parsing/marker-start-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-start-computed.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`painting/parsing/marker-start-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-start-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/marker-start-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-start-valid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/marker-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-valid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/paint-order-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/paint-order-computed.svg) | Pass | 16 / 16 | C F S |  |  |
-| [`painting/parsing/paint-order-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/paint-order-invalid.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`painting/parsing/paint-order-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/paint-order-valid.svg) | Pass | 16 / 16 | C F S |  |  |
-| [`painting/parsing/shape-rendering-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/shape-rendering-computed.svg) | Pass | 4 / 4 | C F S |  |  |
-| [`painting/parsing/shape-rendering-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/shape-rendering-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/shape-rendering-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/shape-rendering-valid.svg) | Pass | 4 / 4 | C F S |  |  |
-| [`painting/parsing/stroke-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-computed.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`painting/parsing/stroke-dasharray-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-dasharray-computed.svg) | Pass | 8 / 8 | C F S |  |  |
-| [`painting/parsing/stroke-dasharray-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-dasharray-invalid.svg) | Pass | 7 / 7 | C F S |  |  |
-| [`painting/parsing/stroke-dasharray-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-dasharray-valid.svg) | Pass | 10 / 10 | C S |  |  |
-| [`painting/parsing/stroke-dashoffset-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-dashoffset-computed.svg) | Pass | 12 / 12 | C F S |  |  |
-| [`painting/parsing/stroke-dashoffset-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-dashoffset-invalid.svg) | Pass | 7 / 7 | C F S |  |  |
+| [`linking/scripted/href-script-element-markup.html`](https://wpt.fyi/results/svg/linking/scripted/href-script-element-markup.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/scripted/href-script-element.html`](https://wpt.fyi/results/svg/linking/scripted/href-script-element.html) | Pass | 3 / 3 | CFS |  |  |
+| [`linking/scripted/rellist-feature-detection.svg`](https://wpt.fyi/results/svg/linking/scripted/rellist-feature-detection.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/scripted/xlink-href-compat.html`](https://wpt.fyi/results/svg/linking/scripted/xlink-href-compat.html) | Pass | 12 / 12 | CF |  |  |
+| [`painting/animations/stroke-dasharray-composition.html`](https://wpt.fyi/results/svg/painting/animations/stroke-dasharray-composition.html) | Pass | 136 / 136 | CFS |  |  |
+| [`painting/animations/stroke-dashoffset-composition.html`](https://wpt.fyi/results/svg/painting/animations/stroke-dashoffset-composition.html) | Pass | 30 / 30 | CFS |  |  |
+| [`painting/animations/stroke-width-composition.html`](https://wpt.fyi/results/svg/painting/animations/stroke-width-composition.html) | Pass | 30 / 30 | CFS |  |  |
+| [`painting/color-interpolation-animation.html`](https://wpt.fyi/results/svg/painting/color-interpolation-animation.html) | Pass | 42 / 42 | CFS |  |  |
+| [`painting/fill-rule-no-interpolation.html`](https://wpt.fyi/results/svg/painting/fill-rule-no-interpolation.html) | Pass | 42 / 42 | CFS |  |  |
+| [`painting/inheritance.svg`](https://wpt.fyi/results/svg/painting/inheritance.svg) | Pass | 38 / 38 | FS |  |  |
+| [`painting/paint-stroke.html`](https://wpt.fyi/results/svg/painting/paint-stroke.html) | Pass | 8 / 8 | CF |  |  |
+| [`painting/parsing/color-interpolation-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/color-interpolation-computed.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`painting/parsing/color-interpolation-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/color-interpolation-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/color-interpolation-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/color-interpolation-valid.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`painting/parsing/fill-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-computed.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`painting/parsing/fill-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-invalid.svg) | Pass | 5 / 5 | CFS |  |  |
+| [`painting/parsing/fill-opacity-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-opacity-computed.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`painting/parsing/fill-opacity-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-opacity-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/fill-opacity-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-opacity-valid.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`painting/parsing/fill-rule-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-rule-computed.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/fill-rule-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-rule-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/fill-rule-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-rule-valid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/fill-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/fill-valid.svg) | Pass | 7 / 7 | CF |  |  |
+| [`painting/parsing/image-rendering-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/image-rendering-computed.svg) | Pass | 3 / 3 | FS |  |  |
+| [`painting/parsing/image-rendering-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/image-rendering-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/image-rendering-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/image-rendering-valid.svg) | Pass | 3 / 3 | FS |  |  |
+| [`painting/parsing/marker-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-computed.svg) | Pass | 5 / 5 | CS |  |  |
+| [`painting/parsing/marker-end-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-end-computed.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`painting/parsing/marker-end-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-end-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/marker-end-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-end-valid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/marker-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/marker-mid-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-mid-computed.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`painting/parsing/marker-mid-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-mid-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/marker-mid-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-mid-valid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/marker-shorthand.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-shorthand.svg) | Pass | 8 / 8 | CFS |  |  |
+| [`painting/parsing/marker-start-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-start-computed.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`painting/parsing/marker-start-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-start-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/marker-start-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-start-valid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/marker-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/marker-valid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/paint-order-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/paint-order-computed.svg) | Pass | 16 / 16 | CFS |  |  |
+| [`painting/parsing/paint-order-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/paint-order-invalid.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`painting/parsing/paint-order-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/paint-order-valid.svg) | Pass | 16 / 16 | CFS |  |  |
+| [`painting/parsing/shape-rendering-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/shape-rendering-computed.svg) | Pass | 4 / 4 | CFS |  |  |
+| [`painting/parsing/shape-rendering-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/shape-rendering-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/shape-rendering-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/shape-rendering-valid.svg) | Pass | 4 / 4 | CFS |  |  |
+| [`painting/parsing/stroke-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-computed.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`painting/parsing/stroke-dasharray-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-dasharray-computed.svg) | Pass | 8 / 8 | CFS |  |  |
+| [`painting/parsing/stroke-dasharray-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-dasharray-invalid.svg) | Pass | 7 / 7 | CFS |  |  |
+| [`painting/parsing/stroke-dasharray-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-dasharray-valid.svg) | Pass | 10 / 10 | CS |  |  |
+| [`painting/parsing/stroke-dashoffset-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-dashoffset-computed.svg) | Pass | 12 / 12 | CFS |  |  |
+| [`painting/parsing/stroke-dashoffset-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-dashoffset-invalid.svg) | Pass | 7 / 7 | CFS |  |  |
 | [`painting/parsing/stroke-dashoffset-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-dashoffset-valid.svg) | Pass | 9 / 9 | C |  |  |
-| [`painting/parsing/stroke-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-invalid.svg) | Pass | 5 / 5 | C F S |  |  |
-| [`painting/parsing/stroke-linecap-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-linecap-computed.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`painting/parsing/stroke-linecap-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-linecap-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/stroke-linecap-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-linecap-valid.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`painting/parsing/stroke-linejoin-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-linejoin-computed.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`painting/parsing/stroke-linejoin-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-linejoin-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
+| [`painting/parsing/stroke-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-invalid.svg) | Pass | 5 / 5 | CFS |  |  |
+| [`painting/parsing/stroke-linecap-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-linecap-computed.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`painting/parsing/stroke-linecap-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-linecap-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/stroke-linecap-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-linecap-valid.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`painting/parsing/stroke-linejoin-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-linejoin-computed.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`painting/parsing/stroke-linejoin-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-linejoin-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
 | [`painting/parsing/stroke-linejoin-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-linejoin-valid.svg) | Pass | 5 / 5 | none |  |  |
-| [`painting/parsing/stroke-miterlimit-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-miterlimit-computed.svg) | Pass | 4 / 4 | C F S |  |  |
-| [`painting/parsing/stroke-miterlimit-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-miterlimit-invalid.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`painting/parsing/stroke-miterlimit-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-miterlimit-valid.svg) | Pass | 4 / 4 | C F S |  |  |
-| [`painting/parsing/stroke-opacity-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-opacity-computed.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`painting/parsing/stroke-opacity-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-opacity-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/stroke-opacity-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-opacity-valid.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`painting/parsing/stroke-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-valid.svg) | Pass | 7 / 7 | C F |  |  |
-| [`painting/parsing/stroke-width-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-width-computed.svg) | Pass | 20 / 20 | C F S |  |  |
-| [`painting/parsing/stroke-width-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-width-invalid.svg) | Pass | 7 / 7 | C F S |  |  |
+| [`painting/parsing/stroke-miterlimit-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-miterlimit-computed.svg) | Pass | 4 / 4 | CFS |  |  |
+| [`painting/parsing/stroke-miterlimit-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-miterlimit-invalid.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`painting/parsing/stroke-miterlimit-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-miterlimit-valid.svg) | Pass | 4 / 4 | CFS |  |  |
+| [`painting/parsing/stroke-opacity-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-opacity-computed.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`painting/parsing/stroke-opacity-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-opacity-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/stroke-opacity-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-opacity-valid.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`painting/parsing/stroke-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-valid.svg) | Pass | 7 / 7 | CF |  |  |
+| [`painting/parsing/stroke-width-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-width-computed.svg) | Pass | 20 / 20 | CFS |  |  |
+| [`painting/parsing/stroke-width-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-width-invalid.svg) | Pass | 7 / 7 | CFS |  |  |
 | [`painting/parsing/stroke-width-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/stroke-width-valid.svg) | Pass | 10 / 10 | C |  |  |
-| [`painting/parsing/text-rendering-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/text-rendering-computed.svg) | Pass | 4 / 4 | C F S |  |  |
-| [`painting/parsing/text-rendering-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/text-rendering-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`painting/parsing/text-rendering-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/text-rendering-valid.svg) | Pass | 4 / 4 | C F S |  |  |
-| [`painting/reftests/paint-context-005.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-005.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/scripted/SVGMarkerElement-orientType-synchronization.html`](https://wpt.fyi/results/svg/painting/scripted/SVGMarkerElement-orientType-synchronization.html) | Pass | 3 / 3 | C F S |  |  |
-| [`painting/scripted/paint-order-computed-value-01.svg`](https://wpt.fyi/results/svg/painting/scripted/paint-order-computed-value-01.svg) | Pass | 44 / 44 | C F S |  |  |
+| [`painting/parsing/text-rendering-computed.svg`](https://wpt.fyi/results/svg/painting/parsing/text-rendering-computed.svg) | Pass | 4 / 4 | CFS |  |  |
+| [`painting/parsing/text-rendering-invalid.svg`](https://wpt.fyi/results/svg/painting/parsing/text-rendering-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`painting/parsing/text-rendering-valid.svg`](https://wpt.fyi/results/svg/painting/parsing/text-rendering-valid.svg) | Pass | 4 / 4 | CFS |  |  |
+| [`painting/reftests/paint-context-005.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-005.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/scripted/SVGMarkerElement-orientType-synchronization.html`](https://wpt.fyi/results/svg/painting/scripted/SVGMarkerElement-orientType-synchronization.html) | Pass | 3 / 3 | CFS |  |  |
+| [`painting/scripted/paint-order-computed-value-01.svg`](https://wpt.fyi/results/svg/painting/scripted/paint-order-computed-value-01.svg) | Pass | 44 / 44 | CFS |  |  |
 | [`path/arc-tiny-radii.html`](https://wpt.fyi/results/svg/path/arc-tiny-radii.html) | Pass | 6 / 6 | F |  |  |
-| [`path/error-handling/bounding.svg`](https://wpt.fyi/results/svg/path/error-handling/bounding.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/error-handling/path-data-error-geometry.html`](https://wpt.fyi/results/svg/path/error-handling/path-data-error-geometry.html) | Pass | 6 / 6 | C F S |  |  |
-| [`path/interfaces/SVGAnimatedPathData-removed.svg`](https://wpt.fyi/results/svg/path/interfaces/SVGAnimatedPathData-removed.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/interfaces/SVGPathSegment.svg`](https://wpt.fyi/results/svg/path/interfaces/SVGPathSegment.svg) | Pass | 10 / 10 | C F |  |  |
-| [`path/interfaces/getPathData-css-d-vs-attribute.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-css-d-vs-attribute.html) | Pass | 2 / 2 | C F |  |  |
-| [`path/interfaces/getPathData-detached-element.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-detached-element.html) | Pass | 1 / 1 | C F |  |  |
-| [`path/interfaces/getPathData-during-smil-animation.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-during-smil-animation.html) | Pass | 1 / 1 | C F |  |  |
-| [`path/interfaces/getPathData-during-web-animation.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-during-web-animation.html) | Pass | 1 / 1 | C F |  |  |
-| [`path/interfaces/getPathData-empty-or-missing-d.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-empty-or-missing-d.html) | Pass | 2 / 2 | C F |  |  |
-| [`path/interfaces/getPathData-malformed-d.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-malformed-d.html) | Pass | 2 / 2 | C F |  |  |
-| [`path/interfaces/getPathData-normalize.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-normalize.html) | Pass | 6 / 6 | C F |  |  |
-| [`path/interfaces/getPathData-segments.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-segments.html) | Pass | 8 / 8 | C F |  |  |
-| [`path/interfaces/getPathSegmentAtLength-boundaries.html`](https://wpt.fyi/results/svg/path/interfaces/getPathSegmentAtLength-boundaries.html) | Pass | 3 / 3 | C F |  |  |
-| [`path/interfaces/getPathSegmentAtLength-clamping.html`](https://wpt.fyi/results/svg/path/interfaces/getPathSegmentAtLength-clamping.html) | Pass | 2 / 2 | C F |  |  |
-| [`path/interfaces/getPathSegmentAtLength-detached-element.html`](https://wpt.fyi/results/svg/path/interfaces/getPathSegmentAtLength-detached-element.html) | Pass | 1 / 1 | C F |  |  |
-| [`path/interfaces/getPathSegmentAtLength-during-animation.html`](https://wpt.fyi/results/svg/path/interfaces/getPathSegmentAtLength-during-animation.html) | Pass | 1 / 1 | C F |  |  |
-| [`path/interfaces/getPathSegmentAtLength-invalid.html`](https://wpt.fyi/results/svg/path/interfaces/getPathSegmentAtLength-invalid.html) | Pass | 5 / 5 | C F |  |  |
-| [`path/interfaces/getPathSegmentAtLength-segments.html`](https://wpt.fyi/results/svg/path/interfaces/getPathSegmentAtLength-segments.html) | Pass | 9 / 9 | C F |  |  |
-| [`path/interfaces/setPathData-during-animation.html`](https://wpt.fyi/results/svg/path/interfaces/setPathData-during-animation.html) | Pass | 1 / 1 | C F |  |  |
-| [`path/interfaces/setPathData-malformed.html`](https://wpt.fyi/results/svg/path/interfaces/setPathData-malformed.html) | Pass | 22 / 22 | C F |  |  |
-| [`path/interfaces/setPathData-mutation-observer.html`](https://wpt.fyi/results/svg/path/interfaces/setPathData-mutation-observer.html) | Pass | 2 / 2 | C F |  |  |
-| [`path/interfaces/setPathData-overrides-d.html`](https://wpt.fyi/results/svg/path/interfaces/setPathData-overrides-d.html) | Pass | 3 / 3 | C F |  |  |
-| [`path/interfaces/setPathData-plain-object.html`](https://wpt.fyi/results/svg/path/interfaces/setPathData-plain-object.html) | Pass | 4 / 4 | C F |  |  |
-| [`path/interfaces/setPathData-segment-types.html`](https://wpt.fyi/results/svg/path/interfaces/setPathData-segment-types.html) | Pass | 11 / 11 | C F |  |  |
-| [`path/parsing/arc-commands.html`](https://wpt.fyi/results/svg/path/parsing/arc-commands.html) | Pass | 12 / 12 | C F S |  |  |
-| [`path/parsing/curveto-commands.html`](https://wpt.fyi/results/svg/path/parsing/curveto-commands.html) | Pass | 11 / 11 | C F S |  |  |
-| [`path/parsing/error-handling.html`](https://wpt.fyi/results/svg/path/parsing/error-handling.html) | Pass | 12 / 12 | C F S |  |  |
-| [`path/parsing/lineto-commands.html`](https://wpt.fyi/results/svg/path/parsing/lineto-commands.html) | Pass | 13 / 13 | C F S |  |  |
-| [`path/parsing/moveto-absolute.html`](https://wpt.fyi/results/svg/path/parsing/moveto-absolute.html) | Pass | 9 / 9 | C F S |  |  |
-| [`path/parsing/moveto-relative.html`](https://wpt.fyi/results/svg/path/parsing/moveto-relative.html) | Pass | 7 / 7 | C F S |  |  |
-| [`path/parsing/number-edge-case-consecutive.html`](https://wpt.fyi/results/svg/path/parsing/number-edge-case-consecutive.html) | Pass | 4 / 4 | C F S |  |  |
-| [`path/parsing/number-edge-case-decimal.html`](https://wpt.fyi/results/svg/path/parsing/number-edge-case-decimal.html) | Pass | 6 / 6 | C F S |  |  |
-| [`path/parsing/number-error-trailing-decimal.html`](https://wpt.fyi/results/svg/path/parsing/number-error-trailing-decimal.html) | Pass | 5 / 5 | C F S |  |  |
-| [`path/parsing/number-exponent.html`](https://wpt.fyi/results/svg/path/parsing/number-exponent.html) | Pass | 9 / 9 | C F S |  |  |
-| [`path/parsing/quadratic-bezier-commands.html`](https://wpt.fyi/results/svg/path/parsing/quadratic-bezier-commands.html) | Pass | 14 / 14 | C F S |  |  |
-| [`path/parsing/whitespace-basic.html`](https://wpt.fyi/results/svg/path/parsing/whitespace-basic.html) | Pass | 14 / 14 | C F S |  |  |
+| [`path/error-handling/bounding.svg`](https://wpt.fyi/results/svg/path/error-handling/bounding.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/error-handling/path-data-error-geometry.html`](https://wpt.fyi/results/svg/path/error-handling/path-data-error-geometry.html) | Pass | 6 / 6 | CFS |  |  |
+| [`path/interfaces/SVGAnimatedPathData-removed.svg`](https://wpt.fyi/results/svg/path/interfaces/SVGAnimatedPathData-removed.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/interfaces/SVGPathSegment.svg`](https://wpt.fyi/results/svg/path/interfaces/SVGPathSegment.svg) | Pass | 10 / 10 | CF |  |  |
+| [`path/interfaces/getPathData-css-d-vs-attribute.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-css-d-vs-attribute.html) | Pass | 2 / 2 | CF |  |  |
+| [`path/interfaces/getPathData-detached-element.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-detached-element.html) | Pass | 1 / 1 | CF |  |  |
+| [`path/interfaces/getPathData-during-smil-animation.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-during-smil-animation.html) | Pass | 1 / 1 | CF |  |  |
+| [`path/interfaces/getPathData-during-web-animation.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-during-web-animation.html) | Pass | 1 / 1 | CF |  |  |
+| [`path/interfaces/getPathData-empty-or-missing-d.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-empty-or-missing-d.html) | Pass | 2 / 2 | CF |  |  |
+| [`path/interfaces/getPathData-malformed-d.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-malformed-d.html) | Pass | 2 / 2 | CF |  |  |
+| [`path/interfaces/getPathData-normalize.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-normalize.html) | Pass | 6 / 6 | CF |  |  |
+| [`path/interfaces/getPathData-segments.html`](https://wpt.fyi/results/svg/path/interfaces/getPathData-segments.html) | Pass | 8 / 8 | CF |  |  |
+| [`path/interfaces/getPathSegmentAtLength-boundaries.html`](https://wpt.fyi/results/svg/path/interfaces/getPathSegmentAtLength-boundaries.html) | Pass | 3 / 3 | CF |  |  |
+| [`path/interfaces/getPathSegmentAtLength-clamping.html`](https://wpt.fyi/results/svg/path/interfaces/getPathSegmentAtLength-clamping.html) | Pass | 2 / 2 | CF |  |  |
+| [`path/interfaces/getPathSegmentAtLength-detached-element.html`](https://wpt.fyi/results/svg/path/interfaces/getPathSegmentAtLength-detached-element.html) | Pass | 1 / 1 | CF |  |  |
+| [`path/interfaces/getPathSegmentAtLength-during-animation.html`](https://wpt.fyi/results/svg/path/interfaces/getPathSegmentAtLength-during-animation.html) | Pass | 1 / 1 | CF |  |  |
+| [`path/interfaces/getPathSegmentAtLength-invalid.html`](https://wpt.fyi/results/svg/path/interfaces/getPathSegmentAtLength-invalid.html) | Pass | 5 / 5 | CF |  |  |
+| [`path/interfaces/getPathSegmentAtLength-segments.html`](https://wpt.fyi/results/svg/path/interfaces/getPathSegmentAtLength-segments.html) | Pass | 9 / 9 | CF |  |  |
+| [`path/interfaces/setPathData-during-animation.html`](https://wpt.fyi/results/svg/path/interfaces/setPathData-during-animation.html) | Pass | 1 / 1 | CF |  |  |
+| [`path/interfaces/setPathData-malformed.html`](https://wpt.fyi/results/svg/path/interfaces/setPathData-malformed.html) | Pass | 22 / 22 | CF |  |  |
+| [`path/interfaces/setPathData-mutation-observer.html`](https://wpt.fyi/results/svg/path/interfaces/setPathData-mutation-observer.html) | Pass | 2 / 2 | CF |  |  |
+| [`path/interfaces/setPathData-overrides-d.html`](https://wpt.fyi/results/svg/path/interfaces/setPathData-overrides-d.html) | Pass | 3 / 3 | CF |  |  |
+| [`path/interfaces/setPathData-plain-object.html`](https://wpt.fyi/results/svg/path/interfaces/setPathData-plain-object.html) | Pass | 4 / 4 | CF |  |  |
+| [`path/interfaces/setPathData-segment-types.html`](https://wpt.fyi/results/svg/path/interfaces/setPathData-segment-types.html) | Pass | 11 / 11 | CF |  |  |
+| [`path/parsing/arc-commands.html`](https://wpt.fyi/results/svg/path/parsing/arc-commands.html) | Pass | 12 / 12 | CFS |  |  |
+| [`path/parsing/curveto-commands.html`](https://wpt.fyi/results/svg/path/parsing/curveto-commands.html) | Pass | 11 / 11 | CFS |  |  |
+| [`path/parsing/error-handling.html`](https://wpt.fyi/results/svg/path/parsing/error-handling.html) | Pass | 12 / 12 | CFS |  |  |
+| [`path/parsing/lineto-commands.html`](https://wpt.fyi/results/svg/path/parsing/lineto-commands.html) | Pass | 13 / 13 | CFS |  |  |
+| [`path/parsing/moveto-absolute.html`](https://wpt.fyi/results/svg/path/parsing/moveto-absolute.html) | Pass | 9 / 9 | CFS |  |  |
+| [`path/parsing/moveto-relative.html`](https://wpt.fyi/results/svg/path/parsing/moveto-relative.html) | Pass | 7 / 7 | CFS |  |  |
+| [`path/parsing/number-edge-case-consecutive.html`](https://wpt.fyi/results/svg/path/parsing/number-edge-case-consecutive.html) | Pass | 4 / 4 | CFS |  |  |
+| [`path/parsing/number-edge-case-decimal.html`](https://wpt.fyi/results/svg/path/parsing/number-edge-case-decimal.html) | Pass | 6 / 6 | CFS |  |  |
+| [`path/parsing/number-error-trailing-decimal.html`](https://wpt.fyi/results/svg/path/parsing/number-error-trailing-decimal.html) | Pass | 5 / 5 | CFS |  |  |
+| [`path/parsing/number-exponent.html`](https://wpt.fyi/results/svg/path/parsing/number-exponent.html) | Pass | 9 / 9 | CFS |  |  |
+| [`path/parsing/quadratic-bezier-commands.html`](https://wpt.fyi/results/svg/path/parsing/quadratic-bezier-commands.html) | Pass | 14 / 14 | CFS |  |  |
+| [`path/parsing/whitespace-basic.html`](https://wpt.fyi/results/svg/path/parsing/whitespace-basic.html) | Pass | 14 / 14 | CFS |  |  |
 | [`path/property/d-interpolation-arc-zero-radius.svg`](https://wpt.fyi/results/svg/path/property/d-interpolation-arc-zero-radius.svg) | Pass | 14 / 14 | C |  |  |
-| [`path/property/d-interpolation-discrete.svg`](https://wpt.fyi/results/svg/path/property/d-interpolation-discrete.svg) | Pass | 28 / 28 | C F S |  |  |
-| [`path/property/d-interpolation-relative-absolute.svg`](https://wpt.fyi/results/svg/path/property/d-interpolation-relative-absolute.svg) | Pass | 56 / 56 | C F S |  |  |
-| [`path/property/d-interpolation-single.svg`](https://wpt.fyi/results/svg/path/property/d-interpolation-single.svg) | Pass | 126 / 126 | C F S |  |  |
-| [`path/property/getComputedStyle.svg`](https://wpt.fyi/results/svg/path/property/getComputedStyle.svg) | Pass | 8 / 8 | C S |  |  |
+| [`path/property/d-interpolation-discrete.svg`](https://wpt.fyi/results/svg/path/property/d-interpolation-discrete.svg) | Pass | 28 / 28 | CFS |  |  |
+| [`path/property/d-interpolation-relative-absolute.svg`](https://wpt.fyi/results/svg/path/property/d-interpolation-relative-absolute.svg) | Pass | 56 / 56 | CFS |  |  |
+| [`path/property/d-interpolation-single.svg`](https://wpt.fyi/results/svg/path/property/d-interpolation-single.svg) | Pass | 126 / 126 | CFS |  |  |
+| [`path/property/getComputedStyle.svg`](https://wpt.fyi/results/svg/path/property/getComputedStyle.svg) | Pass | 8 / 8 | CS |  |  |
 | [`path/property/serialization.svg`](https://wpt.fyi/results/svg/path/property/serialization.svg) | Pass | 16 / 16 | C |  |  |
-| [`path/property/test_style_flush_on_dom_api_with_d_property.html`](https://wpt.fyi/results/svg/path/property/test_style_flush_on_dom_api_with_d_property.html) | Pass | 4 / 4 | C F S |  |  |
-| [`pservers/inheritance.svg`](https://wpt.fyi/results/svg/pservers/inheritance.svg) | Pass | 4 / 4 | C F S |  |  |
-| [`pservers/parsing/stop-color-computed.svg`](https://wpt.fyi/results/svg/pservers/parsing/stop-color-computed.svg) | Pass | 10 / 10 | C F S |  |  |
-| [`pservers/parsing/stop-color-invalid.svg`](https://wpt.fyi/results/svg/pservers/parsing/stop-color-invalid.svg) | Pass | 10 / 10 | C F S |  |  |
-| [`pservers/parsing/stop-color-valid.svg`](https://wpt.fyi/results/svg/pservers/parsing/stop-color-valid.svg) | Pass | 10 / 10 | C F S |  |  |
-| [`pservers/parsing/stop-opacity-computed.svg`](https://wpt.fyi/results/svg/pservers/parsing/stop-opacity-computed.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`pservers/parsing/stop-opacity-invalid.svg`](https://wpt.fyi/results/svg/pservers/parsing/stop-opacity-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`pservers/parsing/stop-opacity-valid.svg`](https://wpt.fyi/results/svg/pservers/parsing/stop-opacity-valid.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`pservers/pattern-with-invalid-base-cloned-thcrash.html`](https://wpt.fyi/results/svg/pservers/pattern-with-invalid-base-cloned-thcrash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/radial-gradient-undefined-fx-fy.html`](https://wpt.fyi/results/svg/pservers/radial-gradient-undefined-fx-fy.html) | Pass | 7 / 7 | C F S |  |  |
-| [`pservers/reftests/percent-encoded-fragment-refs.html`](https://wpt.fyi/results/svg/pservers/reftests/percent-encoded-fragment-refs.html) | Pass | 3 / 3 | C F S |  |  |
-| [`pservers/scripted/stop-color-inheritance-currentcolor.svg`](https://wpt.fyi/results/svg/pservers/scripted/stop-color-inheritance-currentcolor.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/scripted/svg-fill-currentcolor-visited-getcomputedstyle.html`](https://wpt.fyi/results/svg/pservers/scripted/svg-fill-currentcolor-visited-getcomputedstyle.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render/foreignObject-in-non-rendered-getComputedStyle.html`](https://wpt.fyi/results/svg/render/foreignObject-in-non-rendered-getComputedStyle.html) | Pass | 1 / 1 | C F S |  |  |
+| [`path/property/test_style_flush_on_dom_api_with_d_property.html`](https://wpt.fyi/results/svg/path/property/test_style_flush_on_dom_api_with_d_property.html) | Pass | 4 / 4 | CFS |  |  |
+| [`pservers/inheritance.svg`](https://wpt.fyi/results/svg/pservers/inheritance.svg) | Pass | 4 / 4 | CFS |  |  |
+| [`pservers/parsing/stop-color-computed.svg`](https://wpt.fyi/results/svg/pservers/parsing/stop-color-computed.svg) | Pass | 10 / 10 | CFS |  |  |
+| [`pservers/parsing/stop-color-invalid.svg`](https://wpt.fyi/results/svg/pservers/parsing/stop-color-invalid.svg) | Pass | 10 / 10 | CFS |  |  |
+| [`pservers/parsing/stop-color-valid.svg`](https://wpt.fyi/results/svg/pservers/parsing/stop-color-valid.svg) | Pass | 10 / 10 | CFS |  |  |
+| [`pservers/parsing/stop-opacity-computed.svg`](https://wpt.fyi/results/svg/pservers/parsing/stop-opacity-computed.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`pservers/parsing/stop-opacity-invalid.svg`](https://wpt.fyi/results/svg/pservers/parsing/stop-opacity-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`pservers/parsing/stop-opacity-valid.svg`](https://wpt.fyi/results/svg/pservers/parsing/stop-opacity-valid.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`pservers/pattern-with-invalid-base-cloned-thcrash.html`](https://wpt.fyi/results/svg/pservers/pattern-with-invalid-base-cloned-thcrash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/radial-gradient-undefined-fx-fy.html`](https://wpt.fyi/results/svg/pservers/radial-gradient-undefined-fx-fy.html) | Pass | 7 / 7 | CFS |  |  |
+| [`pservers/reftests/percent-encoded-fragment-refs.html`](https://wpt.fyi/results/svg/pservers/reftests/percent-encoded-fragment-refs.html) | Pass | 3 / 3 | CFS |  |  |
+| [`pservers/scripted/stop-color-inheritance-currentcolor.svg`](https://wpt.fyi/results/svg/pservers/scripted/stop-color-inheritance-currentcolor.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/scripted/svg-fill-currentcolor-visited-getcomputedstyle.html`](https://wpt.fyi/results/svg/pservers/scripted/svg-fill-currentcolor-visited-getcomputedstyle.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render/foreignObject-in-non-rendered-getComputedStyle.html`](https://wpt.fyi/results/svg/render/foreignObject-in-non-rendered-getComputedStyle.html) | Pass | 1 / 1 | CFS |  |  |
 | [`render/never-rendered-element-computed-display.html`](https://wpt.fyi/results/svg/render/never-rendered-element-computed-display.html) | Pass | 26 / 26 | C |  |  |
 | [`render/never-rendered-element-descendants.html`](https://wpt.fyi/results/svg/render/never-rendered-element-descendants.html) | Pass | 74 / 74 | C |  |  |
-| [`scripted/script-ancestor-disconnected-before-end-tag.html`](https://wpt.fyi/results/svg/scripted/script-ancestor-disconnected-before-end-tag.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scripted/script-invalid-script-type.html`](https://wpt.fyi/results/svg/scripted/script-invalid-script-type.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scripted/script-moved-to-another-document-before-end-tag.html`](https://wpt.fyi/results/svg/scripted/script-moved-to-another-document-before-end-tag.html) | Pass | 1 / 1 | C F |  |  |
-| [`scripted/script-runs-in-shadow-tree.html`](https://wpt.fyi/results/svg/scripted/script-runs-in-shadow-tree.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scripted/text-attrs-dxdy-have-length.svg`](https://wpt.fyi/results/svg/scripted/text-attrs-dxdy-have-length.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`scripted/text-attrs-xyrotate-have-length.svg`](https://wpt.fyi/results/svg/scripted/text-attrs-xyrotate-have-length.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`scripted/text-tspan-attrs-have-length.svg`](https://wpt.fyi/results/svg/scripted/text-tspan-attrs-have-length.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`scripted/text-tspan-attrs-indexed-access.svg`](https://wpt.fyi/results/svg/scripted/text-tspan-attrs-indexed-access.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`scripted/tspan-attrs-dxdy-have-length.svg`](https://wpt.fyi/results/svg/scripted/tspan-attrs-dxdy-have-length.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`scripted/tspan-attrs-xyrotate-have-length.svg`](https://wpt.fyi/results/svg/scripted/tspan-attrs-xyrotate-have-length.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/line-getPointAtLength.svg`](https://wpt.fyi/results/svg/shapes/line-getPointAtLength.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`shapes/line-pathLength.svg`](https://wpt.fyi/results/svg/shapes/line-pathLength.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/rx-ry-not-inherited.svg`](https://wpt.fyi/results/svg/shapes/rx-ry-not-inherited.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/scripted/disabled-shapes-not-hit.svg`](https://wpt.fyi/results/svg/shapes/scripted/disabled-shapes-not-hit.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`shapes/scripted/ellipse-auto-radii.svg`](https://wpt.fyi/results/svg/shapes/scripted/ellipse-auto-radii.svg) | Pass | 7 / 7 | F S |  |  |
-| [`shapes/scripted/shapes-clip-path.svg`](https://wpt.fyi/results/svg/shapes/scripted/shapes-clip-path.svg) | Pass | 3 / 3 | C F S |  |  |
+| [`scripted/script-ancestor-disconnected-before-end-tag.html`](https://wpt.fyi/results/svg/scripted/script-ancestor-disconnected-before-end-tag.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scripted/script-invalid-script-type.html`](https://wpt.fyi/results/svg/scripted/script-invalid-script-type.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scripted/script-moved-to-another-document-before-end-tag.html`](https://wpt.fyi/results/svg/scripted/script-moved-to-another-document-before-end-tag.html) | Pass | 1 / 1 | CF |  |  |
+| [`scripted/script-runs-in-shadow-tree.html`](https://wpt.fyi/results/svg/scripted/script-runs-in-shadow-tree.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scripted/text-attrs-dxdy-have-length.svg`](https://wpt.fyi/results/svg/scripted/text-attrs-dxdy-have-length.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`scripted/text-attrs-xyrotate-have-length.svg`](https://wpt.fyi/results/svg/scripted/text-attrs-xyrotate-have-length.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`scripted/text-tspan-attrs-have-length.svg`](https://wpt.fyi/results/svg/scripted/text-tspan-attrs-have-length.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`scripted/text-tspan-attrs-indexed-access.svg`](https://wpt.fyi/results/svg/scripted/text-tspan-attrs-indexed-access.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`scripted/tspan-attrs-dxdy-have-length.svg`](https://wpt.fyi/results/svg/scripted/tspan-attrs-dxdy-have-length.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`scripted/tspan-attrs-xyrotate-have-length.svg`](https://wpt.fyi/results/svg/scripted/tspan-attrs-xyrotate-have-length.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/line-getPointAtLength.svg`](https://wpt.fyi/results/svg/shapes/line-getPointAtLength.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`shapes/line-pathLength.svg`](https://wpt.fyi/results/svg/shapes/line-pathLength.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/rx-ry-not-inherited.svg`](https://wpt.fyi/results/svg/shapes/rx-ry-not-inherited.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/scripted/disabled-shapes-not-hit.svg`](https://wpt.fyi/results/svg/shapes/scripted/disabled-shapes-not-hit.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`shapes/scripted/ellipse-auto-radii.svg`](https://wpt.fyi/results/svg/shapes/scripted/ellipse-auto-radii.svg) | Pass | 7 / 7 | FS |  |  |
+| [`shapes/scripted/shapes-clip-path.svg`](https://wpt.fyi/results/svg/shapes/scripted/shapes-clip-path.svg) | Pass | 3 / 3 | CFS |  |  |
 | [`shapes/scripted/stroke-dashes-hit-at-high-scale.svg`](https://wpt.fyi/results/svg/shapes/scripted/stroke-dashes-hit-at-high-scale.svg) | Pass | 1 / 1 | C |  |  |
-| [`sniffing-content-type.html`](https://wpt.fyi/results/svg/sniffing-content-type.html) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/SVGSVGElement-currentTranslate-SameObject.html`](https://wpt.fyi/results/svg/struct/SVGSVGElement-currentTranslate-SameObject.html) | Pass | 4 / 4 | C F S |  |  |
-| [`struct/SVGSVGElement-deselectAll.html`](https://wpt.fyi/results/svg/struct/SVGSVGElement-deselectAll.html) | Pass | 7 / 7 | C F S |  |  |
+| [`sniffing-content-type.html`](https://wpt.fyi/results/svg/sniffing-content-type.html) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/SVGSVGElement-currentTranslate-SameObject.html`](https://wpt.fyi/results/svg/struct/SVGSVGElement-currentTranslate-SameObject.html) | Pass | 4 / 4 | CFS |  |  |
+| [`struct/SVGSVGElement-deselectAll.html`](https://wpt.fyi/results/svg/struct/SVGSVGElement-deselectAll.html) | Pass | 7 / 7 | CFS |  |  |
 | [`struct/scripted/SVGSVGElement-currentTranslate.html`](https://wpt.fyi/results/svg/struct/scripted/SVGSVGElement-currentTranslate.html) | Pass | 7 / 7 | F |  |  |
 | [`struct/scripted/autofocus-attribute.svg`](https://wpt.fyi/results/svg/struct/scripted/autofocus-attribute.svg) | Pass | 3 / 3 | F |  |  |
-| [`struct/scripted/currentScale-outermost.html`](https://wpt.fyi/results/svg/struct/scripted/currentScale-outermost.html) | Pass | 3 / 3 | C F S |  |  |
-| [`struct/scripted/element-defs.html`](https://wpt.fyi/results/svg/struct/scripted/element-defs.html) | Pass | 2 / 2 | C F S |  |  |
-| [`struct/scripted/element-desc.html`](https://wpt.fyi/results/svg/struct/scripted/element-desc.html) | Pass | 2 / 2 | C F S |  |  |
-| [`struct/scripted/element-g.html`](https://wpt.fyi/results/svg/struct/scripted/element-g.html) | Pass | 4 / 4 | C F S |  |  |
-| [`struct/scripted/element-metadata.html`](https://wpt.fyi/results/svg/struct/scripted/element-metadata.html) | Pass | 2 / 2 | C F S |  |  |
-| [`struct/scripted/element-switch.html`](https://wpt.fyi/results/svg/struct/scripted/element-switch.html) | Pass | 4 / 4 | C F S |  |  |
+| [`struct/scripted/currentScale-outermost.html`](https://wpt.fyi/results/svg/struct/scripted/currentScale-outermost.html) | Pass | 3 / 3 | CFS |  |  |
+| [`struct/scripted/element-defs.html`](https://wpt.fyi/results/svg/struct/scripted/element-defs.html) | Pass | 2 / 2 | CFS |  |  |
+| [`struct/scripted/element-desc.html`](https://wpt.fyi/results/svg/struct/scripted/element-desc.html) | Pass | 2 / 2 | CFS |  |  |
+| [`struct/scripted/element-g.html`](https://wpt.fyi/results/svg/struct/scripted/element-g.html) | Pass | 4 / 4 | CFS |  |  |
+| [`struct/scripted/element-metadata.html`](https://wpt.fyi/results/svg/struct/scripted/element-metadata.html) | Pass | 2 / 2 | CFS |  |  |
+| [`struct/scripted/element-switch.html`](https://wpt.fyi/results/svg/struct/scripted/element-switch.html) | Pass | 4 / 4 | CFS |  |  |
 | [`struct/scripted/element-symbol.html`](https://wpt.fyi/results/svg/struct/scripted/element-symbol.html) | Pass | 6 / 6 | F |  |  |
-| [`struct/scripted/element.html`](https://wpt.fyi/results/svg/struct/scripted/element.html) | Pass | 6 / 6 | C F S |  |  |
-| [`struct/scripted/svg-checkIntersection-001.svg`](https://wpt.fyi/results/svg/struct/scripted/svg-checkIntersection-001.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`struct/scripted/element.html`](https://wpt.fyi/results/svg/struct/scripted/element.html) | Pass | 6 / 6 | CFS |  |  |
+| [`struct/scripted/svg-checkIntersection-001.svg`](https://wpt.fyi/results/svg/struct/scripted/svg-checkIntersection-001.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`struct/scripted/svg-checkIntersection-002.svg`](https://wpt.fyi/results/svg/struct/scripted/svg-checkIntersection-002.svg) | Pass | 1 / 1 | C |  |  |
-| [`struct/scripted/svg-getIntersectionList-001.svg`](https://wpt.fyi/results/svg/struct/scripted/svg-getIntersectionList-001.svg) | Pass | 1 / 1 | C S |  |  |
-| [`struct/scripted/svg-getIntersectionList-002.svg`](https://wpt.fyi/results/svg/struct/scripted/svg-getIntersectionList-002.svg) | Pass | 1 / 1 | C S |  |  |
-| [`struct/scripted/svg-getIntersectionList-003.svg`](https://wpt.fyi/results/svg/struct/scripted/svg-getIntersectionList-003.svg) | Pass | 1 / 1 | C S |  |  |
-| [`struct/scripted/svg-getIntersectionList-004.svg`](https://wpt.fyi/results/svg/struct/scripted/svg-getIntersectionList-004.svg) | Pass | 1 / 1 | C S |  |  |
+| [`struct/scripted/svg-getIntersectionList-001.svg`](https://wpt.fyi/results/svg/struct/scripted/svg-getIntersectionList-001.svg) | Pass | 1 / 1 | CS |  |  |
+| [`struct/scripted/svg-getIntersectionList-002.svg`](https://wpt.fyi/results/svg/struct/scripted/svg-getIntersectionList-002.svg) | Pass | 1 / 1 | CS |  |  |
+| [`struct/scripted/svg-getIntersectionList-003.svg`](https://wpt.fyi/results/svg/struct/scripted/svg-getIntersectionList-003.svg) | Pass | 1 / 1 | CS |  |  |
+| [`struct/scripted/svg-getIntersectionList-004.svg`](https://wpt.fyi/results/svg/struct/scripted/svg-getIntersectionList-004.svg) | Pass | 1 / 1 | CS |  |  |
 | [`struct/scripted/svg-getIntersectionList-005.svg`](https://wpt.fyi/results/svg/struct/scripted/svg-getIntersectionList-005.svg) | Pass | 1 / 1 | C |  |  |
 | [`struct/scripted/svg-getIntersectionList-006.svg`](https://wpt.fyi/results/svg/struct/scripted/svg-getIntersectionList-006.svg) | Pass | 1 / 1 | C |  |  |
 | [`struct/scripted/switch_reentrant_removal.html`](https://wpt.fyi/results/svg/struct/scripted/switch_reentrant_removal.html) | Fail | 0 / 1 | F | TEST BUG | the test requires an `unload` event fired in the document of an iframe while its ancestor is removed by `removeChild()`, after the removal: HTML's destroy a child navigable (run by the removing steps of the iframe) destroys the document without unloading it (https://html.spec.whatwg.org/multipage/document-lifecycle.html#destroy-a-document-and-its-descendants), and the library fires `unload` before the removal, so `child.parentNode` is still the `switch` in the handler (the harness reports the uncaught assertion as an error) |
-| [`struct/scripted/use-composedpath-closed-shadow-tree.html`](https://wpt.fyi/results/svg/struct/scripted/use-composedpath-closed-shadow-tree.html) | Pass | 2 / 2 | C F S |  |  |
-| [`struct/scripted/use-external-reload-in-iframe.html`](https://wpt.fyi/results/svg/struct/scripted/use-external-reload-in-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/scripted/use-iframe-onload.html`](https://wpt.fyi/results/svg/struct/scripted/use-iframe-onload.html) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/scripted/use-script-not-executed.html`](https://wpt.fyi/results/svg/struct/scripted/use-script-not-executed.html) | Pass | 6 / 6 | C F S |  |  |
-| [`struct/systemLanguage-dom.html`](https://wpt.fyi/results/svg/struct/systemLanguage-dom.html) | Pass | 2 / 2 | C F S |  |  |
-| [`struct/systemLanguage-matching.html`](https://wpt.fyi/results/svg/struct/systemLanguage-matching.html) | Pass | 14 / 14 | C S |  |  |
-| [`struct/systemLanguage-parsing.html`](https://wpt.fyi/results/svg/struct/systemLanguage-parsing.html) | Pass | 13 / 13 | C F S |  |  |
-| [`struct/use-getComputedStyle.html`](https://wpt.fyi/results/svg/struct/use-getComputedStyle.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/attr-style-media-dynamic.html`](https://wpt.fyi/results/svg/styling/attr-style-media-dynamic.html) | Pass | 2 / 2 | C F S |  |  |
-| [`styling/attr-style-media.html`](https://wpt.fyi/results/svg/styling/attr-style-media.html) | Pass | 3 / 3 | C F S |  |  |
-| [`styling/attr-style-title.html`](https://wpt.fyi/results/svg/styling/attr-style-title.html) | Pass | 3 / 3 | C F S |  |  |
-| [`styling/attr-style-type-dynamic.html`](https://wpt.fyi/results/svg/styling/attr-style-type-dynamic.html) | Pass | 4 / 4 | C F S |  |  |
-| [`styling/attr-style-type.html`](https://wpt.fyi/results/svg/styling/attr-style-type.html) | Pass | 3 / 3 | C F S |  |  |
-| [`styling/border-spacing-svg-zoom-computed.html`](https://wpt.fyi/results/svg/styling/border-spacing-svg-zoom-computed.html) | Pass | 8 / 8 | C F S |  |  |
-| [`styling/css-selectors-case-sensitivity.html`](https://wpt.fyi/results/svg/styling/css-selectors-case-sensitivity.html) | Pass | 8 / 8 | F S |  |  |
+| [`struct/scripted/use-composedpath-closed-shadow-tree.html`](https://wpt.fyi/results/svg/struct/scripted/use-composedpath-closed-shadow-tree.html) | Pass | 2 / 2 | CFS |  |  |
+| [`struct/scripted/use-external-reload-in-iframe.html`](https://wpt.fyi/results/svg/struct/scripted/use-external-reload-in-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/scripted/use-iframe-onload.html`](https://wpt.fyi/results/svg/struct/scripted/use-iframe-onload.html) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/scripted/use-script-not-executed.html`](https://wpt.fyi/results/svg/struct/scripted/use-script-not-executed.html) | Pass | 6 / 6 | CFS |  |  |
+| [`struct/systemLanguage-dom.html`](https://wpt.fyi/results/svg/struct/systemLanguage-dom.html) | Pass | 2 / 2 | CFS |  |  |
+| [`struct/systemLanguage-matching.html`](https://wpt.fyi/results/svg/struct/systemLanguage-matching.html) | Pass | 14 / 14 | CS |  |  |
+| [`struct/systemLanguage-parsing.html`](https://wpt.fyi/results/svg/struct/systemLanguage-parsing.html) | Pass | 13 / 13 | CFS |  |  |
+| [`struct/use-getComputedStyle.html`](https://wpt.fyi/results/svg/struct/use-getComputedStyle.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/attr-style-media-dynamic.html`](https://wpt.fyi/results/svg/styling/attr-style-media-dynamic.html) | Pass | 2 / 2 | CFS |  |  |
+| [`styling/attr-style-media.html`](https://wpt.fyi/results/svg/styling/attr-style-media.html) | Pass | 3 / 3 | CFS |  |  |
+| [`styling/attr-style-title.html`](https://wpt.fyi/results/svg/styling/attr-style-title.html) | Pass | 3 / 3 | CFS |  |  |
+| [`styling/attr-style-type-dynamic.html`](https://wpt.fyi/results/svg/styling/attr-style-type-dynamic.html) | Pass | 4 / 4 | CFS |  |  |
+| [`styling/attr-style-type.html`](https://wpt.fyi/results/svg/styling/attr-style-type.html) | Pass | 3 / 3 | CFS |  |  |
+| [`styling/border-spacing-svg-zoom-computed.html`](https://wpt.fyi/results/svg/styling/border-spacing-svg-zoom-computed.html) | Pass | 8 / 8 | CFS |  |  |
+| [`styling/css-selectors-case-sensitivity.html`](https://wpt.fyi/results/svg/styling/css-selectors-case-sensitivity.html) | Pass | 8 / 8 | FS |  |  |
 | [`styling/css-var-dom-interface.html`](https://wpt.fyi/results/svg/styling/css-var-dom-interface.html) | Pass | 9 / 9 | none |  |  |
-| [`styling/glyph-orientation-horizontal.historical.html`](https://wpt.fyi/results/svg/styling/glyph-orientation-horizontal.historical.html) | Pass | 3 / 3 | C F S |  |  |
-| [`styling/invalidation/attribute-style-invalidation.html`](https://wpt.fyi/results/svg/styling/invalidation/attribute-style-invalidation.html) | Pass | 5 / 5 | C F S |  |  |
-| [`styling/invalidation/opacity-style-invalidation.html`](https://wpt.fyi/results/svg/styling/invalidation/opacity-style-invalidation.html) | Pass | 1 / 1 | C F |  |  |
+| [`styling/glyph-orientation-horizontal.historical.html`](https://wpt.fyi/results/svg/styling/glyph-orientation-horizontal.historical.html) | Pass | 3 / 3 | CFS |  |  |
+| [`styling/invalidation/attribute-style-invalidation.html`](https://wpt.fyi/results/svg/styling/invalidation/attribute-style-invalidation.html) | Pass | 5 / 5 | CFS |  |  |
+| [`styling/invalidation/opacity-style-invalidation.html`](https://wpt.fyi/results/svg/styling/invalidation/opacity-style-invalidation.html) | Pass | 1 / 1 | CF |  |  |
 | [`styling/presentation-attributes-irrelevant.html`](https://wpt.fyi/results/svg/styling/presentation-attributes-irrelevant.html) | Pass | 59 / 59 | none |  |  |
 | [`styling/presentation-attributes-relevant.html`](https://wpt.fyi/results/svg/styling/presentation-attributes-relevant.html) | Pass | 70 / 70 | none |  |  |
-| [`styling/presentation-attributes-special-cases.html`](https://wpt.fyi/results/svg/styling/presentation-attributes-special-cases.html) | Pass | 26 / 26 | C F |  |  |
+| [`styling/presentation-attributes-special-cases.html`](https://wpt.fyi/results/svg/styling/presentation-attributes-special-cases.html) | Pass | 26 / 26 | CF |  |  |
 | [`styling/presentation-attributes-unknown.html`](https://wpt.fyi/results/svg/styling/presentation-attributes-unknown.html) | Pass | 59 / 59 | none |  |  |
 | [`styling/required-properties.svg`](https://wpt.fyi/results/svg/styling/required-properties.svg) | Pass | 82 / 82 | none |  |  |
-| [`styling/style-sheet-interfaces.svg`](https://wpt.fyi/results/svg/styling/style-sheet-interfaces.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`styling/svg-element-attributeStyleMap.html`](https://wpt.fyi/results/svg/styling/svg-element-attributeStyleMap.html) | Pass | 61 / 61 | C F S |  |  |
-| [`styling/symbol-g-graphics-element.html`](https://wpt.fyi/results/svg/styling/symbol-g-graphics-element.html) | Pass | 2 / 2 | C F |  |  |
-| [`styling/vector-effect-invalid.html`](https://wpt.fyi/results/svg/styling/vector-effect-invalid.html) | Pass | 10 / 10 | C F S |  |  |
-| [`text/dominant-baseline.historical.html`](https://wpt.fyi/results/svg/text/dominant-baseline.historical.html) | Pass | 3 / 3 | F S |  |  |
-| [`text/inheritance.svg`](https://wpt.fyi/results/svg/text/inheritance.svg) | Pass | 6 / 6 | C F S |  |  |
-| [`text/parsing/inline-size-invalid.svg`](https://wpt.fyi/results/svg/text/parsing/inline-size-invalid.svg) | Pass | 5 / 5 | C F S |  |  |
-| [`text/parsing/inline-size-valid.svg`](https://wpt.fyi/results/svg/text/parsing/inline-size-valid.svg) | Pass | 5 / 5 | C F S |  |  |
-| [`text/parsing/shape-margin-invalid.svg`](https://wpt.fyi/results/svg/text/parsing/shape-margin-invalid.svg) | Pass | 5 / 5 | C F S |  |  |
-| [`text/parsing/shape-margin-valid.svg`](https://wpt.fyi/results/svg/text/parsing/shape-margin-valid.svg) | Pass | 4 / 4 | C F S |  |  |
-| [`text/parsing/text-anchor-computed.svg`](https://wpt.fyi/results/svg/text/parsing/text-anchor-computed.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`text/parsing/text-anchor-invalid.svg`](https://wpt.fyi/results/svg/text/parsing/text-anchor-invalid.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`text/parsing/text-anchor-valid.svg`](https://wpt.fyi/results/svg/text/parsing/text-anchor-valid.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`text/parsing/text-decoration-color-computed.svg`](https://wpt.fyi/results/svg/text/parsing/text-decoration-color-computed.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`text/parsing/text-decoration-line-computed.svg`](https://wpt.fyi/results/svg/text/parsing/text-decoration-line-computed.svg) | Pass | 18 / 18 | C F S |  |  |
-| [`text/parsing/text-decoration-style-computed.svg`](https://wpt.fyi/results/svg/text/parsing/text-decoration-style-computed.svg) | Pass | 5 / 5 | C F S |  |  |
-| [`text/scripted/getcharnumatposition-edges.html`](https://wpt.fyi/results/svg/text/scripted/getcharnumatposition-edges.html) | Pass | 2 / 2 | C F |  |  |
-| [`text/scripted/getcharnumatposition-zoomed.html`](https://wpt.fyi/results/svg/text/scripted/getcharnumatposition-zoomed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/scripted/getcharnumatposition.html`](https://wpt.fyi/results/svg/text/scripted/getcharnumatposition.html) | Pass | 4 / 4 | C F S |  |  |
-| [`text/scripted/getcomputedtextlength.html`](https://wpt.fyi/results/svg/text/scripted/getcomputedtextlength.html) | Pass | 9 / 9 | C F |  |  |
-| [`text/scripted/getendpositionofchar.html`](https://wpt.fyi/results/svg/text/scripted/getendpositionofchar.html) | Pass | 6 / 6 | C F |  |  |
-| [`text/scripted/getextentofchar-zoomed.html`](https://wpt.fyi/results/svg/text/scripted/getextentofchar-zoomed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/scripted/getextentofchar.html`](https://wpt.fyi/results/svg/text/scripted/getextentofchar.html) | Pass | 2 / 2 | C F |  |  |
-| [`text/scripted/getnumberofchars.html`](https://wpt.fyi/results/svg/text/scripted/getnumberofchars.html) | Pass | 5 / 5 | C F |  |  |
-| [`text/scripted/getrotationofchar.html`](https://wpt.fyi/results/svg/text/scripted/getrotationofchar.html) | Pass | 25 / 25 | F S |  |  |
-| [`text/scripted/getstartpositionofchar-dominant-baseline-shift.html`](https://wpt.fyi/results/svg/text/scripted/getstartpositionofchar-dominant-baseline-shift.html) | Pass | 4 / 4 | C F S |  |  |
-| [`text/scripted/getstartpositionofchar-dominant-baseline.html`](https://wpt.fyi/results/svg/text/scripted/getstartpositionofchar-dominant-baseline.html) | Pass | 2 / 2 | C F S |  |  |
-| [`text/scripted/getstartpositionofchar.html`](https://wpt.fyi/results/svg/text/scripted/getstartpositionofchar.html) | Pass | 5 / 5 | C F |  |  |
-| [`text/scripted/getsubstringlength-emoji-ligatures.html`](https://wpt.fyi/results/svg/text/scripted/getsubstringlength-emoji-ligatures.html) | Pass | 1 / 1 | C F S |  |  |
+| [`styling/style-sheet-interfaces.svg`](https://wpt.fyi/results/svg/styling/style-sheet-interfaces.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`styling/svg-element-attributeStyleMap.html`](https://wpt.fyi/results/svg/styling/svg-element-attributeStyleMap.html) | Pass | 61 / 61 | CFS |  |  |
+| [`styling/symbol-g-graphics-element.html`](https://wpt.fyi/results/svg/styling/symbol-g-graphics-element.html) | Pass | 2 / 2 | CF |  |  |
+| [`styling/vector-effect-invalid.html`](https://wpt.fyi/results/svg/styling/vector-effect-invalid.html) | Pass | 10 / 10 | CFS |  |  |
+| [`text/dominant-baseline.historical.html`](https://wpt.fyi/results/svg/text/dominant-baseline.historical.html) | Pass | 3 / 3 | FS |  |  |
+| [`text/inheritance.svg`](https://wpt.fyi/results/svg/text/inheritance.svg) | Pass | 6 / 6 | CFS |  |  |
+| [`text/parsing/inline-size-invalid.svg`](https://wpt.fyi/results/svg/text/parsing/inline-size-invalid.svg) | Pass | 5 / 5 | CFS |  |  |
+| [`text/parsing/inline-size-valid.svg`](https://wpt.fyi/results/svg/text/parsing/inline-size-valid.svg) | Pass | 5 / 5 | CFS |  |  |
+| [`text/parsing/shape-margin-invalid.svg`](https://wpt.fyi/results/svg/text/parsing/shape-margin-invalid.svg) | Pass | 5 / 5 | CFS |  |  |
+| [`text/parsing/shape-margin-valid.svg`](https://wpt.fyi/results/svg/text/parsing/shape-margin-valid.svg) | Pass | 4 / 4 | CFS |  |  |
+| [`text/parsing/text-anchor-computed.svg`](https://wpt.fyi/results/svg/text/parsing/text-anchor-computed.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`text/parsing/text-anchor-invalid.svg`](https://wpt.fyi/results/svg/text/parsing/text-anchor-invalid.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`text/parsing/text-anchor-valid.svg`](https://wpt.fyi/results/svg/text/parsing/text-anchor-valid.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`text/parsing/text-decoration-color-computed.svg`](https://wpt.fyi/results/svg/text/parsing/text-decoration-color-computed.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`text/parsing/text-decoration-line-computed.svg`](https://wpt.fyi/results/svg/text/parsing/text-decoration-line-computed.svg) | Pass | 18 / 18 | CFS |  |  |
+| [`text/parsing/text-decoration-style-computed.svg`](https://wpt.fyi/results/svg/text/parsing/text-decoration-style-computed.svg) | Pass | 5 / 5 | CFS |  |  |
+| [`text/scripted/getcharnumatposition-edges.html`](https://wpt.fyi/results/svg/text/scripted/getcharnumatposition-edges.html) | Pass | 2 / 2 | CF |  |  |
+| [`text/scripted/getcharnumatposition-zoomed.html`](https://wpt.fyi/results/svg/text/scripted/getcharnumatposition-zoomed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/scripted/getcharnumatposition.html`](https://wpt.fyi/results/svg/text/scripted/getcharnumatposition.html) | Pass | 4 / 4 | CFS |  |  |
+| [`text/scripted/getcomputedtextlength.html`](https://wpt.fyi/results/svg/text/scripted/getcomputedtextlength.html) | Pass | 9 / 9 | CF |  |  |
+| [`text/scripted/getendpositionofchar.html`](https://wpt.fyi/results/svg/text/scripted/getendpositionofchar.html) | Pass | 6 / 6 | CF |  |  |
+| [`text/scripted/getextentofchar-zoomed.html`](https://wpt.fyi/results/svg/text/scripted/getextentofchar-zoomed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/scripted/getextentofchar.html`](https://wpt.fyi/results/svg/text/scripted/getextentofchar.html) | Pass | 2 / 2 | CF |  |  |
+| [`text/scripted/getnumberofchars.html`](https://wpt.fyi/results/svg/text/scripted/getnumberofchars.html) | Pass | 5 / 5 | CF |  |  |
+| [`text/scripted/getrotationofchar.html`](https://wpt.fyi/results/svg/text/scripted/getrotationofchar.html) | Pass | 25 / 25 | FS |  |  |
+| [`text/scripted/getstartpositionofchar-dominant-baseline-shift.html`](https://wpt.fyi/results/svg/text/scripted/getstartpositionofchar-dominant-baseline-shift.html) | Pass | 4 / 4 | CFS |  |  |
+| [`text/scripted/getstartpositionofchar-dominant-baseline.html`](https://wpt.fyi/results/svg/text/scripted/getstartpositionofchar-dominant-baseline.html) | Pass | 2 / 2 | CFS |  |  |
+| [`text/scripted/getstartpositionofchar.html`](https://wpt.fyi/results/svg/text/scripted/getstartpositionofchar.html) | Pass | 5 / 5 | CF |  |  |
+| [`text/scripted/getsubstringlength-emoji-ligatures.html`](https://wpt.fyi/results/svg/text/scripted/getsubstringlength-emoji-ligatures.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text/scripted/getsubstringlength.html`](https://wpt.fyi/results/svg/text/scripted/getsubstringlength.html) | Pass | 6 / 6 | none |  |  |
-| [`text/scripted/lengthadjust-char-positions.html`](https://wpt.fyi/results/svg/text/scripted/lengthadjust-char-positions.html) | Pass | 7 / 7 | C S |  |  |
-| [`text/scripted/lengthadjust.html`](https://wpt.fyi/results/svg/text/scripted/lengthadjust.html) | Pass | 2 / 2 | C F S |  |  |
-| [`text/scripted/range-getboundingclientrect-scaled.html`](https://wpt.fyi/results/svg/text/scripted/range-getboundingclientrect-scaled.html) | Pass | 6 / 6 | C F |  |  |
-| [`text/scripted/selectsubstring.html`](https://wpt.fyi/results/svg/text/scripted/selectsubstring.html) | Pass | 2 / 2 | C S |  |  |
-| [`text/scripted/shaped-text-metrics-bidi.html`](https://wpt.fyi/results/svg/text/scripted/shaped-text-metrics-bidi.html) | Pass | 11 / 11 | C F |  |  |
+| [`text/scripted/lengthadjust-char-positions.html`](https://wpt.fyi/results/svg/text/scripted/lengthadjust-char-positions.html) | Pass | 7 / 7 | CS |  |  |
+| [`text/scripted/lengthadjust.html`](https://wpt.fyi/results/svg/text/scripted/lengthadjust.html) | Pass | 2 / 2 | CFS |  |  |
+| [`text/scripted/range-getboundingclientrect-scaled.html`](https://wpt.fyi/results/svg/text/scripted/range-getboundingclientrect-scaled.html) | Pass | 6 / 6 | CF |  |  |
+| [`text/scripted/selectsubstring.html`](https://wpt.fyi/results/svg/text/scripted/selectsubstring.html) | Pass | 2 / 2 | CS |  |  |
+| [`text/scripted/shaped-text-metrics-bidi.html`](https://wpt.fyi/results/svg/text/scripted/shaped-text-metrics-bidi.html) | Pass | 11 / 11 | CF |  |  |
 | [`text/scripted/shaped-text-metrics.html`](https://wpt.fyi/results/svg/text/scripted/shaped-text-metrics.html) | Fail | 6 / 7 | C | TEST BUG | 1 of 7 subtests: the test expects `getComputedTextLength()` of `fiat` with `letter-spacing: 10px` (112.55) to be the width of the same HTML span (102.55). The SVG text has the letter spacing of its last character, as in Chrome, Firefox and Edge and as `svg/text/scripted/getcomputedtextlength.html` expects; the HTML text does not, as specified (https://drafts.csswg.org/css-text-4/#letter-spacing-property), but the browsers add it there too |
-| [`text/scripted/svgtextcontentelement-equality-methods-parameters.html`](https://wpt.fyi/results/svg/text/scripted/svgtextcontentelement-equality-methods-parameters.html) | Pass | 1 / 1 | C S |  |  |
+| [`text/scripted/svgtextcontentelement-equality-methods-parameters.html`](https://wpt.fyi/results/svg/text/scripted/svgtextcontentelement-equality-methods-parameters.html) | Pass | 1 / 1 | CS |  |  |
 | [`text/scripted/text-geometry-in-transformed-group.html`](https://wpt.fyi/results/svg/text/scripted/text-geometry-in-transformed-group.html) | Pass | 11 / 11 | C |  |  |
-| [`text/scripted/text-query-bidi.html`](https://wpt.fyi/results/svg/text/scripted/text-query-bidi.html) | Pass | 80 / 80 | C F |  |  |
-| [`text/scripted/text-query-fragments.html`](https://wpt.fyi/results/svg/text/scripted/text-query-fragments.html) | Pass | 2 / 2 | C F |  |  |
+| [`text/scripted/text-query-bidi.html`](https://wpt.fyi/results/svg/text/scripted/text-query-bidi.html) | Pass | 80 / 80 | CF |  |  |
+| [`text/scripted/text-query-fragments.html`](https://wpt.fyi/results/svg/text/scripted/text-query-fragments.html) | Pass | 2 / 2 | CF |  |  |
 | [`text/scripted/text-query-ligature-dx.html`](https://wpt.fyi/results/svg/text/scripted/text-query-ligature-dx.html) | Pass | 1 / 1 | none |  |  |
-| [`text/scripted/textlength-inconsistent.svg`](https://wpt.fyi/results/svg/text/scripted/textlength-inconsistent.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/scripted/textpath-href-basic-shape-direction.html`](https://wpt.fyi/results/svg/text/scripted/textpath-href-basic-shape-direction.html) | Pass | 12 / 12 | F S |  |  |
-| [`text/scripted/textpath-href-basic-shape-targets.html`](https://wpt.fyi/results/svg/text/scripted/textpath-href-basic-shape-targets.html) | Pass | 9 / 9 | F S |  |  |
-| [`text/scripted/textpath-href-basic-shape-transform.html`](https://wpt.fyi/results/svg/text/scripted/textpath-href-basic-shape-transform.html) | Pass | 13 / 13 | F S |  |  |
-| [`text/scripted/textpath-href-path-mutated.html`](https://wpt.fyi/results/svg/text/scripted/textpath-href-path-mutated.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/scripted/textpath-path-attr-dynamic.html`](https://wpt.fyi/results/svg/text/scripted/textpath-path-attr-dynamic.html) | Pass | 7 / 7 | C F S |  |  |
-| [`text/scripted/textpath-path-attr-idl.html`](https://wpt.fyi/results/svg/text/scripted/textpath-path-attr-idl.html) | Pass | 3 / 3 | C F S |  |  |
-| [`text/scripted/textpath-path-attr-moveto-only.html`](https://wpt.fyi/results/svg/text/scripted/textpath-path-attr-moveto-only.html) | Pass | 3 / 3 | C F S |  |  |
-| [`text/scripted/textpath-path-attr-positions.html`](https://wpt.fyi/results/svg/text/scripted/textpath-path-attr-positions.html) | Pass | 7 / 7 | C F S |  |  |
-| [`text/scripted/textpath-path-attr-startoffset.html`](https://wpt.fyi/results/svg/text/scripted/textpath-path-attr-startoffset.html) | Pass | 3 / 3 | C F S |  |  |
-| [`text/scripted/textpath-pathlength-zero-startoffset.html`](https://wpt.fyi/results/svg/text/scripted/textpath-pathlength-zero-startoffset.html) | Pass | 4 / 4 | C S |  |  |
-| [`text/scripted/transform-dynamic-update.html`](https://wpt.fyi/results/svg/text/scripted/transform-dynamic-update.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/scripted/tspan-xml-space-preserve-position.html`](https://wpt.fyi/results/svg/text/scripted/tspan-xml-space-preserve-position.html) | Pass | 4 / 4 | C F S |  |  |
+| [`text/scripted/textlength-inconsistent.svg`](https://wpt.fyi/results/svg/text/scripted/textlength-inconsistent.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/scripted/textpath-href-basic-shape-direction.html`](https://wpt.fyi/results/svg/text/scripted/textpath-href-basic-shape-direction.html) | Pass | 12 / 12 | FS |  |  |
+| [`text/scripted/textpath-href-basic-shape-targets.html`](https://wpt.fyi/results/svg/text/scripted/textpath-href-basic-shape-targets.html) | Pass | 9 / 9 | FS |  |  |
+| [`text/scripted/textpath-href-basic-shape-transform.html`](https://wpt.fyi/results/svg/text/scripted/textpath-href-basic-shape-transform.html) | Pass | 13 / 13 | FS |  |  |
+| [`text/scripted/textpath-href-path-mutated.html`](https://wpt.fyi/results/svg/text/scripted/textpath-href-path-mutated.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/scripted/textpath-path-attr-dynamic.html`](https://wpt.fyi/results/svg/text/scripted/textpath-path-attr-dynamic.html) | Pass | 7 / 7 | CFS |  |  |
+| [`text/scripted/textpath-path-attr-idl.html`](https://wpt.fyi/results/svg/text/scripted/textpath-path-attr-idl.html) | Pass | 3 / 3 | CFS |  |  |
+| [`text/scripted/textpath-path-attr-moveto-only.html`](https://wpt.fyi/results/svg/text/scripted/textpath-path-attr-moveto-only.html) | Pass | 3 / 3 | CFS |  |  |
+| [`text/scripted/textpath-path-attr-positions.html`](https://wpt.fyi/results/svg/text/scripted/textpath-path-attr-positions.html) | Pass | 7 / 7 | CFS |  |  |
+| [`text/scripted/textpath-path-attr-startoffset.html`](https://wpt.fyi/results/svg/text/scripted/textpath-path-attr-startoffset.html) | Pass | 3 / 3 | CFS |  |  |
+| [`text/scripted/textpath-pathlength-zero-startoffset.html`](https://wpt.fyi/results/svg/text/scripted/textpath-pathlength-zero-startoffset.html) | Pass | 4 / 4 | CS |  |  |
+| [`text/scripted/transform-dynamic-update.html`](https://wpt.fyi/results/svg/text/scripted/transform-dynamic-update.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/scripted/tspan-xml-space-preserve-position.html`](https://wpt.fyi/results/svg/text/scripted/tspan-xml-space-preserve-position.html) | Pass | 4 / 4 | CFS |  |  |
 | [`text/scripted/typographic-character-position-methods.html`](https://wpt.fyi/results/svg/text/scripted/typographic-character-position-methods.html) | Pass | 11 / 11 | none |  |  |
-| [`text/scripted/xml-space-dynamic-text-change.html`](https://wpt.fyi/results/svg/text/scripted/xml-space-dynamic-text-change.html) | Pass | 6 / 6 | C F |  |  |
-| [`types/SVGElement.ownerSVGElement-01.html`](https://wpt.fyi/results/svg/types/SVGElement.ownerSVGElement-01.html) | Pass | 16 / 16 | C F S |  |  |
-| [`types/SVGElement.ownerSVGElement-02.html`](https://wpt.fyi/results/svg/types/SVGElement.ownerSVGElement-02.html) | Pass | 2 / 2 | C F S |  |  |
-| [`types/SameObject-identity.html`](https://wpt.fyi/results/svg/types/SameObject-identity.html) | Pass | 81 / 81 | C F S |  |  |
-| [`types/elements/SVGGeometryElement-rect.svg`](https://wpt.fyi/results/svg/types/elements/SVGGeometryElement-rect.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`types/scripted/SVGAngle-valueAsString.html`](https://wpt.fyi/results/svg/types/scripted/SVGAngle-valueAsString.html) | Pass | 4 / 4 | C F |  |  |
-| [`types/scripted/SVGAnimatedAngle-initial-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedAngle-initial-values.html) | Pass | 2 / 2 | C F S |  |  |
-| [`types/scripted/SVGAnimatedAngle.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedAngle.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedBoolean.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedBoolean.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGClipPathElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGClipPathElement.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGComponentTransferFunctionElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGComponentTransferFunctionElement.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGFEColorMatrixElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFEColorMatrixElement.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGFECompositeElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFECompositeElement.html) | Fail | 0 / 1 | F S | TEST BUG | `SVG_FECOMPOSITE_OPERATOR_LIGHTER` is not a constant of `SVGFECompositeElement` in Filter Effects (https://drafts.csswg.org/filter-effects-1/#InterfaceSVGFECompositeElement), which only lists `UNKNOWN` to `ARITHMETIC`, so the test sets `baseVal` to 0 and gets a TypeError; the `lighter` operator of the `operator` attribute is rendered. Firefox and Safari pass because they expose a non-standard `SVG_FECOMPOSITE_OPERATOR_LIGHTER = 7`; Chrome fails it as the library does |
-| [`types/scripted/SVGAnimatedEnumeration-SVGFEConvolveMatrixElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFEConvolveMatrixElement.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGFEDisplacementMapElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFEDisplacementMapElement.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGFEMorphologyElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFEMorphologyElement.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGFETurbulenceElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFETurbulenceElement.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGFilterElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFilterElement.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGGradientElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGGradientElement.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGMarkerElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGMarkerElement.html) | Pass | 5 / 5 | F S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGMaskElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGMaskElement.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGPatternElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGPatternElement.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGTextContentElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGTextContentElement.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGTextPathElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGTextPathElement.html) | Pass | 3 / 3 | C F S |  |  |
+| [`text/scripted/xml-space-dynamic-text-change.html`](https://wpt.fyi/results/svg/text/scripted/xml-space-dynamic-text-change.html) | Pass | 6 / 6 | CF |  |  |
+| [`types/SVGElement.ownerSVGElement-01.html`](https://wpt.fyi/results/svg/types/SVGElement.ownerSVGElement-01.html) | Pass | 16 / 16 | CFS |  |  |
+| [`types/SVGElement.ownerSVGElement-02.html`](https://wpt.fyi/results/svg/types/SVGElement.ownerSVGElement-02.html) | Pass | 2 / 2 | CFS |  |  |
+| [`types/SameObject-identity.html`](https://wpt.fyi/results/svg/types/SameObject-identity.html) | Pass | 81 / 81 | CFS |  |  |
+| [`types/elements/SVGGeometryElement-rect.svg`](https://wpt.fyi/results/svg/types/elements/SVGGeometryElement-rect.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`types/scripted/SVGAngle-valueAsString.html`](https://wpt.fyi/results/svg/types/scripted/SVGAngle-valueAsString.html) | Pass | 4 / 4 | CF |  |  |
+| [`types/scripted/SVGAnimatedAngle-initial-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedAngle-initial-values.html) | Pass | 2 / 2 | CFS |  |  |
+| [`types/scripted/SVGAnimatedAngle.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedAngle.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedBoolean.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedBoolean.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedEnumeration-SVGClipPathElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGClipPathElement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedEnumeration-SVGComponentTransferFunctionElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGComponentTransferFunctionElement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedEnumeration-SVGFEColorMatrixElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFEColorMatrixElement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedEnumeration-SVGFECompositeElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFECompositeElement.html) | Fail | 0 / 1 | FS | TEST BUG | `SVG_FECOMPOSITE_OPERATOR_LIGHTER` is not a constant of `SVGFECompositeElement` in Filter Effects (https://drafts.csswg.org/filter-effects-1/#InterfaceSVGFECompositeElement), which only lists `UNKNOWN` to `ARITHMETIC`, so the test sets `baseVal` to 0 and gets a TypeError; the `lighter` operator of the `operator` attribute is rendered. Firefox and Safari pass because they expose a non-standard `SVG_FECOMPOSITE_OPERATOR_LIGHTER = 7`; Chrome fails it as the library does |
+| [`types/scripted/SVGAnimatedEnumeration-SVGFEConvolveMatrixElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFEConvolveMatrixElement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedEnumeration-SVGFEDisplacementMapElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFEDisplacementMapElement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedEnumeration-SVGFEMorphologyElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFEMorphologyElement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedEnumeration-SVGFETurbulenceElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFETurbulenceElement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedEnumeration-SVGFilterElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFilterElement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedEnumeration-SVGGradientElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGGradientElement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedEnumeration-SVGMarkerElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGMarkerElement.html) | Pass | 5 / 5 | FS |  |  |
+| [`types/scripted/SVGAnimatedEnumeration-SVGMaskElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGMaskElement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedEnumeration-SVGPatternElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGPatternElement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedEnumeration-SVGTextContentElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGTextContentElement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedEnumeration-SVGTextPathElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGTextPathElement.html) | Pass | 3 / 3 | CFS |  |  |
 | [`types/scripted/SVGAnimatedEnumeration-initial-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-initial-values.html) | Pass | 50 / 50 | S |  |  |
 | [`types/scripted/SVGAnimatedEnumeration-invalid-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-invalid-values.html) | Pass | 52 / 52 | S |  |  |
 | [`types/scripted/SVGAnimatedEnumeration-keywords.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-keywords.html) | Pass | 32 / 32 | S |  |  |
-| [`types/scripted/SVGAnimatedEnumeration.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedInteger-initial-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedInteger-initial-values.html) | Pass | 10 / 10 | C F S |  |  |
-| [`types/scripted/SVGAnimatedInteger.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedInteger.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedLength-initial-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedLength-initial-values.html) | Pass | 130 / 130 | C F S |  |  |
-| [`types/scripted/SVGAnimatedLength.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedLength.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedLengthList.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedLengthList.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedNumber-initial-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumber-initial-values.html) | Pass | 102 / 102 | C F S |  |  |
-| [`types/scripted/SVGAnimatedNumber-invalid-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumber-invalid-values.html) | Pass | 100 / 100 | C F S |  |  |
-| [`types/scripted/SVGAnimatedNumber.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumber.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedNumberList.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumberList.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedPreserveAspectRatio.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedPreserveAspectRatio.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGAnimatedRect.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedRect.html) | Pass | 5 / 5 | C F S |  |  |
-| [`types/scripted/SVGAnimatedString.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedString.html) | Pass | 3 / 3 | C F S |  |  |
-| [`types/scripted/SVGElement.className-01.svg`](https://wpt.fyi/results/svg/types/scripted/SVGElement.className-01.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGGeometryElement.getPointAtLength-01.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.getPointAtLength-01.svg) | Pass | 4 / 4 | C F S |  |  |
-| [`types/scripted/SVGGeometryElement.getPointAtLength-02.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.getPointAtLength-02.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGGeometryElement.getPointAtLength-03.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.getPointAtLength-03.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`types/scripted/SVGGeometryElement.getPointAtLength-04.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.getPointAtLength-04.svg) | Pass | 13 / 13 | C F |  |  |
-| [`types/scripted/SVGGeometryElement.getPointAtLength-05.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.getPointAtLength-05.svg) | Pass | 12 / 12 | C F |  |  |
+| [`types/scripted/SVGAnimatedEnumeration.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedInteger-initial-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedInteger-initial-values.html) | Pass | 10 / 10 | CFS |  |  |
+| [`types/scripted/SVGAnimatedInteger.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedInteger.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedLength-initial-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedLength-initial-values.html) | Pass | 130 / 130 | CFS |  |  |
+| [`types/scripted/SVGAnimatedLength.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedLength.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedLengthList.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedLengthList.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedNumber-initial-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumber-initial-values.html) | Pass | 102 / 102 | CFS |  |  |
+| [`types/scripted/SVGAnimatedNumber-invalid-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumber-invalid-values.html) | Pass | 100 / 100 | CFS |  |  |
+| [`types/scripted/SVGAnimatedNumber.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumber.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedNumberList.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumberList.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedPreserveAspectRatio.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedPreserveAspectRatio.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGAnimatedRect.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedRect.html) | Pass | 5 / 5 | CFS |  |  |
+| [`types/scripted/SVGAnimatedString.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedString.html) | Pass | 3 / 3 | CFS |  |  |
+| [`types/scripted/SVGElement.className-01.svg`](https://wpt.fyi/results/svg/types/scripted/SVGElement.className-01.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGGeometryElement.getPointAtLength-01.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.getPointAtLength-01.svg) | Pass | 4 / 4 | CFS |  |  |
+| [`types/scripted/SVGGeometryElement.getPointAtLength-02.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.getPointAtLength-02.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGGeometryElement.getPointAtLength-03.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.getPointAtLength-03.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`types/scripted/SVGGeometryElement.getPointAtLength-04.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.getPointAtLength-04.svg) | Pass | 13 / 13 | CF |  |  |
+| [`types/scripted/SVGGeometryElement.getPointAtLength-05.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.getPointAtLength-05.svg) | Pass | 12 / 12 | CF |  |  |
 | [`types/scripted/SVGGeometryElement.getTotalLength-01.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.getTotalLength-01.svg) | Pass | 6 / 6 | F |  |  |
-| [`types/scripted/SVGGeometryElement.getTotalLength-02.html`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.getTotalLength-02.html) | Pass | 1 / 1 | C F |  |  |
-| [`types/scripted/SVGGeometryElement.isPointInFill-01.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.isPointInFill-01.svg) | Pass | 9 / 9 | C F S |  |  |
-| [`types/scripted/SVGGeometryElement.isPointInStroke-01.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.isPointInStroke-01.svg) | Pass | 13 / 13 | C F S |  |  |
-| [`types/scripted/SVGGeometryElement.isPointInStroke-02.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.isPointInStroke-02.svg) | Pass | 1 / 1 | C S |  |  |
-| [`types/scripted/SVGGraphicsElement-clone.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement-clone.svg) | Pass | 2 / 2 | C F S |  |  |
-| [`types/scripted/SVGGraphicsElement-padding.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement-padding.svg) | Pass | 7 / 7 | C S |  |  |
-| [`types/scripted/SVGGraphicsElement.getBBox-01.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-01.html) | Pass | 19 / 19 | C F S |  |  |
-| [`types/scripted/SVGGraphicsElement.getBBox-02.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-02.html) | Pass | 1 / 1 | C F |  |  |
-| [`types/scripted/SVGGraphicsElement.getBBox-03.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-03.html) | Pass | 12 / 12 | C F S |  |  |
-| [`types/scripted/SVGGraphicsElement.getBBox-04.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-04.html) | Pass | 1 / 1 | C F S |  |  |
+| [`types/scripted/SVGGeometryElement.getTotalLength-02.html`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.getTotalLength-02.html) | Pass | 1 / 1 | CF |  |  |
+| [`types/scripted/SVGGeometryElement.isPointInFill-01.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.isPointInFill-01.svg) | Pass | 9 / 9 | CFS |  |  |
+| [`types/scripted/SVGGeometryElement.isPointInStroke-01.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.isPointInStroke-01.svg) | Pass | 13 / 13 | CFS |  |  |
+| [`types/scripted/SVGGeometryElement.isPointInStroke-02.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGeometryElement.isPointInStroke-02.svg) | Pass | 1 / 1 | CS |  |  |
+| [`types/scripted/SVGGraphicsElement-clone.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement-clone.svg) | Pass | 2 / 2 | CFS |  |  |
+| [`types/scripted/SVGGraphicsElement-padding.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement-padding.svg) | Pass | 7 / 7 | CS |  |  |
+| [`types/scripted/SVGGraphicsElement.getBBox-01.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-01.html) | Pass | 19 / 19 | CFS |  |  |
+| [`types/scripted/SVGGraphicsElement.getBBox-02.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-02.html) | Pass | 1 / 1 | CF |  |  |
+| [`types/scripted/SVGGraphicsElement.getBBox-03.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-03.html) | Pass | 12 / 12 | CFS |  |  |
+| [`types/scripted/SVGGraphicsElement.getBBox-04.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-04.html) | Pass | 1 / 1 | CFS |  |  |
 | [`types/scripted/SVGGraphicsElement.getBBox-05.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-05.html) | Fail | 8 / 15 | F | NOT IMPLEMENTED | the `markers` and `clipped` options of `getBBox()` (https://svgwg.org/svg2-draft/coords.html#BoundingBoxes): the bounding boxes do not include the content of the markers, and are not intersected with the clip path bounding box (of the `clipPath` elements, with their `clip-path` and their `objectBoundingBox` units, and of the `clip` property of the images) |
-| [`types/scripted/SVGGraphicsElement.getBBox-06.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-06.html) | Pass | 5 / 5 | C S |  |  |
-| [`types/scripted/SVGGraphicsElement.getBBox-07.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-07.html) | Pass | 49 / 49 | C S |  |  |
-| [`types/scripted/SVGGraphicsElement.getBBox-08.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-08.html) | Pass | 20 / 20 | C F S |  |  |
+| [`types/scripted/SVGGraphicsElement.getBBox-06.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-06.html) | Pass | 5 / 5 | CS |  |  |
+| [`types/scripted/SVGGraphicsElement.getBBox-07.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-07.html) | Pass | 49 / 49 | CS |  |  |
+| [`types/scripted/SVGGraphicsElement.getBBox-08.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-08.html) | Pass | 20 / 20 | CFS |  |  |
 | [`types/scripted/SVGGraphicsElement.getBBox-09.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-09.html) | Pass | 24 / 24 | F |  |  |
-| [`types/scripted/SVGGraphicsElement.getBBox-10.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-10.html) | Pass | 4 / 4 | C F |  |  |
-| [`types/scripted/SVGGraphicsElement.getCTM-empty-viewBox.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getCTM-empty-viewBox.html) | Pass | 2 / 2 | C F S |  |  |
-| [`types/scripted/SVGGraphicsElement.getScreenCTM.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getScreenCTM.html) | Pass | 8 / 8 | C F S |  |  |
-| [`types/scripted/SVGGraphicsElement.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.svg) | Pass | 3 / 3 | C F S |  |  |
-| [`types/scripted/SVGLength-cap.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-cap.html) | Pass | 2 / 2 | C F S |  |  |
-| [`types/scripted/SVGLength-ch.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-ch.html) | Pass | 3 / 3 | C F S |  |  |
-| [`types/scripted/SVGLength-convertToSpecifiedUnits-font-change.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-convertToSpecifiedUnits-font-change.html) | Pass | 4 / 4 | C F S |  |  |
-| [`types/scripted/SVGLength-convertToSpecifiedUnits-non-px-source.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-convertToSpecifiedUnits-non-px-source.html) | Pass | 7 / 7 | C F S |  |  |
-| [`types/scripted/SVGLength-convertToSpecifiedUnits-percentage-directionality.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-convertToSpecifiedUnits-percentage-directionality.html) | Pass | 7 / 7 | C F S |  |  |
-| [`types/scripted/SVGLength-convertToSpecifiedUnits-readonly.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-convertToSpecifiedUnits-readonly.html) | Pass | 5 / 5 | C F S |  |  |
-| [`types/scripted/SVGLength-convertToSpecifiedUnits-reserialization.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-convertToSpecifiedUnits-reserialization.html) | Pass | 7 / 7 | C F S |  |  |
-| [`types/scripted/SVGLength-ex.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-ex.html) | Pass | 3 / 3 | C S |  |  |
-| [`types/scripted/SVGLength-ic.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-ic.html) | Pass | 2 / 2 | C F S |  |  |
+| [`types/scripted/SVGGraphicsElement.getBBox-10.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getBBox-10.html) | Pass | 4 / 4 | CF |  |  |
+| [`types/scripted/SVGGraphicsElement.getCTM-empty-viewBox.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getCTM-empty-viewBox.html) | Pass | 2 / 2 | CFS |  |  |
+| [`types/scripted/SVGGraphicsElement.getScreenCTM.html`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.getScreenCTM.html) | Pass | 8 / 8 | CFS |  |  |
+| [`types/scripted/SVGGraphicsElement.svg`](https://wpt.fyi/results/svg/types/scripted/SVGGraphicsElement.svg) | Pass | 3 / 3 | CFS |  |  |
+| [`types/scripted/SVGLength-cap.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-cap.html) | Pass | 2 / 2 | CFS |  |  |
+| [`types/scripted/SVGLength-ch.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-ch.html) | Pass | 3 / 3 | CFS |  |  |
+| [`types/scripted/SVGLength-convertToSpecifiedUnits-font-change.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-convertToSpecifiedUnits-font-change.html) | Pass | 4 / 4 | CFS |  |  |
+| [`types/scripted/SVGLength-convertToSpecifiedUnits-non-px-source.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-convertToSpecifiedUnits-non-px-source.html) | Pass | 7 / 7 | CFS |  |  |
+| [`types/scripted/SVGLength-convertToSpecifiedUnits-percentage-directionality.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-convertToSpecifiedUnits-percentage-directionality.html) | Pass | 7 / 7 | CFS |  |  |
+| [`types/scripted/SVGLength-convertToSpecifiedUnits-readonly.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-convertToSpecifiedUnits-readonly.html) | Pass | 5 / 5 | CFS |  |  |
+| [`types/scripted/SVGLength-convertToSpecifiedUnits-reserialization.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-convertToSpecifiedUnits-reserialization.html) | Pass | 7 / 7 | CFS |  |  |
+| [`types/scripted/SVGLength-ex.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-ex.html) | Pass | 3 / 3 | CS |  |  |
+| [`types/scripted/SVGLength-ic.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-ic.html) | Pass | 2 / 2 | CFS |  |  |
 | [`types/scripted/SVGLength-invalid-value-initial-value.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-invalid-value-initial-value.html) | Pass | 108 / 108 | none |  |  |
-| [`types/scripted/SVGLength-invalid-value-no-throw.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-invalid-value-no-throw.html) | Pass | 28 / 28 | C S |  |  |
-| [`types/scripted/SVGLength-lh.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-lh.html) | Pass | 2 / 2 | C F S |  |  |
-| [`types/scripted/SVGLength-px-with-context.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-px-with-context.html) | Pass | 11 / 11 | C F |  |  |
+| [`types/scripted/SVGLength-invalid-value-no-throw.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-invalid-value-no-throw.html) | Pass | 28 / 28 | CS |  |  |
+| [`types/scripted/SVGLength-lh.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-lh.html) | Pass | 2 / 2 | CFS |  |  |
+| [`types/scripted/SVGLength-px-with-context.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-px-with-context.html) | Pass | 11 / 11 | CF |  |  |
 | [`types/scripted/SVGLength-px.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-px.html) | Pass | 10 / 10 | S |  |  |
-| [`types/scripted/SVGLength-rem.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-rem.html) | Pass | 2 / 2 | C F S |  |  |
-| [`types/scripted/SVGLength-rlh.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-rlh.html) | Pass | 2 / 2 | C F S |  |  |
-| [`types/scripted/SVGLength-value-setter-font-change.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-value-setter-font-change.html) | Pass | 6 / 6 | C F S |  |  |
-| [`types/scripted/SVGLength-viewport.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-viewport.html) | Pass | 8 / 8 | C F S |  |  |
-| [`types/scripted/SVGLength-zoom.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-zoom.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGLength.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGLengthList-appendItem.html`](https://wpt.fyi/results/svg/types/scripted/SVGLengthList-appendItem.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGLengthList-appendItemFromClearedList.html`](https://wpt.fyi/results/svg/types/scripted/SVGLengthList-appendItemFromClearedList.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGLengthList-basics.html`](https://wpt.fyi/results/svg/types/scripted/SVGLengthList-basics.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGLengthList-getItem.html`](https://wpt.fyi/results/svg/types/scripted/SVGLengthList-getItem.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGList-animVal-reflects-base-value.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-animVal-reflects-base-value.html) | Pass | 20 / 20 | C F |  |  |
-| [`types/scripted/SVGList-getItem-identity.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-getItem-identity.html) | Pass | 18 / 18 | F S |  |  |
-| [`types/scripted/SVGList-identity-across-attribute-change.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-identity-across-attribute-change.html) | Pass | 17 / 17 | F S |  |  |
-| [`types/scripted/SVGList-mutator-return-identity.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-mutator-return-identity.html) | Pass | 18 / 18 | F S |  |  |
-| [`types/scripted/SVGList-parse-invalid-clears-items.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-parse-invalid-clears-items.html) | Pass | 5 / 5 | C F S |  |  |
+| [`types/scripted/SVGLength-rem.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-rem.html) | Pass | 2 / 2 | CFS |  |  |
+| [`types/scripted/SVGLength-rlh.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-rlh.html) | Pass | 2 / 2 | CFS |  |  |
+| [`types/scripted/SVGLength-value-setter-font-change.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-value-setter-font-change.html) | Pass | 6 / 6 | CFS |  |  |
+| [`types/scripted/SVGLength-viewport.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-viewport.html) | Pass | 8 / 8 | CFS |  |  |
+| [`types/scripted/SVGLength-zoom.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-zoom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGLength.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGLengthList-appendItem.html`](https://wpt.fyi/results/svg/types/scripted/SVGLengthList-appendItem.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGLengthList-appendItemFromClearedList.html`](https://wpt.fyi/results/svg/types/scripted/SVGLengthList-appendItemFromClearedList.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGLengthList-basics.html`](https://wpt.fyi/results/svg/types/scripted/SVGLengthList-basics.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGLengthList-getItem.html`](https://wpt.fyi/results/svg/types/scripted/SVGLengthList-getItem.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGList-animVal-reflects-base-value.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-animVal-reflects-base-value.html) | Pass | 20 / 20 | CF |  |  |
+| [`types/scripted/SVGList-getItem-identity.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-getItem-identity.html) | Pass | 18 / 18 | FS |  |  |
+| [`types/scripted/SVGList-identity-across-attribute-change.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-identity-across-attribute-change.html) | Pass | 17 / 17 | FS |  |  |
+| [`types/scripted/SVGList-mutator-return-identity.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-mutator-return-identity.html) | Pass | 18 / 18 | FS |  |  |
+| [`types/scripted/SVGList-parse-invalid-clears-items.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-parse-invalid-clears-items.html) | Pass | 5 / 5 | CFS |  |  |
 | [`types/scripted/SVGList-reflected-attribute-synchronize.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-reflected-attribute-synchronize.html) | Pass | 81 / 81 | F |  |  |
-| [`types/scripted/SVGMatrix.html`](https://wpt.fyi/results/svg/types/scripted/SVGMatrix.html) | Pass | 9 / 9 | F S |  |  |
-| [`types/scripted/SVGNumber.html`](https://wpt.fyi/results/svg/types/scripted/SVGNumber.html) | Pass | 2 / 2 | C F S |  |  |
-| [`types/scripted/SVGPathElement.getTotalLength-01.html`](https://wpt.fyi/results/svg/types/scripted/SVGPathElement.getTotalLength-01.html) | Pass | 3 / 3 | C F S |  |  |
-| [`types/scripted/SVGPoint.html`](https://wpt.fyi/results/svg/types/scripted/SVGPoint.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/SVGPointList-error-handling.html`](https://wpt.fyi/results/svg/types/scripted/SVGPointList-error-handling.html) | Pass | 16 / 16 | C F S |  |  |
-| [`types/scripted/SVGRect-negative-dimensions.html`](https://wpt.fyi/results/svg/types/scripted/SVGRect-negative-dimensions.html) | Pass | 4 / 4 | C F S |  |  |
-| [`types/scripted/SVGRect.html`](https://wpt.fyi/results/svg/types/scripted/SVGRect.html) | Pass | 3 / 3 | C F S |  |  |
-| [`types/scripted/event-handler-all-document-element-events.svg`](https://wpt.fyi/results/svg/types/scripted/event-handler-all-document-element-events.svg) | Pass | 16 / 16 | C F S |  |  |
+| [`types/scripted/SVGMatrix.html`](https://wpt.fyi/results/svg/types/scripted/SVGMatrix.html) | Pass | 9 / 9 | FS |  |  |
+| [`types/scripted/SVGNumber.html`](https://wpt.fyi/results/svg/types/scripted/SVGNumber.html) | Pass | 2 / 2 | CFS |  |  |
+| [`types/scripted/SVGPathElement.getTotalLength-01.html`](https://wpt.fyi/results/svg/types/scripted/SVGPathElement.getTotalLength-01.html) | Pass | 3 / 3 | CFS |  |  |
+| [`types/scripted/SVGPoint.html`](https://wpt.fyi/results/svg/types/scripted/SVGPoint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/SVGPointList-error-handling.html`](https://wpt.fyi/results/svg/types/scripted/SVGPointList-error-handling.html) | Pass | 16 / 16 | CFS |  |  |
+| [`types/scripted/SVGRect-negative-dimensions.html`](https://wpt.fyi/results/svg/types/scripted/SVGRect-negative-dimensions.html) | Pass | 4 / 4 | CFS |  |  |
+| [`types/scripted/SVGRect.html`](https://wpt.fyi/results/svg/types/scripted/SVGRect.html) | Pass | 3 / 3 | CFS |  |  |
+| [`types/scripted/event-handler-all-document-element-events.svg`](https://wpt.fyi/results/svg/types/scripted/event-handler-all-document-element-events.svg) | Pass | 16 / 16 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animations/animate-path-additive-sum-both-empty-over-base.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-additive-sum-both-empty-over-base.tentative.html) | Pass | 1 / 1 | C S |  |  |
-| [`animations/animate-path-animation-Cc-Ss.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-Cc-Ss.tentative.html) | Pass | 1 / 1 | C S |  |  |
-| [`animations/animate-path-animation-Ll-Vv-Hh.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-Ll-Vv-Hh.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-path-animation-Mm-Aa-Z.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-Mm-Aa-Z.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-path-animation-Qq-Tt.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-Qq-Tt.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-path-animation-cC-sS-inverse.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-cC-sS-inverse.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-path-animation-lL-vV-hH-inverse.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-lL-vV-hH-inverse.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-path-animation-mM-aA-Z-inverse.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-mM-aA-Z-inverse.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-path-animation-qQ-tT-inverse.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-qQ-tT-inverse.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/animate-path-additive-sum-both-empty-over-base.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-additive-sum-both-empty-over-base.tentative.html) | Pass | 1 / 1 | CS |  |  |
+| [`animations/animate-path-animation-Cc-Ss.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-Cc-Ss.tentative.html) | Pass | 1 / 1 | CS |  |  |
+| [`animations/animate-path-animation-Ll-Vv-Hh.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-Ll-Vv-Hh.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-path-animation-Mm-Aa-Z.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-Mm-Aa-Z.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-path-animation-Qq-Tt.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-Qq-Tt.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-path-animation-cC-sS-inverse.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-cC-sS-inverse.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-path-animation-lL-vV-hH-inverse.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-lL-vV-hH-inverse.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-path-animation-mM-aA-Z-inverse.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-mM-aA-Z-inverse.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-path-animation-qQ-tT-inverse.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-qQ-tT-inverse.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/animate-path-by-animation-accumulate-mismatch.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-by-animation-accumulate-mismatch.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`animations/animate-path-by-animation-accumulate.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-by-animation-accumulate.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/animate-path-by-animation-accumulate.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-by-animation-accumulate.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/animate-path-by-animation-additive-mismatch.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-by-animation-additive-mismatch.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`animations/animate-path-by-animation-additive.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-by-animation-additive.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/animate-path-by-animation-additive.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-by-animation-additive.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/animate-path-by-animation-empty-base.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-by-animation-empty-base.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`animations/animate-path-by-animation-mismatch.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-by-animation-mismatch.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`animations/animate-path-by-animation.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-by-animation.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-path-from-by-animation-both-empty.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-by-animation-both-empty.tentative.html) | Pass | 1 / 1 | C S |  |  |
-| [`animations/animate-path-from-by-animation-empty-by.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-by-animation-empty-by.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-path-from-by-animation-empty-from.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-by-animation-empty-from.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/animate-path-from-by-animation-mismatch.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-by-animation-mismatch.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/animate-path-from-to-animation-additive.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-to-animation-additive.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-path-from-to-animation-both-empty.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-to-animation-both-empty.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/animate-path-from-to-animation-empty-from.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-to-animation-empty-from.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/animate-path-from-to-animation-empty-to.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-to-animation-empty-to.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/animate-path-from-to-animation-mismatch-diff-seg-counts.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-to-animation-mismatch-diff-seg-counts.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/animate-path-from-to-animation-mismatch-same-seg-count.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-to-animation-mismatch-same-seg-count.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/animate-path-to-animation-empty-base.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-to-animation-empty-base.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/animate-path-to-animation.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-to-animation.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/animate-path-by-animation.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-by-animation.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-path-from-by-animation-both-empty.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-by-animation-both-empty.tentative.html) | Pass | 1 / 1 | CS |  |  |
+| [`animations/animate-path-from-by-animation-empty-by.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-by-animation-empty-by.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-path-from-by-animation-empty-from.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-by-animation-empty-from.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/animate-path-from-by-animation-mismatch.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-by-animation-mismatch.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/animate-path-from-to-animation-additive.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-to-animation-additive.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-path-from-to-animation-both-empty.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-to-animation-both-empty.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/animate-path-from-to-animation-empty-from.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-to-animation-empty-from.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/animate-path-from-to-animation-empty-to.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-to-animation-empty-to.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/animate-path-from-to-animation-mismatch-diff-seg-counts.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-to-animation-mismatch-diff-seg-counts.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/animate-path-from-to-animation-mismatch-same-seg-count.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-from-to-animation-mismatch-same-seg-count.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/animate-path-to-animation-empty-base.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-to-animation-empty-base.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/animate-path-to-animation.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-to-animation.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/animate-pathLength.tentative.html`](https://wpt.fyi/results/svg/animations/animate-pathLength.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`animations/begin-end-accesskey-keypress.tentative.html`](https://wpt.fyi/results/svg/animations/begin-end-accesskey-keypress.tentative.html) | Fail | 2 / 4 | C F S | TEST BUG | 2 of 4 subtests: the tentative test expects a key press not to begin or end an animation whose `begin` or `end` is `accessKey(a)`, but SVG Animations still defines the accessKey-value (https://w3c.github.io/svgwg/specs/animations/#AccessKeyValueSyntax), which the library implements (a `keydown` of the key adds an instance time); its removal is only proposed (w3c/svgwg#1262, no browser implements it). The lowercase `accesskey(a)` subtests pass |
-| [`animations/repeatcount-numeric-limit.tentative.svg`](https://wpt.fyi/results/svg/animations/repeatcount-numeric-limit.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svgpath-animation-1.tentative.html`](https://wpt.fyi/results/svg/animations/svgpath-animation-1.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/begin-end-accesskey-keypress.tentative.html`](https://wpt.fyi/results/svg/animations/begin-end-accesskey-keypress.tentative.html) | Fail | 2 / 4 | CFS | TEST BUG | 2 of 4 subtests: the tentative test expects a key press not to begin or end an animation whose `begin` or `end` is `accessKey(a)`, but SVG Animations still defines the accessKey-value (https://w3c.github.io/svgwg/specs/animations/#AccessKeyValueSyntax), which the library implements (a `keydown` of the key adds an instance time); its removal is only proposed (w3c/svgwg#1262, no browser implements it). The lowercase `accesskey(a)` subtests pass |
+| [`animations/repeatcount-numeric-limit.tentative.svg`](https://wpt.fyi/results/svg/animations/repeatcount-numeric-limit.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svgpath-animation-1.tentative.html`](https://wpt.fyi/results/svg/animations/svgpath-animation-1.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/svgpath-animation-2.tentative.html`](https://wpt.fyi/results/svg/animations/svgpath-animation-2.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`coordinate-systems/viewBox-invalid-attribute-baseval.tentative.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-invalid-attribute-baseval.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`coordinate-systems/viewBox-invalid-attribute-baseval.tentative.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-invalid-attribute-baseval.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`path/animations/path-length-interpolation.tentative.html`](https://wpt.fyi/results/svg/path/animations/path-length-interpolation.tentative.html) | Pass | 32 / 32 | C |  |  |
-| [`path/interfaces/setPathData-css-d.tentative.html`](https://wpt.fyi/results/svg/path/interfaces/setPathData-css-d.tentative.html) | Pass | 2 / 2 | C F |  |  |
+| [`path/interfaces/setPathData-css-d.tentative.html`](https://wpt.fyi/results/svg/path/interfaces/setPathData-css-d.tentative.html) | Pass | 2 / 2 | CF |  |  |
 | [`path/parsing/path-length-computed.tentative.svg`](https://wpt.fyi/results/svg/path/parsing/path-length-computed.tentative.svg) | Pass | 7 / 7 | C |  |  |
-| [`path/parsing/path-length-invalid.tentative.svg`](https://wpt.fyi/results/svg/path/parsing/path-length-invalid.tentative.svg) | Pass | 13 / 13 | C F S |  |  |
+| [`path/parsing/path-length-invalid.tentative.svg`](https://wpt.fyi/results/svg/path/parsing/path-length-invalid.tentative.svg) | Pass | 13 / 13 | CFS |  |  |
 | [`path/parsing/path-length-valid.tentative.svg`](https://wpt.fyi/results/svg/path/parsing/path-length-valid.tentative.svg) | Pass | 7 / 7 | C |  |  |
 | [`path/property/inheritance.tentative.svg`](https://wpt.fyi/results/svg/path/property/inheritance.tentative.svg) | Pass | 2 / 2 | C |  |  |
 | [`struct/scripted/use-inline-event-handlers.tentative.html`](https://wpt.fyi/results/svg/struct/scripted/use-inline-event-handlers.tentative.html) | Pass | 2 / 2 | F |  |  |
 | [`struct/scripted/use-load-error-events.tentative.html`](https://wpt.fyi/results/svg/struct/scripted/use-load-error-events.tentative.html) | Fail | 6 / 9 | C | TEST RUNNER | the tests that change the reference of a `use` element to a local one "while loading" from a timer: the resource is already loaded when the timer runs (the loader of the runner answers in the same task), so the `load` or `error` event is fired |
 | [`text/scripted/getcharnumatposition-slr.tentative.html`](https://wpt.fyi/results/svg/text/scripted/getcharnumatposition-slr.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`text/scripted/textpath-path-attr-smil.tentative.html`](https://wpt.fyi/results/svg/text/scripted/textpath-path-attr-smil.tentative.html) | Pass | 4 / 4 | C F S |  |  |
+| [`text/scripted/textpath-path-attr-smil.tentative.html`](https://wpt.fyi/results/svg/text/scripted/textpath-path-attr-smil.tentative.html) | Pass | 4 / 4 | CFS |  |  |
 | [`text/scripted/textpath-textlength-text-anchor-001.tentative.svg`](https://wpt.fyi/results/svg/text/scripted/textpath-textlength-text-anchor-001.tentative.svg) | Pass | 1 / 1 | C |  |  |
 | [`text/scripted/textpath-textlength-text-anchor-002.tentative.svg`](https://wpt.fyi/results/svg/text/scripted/textpath-textlength-text-anchor-002.tentative.svg) | Pass | 1 / 1 | C |  |  |
 | [`text/scripted/textpath-textlength-text-anchor-003.tentative.svg`](https://wpt.fyi/results/svg/text/scripted/textpath-textlength-text-anchor-003.tentative.svg) | Pass | 1 / 1 | S |  |  |
@@ -865,367 +865,367 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animations/animate-display-to-none-001.html`](https://wpt.fyi/results/svg/animations/animate-display-to-none-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-fill-underlying-value-change.html`](https://wpt.fyi/results/svg/animations/animate-fill-underlying-value-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/animate-rewind-freeze-indefinite.svg`](https://wpt.fyi/results/svg/animations/animate-rewind-freeze-indefinite.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/conditional-processing-01.html`](https://wpt.fyi/results/svg/animations/conditional-processing-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/invalid-attribute-type-does-not-block-other-animations.html`](https://wpt.fyi/results/svg/animations/invalid-attribute-type-does-not-block-other-animations.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/invalid-attribute-type-does-not-block-same-group-animation.html`](https://wpt.fyi/results/svg/animations/invalid-attribute-type-does-not-block-same-group-animation.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/animate-display-to-none-001.html`](https://wpt.fyi/results/svg/animations/animate-display-to-none-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-fill-underlying-value-change.html`](https://wpt.fyi/results/svg/animations/animate-fill-underlying-value-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/animate-rewind-freeze-indefinite.svg`](https://wpt.fyi/results/svg/animations/animate-rewind-freeze-indefinite.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/conditional-processing-01.html`](https://wpt.fyi/results/svg/animations/conditional-processing-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/invalid-attribute-type-does-not-block-other-animations.html`](https://wpt.fyi/results/svg/animations/invalid-attribute-type-does-not-block-other-animations.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/invalid-attribute-type-does-not-block-same-group-animation.html`](https://wpt.fyi/results/svg/animations/invalid-attribute-type-does-not-block-same-group-animation.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/media-fragment-override-animation.html`](https://wpt.fyi/results/svg/animations/media-fragment-override-animation.html) | Fail | 0 / 1 | F | NOT IMPLEMENTED | the temporal media fragments of the SVG images (`#t=npt:3,3.01`): the animations of an SVG image are sampled at the begin of its timeline (only Firefox implements them) |
-| [`animations/scripted/animateMotion-animated-line.svg`](https://wpt.fyi/results/svg/animations/scripted/animateMotion-animated-line.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/scripted/clear-mapped-animation.svg`](https://wpt.fyi/results/svg/animations/scripted/clear-mapped-animation.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/set-animation-end-1.html`](https://wpt.fyi/results/svg/animations/set-animation-end-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/set-animation-end-2.html`](https://wpt.fyi/results/svg/animations/set-animation-end-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/stop-animation-01.html`](https://wpt.fyi/results/svg/animations/stop-animation-01.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/switch-animation-01.html`](https://wpt.fyi/results/svg/animations/switch-animation-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/switch-animation-02.html`](https://wpt.fyi/results/svg/animations/switch-animation-02.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/use-animate-display-none-symbol-2.html`](https://wpt.fyi/results/svg/animations/use-animate-display-none-symbol-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/use-animate-display-none-symbol.html`](https://wpt.fyi/results/svg/animations/use-animate-display-none-symbol.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/use-external-resource-animate-href.html`](https://wpt.fyi/results/svg/animations/use-external-resource-animate-href.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/use-external-resource-animate.html`](https://wpt.fyi/results/svg/animations/use-external-resource-animate.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/use-instance-animate-begin-element.html`](https://wpt.fyi/results/svg/animations/use-instance-animate-begin-element.html) | Pass | 1 / 1 | C S |  |  |
-| [`animations/use-instance-animate-event-base.html`](https://wpt.fyi/results/svg/animations/use-instance-animate-event-base.html) | Pass | 1 / 1 | C F |  |  |
-| [`animations/use-instance-animate-inherits-begin.html`](https://wpt.fyi/results/svg/animations/use-instance-animate-inherits-begin.html) | Pass | 1 / 1 | C S |  |  |
-| [`as-image/external-resource-data-url-import.sub.html`](https://wpt.fyi/results/svg/as-image/external-resource-data-url-import.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`as-image/external-resource-data-url-sheet.sub.html`](https://wpt.fyi/results/svg/as-image/external-resource-data-url-sheet.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`as-image/external-resource-inline-sheet.html`](https://wpt.fyi/results/svg/as-image/external-resource-inline-sheet.html) | Pass | 1 / 1 | C F S |  |  |
-| [`as-image/sprite-sheet-fractional-size.html`](https://wpt.fyi/results/svg/as-image/sprite-sheet-fractional-size.html) | Pass | 1 / 1 | C F |  |  |
-| [`coordinate-systems/abspos.html`](https://wpt.fyi/results/svg/coordinate-systems/abspos.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/out-of-flow-svg-root.html`](https://wpt.fyi/results/svg/coordinate-systems/out-of-flow-svg-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/outer-svg-intrinsic-size-003.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-intrinsic-size-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/outer-svg-intrinsic-size-004.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-intrinsic-size-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/outer-svg-intrinsic-size-005.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-intrinsic-size-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/outer-svg-transform-attribute-001.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/outer-svg-transform-attribute-002.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/outer-svg-transform-attribute-003.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/outer-svg-transform-attribute-dynamic-001.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-dynamic-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/outer-svg-transform-attribute-dynamic-002.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-dynamic-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/outer-svg-transform-attribute-individual-transform-properties-001.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-individual-transform-properties-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/outer-svg-transform-attribute-stacking-context-001.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-stacking-context-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/outer-svg-transform-attribute-svg-dom-001.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-svg-dom-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/outer-svg-transform-attribute-zoom-001.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-zoom-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/outer-svg-transform-attribute-zoom-002.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-zoom-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/view-invalid-viewBox.html`](https://wpt.fyi/results/svg/coordinate-systems/view-invalid-viewBox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/view-transform-viewBox.html`](https://wpt.fyi/results/svg/coordinate-systems/view-transform-viewBox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/viewBox-baseVal-change-invalid.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-baseVal-change-invalid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/viewBox-change-repaint-001.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-change-repaint-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/viewBox-fractional-valid.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-fractional-valid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/viewBox-scaling-path-001.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-scaling-path-001.html) | Pass | 1 / 1 | C S |  |  |
-| [`coordinate-systems/viewBox-scaling-text-001.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-scaling-text-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/scripted/animateMotion-animated-line.svg`](https://wpt.fyi/results/svg/animations/scripted/animateMotion-animated-line.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/scripted/clear-mapped-animation.svg`](https://wpt.fyi/results/svg/animations/scripted/clear-mapped-animation.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/set-animation-end-1.html`](https://wpt.fyi/results/svg/animations/set-animation-end-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/set-animation-end-2.html`](https://wpt.fyi/results/svg/animations/set-animation-end-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/stop-animation-01.html`](https://wpt.fyi/results/svg/animations/stop-animation-01.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/switch-animation-01.html`](https://wpt.fyi/results/svg/animations/switch-animation-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/switch-animation-02.html`](https://wpt.fyi/results/svg/animations/switch-animation-02.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/use-animate-display-none-symbol-2.html`](https://wpt.fyi/results/svg/animations/use-animate-display-none-symbol-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/use-animate-display-none-symbol.html`](https://wpt.fyi/results/svg/animations/use-animate-display-none-symbol.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/use-external-resource-animate-href.html`](https://wpt.fyi/results/svg/animations/use-external-resource-animate-href.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/use-external-resource-animate.html`](https://wpt.fyi/results/svg/animations/use-external-resource-animate.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/use-instance-animate-begin-element.html`](https://wpt.fyi/results/svg/animations/use-instance-animate-begin-element.html) | Pass | 1 / 1 | CS |  |  |
+| [`animations/use-instance-animate-event-base.html`](https://wpt.fyi/results/svg/animations/use-instance-animate-event-base.html) | Pass | 1 / 1 | CF |  |  |
+| [`animations/use-instance-animate-inherits-begin.html`](https://wpt.fyi/results/svg/animations/use-instance-animate-inherits-begin.html) | Pass | 1 / 1 | CS |  |  |
+| [`as-image/external-resource-data-url-import.sub.html`](https://wpt.fyi/results/svg/as-image/external-resource-data-url-import.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`as-image/external-resource-data-url-sheet.sub.html`](https://wpt.fyi/results/svg/as-image/external-resource-data-url-sheet.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`as-image/external-resource-inline-sheet.html`](https://wpt.fyi/results/svg/as-image/external-resource-inline-sheet.html) | Pass | 1 / 1 | CFS |  |  |
+| [`as-image/sprite-sheet-fractional-size.html`](https://wpt.fyi/results/svg/as-image/sprite-sheet-fractional-size.html) | Pass | 1 / 1 | CF |  |  |
+| [`coordinate-systems/abspos.html`](https://wpt.fyi/results/svg/coordinate-systems/abspos.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/out-of-flow-svg-root.html`](https://wpt.fyi/results/svg/coordinate-systems/out-of-flow-svg-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/outer-svg-intrinsic-size-003.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-intrinsic-size-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/outer-svg-intrinsic-size-004.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-intrinsic-size-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/outer-svg-intrinsic-size-005.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-intrinsic-size-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/outer-svg-transform-attribute-001.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/outer-svg-transform-attribute-002.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/outer-svg-transform-attribute-003.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/outer-svg-transform-attribute-dynamic-001.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-dynamic-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/outer-svg-transform-attribute-dynamic-002.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-dynamic-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/outer-svg-transform-attribute-individual-transform-properties-001.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-individual-transform-properties-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/outer-svg-transform-attribute-stacking-context-001.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-stacking-context-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/outer-svg-transform-attribute-svg-dom-001.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-svg-dom-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/outer-svg-transform-attribute-zoom-001.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-zoom-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/outer-svg-transform-attribute-zoom-002.html`](https://wpt.fyi/results/svg/coordinate-systems/outer-svg-transform-attribute-zoom-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/view-invalid-viewBox.html`](https://wpt.fyi/results/svg/coordinate-systems/view-invalid-viewBox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/view-transform-viewBox.html`](https://wpt.fyi/results/svg/coordinate-systems/view-transform-viewBox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/viewBox-baseVal-change-invalid.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-baseVal-change-invalid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/viewBox-change-repaint-001.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-change-repaint-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/viewBox-fractional-valid.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-fractional-valid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/viewBox-scaling-path-001.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-scaling-path-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`coordinate-systems/viewBox-scaling-text-001.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-scaling-text-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`coordinate-systems/viewBox-synthesized-in-img-001.tentative.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-synthesized-in-img-001.tentative.html) | Pass | 1 / 1 | F |  |  |
-| [`coordinate-systems/viewBox-synthesized-in-img-002.tentative.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-synthesized-in-img-002.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`coordinate-systems/viewBox-zero-disables-rendering-001.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-001.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/viewBox-zero-disables-rendering-002.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-002.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/viewBox-zero-disables-rendering-003.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-003.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/viewBox-zero-disables-rendering-contexts.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-contexts.html) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/viewBox-zero-disables-rendering-marker.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-marker.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/viewBox-zero-disables-rendering-pattern.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-pattern.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`coordinate-systems/viewBox-zero-disables-rendering-symbol.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-symbol.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-embedding-nested-data-url-from-canvas-post-window-load.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nested-data-url-from-canvas-post-window-load.html) | Pass | 1 / 1 | C S |  |  |
-| [`embedded/image-embedding-nested-data-url-from-canvas-window-load.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nested-data-url-from-canvas-window-load.html) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-embedding-nested-data-url-from-canvas.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nested-data-url-from-canvas.html) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-embedding-nested-data-url-png.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nested-data-url-png.html) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-embedding-nested-data-url.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nested-data-url.html) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-embedding-nested-external-data-url-png.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nested-external-data-url-png.html) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-embedding-nested-http-url.sub.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nested-http-url.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-embedding-nesteder-data-url.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nesteder-data-url.html) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-embedding-svg-nested-svg-in-foreignobject.html`](https://wpt.fyi/results/svg/embedded/image-embedding-svg-nested-svg-in-foreignobject.html) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-embedding-svg-viewref-with-viewbox.svg`](https://wpt.fyi/results/svg/embedded/image-embedding-svg-viewref-with-viewbox.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-embedding-svg-with-auto-height.svg`](https://wpt.fyi/results/svg/embedded/image-embedding-svg-with-auto-height.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-embedding-svg-with-fractional-viewbox.svg`](https://wpt.fyi/results/svg/embedded/image-embedding-svg-with-fractional-viewbox.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-embedding-svg-with-near-integral-width.html`](https://wpt.fyi/results/svg/embedded/image-embedding-svg-with-near-integral-width.html) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-embedding-svg-with-viewport-units-inline-style.svg`](https://wpt.fyi/results/svg/embedded/image-embedding-svg-with-viewport-units-inline-style.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-embedding-svg-with-viewport-units.svg`](https://wpt.fyi/results/svg/embedded/image-embedding-svg-with-viewport-units.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-fractional-width-vertical-fidelity.svg`](https://wpt.fyi/results/svg/embedded/image-fractional-width-vertical-fidelity.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-large-bitmap.svg`](https://wpt.fyi/results/svg/embedded/image-large-bitmap.svg) | Pass | 1 / 1 | C F |  |  |
-| [`embedded/image-modify-href-1.svg`](https://wpt.fyi/results/svg/embedded/image-modify-href-1.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-modify-href-2.svg`](https://wpt.fyi/results/svg/embedded/image-modify-href-2.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-modify-href-3.svg`](https://wpt.fyi/results/svg/embedded/image-modify-href-3.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-modify-href-4.svg`](https://wpt.fyi/results/svg/embedded/image-modify-href-4.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-preserveaspectratio-does-not-affect-img.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-does-not-affect-img.html) | Pass | 1 / 1 | C F S |  |  |
+| [`coordinate-systems/viewBox-synthesized-in-img-002.tentative.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-synthesized-in-img-002.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`coordinate-systems/viewBox-zero-disables-rendering-001.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-001.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/viewBox-zero-disables-rendering-002.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-002.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/viewBox-zero-disables-rendering-003.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-003.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/viewBox-zero-disables-rendering-contexts.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-contexts.html) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/viewBox-zero-disables-rendering-marker.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-marker.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/viewBox-zero-disables-rendering-pattern.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-pattern.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`coordinate-systems/viewBox-zero-disables-rendering-symbol.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-symbol.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-embedding-nested-data-url-from-canvas-post-window-load.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nested-data-url-from-canvas-post-window-load.html) | Pass | 1 / 1 | CS |  |  |
+| [`embedded/image-embedding-nested-data-url-from-canvas-window-load.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nested-data-url-from-canvas-window-load.html) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-embedding-nested-data-url-from-canvas.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nested-data-url-from-canvas.html) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-embedding-nested-data-url-png.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nested-data-url-png.html) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-embedding-nested-data-url.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nested-data-url.html) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-embedding-nested-external-data-url-png.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nested-external-data-url-png.html) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-embedding-nested-http-url.sub.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nested-http-url.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-embedding-nesteder-data-url.html`](https://wpt.fyi/results/svg/embedded/image-embedding-nesteder-data-url.html) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-embedding-svg-nested-svg-in-foreignobject.html`](https://wpt.fyi/results/svg/embedded/image-embedding-svg-nested-svg-in-foreignobject.html) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-embedding-svg-viewref-with-viewbox.svg`](https://wpt.fyi/results/svg/embedded/image-embedding-svg-viewref-with-viewbox.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-embedding-svg-with-auto-height.svg`](https://wpt.fyi/results/svg/embedded/image-embedding-svg-with-auto-height.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-embedding-svg-with-fractional-viewbox.svg`](https://wpt.fyi/results/svg/embedded/image-embedding-svg-with-fractional-viewbox.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-embedding-svg-with-near-integral-width.html`](https://wpt.fyi/results/svg/embedded/image-embedding-svg-with-near-integral-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-embedding-svg-with-viewport-units-inline-style.svg`](https://wpt.fyi/results/svg/embedded/image-embedding-svg-with-viewport-units-inline-style.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-embedding-svg-with-viewport-units.svg`](https://wpt.fyi/results/svg/embedded/image-embedding-svg-with-viewport-units.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-fractional-width-vertical-fidelity.svg`](https://wpt.fyi/results/svg/embedded/image-fractional-width-vertical-fidelity.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-large-bitmap.svg`](https://wpt.fyi/results/svg/embedded/image-large-bitmap.svg) | Pass | 1 / 1 | CF |  |  |
+| [`embedded/image-modify-href-1.svg`](https://wpt.fyi/results/svg/embedded/image-modify-href-1.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-modify-href-2.svg`](https://wpt.fyi/results/svg/embedded/image-modify-href-2.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-modify-href-3.svg`](https://wpt.fyi/results/svg/embedded/image-modify-href-3.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-modify-href-4.svg`](https://wpt.fyi/results/svg/embedded/image-modify-href-4.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-preserveaspectratio-does-not-affect-img.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-does-not-affect-img.html) | Pass | 1 / 1 | CFS |  |  |
 | [`embedded/image-preserveaspectratio-ignores-svg-root-viewbox.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-ignores-svg-root-viewbox.html) | Pass | 1 / 1 | S |  |  |
-| [`embedded/image-preserveaspectratio-meet-svg-viewbox-only.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-meet-svg-viewbox-only.html) | Pass | 1 / 1 | F S |  |  |
-| [`embedded/image-preserveaspectratio-meet-svg-with-size.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-meet-svg-with-size.html) | Pass | 1 / 1 | F S |  |  |
-| [`embedded/image-preserveaspectratio-none-animated-viewbox.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-none-animated-viewbox.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the animations of the SVG images: an SVG image is sampled at the begin of its timeline, so the `<set>` of the root's `viewBox` at 0.2s is never applied and the red left half stays visible |
-| [`embedded/image-preserveaspectratio-none-shared-document.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-none-shared-document.html) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-preserveaspectratio-none-svg-viewbox-only.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-none-svg-viewbox-only.html) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-preserveaspectratio-overrides-svg-root.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-overrides-svg-root.html) | Pass | 1 / 1 | F S |  |  |
-| [`embedded/image-preserveaspectratio-slice-svg.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-slice-svg.html) | Pass | 1 / 1 | F S |  |  |
-| [`embedded/image-remove-href-1.svg`](https://wpt.fyi/results/svg/embedded/image-remove-href-1.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-remove-href-2.svg`](https://wpt.fyi/results/svg/embedded/image-remove-href-2.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/image-remove-href-3.svg`](https://wpt.fyi/results/svg/embedded/image-remove-href-3.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/composited-inside-object.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/composited-inside-object.html) | Pass | 1 / 1 | C F |  |  |
-| [`extensibility/foreignObject/compositing-backface-visibility.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/compositing-backface-visibility.html) | Pass | 1 / 1 | C F |  |  |
-| [`extensibility/foreignObject/filter-repaint.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/filter-repaint.html) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/foreign-object-containing-svg-in-svg-in-object.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-containing-svg-in-svg-in-object.html) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/foreign-object-margin-collapsing.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-margin-collapsing.html) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/foreign-object-paints-before-rect.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-paints-before-rect.html) | Pass | 1 / 1 | C F S |  |  |
+| [`embedded/image-preserveaspectratio-meet-svg-viewbox-only.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-meet-svg-viewbox-only.html) | Pass | 1 / 1 | FS |  |  |
+| [`embedded/image-preserveaspectratio-meet-svg-with-size.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-meet-svg-with-size.html) | Pass | 1 / 1 | FS |  |  |
+| [`embedded/image-preserveaspectratio-none-animated-viewbox.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-none-animated-viewbox.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the animations of the SVG images: an SVG image is sampled at the begin of its timeline, so the `<set>` of the root's `viewBox` at 0.2s is never applied and the red left half stays visible |
+| [`embedded/image-preserveaspectratio-none-shared-document.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-none-shared-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-preserveaspectratio-none-svg-viewbox-only.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-none-svg-viewbox-only.html) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-preserveaspectratio-overrides-svg-root.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-overrides-svg-root.html) | Pass | 1 / 1 | FS |  |  |
+| [`embedded/image-preserveaspectratio-slice-svg.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-slice-svg.html) | Pass | 1 / 1 | FS |  |  |
+| [`embedded/image-remove-href-1.svg`](https://wpt.fyi/results/svg/embedded/image-remove-href-1.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-remove-href-2.svg`](https://wpt.fyi/results/svg/embedded/image-remove-href-2.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/image-remove-href-3.svg`](https://wpt.fyi/results/svg/embedded/image-remove-href-3.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/composited-inside-object.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/composited-inside-object.html) | Pass | 1 / 1 | CF |  |  |
+| [`extensibility/foreignObject/compositing-backface-visibility.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/compositing-backface-visibility.html) | Pass | 1 / 1 | CF |  |  |
+| [`extensibility/foreignObject/filter-repaint.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/filter-repaint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/foreign-object-containing-svg-in-svg-in-object.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-containing-svg-in-svg-in-object.html) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/foreign-object-margin-collapsing.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-margin-collapsing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/foreign-object-paints-before-rect.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-paints-before-rect.html) | Pass | 1 / 1 | CFS |  |  |
 | [`extensibility/foreignObject/foreign-object-scale-scroll.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-scale-scroll.html) | Pass | 1 / 1 | C |  |  |
-| [`extensibility/foreignObject/foreign-object-size.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/foreign-object-visibility-hidden-visible-content.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-visibility-hidden-visible-content.html) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/foreign-object-with-position-under-clip-path.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-with-position-under-clip-path.html) | Pass | 1 / 1 | C F |  |  |
-| [`extensibility/foreignObject/isolation-with-html.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/isolation-with-html.html) | Pass | 1 / 1 | C F |  |  |
-| [`extensibility/foreignObject/isolation-with-svg.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/isolation-with-svg.html) | Pass | 1 / 1 | C F |  |  |
-| [`extensibility/foreignObject/masked.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/masked.html) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/overlapped-positioned-and-will-change-transform-descendant.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/overlapped-positioned-and-will-change-transform-descendant.html) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/position-svg-root-in-foreign-object.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/position-svg-root-in-foreign-object.html) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/scroll-transform-nested-stacked-children.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/scroll-transform-nested-stacked-children.html) | Pass | 1 / 1 | C F |  |  |
-| [`extensibility/foreignObject/stacking-context.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/stacking-context.html) | Pass | 1 / 1 | C F |  |  |
-| [`extensibility/foreignObject/will-change-in-foreign-object-paint-order.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/will-change-in-foreign-object-paint-order.html) | Pass | 1 / 1 | C F |  |  |
-| [`extensibility/foreignObject/will-change-in-transformed-foreign-object.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/will-change-in-transformed-foreign-object.html) | Pass | 1 / 1 | C F |  |  |
-| [`fonts/font-size-adjust-scale-text.svg`](https://wpt.fyi/results/svg/fonts/font-size-adjust-scale-text.svg) | Pass | 1 / 1 | F S |  |  |
-| [`geometry/reftests/circle-001.svg`](https://wpt.fyi/results/svg/geometry/reftests/circle-001.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/circle-002.svg`](https://wpt.fyi/results/svg/geometry/reftests/circle-002.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/circle-003.svg`](https://wpt.fyi/results/svg/geometry/reftests/circle-003.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/circle-004.svg`](https://wpt.fyi/results/svg/geometry/reftests/circle-004.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/circle-005.svg`](https://wpt.fyi/results/svg/geometry/reftests/circle-005.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/circle-006.svg`](https://wpt.fyi/results/svg/geometry/reftests/circle-006.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/circle-calc-dynamic-viewport.html`](https://wpt.fyi/results/svg/geometry/reftests/circle-calc-dynamic-viewport.html) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/ellipse-001.svg`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-001.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/ellipse-002.svg`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-002.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/ellipse-003.svg`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-003.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/ellipse-004.svg`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-004.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/ellipse-005.svg`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-005.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/ellipse-006.svg`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-006.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/ellipse-007.svg`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-007.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/ellipse-calc-dynamic-viewport.html`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-calc-dynamic-viewport.html) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/percentage-attribute.svg`](https://wpt.fyi/results/svg/geometry/reftests/percentage-attribute.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/percentage.svg`](https://wpt.fyi/results/svg/geometry/reftests/percentage.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/rect-001.svg`](https://wpt.fyi/results/svg/geometry/reftests/rect-001.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/rect-002.svg`](https://wpt.fyi/results/svg/geometry/reftests/rect-002.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/rect-003.svg`](https://wpt.fyi/results/svg/geometry/reftests/rect-003.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/rect-004.svg`](https://wpt.fyi/results/svg/geometry/reftests/rect-004.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/rect-005.svg`](https://wpt.fyi/results/svg/geometry/reftests/rect-005.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/rect-006.svg`](https://wpt.fyi/results/svg/geometry/reftests/rect-006.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/rect-007.svg`](https://wpt.fyi/results/svg/geometry/reftests/rect-007.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`geometry/reftests/rect-calc-dynamic-viewport.html`](https://wpt.fyi/results/svg/geometry/reftests/rect-calc-dynamic-viewport.html) | Pass | 1 / 1 | C F S |  |  |
+| [`extensibility/foreignObject/foreign-object-size.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/foreign-object-visibility-hidden-visible-content.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-visibility-hidden-visible-content.html) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/foreign-object-with-position-under-clip-path.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-with-position-under-clip-path.html) | Pass | 1 / 1 | CF |  |  |
+| [`extensibility/foreignObject/isolation-with-html.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/isolation-with-html.html) | Pass | 1 / 1 | CF |  |  |
+| [`extensibility/foreignObject/isolation-with-svg.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/isolation-with-svg.html) | Pass | 1 / 1 | CF |  |  |
+| [`extensibility/foreignObject/masked.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/masked.html) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/overlapped-positioned-and-will-change-transform-descendant.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/overlapped-positioned-and-will-change-transform-descendant.html) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/position-svg-root-in-foreign-object.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/position-svg-root-in-foreign-object.html) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/scroll-transform-nested-stacked-children.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/scroll-transform-nested-stacked-children.html) | Pass | 1 / 1 | CF |  |  |
+| [`extensibility/foreignObject/stacking-context.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/stacking-context.html) | Pass | 1 / 1 | CF |  |  |
+| [`extensibility/foreignObject/will-change-in-foreign-object-paint-order.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/will-change-in-foreign-object-paint-order.html) | Pass | 1 / 1 | CF |  |  |
+| [`extensibility/foreignObject/will-change-in-transformed-foreign-object.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/will-change-in-transformed-foreign-object.html) | Pass | 1 / 1 | CF |  |  |
+| [`fonts/font-size-adjust-scale-text.svg`](https://wpt.fyi/results/svg/fonts/font-size-adjust-scale-text.svg) | Pass | 1 / 1 | FS |  |  |
+| [`geometry/reftests/circle-001.svg`](https://wpt.fyi/results/svg/geometry/reftests/circle-001.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/circle-002.svg`](https://wpt.fyi/results/svg/geometry/reftests/circle-002.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/circle-003.svg`](https://wpt.fyi/results/svg/geometry/reftests/circle-003.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/circle-004.svg`](https://wpt.fyi/results/svg/geometry/reftests/circle-004.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/circle-005.svg`](https://wpt.fyi/results/svg/geometry/reftests/circle-005.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/circle-006.svg`](https://wpt.fyi/results/svg/geometry/reftests/circle-006.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/circle-calc-dynamic-viewport.html`](https://wpt.fyi/results/svg/geometry/reftests/circle-calc-dynamic-viewport.html) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/ellipse-001.svg`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-001.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/ellipse-002.svg`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-002.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/ellipse-003.svg`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-003.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/ellipse-004.svg`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-004.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/ellipse-005.svg`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-005.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/ellipse-006.svg`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-006.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/ellipse-007.svg`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-007.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/ellipse-calc-dynamic-viewport.html`](https://wpt.fyi/results/svg/geometry/reftests/ellipse-calc-dynamic-viewport.html) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/percentage-attribute.svg`](https://wpt.fyi/results/svg/geometry/reftests/percentage-attribute.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/percentage.svg`](https://wpt.fyi/results/svg/geometry/reftests/percentage.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/rect-001.svg`](https://wpt.fyi/results/svg/geometry/reftests/rect-001.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/rect-002.svg`](https://wpt.fyi/results/svg/geometry/reftests/rect-002.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/rect-003.svg`](https://wpt.fyi/results/svg/geometry/reftests/rect-003.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/rect-004.svg`](https://wpt.fyi/results/svg/geometry/reftests/rect-004.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/rect-005.svg`](https://wpt.fyi/results/svg/geometry/reftests/rect-005.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/rect-006.svg`](https://wpt.fyi/results/svg/geometry/reftests/rect-006.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/rect-007.svg`](https://wpt.fyi/results/svg/geometry/reftests/rect-007.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`geometry/reftests/rect-calc-dynamic-viewport.html`](https://wpt.fyi/results/svg/geometry/reftests/rect-calc-dynamic-viewport.html) | Pass | 1 / 1 | CFS |  |  |
 | [`interact/use-instance-hover.html`](https://wpt.fyi/results/svg/interact/use-instance-hover.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the user action pseudo-classes of the element instances of a `use` element: the shadow tree is painted without cloning the referenced element, so `:hover` matches the `use` element under the pointer but not the instance of the `rect` it references |
-| [`layout/svg-embed-intrinsic-size-min-size.html`](https://wpt.fyi/results/svg/layout/svg-embed-intrinsic-size-min-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layout/svg-foreign-relayout-001.html`](https://wpt.fyi/results/svg/layout/svg-foreign-relayout-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`layout/svg-foreign-relayout-002.html`](https://wpt.fyi/results/svg/layout/svg-foreign-relayout-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`layout/svg-intrinsic-size-invalidation.html`](https://wpt.fyi/results/svg/layout/svg-intrinsic-size-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layout/svg-intrinsic-size-min-size.html`](https://wpt.fyi/results/svg/layout/svg-intrinsic-size-min-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layout/svg-negative-viewbox.html`](https://wpt.fyi/results/svg/layout/svg-negative-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layout/svg-use-symbol-animateMotion-print.html`](https://wpt.fyi/results/svg/layout/svg-use-symbol-animateMotion-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`layout/svg-use-symbol-animateTransform-print.html`](https://wpt.fyi/results/svg/layout/svg-use-symbol-animateTransform-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`layout/svg-use-symbol-opacity-print.html`](https://wpt.fyi/results/svg/layout/svg-use-symbol-opacity-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`layout/svg-use-symbol-path-print.html`](https://wpt.fyi/results/svg/layout/svg-use-symbol-path-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`layout/svg-use-symbol-width-2-print.html`](https://wpt.fyi/results/svg/layout/svg-use-symbol-width-2-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`layout/svg-use-symbol-width-print.html`](https://wpt.fyi/results/svg/layout/svg-use-symbol-width-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`layout/svg-with-percent-dimensions-relayout.html`](https://wpt.fyi/results/svg/layout/svg-with-percent-dimensions-relayout.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/href-a-element-attr-change.html`](https://wpt.fyi/results/svg/linking/reftests/href-a-element-attr-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/href-feImage-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-feImage-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/href-filter-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-filter-element.html) | Pass | 1 / 1 | C S |  |  |
-| [`linking/reftests/href-gradient-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-gradient-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/href-image-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-image-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/href-pattern-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-pattern-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/href-textPath-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-textPath-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/href-use-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-use-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/media-fragment-override-multiple.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-override-multiple.html) | Pass | 1 / 1 | C F |  |  |
+| [`layout/svg-embed-intrinsic-size-min-size.html`](https://wpt.fyi/results/svg/layout/svg-embed-intrinsic-size-min-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layout/svg-foreign-relayout-001.html`](https://wpt.fyi/results/svg/layout/svg-foreign-relayout-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`layout/svg-foreign-relayout-002.html`](https://wpt.fyi/results/svg/layout/svg-foreign-relayout-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`layout/svg-intrinsic-size-invalidation.html`](https://wpt.fyi/results/svg/layout/svg-intrinsic-size-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layout/svg-intrinsic-size-min-size.html`](https://wpt.fyi/results/svg/layout/svg-intrinsic-size-min-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layout/svg-negative-viewbox.html`](https://wpt.fyi/results/svg/layout/svg-negative-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layout/svg-use-symbol-animateMotion-print.html`](https://wpt.fyi/results/svg/layout/svg-use-symbol-animateMotion-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`layout/svg-use-symbol-animateTransform-print.html`](https://wpt.fyi/results/svg/layout/svg-use-symbol-animateTransform-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`layout/svg-use-symbol-opacity-print.html`](https://wpt.fyi/results/svg/layout/svg-use-symbol-opacity-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`layout/svg-use-symbol-path-print.html`](https://wpt.fyi/results/svg/layout/svg-use-symbol-path-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`layout/svg-use-symbol-width-2-print.html`](https://wpt.fyi/results/svg/layout/svg-use-symbol-width-2-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`layout/svg-use-symbol-width-print.html`](https://wpt.fyi/results/svg/layout/svg-use-symbol-width-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`layout/svg-with-percent-dimensions-relayout.html`](https://wpt.fyi/results/svg/layout/svg-with-percent-dimensions-relayout.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/href-a-element-attr-change.html`](https://wpt.fyi/results/svg/linking/reftests/href-a-element-attr-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/href-feImage-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-feImage-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/href-filter-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-filter-element.html) | Pass | 1 / 1 | CS |  |  |
+| [`linking/reftests/href-gradient-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-gradient-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/href-image-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-image-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/href-pattern-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-pattern-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/href-textPath-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-textPath-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/href-use-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-use-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/media-fragment-override-multiple.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-override-multiple.html) | Pass | 1 / 1 | CF |  |  |
 | [`linking/reftests/media-fragment-spatial-bare-name.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-bare-name.html) | Pass | 1 / 1 | F |  |  |
-| [`linking/reftests/media-fragment-spatial-decimal-values.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-decimal-values.html) | Pass | 1 / 1 | C F |  |  |
+| [`linking/reftests/media-fragment-spatial-decimal-values.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-decimal-values.html) | Pass | 1 / 1 | CF |  |  |
 | [`linking/reftests/media-fragment-spatial-iframe.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-iframe.html) | Pass | 1 / 1 | F |  |  |
-| [`linking/reftests/media-fragment-spatial-img-element.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-img-element.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-invalid-negative-width.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-invalid-negative-width.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-invalid-number-count.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-invalid-number-count.html) | Pass | 1 / 1 | C F |  |  |
+| [`linking/reftests/media-fragment-spatial-img-element.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-img-element.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-invalid-negative-width.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-invalid-negative-width.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-invalid-number-count.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-invalid-number-count.html) | Pass | 1 / 1 | CF |  |  |
 | [`linking/reftests/media-fragment-spatial-invalid-number-syntax.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-invalid-number-syntax.html) | Pass | 1 / 1 | C |  |  |
-| [`linking/reftests/media-fragment-spatial-invalid-percent-overflow.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-invalid-percent-overflow.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-invalid-unit.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-invalid-unit.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-invalid-zero-height.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-invalid-zero-height.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-invalid-zero-width.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-invalid-zero-width.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-last-wins.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-last-wins.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-outside-image.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-outside-image.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-overflow-clamped-nonzero-origin.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-overflow-clamped-nonzero-origin.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-overflow-clamped.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-overflow-clamped.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-percent-full.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-percent-full.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-percent-img-element.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-percent-img-element.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-percent-no-natural-size.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-percent-no-natural-size.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-percent-nonsquare.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-percent-nonsquare.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-percent-viewbox-no-size.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-percent-viewbox-no-size.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-percent-zero-size.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-percent-zero-size.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-percent.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-percent.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-pixel-explicit.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-pixel-explicit.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-pixel-implicit.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-pixel-implicit.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-preserveaspectratio.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-preserveaspectratio.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-svg-image-element.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-svg-image-element.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-time-segment.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-time-segment.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-viewbox-only.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-viewbox-only.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/media-fragment-spatial-viewbox-width.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-viewbox-width.html) | Pass | 1 / 1 | C F |  |  |
+| [`linking/reftests/media-fragment-spatial-invalid-percent-overflow.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-invalid-percent-overflow.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-invalid-unit.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-invalid-unit.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-invalid-zero-height.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-invalid-zero-height.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-invalid-zero-width.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-invalid-zero-width.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-last-wins.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-last-wins.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-outside-image.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-outside-image.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-overflow-clamped-nonzero-origin.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-overflow-clamped-nonzero-origin.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-overflow-clamped.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-overflow-clamped.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-percent-full.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-percent-full.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-percent-img-element.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-percent-img-element.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-percent-no-natural-size.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-percent-no-natural-size.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-percent-nonsquare.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-percent-nonsquare.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-percent-viewbox-no-size.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-percent-viewbox-no-size.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-percent-zero-size.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-percent-zero-size.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-percent.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-percent.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-pixel-explicit.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-pixel-explicit.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-pixel-implicit.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-pixel-implicit.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-preserveaspectratio.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-preserveaspectratio.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-svg-image-element.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-svg-image-element.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-time-segment.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-time-segment.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-viewbox-only.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-viewbox-only.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/media-fragment-spatial-viewbox-width.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-viewbox-width.html) | Pass | 1 / 1 | CF |  |  |
 | [`linking/reftests/svgview-and-xywh.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-and-xywh.html) | Pass | 1 / 1 | F |  |  |
-| [`linking/reftests/svgview-attribute-order.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-attribute-order.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/svgview-escaped-semicolon.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-escaped-semicolon.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/svgview-img-element.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-img-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/svgview-preserveaspectratio-meet.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-preserveaspectratio-meet.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/svgview-preserveaspectratio.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-preserveaspectratio.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/svgview-spaces-around-semicolon.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces-around-semicolon.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/svgview-spaces-between-viewbox-parameters.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces-between-viewbox-parameters.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/svgview-spaces.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/svgview-timesegment.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-timesegment.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/svgview-transform.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-transform.html) | Pass | 1 / 1 | C S |  |  |
-| [`linking/reftests/svgview-unspecified-preserveaspectratio.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-unspecified-preserveaspectratio.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/svgview-unspecified-synthesized-viewbox.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-unspecified-synthesized-viewbox.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/svgview-unspecified-viewbox.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-unspecified-viewbox.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/svgview-viewbox-invalid.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-viewbox-invalid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/svgview-viewbox-override-multiple.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-viewbox-override-multiple.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/svgview-viewbox-then-transform.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-viewbox-then-transform.html) | Pass | 1 / 1 | C S |  |  |
-| [`linking/reftests/svgview-viewbox-zero.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-viewbox-zero.html) | Pass | 1 / 1 | C F S |  |  |
+| [`linking/reftests/svgview-attribute-order.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-attribute-order.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/svgview-escaped-semicolon.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-escaped-semicolon.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/svgview-img-element.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-img-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/svgview-preserveaspectratio-meet.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-preserveaspectratio-meet.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/svgview-preserveaspectratio.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-preserveaspectratio.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/svgview-spaces-around-semicolon.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces-around-semicolon.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/svgview-spaces-between-viewbox-parameters.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces-between-viewbox-parameters.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/svgview-spaces.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/svgview-timesegment.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-timesegment.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/svgview-transform.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-transform.html) | Pass | 1 / 1 | CS |  |  |
+| [`linking/reftests/svgview-unspecified-preserveaspectratio.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-unspecified-preserveaspectratio.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/svgview-unspecified-synthesized-viewbox.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-unspecified-synthesized-viewbox.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/svgview-unspecified-viewbox.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-unspecified-viewbox.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/svgview-viewbox-invalid.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-viewbox-invalid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/svgview-viewbox-override-multiple.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-viewbox-override-multiple.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/svgview-viewbox-then-transform.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-viewbox-then-transform.html) | Pass | 1 / 1 | CS |  |  |
+| [`linking/reftests/svgview-viewbox-zero.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-viewbox-zero.html) | Pass | 1 / 1 | CFS |  |  |
 | [`linking/reftests/url-processing-fetch-properties-001.sub.svg`](https://wpt.fyi/results/svg/linking/reftests/url-processing-fetch-properties-001.sub.svg) | Pass | 1 / 1 | C |  |  |
-| [`linking/reftests/url-processing-fetch-properties-002.sub.svg`](https://wpt.fyi/results/svg/linking/reftests/url-processing-fetch-properties-002.sub.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`linking/reftests/url-processing-fetch-properties-002.sub.svg`](https://wpt.fyi/results/svg/linking/reftests/url-processing-fetch-properties-002.sub.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`linking/reftests/url-processing-whitespace-001.svg`](https://wpt.fyi/results/svg/linking/reftests/url-processing-whitespace-001.svg) | Pass | 1 / 1 | C |  |  |
 | [`linking/reftests/url-processing-whitespace-002.svg`](https://wpt.fyi/results/svg/linking/reftests/url-processing-whitespace-002.svg) | Pass | 1 / 1 | C |  |  |
 | [`linking/reftests/url-processing-whitespace-003.svg`](https://wpt.fyi/results/svg/linking/reftests/url-processing-whitespace-003.svg) | Pass | 1 / 1 | C |  |  |
-| [`linking/reftests/url-reference-local-textpath.svg`](https://wpt.fyi/results/svg/linking/reftests/url-reference-local-textpath.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/use-descendant-combinator-001.html`](https://wpt.fyi/results/svg/linking/reftests/use-descendant-combinator-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/use-descendant-combinator-002.html`](https://wpt.fyi/results/svg/linking/reftests/use-descendant-combinator-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/use-descendant-combinator-003.html`](https://wpt.fyi/results/svg/linking/reftests/use-descendant-combinator-003.html) | Pass | 1 / 1 | C F |  |  |
-| [`linking/reftests/use-hidden-attr-change.html`](https://wpt.fyi/results/svg/linking/reftests/use-hidden-attr-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/use-keyframes.html`](https://wpt.fyi/results/svg/linking/reftests/use-keyframes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/use-nested-symbol-001.html`](https://wpt.fyi/results/svg/linking/reftests/use-nested-symbol-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/use-symbol-rendered-001.html`](https://wpt.fyi/results/svg/linking/reftests/use-symbol-rendered-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/use-template.html`](https://wpt.fyi/results/svg/linking/reftests/use-template.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/view-viewbox-invalid-fallback.html`](https://wpt.fyi/results/svg/linking/reftests/view-viewbox-invalid-fallback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/reftests/view-viewbox-override.html`](https://wpt.fyi/results/svg/linking/reftests/view-viewbox-override.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/animated-dashoffset-odd-dasharray.html`](https://wpt.fyi/results/svg/painting/animated-dashoffset-odd-dasharray.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/color-interpolation-001.svg`](https://wpt.fyi/results/svg/painting/color-interpolation-001.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/color-mix-currentcolor-fill-stroke-repaint.html`](https://wpt.fyi/results/svg/painting/color-mix-currentcolor-fill-stroke-repaint.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/currentColor-override-pserver-fallback.svg`](https://wpt.fyi/results/svg/painting/currentColor-override-pserver-fallback.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/currentColor-override-pserver-fill.svg`](https://wpt.fyi/results/svg/painting/currentColor-override-pserver-fill.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/currentColor-override-pserver-stroke.svg`](https://wpt.fyi/results/svg/painting/currentColor-override-pserver-stroke.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/currentcolor-fill-stroke-repaint.html`](https://wpt.fyi/results/svg/painting/currentcolor-fill-stroke-repaint.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/foreignObject-overflow.html`](https://wpt.fyi/results/svg/painting/foreignObject-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/inline-svg-resize-viewport-dependent-mask.html`](https://wpt.fyi/results/svg/painting/inline-svg-resize-viewport-dependent-mask.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/inner-outer-svg-overflow-auto.html`](https://wpt.fyi/results/svg/painting/inner-outer-svg-overflow-auto.html) | Pass | 1 / 1 | C F |  |  |
-| [`painting/marker-001.svg`](https://wpt.fyi/results/svg/painting/marker-001.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/marker-002.svg`](https://wpt.fyi/results/svg/painting/marker-002.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/marker-003.svg`](https://wpt.fyi/results/svg/painting/marker-003.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/marker-004.svg`](https://wpt.fyi/results/svg/painting/marker-004.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`linking/reftests/url-reference-local-textpath.svg`](https://wpt.fyi/results/svg/linking/reftests/url-reference-local-textpath.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/use-descendant-combinator-001.html`](https://wpt.fyi/results/svg/linking/reftests/use-descendant-combinator-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/use-descendant-combinator-002.html`](https://wpt.fyi/results/svg/linking/reftests/use-descendant-combinator-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/use-descendant-combinator-003.html`](https://wpt.fyi/results/svg/linking/reftests/use-descendant-combinator-003.html) | Pass | 1 / 1 | CF |  |  |
+| [`linking/reftests/use-hidden-attr-change.html`](https://wpt.fyi/results/svg/linking/reftests/use-hidden-attr-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/use-keyframes.html`](https://wpt.fyi/results/svg/linking/reftests/use-keyframes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/use-nested-symbol-001.html`](https://wpt.fyi/results/svg/linking/reftests/use-nested-symbol-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/use-symbol-rendered-001.html`](https://wpt.fyi/results/svg/linking/reftests/use-symbol-rendered-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/use-template.html`](https://wpt.fyi/results/svg/linking/reftests/use-template.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/view-viewbox-invalid-fallback.html`](https://wpt.fyi/results/svg/linking/reftests/view-viewbox-invalid-fallback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/reftests/view-viewbox-override.html`](https://wpt.fyi/results/svg/linking/reftests/view-viewbox-override.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/animated-dashoffset-odd-dasharray.html`](https://wpt.fyi/results/svg/painting/animated-dashoffset-odd-dasharray.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/color-interpolation-001.svg`](https://wpt.fyi/results/svg/painting/color-interpolation-001.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/color-mix-currentcolor-fill-stroke-repaint.html`](https://wpt.fyi/results/svg/painting/color-mix-currentcolor-fill-stroke-repaint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/currentColor-override-pserver-fallback.svg`](https://wpt.fyi/results/svg/painting/currentColor-override-pserver-fallback.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/currentColor-override-pserver-fill.svg`](https://wpt.fyi/results/svg/painting/currentColor-override-pserver-fill.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/currentColor-override-pserver-stroke.svg`](https://wpt.fyi/results/svg/painting/currentColor-override-pserver-stroke.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/currentcolor-fill-stroke-repaint.html`](https://wpt.fyi/results/svg/painting/currentcolor-fill-stroke-repaint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/foreignObject-overflow.html`](https://wpt.fyi/results/svg/painting/foreignObject-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/inline-svg-resize-viewport-dependent-mask.html`](https://wpt.fyi/results/svg/painting/inline-svg-resize-viewport-dependent-mask.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/inner-outer-svg-overflow-auto.html`](https://wpt.fyi/results/svg/painting/inner-outer-svg-overflow-auto.html) | Pass | 1 / 1 | CF |  |  |
+| [`painting/marker-001.svg`](https://wpt.fyi/results/svg/painting/marker-001.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/marker-002.svg`](https://wpt.fyi/results/svg/painting/marker-002.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/marker-003.svg`](https://wpt.fyi/results/svg/painting/marker-003.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/marker-004.svg`](https://wpt.fyi/results/svg/painting/marker-004.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/marker-005.svg`](https://wpt.fyi/results/svg/painting/marker-005.svg) | Fail | 0 / 1 | S | BUG | 21 pixels of the antialiased top and left edges of one clipped marker differ by at most 8 levels: the test clips the content of the marker to its viewport, the reference clips the same content with a `clipPath` element, and the edges of the content that coincide with the edges of the clip do not get the same coverage (Chromium and Gecko fail the test too) |
 | [`painting/marker-006.svg`](https://wpt.fyi/results/svg/painting/marker-006.svg) | Pass | 1 / 1 | S |  |  |
 | [`painting/marker-007.svg`](https://wpt.fyi/results/svg/painting/marker-007.svg) | Pass | 1 / 1 | S |  |  |
-| [`painting/marker-008.svg`](https://wpt.fyi/results/svg/painting/marker-008.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/marker-009.svg`](https://wpt.fyi/results/svg/painting/marker-009.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`painting/marker-008.svg`](https://wpt.fyi/results/svg/painting/marker-008.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/marker-009.svg`](https://wpt.fyi/results/svg/painting/marker-009.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/marker-orient-001.svg`](https://wpt.fyi/results/svg/painting/marker-orient-001.svg) | Pass | 1 / 1 | F |  |  |
-| [`painting/mask-containing-image-with-clip-path.svg`](https://wpt.fyi/results/svg/painting/mask-containing-image-with-clip-path.svg) | Pass | 1 / 1 | C F |  |  |
-| [`painting/negative-dashoffset-odd-dasharray.html`](https://wpt.fyi/results/svg/painting/negative-dashoffset-odd-dasharray.html) | Pass | 1 / 1 | C F S |  |  |
+| [`painting/mask-containing-image-with-clip-path.svg`](https://wpt.fyi/results/svg/painting/mask-containing-image-with-clip-path.svg) | Pass | 1 / 1 | CF |  |  |
+| [`painting/negative-dashoffset-odd-dasharray.html`](https://wpt.fyi/results/svg/painting/negative-dashoffset-odd-dasharray.html) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/reftests/display-none-mask.html`](https://wpt.fyi/results/svg/painting/reftests/display-none-mask.html) | Pass | 1 / 1 | none |  |  |
-| [`painting/reftests/fallback-001.svg`](https://wpt.fyi/results/svg/painting/reftests/fallback-001.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/fallback-002.svg`](https://wpt.fyi/results/svg/painting/reftests/fallback-002.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/gradient-external-reference.svg`](https://wpt.fyi/results/svg/painting/reftests/gradient-external-reference.svg) | Pass | 1 / 1 | C F |  |  |
-| [`painting/reftests/large-transform-001.html`](https://wpt.fyi/results/svg/painting/reftests/large-transform-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`painting/reftests/fallback-001.svg`](https://wpt.fyi/results/svg/painting/reftests/fallback-001.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/fallback-002.svg`](https://wpt.fyi/results/svg/painting/reftests/fallback-002.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/gradient-external-reference.svg`](https://wpt.fyi/results/svg/painting/reftests/gradient-external-reference.svg) | Pass | 1 / 1 | CF |  |  |
+| [`painting/reftests/large-transform-001.html`](https://wpt.fyi/results/svg/painting/reftests/large-transform-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/reftests/marker-context-fill-transform.html`](https://wpt.fyi/results/svg/painting/reftests/marker-context-fill-transform.html) | Fail | 0 / 1 | C | BUG | 18 pixels of the antialiased edges of the rotated shapes differ by 1 level in the zoomed iframes: the display list of the nested document is scaled by the zoom of the iframe, where the reference paints the same shapes without zoom |
-| [`painting/reftests/marker-data-uri-reference.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-data-uri-reference.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/marker-external-reference.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-external-reference.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/marker-implicit-subpaths.html`](https://wpt.fyi/results/svg/painting/reftests/marker-implicit-subpaths.html) | Pass | 1 / 1 | C F |  |  |
+| [`painting/reftests/marker-data-uri-reference.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-data-uri-reference.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/marker-external-reference.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-external-reference.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/marker-implicit-subpaths.html`](https://wpt.fyi/results/svg/painting/reftests/marker-implicit-subpaths.html) | Pass | 1 / 1 | CF |  |  |
 | [`painting/reftests/marker-orient-auto-closepath.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-orient-auto-closepath.svg) | Pass | 1 / 1 | C |  |  |
-| [`painting/reftests/marker-path-001.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-001.svg) | Pass | 1 / 1 | C S |  |  |
-| [`painting/reftests/marker-path-002.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-002.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/marker-path-003.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-003.svg) | Pass | 1 / 1 | C F |  |  |
-| [`painting/reftests/marker-path-011.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-011.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/marker-path-012.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-012.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/marker-path-013.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-013.svg) | Pass | 1 / 1 | C F |  |  |
-| [`painting/reftests/marker-path-021.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-021.svg) | Pass | 1 / 1 | C F |  |  |
+| [`painting/reftests/marker-path-001.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-001.svg) | Pass | 1 / 1 | CS |  |  |
+| [`painting/reftests/marker-path-002.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-002.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/marker-path-003.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-003.svg) | Pass | 1 / 1 | CF |  |  |
+| [`painting/reftests/marker-path-011.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-011.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/marker-path-012.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-012.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/marker-path-013.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-013.svg) | Pass | 1 / 1 | CF |  |  |
+| [`painting/reftests/marker-path-021.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-021.svg) | Pass | 1 / 1 | CF |  |  |
 | [`painting/reftests/marker-path-022.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-022.svg) | Pass | 1 / 1 | C |  |  |
 | [`painting/reftests/marker-path-023.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-023.svg) | Pass | 1 / 1 | none |  |  |
 | [`painting/reftests/marker-units-strokewidth-non-scaling-stroke-bounds.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-units-strokewidth-non-scaling-stroke-bounds.svg) | Pass | 1 / 1 | C |  |  |
-| [`painting/reftests/marker-units-strokewidth-non-scaling-stroke.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-units-strokewidth-non-scaling-stroke.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/marker-units-userspaceonuse-non-scaling-stroke.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-units-userspaceonuse-non-scaling-stroke.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/markers-orient-001.svg`](https://wpt.fyi/results/svg/painting/reftests/markers-orient-001.svg) | Pass | 1 / 1 | C S |  |  |
-| [`painting/reftests/markers-orient-002.svg`](https://wpt.fyi/results/svg/painting/reftests/markers-orient-002.svg) | Pass | 1 / 1 | C F |  |  |
-| [`painting/reftests/mask-percentage.html`](https://wpt.fyi/results/svg/painting/reftests/mask-percentage.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/mask-print.svg`](https://wpt.fyi/results/svg/painting/reftests/mask-print.svg) | Pass | 1 / 1 | C S? |  |  |
-| [`painting/reftests/non-scaling-stroke-001.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/non-scaling-stroke-002.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/non-scaling-stroke-003.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-003.html) | Pass | 1 / 1 | C F |  |  |
-| [`painting/reftests/non-scaling-stroke-004.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/non-scaling-stroke-005.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/non-scaling-stroke-006.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/non-scaling-stroke-007.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/non-scaling-stroke-008.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/non-scaling-stroke-009.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-009.html) | Pass | 1 / 1 | C S |  |  |
-| [`painting/reftests/non-scaling-stroke-010.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-010.html) | Pass | 1 / 1 | C S |  |  |
-| [`painting/reftests/non-scaling-stroke-non-uniform-scale.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-non-uniform-scale.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/non-scaling-stroke-outer-svg-transform.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-outer-svg-transform.html) | Pass | 1 / 1 | C F S |  |  |
+| [`painting/reftests/marker-units-strokewidth-non-scaling-stroke.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-units-strokewidth-non-scaling-stroke.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/marker-units-userspaceonuse-non-scaling-stroke.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-units-userspaceonuse-non-scaling-stroke.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/markers-orient-001.svg`](https://wpt.fyi/results/svg/painting/reftests/markers-orient-001.svg) | Pass | 1 / 1 | CS |  |  |
+| [`painting/reftests/markers-orient-002.svg`](https://wpt.fyi/results/svg/painting/reftests/markers-orient-002.svg) | Pass | 1 / 1 | CF |  |  |
+| [`painting/reftests/mask-percentage.html`](https://wpt.fyi/results/svg/painting/reftests/mask-percentage.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/mask-print.svg`](https://wpt.fyi/results/svg/painting/reftests/mask-print.svg) | Pass | 1 / 1 | CS? |  |  |
+| [`painting/reftests/non-scaling-stroke-001.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/non-scaling-stroke-002.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/non-scaling-stroke-003.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-003.html) | Pass | 1 / 1 | CF |  |  |
+| [`painting/reftests/non-scaling-stroke-004.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/non-scaling-stroke-005.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/non-scaling-stroke-006.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/non-scaling-stroke-007.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/non-scaling-stroke-008.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/non-scaling-stroke-009.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-009.html) | Pass | 1 / 1 | CS |  |  |
+| [`painting/reftests/non-scaling-stroke-010.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-010.html) | Pass | 1 / 1 | CS |  |  |
+| [`painting/reftests/non-scaling-stroke-non-uniform-scale.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-non-uniform-scale.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/non-scaling-stroke-outer-svg-transform.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-outer-svg-transform.html) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/reftests/non-scaling-stroke-paint-server-transform.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-paint-server-transform.html) | Pass | 1 / 1 | C |  |  |
-| [`painting/reftests/non-scaling-stroke-precision-loss.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-precision-loss.html) | Pass | 1 / 1 | C F |  |  |
-| [`painting/reftests/non-scaling-stroke-text-css-transform.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-text-css-transform.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | `vector-effect: non-scaling-stroke` on SVG text: the glyphs are stroked with the width in the user space of the text (`Painter.SvgText.cs` ignores the `NonScaling` flag of the stroke style, which only the shapes apply), so the `scale(2)` of the group doubles the stroke of `Hello` (16 px on the screen instead of 8 px) |
-| [`painting/reftests/non-scaling-stroke-with-none-preserve-aspect-ratio.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-with-none-preserve-aspect-ratio.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-context-001.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-001.svg) | Pass | 1 / 1 | C F |  |  |
+| [`painting/reftests/non-scaling-stroke-precision-loss.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-precision-loss.html) | Pass | 1 / 1 | CF |  |  |
+| [`painting/reftests/non-scaling-stroke-text-css-transform.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-text-css-transform.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | `vector-effect: non-scaling-stroke` on SVG text: the glyphs are stroked with the width in the user space of the text (`Painter.SvgText.cs` ignores the `NonScaling` flag of the stroke style, which only the shapes apply), so the `scale(2)` of the group doubles the stroke of `Hello` (16 px on the screen instead of 8 px) |
+| [`painting/reftests/non-scaling-stroke-with-none-preserve-aspect-ratio.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-with-none-preserve-aspect-ratio.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-context-001.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-001.svg) | Pass | 1 / 1 | CF |  |  |
 | [`painting/reftests/paint-context-002.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-002.svg) | Pass | 1 / 1 | C |  |  |
-| [`painting/reftests/paint-context-003.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-003.svg) | Pass | 1 / 1 | C S |  |  |
+| [`painting/reftests/paint-context-003.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-003.svg) | Pass | 1 / 1 | CS |  |  |
 | [`painting/reftests/paint-context-004.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-004.svg) | Pass | 1 / 1 | C |  |  |
 | [`painting/reftests/paint-context-006.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-006.svg) | Pass | 1 / 1 | C |  |  |
 | [`painting/reftests/paint-context-007.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-007.svg) | Pass | 1 / 1 | C |  |  |
-| [`painting/reftests/paint-context-008.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-008.svg) | Pass | 1 / 1 | C S |  |  |
-| [`painting/reftests/paint-fill-a98-rgb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-a98-rgb.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-a98-rgb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-a98-rgb.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-display-p3.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-display-p3.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-hex.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-hex.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-hsl-legacy.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-hsl-legacy.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-hsl.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-hsl.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-hwb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-hwb.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-lab.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-lab.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-lch.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-lch.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-oklab.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-oklab.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-oklch.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-oklch.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-prophoto-rgb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-prophoto-rgb.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`painting/reftests/paint-context-008.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-008.svg) | Pass | 1 / 1 | CS |  |  |
+| [`painting/reftests/paint-fill-a98-rgb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-a98-rgb.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-a98-rgb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-a98-rgb.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-display-p3.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-display-p3.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-hex.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-hex.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-hsl-legacy.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-hsl-legacy.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-hsl.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-hsl.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-hwb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-hwb.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-lab.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-lab.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-lch.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-lch.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-oklab.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-oklab.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-oklch.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-oklch.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-prophoto-rgb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-prophoto-rgb.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/reftests/paint-fill-attr-rec2020.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-rec2020.svg) | Pass | 1 / 1 | none |  |  |
-| [`painting/reftests/paint-fill-attr-rgb-legacy-percent.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-rgb-legacy-percent.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-rgb-legacy.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-rgb-legacy.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-rgb-modern.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-rgb-modern.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-rgb-percent-rounding.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-rgb-percent-rounding.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-srgb-linear.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-srgb-linear.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-srgb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-srgb.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-xyz-d50.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-xyz-d50.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-xyz-d65.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-xyz-d65.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-attr-xyz.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-xyz.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-display-p3.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-display-p3.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-hex.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-hex.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-hsl-legacy.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-hsl-legacy.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-hsl.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-hsl.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-hwb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-hwb.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-lab.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-lab.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-lch.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-lch.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-oklab.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-oklab.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-oklch.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-oklch.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-prophoto-rgb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-prophoto-rgb.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`painting/reftests/paint-fill-attr-rgb-legacy-percent.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-rgb-legacy-percent.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-rgb-legacy.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-rgb-legacy.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-rgb-modern.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-rgb-modern.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-rgb-percent-rounding.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-rgb-percent-rounding.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-srgb-linear.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-srgb-linear.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-srgb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-srgb.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-xyz-d50.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-xyz-d50.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-xyz-d65.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-xyz-d65.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-attr-xyz.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-attr-xyz.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-display-p3.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-display-p3.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-hex.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-hex.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-hsl-legacy.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-hsl-legacy.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-hsl.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-hsl.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-hwb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-hwb.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-lab.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-lab.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-lch.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-lch.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-oklab.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-oklab.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-oklch.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-oklch.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-prophoto-rgb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-prophoto-rgb.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/reftests/paint-fill-rec2020.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-rec2020.svg) | Pass | 1 / 1 | none |  |  |
-| [`painting/reftests/paint-fill-rgb-legacy-percent.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-rgb-legacy-percent.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-rgb-legacy.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-rgb-legacy.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-rgb-modern.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-rgb-modern.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-rgb-percent-rounding.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-rgb-percent-rounding.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-srgb-linear.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-srgb-linear.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-srgb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-srgb.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-xyz-d50.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-xyz-d50.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-xyz-d65.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-xyz-d65.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-fill-xyz.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-xyz.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-order-001.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-order-001.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/paint-order-002.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-order-002.svg) | Pass | 1 / 1 | C S |  |  |
-| [`painting/reftests/paint-order-003.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-order-003.svg) | Pass | 1 / 1 | C S |  |  |
-| [`painting/reftests/paint-order-text-decorations.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-order-text-decorations.svg) | Pass | 1 / 1 | C S |  |  |
-| [`painting/reftests/pattern-external-reference.svg`](https://wpt.fyi/results/svg/painting/reftests/pattern-external-reference.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/percentage-attribute.svg`](https://wpt.fyi/results/svg/painting/reftests/percentage-attribute.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/percentage.svg`](https://wpt.fyi/results/svg/painting/reftests/percentage.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/small-nested-viewbox.html`](https://wpt.fyi/results/svg/painting/reftests/small-nested-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/svg-percent-stroke-dasharray-line-viewbox-update.html`](https://wpt.fyi/results/svg/painting/reftests/svg-percent-stroke-dasharray-line-viewbox-update.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/svg-percent-stroke-dasharray-path-viewbox-update.html`](https://wpt.fyi/results/svg/painting/reftests/svg-percent-stroke-dasharray-path-viewbox-update.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/svg-percent-stroke-dasharray-rect-viewbox-update.html`](https://wpt.fyi/results/svg/painting/reftests/svg-percent-stroke-dasharray-rect-viewbox-update.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/svg-percent-stroke-dashoffset-line-viewbox-update.html`](https://wpt.fyi/results/svg/painting/reftests/svg-percent-stroke-dashoffset-line-viewbox-update.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/svg-percent-stroke-dashoffset-path-viewbox-update.html`](https://wpt.fyi/results/svg/painting/reftests/svg-percent-stroke-dashoffset-path-viewbox-update.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/svg-percent-stroke-dashoffset-rect-viewbox-update.html`](https://wpt.fyi/results/svg/painting/reftests/svg-percent-stroke-dashoffset-rect-viewbox-update.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/symbol-in-mask.html`](https://wpt.fyi/results/svg/painting/reftests/symbol-in-mask.html) | Pass | 1 / 1 | C F S |  |  |
+| [`painting/reftests/paint-fill-rgb-legacy-percent.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-rgb-legacy-percent.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-rgb-legacy.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-rgb-legacy.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-rgb-modern.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-rgb-modern.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-rgb-percent-rounding.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-rgb-percent-rounding.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-srgb-linear.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-srgb-linear.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-srgb.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-srgb.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-xyz-d50.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-xyz-d50.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-xyz-d65.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-xyz-d65.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-fill-xyz.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-fill-xyz.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-order-001.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-order-001.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/paint-order-002.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-order-002.svg) | Pass | 1 / 1 | CS |  |  |
+| [`painting/reftests/paint-order-003.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-order-003.svg) | Pass | 1 / 1 | CS |  |  |
+| [`painting/reftests/paint-order-text-decorations.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-order-text-decorations.svg) | Pass | 1 / 1 | CS |  |  |
+| [`painting/reftests/pattern-external-reference.svg`](https://wpt.fyi/results/svg/painting/reftests/pattern-external-reference.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/percentage-attribute.svg`](https://wpt.fyi/results/svg/painting/reftests/percentage-attribute.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/percentage.svg`](https://wpt.fyi/results/svg/painting/reftests/percentage.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/small-nested-viewbox.html`](https://wpt.fyi/results/svg/painting/reftests/small-nested-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/svg-percent-stroke-dasharray-line-viewbox-update.html`](https://wpt.fyi/results/svg/painting/reftests/svg-percent-stroke-dasharray-line-viewbox-update.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/svg-percent-stroke-dasharray-path-viewbox-update.html`](https://wpt.fyi/results/svg/painting/reftests/svg-percent-stroke-dasharray-path-viewbox-update.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/svg-percent-stroke-dasharray-rect-viewbox-update.html`](https://wpt.fyi/results/svg/painting/reftests/svg-percent-stroke-dasharray-rect-viewbox-update.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/svg-percent-stroke-dashoffset-line-viewbox-update.html`](https://wpt.fyi/results/svg/painting/reftests/svg-percent-stroke-dashoffset-line-viewbox-update.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/svg-percent-stroke-dashoffset-path-viewbox-update.html`](https://wpt.fyi/results/svg/painting/reftests/svg-percent-stroke-dashoffset-path-viewbox-update.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/svg-percent-stroke-dashoffset-rect-viewbox-update.html`](https://wpt.fyi/results/svg/painting/reftests/svg-percent-stroke-dashoffset-rect-viewbox-update.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/symbol-in-mask.html`](https://wpt.fyi/results/svg/painting/reftests/symbol-in-mask.html) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/reftests/text-shadow-01.html`](https://wpt.fyi/results/svg/painting/reftests/text-shadow-01.html) | Fail | 0 / 1 | C | BUG | 460 pixels of the blurred shadow differ, for 400 allowed: the reference is an HTML text whose glyph is 1px to the right of the SVG text (which the fuzziness of the test allows), and its baseline is not at the same fraction of a pixel as the `y` of the SVG text, so the two shadows are not sampled at the same position |
 | [`painting/reftests/text-shadow-02.html`](https://wpt.fyi/results/svg/painting/reftests/text-shadow-02.html) | Pass | 1 / 1 | C |  |  |
 | [`painting/reftests/text-shadow-03.html`](https://wpt.fyi/results/svg/painting/reftests/text-shadow-03.html) | Fail | 0 / 1 | C | BUG | the test expects the shadow of a text that is filled and stroked to be the shadow of the first of the fill and the stroke that is painted (Chromium: the stroke with `paint-order: stroke`); the library paints the shadows of the fill and of the stroke, as `css/css-text-decor/text-shadow/svg-stroke.html` requires (Gecko and WebKit fail this test too) |
-| [`painting/reftests/visibility-collapse-001.html`](https://wpt.fyi/results/svg/painting/reftests/visibility-collapse-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/reftests/zero-scale-svg-transform-inside-g-tag.html`](https://wpt.fyi/results/svg/painting/reftests/zero-scale-svg-transform-inside-g-tag.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/scripted/marker-element-added.html`](https://wpt.fyi/results/svg/painting/scripted/marker-element-added.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/subpixel-clip-path-transform.html`](https://wpt.fyi/results/svg/painting/subpixel-clip-path-transform.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/svg-child-will-change-transform-invalidation.html`](https://wpt.fyi/results/svg/painting/svg-child-will-change-transform-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/svg-percent-stroke-width-viewbox-update.html`](https://wpt.fyi/results/svg/painting/svg-percent-stroke-width-viewbox-update.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/svg-with-outline.html`](https://wpt.fyi/results/svg/painting/svg-with-outline.html) | Pass | 1 / 1 | C S |  |  |
-| [`painting/text-clip-path-transform.html`](https://wpt.fyi/results/svg/painting/text-clip-path-transform.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/text-mask-transform.html`](https://wpt.fyi/results/svg/painting/text-mask-transform.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/will-change-under-mask.html`](https://wpt.fyi/results/svg/painting/will-change-under-mask.html) | Pass | 1 / 1 | C F S |  |  |
+| [`painting/reftests/visibility-collapse-001.html`](https://wpt.fyi/results/svg/painting/reftests/visibility-collapse-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/reftests/zero-scale-svg-transform-inside-g-tag.html`](https://wpt.fyi/results/svg/painting/reftests/zero-scale-svg-transform-inside-g-tag.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/scripted/marker-element-added.html`](https://wpt.fyi/results/svg/painting/scripted/marker-element-added.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/subpixel-clip-path-transform.html`](https://wpt.fyi/results/svg/painting/subpixel-clip-path-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/svg-child-will-change-transform-invalidation.html`](https://wpt.fyi/results/svg/painting/svg-child-will-change-transform-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/svg-percent-stroke-width-viewbox-update.html`](https://wpt.fyi/results/svg/painting/svg-percent-stroke-width-viewbox-update.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/svg-with-outline.html`](https://wpt.fyi/results/svg/painting/svg-with-outline.html) | Pass | 1 / 1 | CS |  |  |
+| [`painting/text-clip-path-transform.html`](https://wpt.fyi/results/svg/painting/text-clip-path-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/text-mask-transform.html`](https://wpt.fyi/results/svg/painting/text-mask-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/will-change-under-mask.html`](https://wpt.fyi/results/svg/painting/will-change-under-mask.html) | Pass | 1 / 1 | CFS |  |  |
 | [`path/bearing/absolute.svg`](https://wpt.fyi/results/svg/path/bearing/absolute.svg) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the bearing commands of the path data (`B`, `b`), which were removed from SVG 2 and that no browser implements |
 | [`path/bearing/relative.svg`](https://wpt.fyi/results/svg/path/bearing/relative.svg) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the bearing commands of the path data (`B`, `b`), which were removed from SVG 2 and that no browser implements |
 | [`path/bearing/zero.svg`](https://wpt.fyi/results/svg/path/bearing/zero.svg) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the bearing commands of the path data (`B`, `b`), which were removed from SVG 2 and that no browser implements |
@@ -1233,184 +1233,184 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`path/distance/path-length-css-property.tentative.svg`](https://wpt.fyi/results/svg/path/distance/path-length-css-property.tentative.svg) | Pass | 1 / 1 | C |  |  |
 | [`path/distance/path-length-css-zero.tentative.svg`](https://wpt.fyi/results/svg/path/distance/path-length-css-zero.tentative.svg) | Pass | 1 / 1 | C |  |  |
 | [`path/distance/path-length-css-zoom.tentative.svg`](https://wpt.fyi/results/svg/path/distance/path-length-css-zoom.tentative.svg) | Pass | 1 / 1 | C |  |  |
-| [`path/distance/pathLength-positive-percentage.svg`](https://wpt.fyi/results/svg/path/distance/pathLength-positive-percentage.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/distance/pathLength-positive.svg`](https://wpt.fyi/results/svg/path/distance/pathLength-positive.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/distance/pathLength-zero-percentage.svg`](https://wpt.fyi/results/svg/path/distance/pathLength-zero-percentage.svg) | Pass | 1 / 1 | C S |  |  |
-| [`path/distance/pathLength-zero.svg`](https://wpt.fyi/results/svg/path/distance/pathLength-zero.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/distance/pathlength-circle-mutating.svg`](https://wpt.fyi/results/svg/path/distance/pathlength-circle-mutating.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/distance/pathlength-path-mutating.svg`](https://wpt.fyi/results/svg/path/distance/pathlength-path-mutating.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/distance/pathlength-path-negative.svg`](https://wpt.fyi/results/svg/path/distance/pathlength-path-negative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/distance/pathlength-path-zero.svg`](https://wpt.fyi/results/svg/path/distance/pathlength-path-zero.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/distance/pathlength-path.svg`](https://wpt.fyi/results/svg/path/distance/pathlength-path.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/distance/pathlength-rect-mutating.svg`](https://wpt.fyi/results/svg/path/distance/pathlength-rect-mutating.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/distance/pathlength-rect.svg`](https://wpt.fyi/results/svg/path/distance/pathlength-rect.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/error-handling/render-until-error.svg`](https://wpt.fyi/results/svg/path/error-handling/render-until-error.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/property/d-none.svg`](https://wpt.fyi/results/svg/path/property/d-none.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/property/marker-path.svg`](https://wpt.fyi/results/svg/path/property/marker-path.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/property/mpath.svg`](https://wpt.fyi/results/svg/path/property/mpath.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/property/priority.svg`](https://wpt.fyi/results/svg/path/property/priority.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`path/reftests/path-zoom.html`](https://wpt.fyi/results/svg/path/reftests/path-zoom.html) | Pass | 1 / 1 | C F S |  |  |
-| [`print/svg-use-page-break-crash-print.html`](https://wpt.fyi/results/svg/print/svg-use-page-break-crash-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`pservers/reftests/css-color-visited-currentcolor-svg-fill.html`](https://wpt.fyi/results/svg/pservers/reftests/css-color-visited-currentcolor-svg-fill.html) | Pass | 1 / 1 | C S |  |  |
-| [`pservers/reftests/fill-fallback-currentcolor-1.svg`](https://wpt.fyi/results/svg/pservers/reftests/fill-fallback-currentcolor-1.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/fill-fallback-currentcolor-2.svg`](https://wpt.fyi/results/svg/pservers/reftests/fill-fallback-currentcolor-2.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/fill-fallback-invalid-uri.svg`](https://wpt.fyi/results/svg/pservers/reftests/fill-fallback-invalid-uri.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/fill-fallback-none-1.svg`](https://wpt.fyi/results/svg/pservers/reftests/fill-fallback-none-1.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/fill-fallback-none-2.svg`](https://wpt.fyi/results/svg/pservers/reftests/fill-fallback-none-2.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/fill-fallback-none-3.svg`](https://wpt.fyi/results/svg/pservers/reftests/fill-fallback-none-3.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/gradient-color-interpolation.svg`](https://wpt.fyi/results/svg/pservers/reftests/gradient-color-interpolation.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/gradient-objectBoundingBox-absolute-units.svg`](https://wpt.fyi/results/svg/pservers/reftests/gradient-objectBoundingBox-absolute-units.svg) | Pass | 1 / 1 | C F |  |  |
-| [`pservers/reftests/gradient-on-tspan-after-font-size-change.html`](https://wpt.fyi/results/svg/pservers/reftests/gradient-on-tspan-after-font-size-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/gradient-on-use-context-fill-after-font-size-change.html`](https://wpt.fyi/results/svg/pservers/reftests/gradient-on-use-context-fill-after-font-size-change.html) | Pass | 1 / 1 | C S |  |  |
-| [`pservers/reftests/gradient-transform-01.svg`](https://wpt.fyi/results/svg/pservers/reftests/gradient-transform-01.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/gradient-transform-02.svg`](https://wpt.fyi/results/svg/pservers/reftests/gradient-transform-02.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/gradient-transform-03.svg`](https://wpt.fyi/results/svg/pservers/reftests/gradient-transform-03.svg) | Pass | 1 / 1 | C F |  |  |
-| [`pservers/reftests/gradient-transform-template-inheritance.svg`](https://wpt.fyi/results/svg/pservers/reftests/gradient-transform-template-inheritance.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/linear-gradient-transform-empty-attr.svg`](https://wpt.fyi/results/svg/pservers/reftests/linear-gradient-transform-empty-attr.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/pattern-ancestor-transform-scale-change.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-ancestor-transform-scale-change.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/pattern-inheritance-template-pattern-removed.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-inheritance-template-pattern-removed.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/pattern-nested-different-scales.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-nested-different-scales.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/pattern-opacity-01.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-opacity-01.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/pattern-target-bbox-change.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-target-bbox-change.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/pattern-text-01.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-text-01.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/pattern-transform-01.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-transform-01.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/pattern-transform-02.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-transform-02.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/pattern-transform-03.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-transform-03.svg) | Pass | 1 / 1 | C F |  |  |
-| [`pservers/reftests/pattern-transform-empty-attr.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-transform-empty-attr.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/pattern-transform-template-inheritance.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-transform-template-inheritance.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/pattern-viewbox-01.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-viewbox-01.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/percent-encoded-fragment-fill-stroke.html`](https://wpt.fyi/results/svg/pservers/reftests/percent-encoded-fragment-fill-stroke.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/radial-gradient-transform-empty-attr.svg`](https://wpt.fyi/results/svg/pservers/reftests/radial-gradient-transform-empty-attr.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/radialgradient-basic-002.svg`](https://wpt.fyi/results/svg/pservers/reftests/radialgradient-basic-002.svg) | Pass | 1 / 1 | C S |  |  |
-| [`pservers/reftests/radialgradient-basic-003.svg`](https://wpt.fyi/results/svg/pservers/reftests/radialgradient-basic-003.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/radialgradient-fully-overlapping.svg`](https://wpt.fyi/results/svg/pservers/reftests/radialgradient-fully-overlapping.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/stop-color-currentcolor-dynamic-001.svg`](https://wpt.fyi/results/svg/pservers/reftests/stop-color-currentcolor-dynamic-001.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/reftests/stroke-fallback-invalid-uri.svg`](https://wpt.fyi/results/svg/pservers/reftests/stroke-fallback-invalid-uri.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/scripted/linear-gradient-transform-clear.svg`](https://wpt.fyi/results/svg/pservers/scripted/linear-gradient-transform-clear.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/scripted/pattern-transform-clear.svg`](https://wpt.fyi/results/svg/pservers/scripted/pattern-transform-clear.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`pservers/scripted/radial-gradient-transform-clear.svg`](https://wpt.fyi/results/svg/pservers/scripted/radial-gradient-transform-clear.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`render/order/clip-path-filter-order.svg`](https://wpt.fyi/results/svg/render/order/clip-path-filter-order.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`path/distance/pathLength-positive-percentage.svg`](https://wpt.fyi/results/svg/path/distance/pathLength-positive-percentage.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/distance/pathLength-positive.svg`](https://wpt.fyi/results/svg/path/distance/pathLength-positive.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/distance/pathLength-zero-percentage.svg`](https://wpt.fyi/results/svg/path/distance/pathLength-zero-percentage.svg) | Pass | 1 / 1 | CS |  |  |
+| [`path/distance/pathLength-zero.svg`](https://wpt.fyi/results/svg/path/distance/pathLength-zero.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/distance/pathlength-circle-mutating.svg`](https://wpt.fyi/results/svg/path/distance/pathlength-circle-mutating.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/distance/pathlength-path-mutating.svg`](https://wpt.fyi/results/svg/path/distance/pathlength-path-mutating.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/distance/pathlength-path-negative.svg`](https://wpt.fyi/results/svg/path/distance/pathlength-path-negative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/distance/pathlength-path-zero.svg`](https://wpt.fyi/results/svg/path/distance/pathlength-path-zero.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/distance/pathlength-path.svg`](https://wpt.fyi/results/svg/path/distance/pathlength-path.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/distance/pathlength-rect-mutating.svg`](https://wpt.fyi/results/svg/path/distance/pathlength-rect-mutating.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/distance/pathlength-rect.svg`](https://wpt.fyi/results/svg/path/distance/pathlength-rect.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/error-handling/render-until-error.svg`](https://wpt.fyi/results/svg/path/error-handling/render-until-error.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/property/d-none.svg`](https://wpt.fyi/results/svg/path/property/d-none.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/property/marker-path.svg`](https://wpt.fyi/results/svg/path/property/marker-path.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/property/mpath.svg`](https://wpt.fyi/results/svg/path/property/mpath.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/property/priority.svg`](https://wpt.fyi/results/svg/path/property/priority.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`path/reftests/path-zoom.html`](https://wpt.fyi/results/svg/path/reftests/path-zoom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`print/svg-use-page-break-crash-print.html`](https://wpt.fyi/results/svg/print/svg-use-page-break-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`pservers/reftests/css-color-visited-currentcolor-svg-fill.html`](https://wpt.fyi/results/svg/pservers/reftests/css-color-visited-currentcolor-svg-fill.html) | Pass | 1 / 1 | CS |  |  |
+| [`pservers/reftests/fill-fallback-currentcolor-1.svg`](https://wpt.fyi/results/svg/pservers/reftests/fill-fallback-currentcolor-1.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/fill-fallback-currentcolor-2.svg`](https://wpt.fyi/results/svg/pservers/reftests/fill-fallback-currentcolor-2.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/fill-fallback-invalid-uri.svg`](https://wpt.fyi/results/svg/pservers/reftests/fill-fallback-invalid-uri.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/fill-fallback-none-1.svg`](https://wpt.fyi/results/svg/pservers/reftests/fill-fallback-none-1.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/fill-fallback-none-2.svg`](https://wpt.fyi/results/svg/pservers/reftests/fill-fallback-none-2.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/fill-fallback-none-3.svg`](https://wpt.fyi/results/svg/pservers/reftests/fill-fallback-none-3.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/gradient-color-interpolation.svg`](https://wpt.fyi/results/svg/pservers/reftests/gradient-color-interpolation.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/gradient-objectBoundingBox-absolute-units.svg`](https://wpt.fyi/results/svg/pservers/reftests/gradient-objectBoundingBox-absolute-units.svg) | Pass | 1 / 1 | CF |  |  |
+| [`pservers/reftests/gradient-on-tspan-after-font-size-change.html`](https://wpt.fyi/results/svg/pservers/reftests/gradient-on-tspan-after-font-size-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/gradient-on-use-context-fill-after-font-size-change.html`](https://wpt.fyi/results/svg/pservers/reftests/gradient-on-use-context-fill-after-font-size-change.html) | Pass | 1 / 1 | CS |  |  |
+| [`pservers/reftests/gradient-transform-01.svg`](https://wpt.fyi/results/svg/pservers/reftests/gradient-transform-01.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/gradient-transform-02.svg`](https://wpt.fyi/results/svg/pservers/reftests/gradient-transform-02.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/gradient-transform-03.svg`](https://wpt.fyi/results/svg/pservers/reftests/gradient-transform-03.svg) | Pass | 1 / 1 | CF |  |  |
+| [`pservers/reftests/gradient-transform-template-inheritance.svg`](https://wpt.fyi/results/svg/pservers/reftests/gradient-transform-template-inheritance.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/linear-gradient-transform-empty-attr.svg`](https://wpt.fyi/results/svg/pservers/reftests/linear-gradient-transform-empty-attr.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/pattern-ancestor-transform-scale-change.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-ancestor-transform-scale-change.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/pattern-inheritance-template-pattern-removed.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-inheritance-template-pattern-removed.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/pattern-nested-different-scales.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-nested-different-scales.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/pattern-opacity-01.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-opacity-01.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/pattern-target-bbox-change.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-target-bbox-change.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/pattern-text-01.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-text-01.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/pattern-transform-01.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-transform-01.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/pattern-transform-02.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-transform-02.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/pattern-transform-03.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-transform-03.svg) | Pass | 1 / 1 | CF |  |  |
+| [`pservers/reftests/pattern-transform-empty-attr.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-transform-empty-attr.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/pattern-transform-template-inheritance.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-transform-template-inheritance.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/pattern-viewbox-01.svg`](https://wpt.fyi/results/svg/pservers/reftests/pattern-viewbox-01.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/percent-encoded-fragment-fill-stroke.html`](https://wpt.fyi/results/svg/pservers/reftests/percent-encoded-fragment-fill-stroke.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/radial-gradient-transform-empty-attr.svg`](https://wpt.fyi/results/svg/pservers/reftests/radial-gradient-transform-empty-attr.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/radialgradient-basic-002.svg`](https://wpt.fyi/results/svg/pservers/reftests/radialgradient-basic-002.svg) | Pass | 1 / 1 | CS |  |  |
+| [`pservers/reftests/radialgradient-basic-003.svg`](https://wpt.fyi/results/svg/pservers/reftests/radialgradient-basic-003.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/radialgradient-fully-overlapping.svg`](https://wpt.fyi/results/svg/pservers/reftests/radialgradient-fully-overlapping.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/stop-color-currentcolor-dynamic-001.svg`](https://wpt.fyi/results/svg/pservers/reftests/stop-color-currentcolor-dynamic-001.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/reftests/stroke-fallback-invalid-uri.svg`](https://wpt.fyi/results/svg/pservers/reftests/stroke-fallback-invalid-uri.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/scripted/linear-gradient-transform-clear.svg`](https://wpt.fyi/results/svg/pservers/scripted/linear-gradient-transform-clear.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/scripted/pattern-transform-clear.svg`](https://wpt.fyi/results/svg/pservers/scripted/pattern-transform-clear.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`pservers/scripted/radial-gradient-transform-clear.svg`](https://wpt.fyi/results/svg/pservers/scripted/radial-gradient-transform-clear.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`render/order/clip-path-filter-order.svg`](https://wpt.fyi/results/svg/render/order/clip-path-filter-order.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`render/order/z-index.tentative.svg`](https://wpt.fyi/results/svg/render/order/z-index.tentative.svg) | Fail | 0 / 1 | none | NOT IMPLEMENTED | `z-index` on the SVG elements (the stacking contexts of SVG 2 that no browser implements): the elements are painted in document order |
-| [`render/reftests/blending-001.svg`](https://wpt.fyi/results/svg/render/reftests/blending-001.svg) | Pass | 1 / 1 | C F |  |  |
-| [`render/reftests/blending-002.svg`](https://wpt.fyi/results/svg/render/reftests/blending-002.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/blending-svg-2d-transform.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-2d-transform.html) | Pass | 1 / 1 | C S |  |  |
-| [`render/reftests/blending-svg-3d-to-2d-transform-dynamic.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-3d-to-2d-transform-dynamic.html) | Pass | 1 / 1 | C S |  |  |
-| [`render/reftests/blending-svg-foreign-object.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-foreign-object.html) | Pass | 1 / 1 | C S |  |  |
-| [`render/reftests/blending-svg-root-contain-paint.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root-contain-paint.html) | Pass | 1 / 1 | C F |  |  |
-| [`render/reftests/blending-svg-root-flex-item-z-index.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root-flex-item-z-index.html) | Pass | 1 / 1 | C F |  |  |
-| [`render/reftests/blending-svg-root-position-sticky.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root-position-sticky.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/blending-svg-root.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/blending-svg-stacking-context.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-stacking-context.html) | Pass | 1 / 1 | C S |  |  |
-| [`render/reftests/blending-svg-will-change-opacity.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-will-change-opacity.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | `will-change: opacity` on an SVG `g` element does not make it an isolated group (only clip-path, mask, filter, mix-blend-mode and `isolation: isolate` do, https://drafts.fxtf.org/compositing-1/#csscompositingrules_SVG): the `mix-blend-mode: difference` rect inside it blends with the green background behind the `svg` element (all 40000 pixels differ) |
-| [`render/reftests/change-sync-for-nested-use.html`](https://wpt.fyi/results/svg/render/reftests/change-sync-for-nested-use.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/filter-effects-on-pattern.html`](https://wpt.fyi/results/svg/render/reftests/filter-effects-on-pattern.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/nested-svg-overflow-clip.html`](https://wpt.fyi/results/svg/render/reftests/nested-svg-overflow-clip.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/never-rendered-element-display-attribute.svg`](https://wpt.fyi/results/svg/render/reftests/never-rendered-element-display-attribute.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/never-rendered-element-display-important.svg`](https://wpt.fyi/results/svg/render/reftests/never-rendered-element-display-important.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/outer-svg-mask.html`](https://wpt.fyi/results/svg/render/reftests/outer-svg-mask.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/outer-svg-outline.html`](https://wpt.fyi/results/svg/render/reftests/outer-svg-outline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/outer-svg-transform-box-shadow.html`](https://wpt.fyi/results/svg/render/reftests/outer-svg-transform-box-shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/outer-svg-transform-outline.html`](https://wpt.fyi/results/svg/render/reftests/outer-svg-transform-outline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/outer-svg-transform-overflow-clip.html`](https://wpt.fyi/results/svg/render/reftests/outer-svg-transform-overflow-clip.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/overflow-clip.html`](https://wpt.fyi/results/svg/render/reftests/overflow-clip.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/render-sync-with-font-size.html`](https://wpt.fyi/results/svg/render/reftests/render-sync-with-font-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/svg-filter-unresolved-reference.html`](https://wpt.fyi/results/svg/render/reftests/svg-filter-unresolved-reference.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render/reftests/visibility-hidden-container-mask-clip.html`](https://wpt.fyi/results/svg/render/reftests/visibility-hidden-container-mask-clip.html) | Pass | 1 / 1 | C S |  |  |
-| [`scripted/script-style-attribute-csp.html`](https://wpt.fyi/results/svg/scripted/script-style-attribute-csp.html) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/circle-01.svg`](https://wpt.fyi/results/svg/shapes/circle-01.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/ellipse-01.svg`](https://wpt.fyi/results/svg/shapes/ellipse-01.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/ellipse-02.svg`](https://wpt.fyi/results/svg/shapes/ellipse-02.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/ellipse-03.svg`](https://wpt.fyi/results/svg/shapes/ellipse-03.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/ellipse-04.svg`](https://wpt.fyi/results/svg/shapes/ellipse-04.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/ellipse-05.svg`](https://wpt.fyi/results/svg/shapes/ellipse-05.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/ellipse-06.svg`](https://wpt.fyi/results/svg/shapes/ellipse-06.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/ellipse-07.svg`](https://wpt.fyi/results/svg/shapes/ellipse-07.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/ellipse-08.svg`](https://wpt.fyi/results/svg/shapes/ellipse-08.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/ellipse-09.svg`](https://wpt.fyi/results/svg/shapes/ellipse-09.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/line-dasharray.svg`](https://wpt.fyi/results/svg/shapes/line-dasharray.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/rect-01.svg`](https://wpt.fyi/results/svg/shapes/rect-01.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/rect-02.svg`](https://wpt.fyi/results/svg/shapes/rect-02.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/rect-03.svg`](https://wpt.fyi/results/svg/shapes/rect-03.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/rect-04.svg`](https://wpt.fyi/results/svg/shapes/rect-04.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/rect-05.svg`](https://wpt.fyi/results/svg/shapes/rect-05.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/rect-rx-set-by-css.svg`](https://wpt.fyi/results/svg/shapes/rect-rx-set-by-css.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/reftests/disabled-shapes-01.svg`](https://wpt.fyi/results/svg/shapes/reftests/disabled-shapes-01.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/reftests/ellipse-auto-rx-clip-path.html`](https://wpt.fyi/results/svg/shapes/reftests/ellipse-auto-rx-clip-path.html) | Pass | 1 / 1 | F S |  |  |
-| [`shapes/reftests/ellipse-auto-rx-css-clip-path.html`](https://wpt.fyi/results/svg/shapes/reftests/ellipse-auto-rx-css-clip-path.html) | Pass | 1 / 1 | F S |  |  |
-| [`shapes/reftests/ellipse-auto-rx-percent-clip-path.html`](https://wpt.fyi/results/svg/shapes/reftests/ellipse-auto-rx-percent-clip-path.html) | Pass | 1 / 1 | F S |  |  |
-| [`shapes/reftests/ellipse-auto-rx-textpath.html`](https://wpt.fyi/results/svg/shapes/reftests/ellipse-auto-rx-textpath.html) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/reftests/pathlength-001.svg`](https://wpt.fyi/results/svg/shapes/reftests/pathlength-001.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`render/reftests/blending-001.svg`](https://wpt.fyi/results/svg/render/reftests/blending-001.svg) | Pass | 1 / 1 | CF |  |  |
+| [`render/reftests/blending-002.svg`](https://wpt.fyi/results/svg/render/reftests/blending-002.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/blending-svg-2d-transform.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-2d-transform.html) | Pass | 1 / 1 | CS |  |  |
+| [`render/reftests/blending-svg-3d-to-2d-transform-dynamic.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-3d-to-2d-transform-dynamic.html) | Pass | 1 / 1 | CS |  |  |
+| [`render/reftests/blending-svg-foreign-object.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-foreign-object.html) | Pass | 1 / 1 | CS |  |  |
+| [`render/reftests/blending-svg-root-contain-paint.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root-contain-paint.html) | Pass | 1 / 1 | CF |  |  |
+| [`render/reftests/blending-svg-root-flex-item-z-index.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root-flex-item-z-index.html) | Pass | 1 / 1 | CF |  |  |
+| [`render/reftests/blending-svg-root-position-sticky.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root-position-sticky.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/blending-svg-root.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/blending-svg-stacking-context.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-stacking-context.html) | Pass | 1 / 1 | CS |  |  |
+| [`render/reftests/blending-svg-will-change-opacity.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-will-change-opacity.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | `will-change: opacity` on an SVG `g` element does not make it an isolated group (only clip-path, mask, filter, mix-blend-mode and `isolation: isolate` do, https://drafts.fxtf.org/compositing-1/#csscompositingrules_SVG): the `mix-blend-mode: difference` rect inside it blends with the green background behind the `svg` element (all 40000 pixels differ) |
+| [`render/reftests/change-sync-for-nested-use.html`](https://wpt.fyi/results/svg/render/reftests/change-sync-for-nested-use.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/filter-effects-on-pattern.html`](https://wpt.fyi/results/svg/render/reftests/filter-effects-on-pattern.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/nested-svg-overflow-clip.html`](https://wpt.fyi/results/svg/render/reftests/nested-svg-overflow-clip.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/never-rendered-element-display-attribute.svg`](https://wpt.fyi/results/svg/render/reftests/never-rendered-element-display-attribute.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/never-rendered-element-display-important.svg`](https://wpt.fyi/results/svg/render/reftests/never-rendered-element-display-important.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/outer-svg-mask.html`](https://wpt.fyi/results/svg/render/reftests/outer-svg-mask.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/outer-svg-outline.html`](https://wpt.fyi/results/svg/render/reftests/outer-svg-outline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/outer-svg-transform-box-shadow.html`](https://wpt.fyi/results/svg/render/reftests/outer-svg-transform-box-shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/outer-svg-transform-outline.html`](https://wpt.fyi/results/svg/render/reftests/outer-svg-transform-outline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/outer-svg-transform-overflow-clip.html`](https://wpt.fyi/results/svg/render/reftests/outer-svg-transform-overflow-clip.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/overflow-clip.html`](https://wpt.fyi/results/svg/render/reftests/overflow-clip.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/render-sync-with-font-size.html`](https://wpt.fyi/results/svg/render/reftests/render-sync-with-font-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/svg-filter-unresolved-reference.html`](https://wpt.fyi/results/svg/render/reftests/svg-filter-unresolved-reference.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render/reftests/visibility-hidden-container-mask-clip.html`](https://wpt.fyi/results/svg/render/reftests/visibility-hidden-container-mask-clip.html) | Pass | 1 / 1 | CS |  |  |
+| [`scripted/script-style-attribute-csp.html`](https://wpt.fyi/results/svg/scripted/script-style-attribute-csp.html) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/circle-01.svg`](https://wpt.fyi/results/svg/shapes/circle-01.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/ellipse-01.svg`](https://wpt.fyi/results/svg/shapes/ellipse-01.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/ellipse-02.svg`](https://wpt.fyi/results/svg/shapes/ellipse-02.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/ellipse-03.svg`](https://wpt.fyi/results/svg/shapes/ellipse-03.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/ellipse-04.svg`](https://wpt.fyi/results/svg/shapes/ellipse-04.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/ellipse-05.svg`](https://wpt.fyi/results/svg/shapes/ellipse-05.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/ellipse-06.svg`](https://wpt.fyi/results/svg/shapes/ellipse-06.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/ellipse-07.svg`](https://wpt.fyi/results/svg/shapes/ellipse-07.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/ellipse-08.svg`](https://wpt.fyi/results/svg/shapes/ellipse-08.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/ellipse-09.svg`](https://wpt.fyi/results/svg/shapes/ellipse-09.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/line-dasharray.svg`](https://wpt.fyi/results/svg/shapes/line-dasharray.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/rect-01.svg`](https://wpt.fyi/results/svg/shapes/rect-01.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/rect-02.svg`](https://wpt.fyi/results/svg/shapes/rect-02.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/rect-03.svg`](https://wpt.fyi/results/svg/shapes/rect-03.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/rect-04.svg`](https://wpt.fyi/results/svg/shapes/rect-04.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/rect-05.svg`](https://wpt.fyi/results/svg/shapes/rect-05.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/rect-rx-set-by-css.svg`](https://wpt.fyi/results/svg/shapes/rect-rx-set-by-css.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/reftests/disabled-shapes-01.svg`](https://wpt.fyi/results/svg/shapes/reftests/disabled-shapes-01.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/reftests/ellipse-auto-rx-clip-path.html`](https://wpt.fyi/results/svg/shapes/reftests/ellipse-auto-rx-clip-path.html) | Pass | 1 / 1 | FS |  |  |
+| [`shapes/reftests/ellipse-auto-rx-css-clip-path.html`](https://wpt.fyi/results/svg/shapes/reftests/ellipse-auto-rx-css-clip-path.html) | Pass | 1 / 1 | FS |  |  |
+| [`shapes/reftests/ellipse-auto-rx-percent-clip-path.html`](https://wpt.fyi/results/svg/shapes/reftests/ellipse-auto-rx-percent-clip-path.html) | Pass | 1 / 1 | FS |  |  |
+| [`shapes/reftests/ellipse-auto-rx-textpath.html`](https://wpt.fyi/results/svg/shapes/reftests/ellipse-auto-rx-textpath.html) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/reftests/pathlength-001.svg`](https://wpt.fyi/results/svg/shapes/reftests/pathlength-001.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`shapes/reftests/pathlength-002.svg`](https://wpt.fyi/results/svg/shapes/reftests/pathlength-002.svg) | Pass | 1 / 1 | F |  |  |
-| [`shapes/reftests/pathlength-003.svg`](https://wpt.fyi/results/svg/shapes/reftests/pathlength-003.svg) | Pass | 1 / 1 | F S |  |  |
-| [`shapes/reftests/pathlength-004a.svg`](https://wpt.fyi/results/svg/shapes/reftests/pathlength-004a.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/reftests/pathlength-004b.svg`](https://wpt.fyi/results/svg/shapes/reftests/pathlength-004b.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/reftests/pathlength-005.html`](https://wpt.fyi/results/svg/shapes/reftests/pathlength-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`shapes/reftests/polygon-with-filtered-marker.html`](https://wpt.fyi/results/svg/shapes/reftests/polygon-with-filtered-marker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/conditional-processing-never-rendered-resources.svg`](https://wpt.fyi/results/svg/struct/reftests/conditional-processing-never-rendered-resources.svg) | Pass | 1 / 1 | C F |  |  |
-| [`struct/reftests/currentScale-change-repaint.html`](https://wpt.fyi/results/svg/struct/reftests/currentScale-change-repaint.html) | Pass | 1 / 1 | F S |  |  |
-| [`struct/reftests/currentScale.svg`](https://wpt.fyi/results/svg/struct/reftests/currentScale.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/gradient-in-symbol.svg`](https://wpt.fyi/results/svg/struct/reftests/gradient-in-symbol.svg) | Pass | 1 / 1 | C F |  |  |
-| [`struct/reftests/image-symbol.svg`](https://wpt.fyi/results/svg/struct/reftests/image-symbol.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/inner-svg-css-transform.svg`](https://wpt.fyi/results/svg/struct/reftests/inner-svg-css-transform.svg) | Pass | 1 / 1 | C F |  |  |
-| [`struct/reftests/inner-svg-rotate-transform.svg`](https://wpt.fyi/results/svg/struct/reftests/inner-svg-rotate-transform.svg) | Pass | 1 / 1 | C F |  |  |
-| [`struct/reftests/inner-svg-transform-and-viewbox.svg`](https://wpt.fyi/results/svg/struct/reftests/inner-svg-transform-and-viewbox.svg) | Pass | 1 / 1 | C F |  |  |
-| [`struct/reftests/inner-svg-transform.svg`](https://wpt.fyi/results/svg/struct/reftests/inner-svg-transform.svg) | Pass | 1 / 1 | C F |  |  |
-| [`struct/reftests/nested-svg-through-display-contents.svg`](https://wpt.fyi/results/svg/struct/reftests/nested-svg-through-display-contents.svg) | Pass | 1 / 1 | C S |  |  |
-| [`struct/reftests/outer-svg-css-transform-in-html-scale.html`](https://wpt.fyi/results/svg/struct/reftests/outer-svg-css-transform-in-html-scale.html) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/outer-svg-transform-in-html-scale.html`](https://wpt.fyi/results/svg/struct/reftests/outer-svg-transform-in-html-scale.html) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/outer-svg-transform-in-html.html`](https://wpt.fyi/results/svg/struct/reftests/outer-svg-transform-in-html.html) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/outer-svg-transform.svg`](https://wpt.fyi/results/svg/struct/reftests/outer-svg-transform.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/requiredextensions-empty-string.svg`](https://wpt.fyi/results/svg/struct/reftests/requiredextensions-empty-string.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/requiredextensions-xhtml.tentative.svg`](https://wpt.fyi/results/svg/struct/reftests/requiredextensions-xhtml.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/svg-getIntersectionList-001.svg`](https://wpt.fyi/results/svg/struct/reftests/svg-getIntersectionList-001.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/sync-svg-attributes.svg`](https://wpt.fyi/results/svg/struct/reftests/sync-svg-attributes.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-a.svg`](https://wpt.fyi/results/svg/struct/reftests/use-a.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-adopted-with-external-resource.tentative.svg`](https://wpt.fyi/results/svg/struct/reftests/use-adopted-with-external-resource.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-cross-origin.svg`](https://wpt.fyi/results/svg/struct/reftests/use-cross-origin.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-data-url-set-attributeName.tentative.svg`](https://wpt.fyi/results/svg/struct/reftests/use-data-url-set-attributeName.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-data-url-setAttribute.tentative.html`](https://wpt.fyi/results/svg/struct/reftests/use-data-url-setAttribute.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-data-url.tentative.svg`](https://wpt.fyi/results/svg/struct/reftests/use-data-url.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-encoding.svg`](https://wpt.fyi/results/svg/struct/reftests/use-encoding.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`shapes/reftests/pathlength-003.svg`](https://wpt.fyi/results/svg/shapes/reftests/pathlength-003.svg) | Pass | 1 / 1 | FS |  |  |
+| [`shapes/reftests/pathlength-004a.svg`](https://wpt.fyi/results/svg/shapes/reftests/pathlength-004a.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/reftests/pathlength-004b.svg`](https://wpt.fyi/results/svg/shapes/reftests/pathlength-004b.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/reftests/pathlength-005.html`](https://wpt.fyi/results/svg/shapes/reftests/pathlength-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`shapes/reftests/polygon-with-filtered-marker.html`](https://wpt.fyi/results/svg/shapes/reftests/polygon-with-filtered-marker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/conditional-processing-never-rendered-resources.svg`](https://wpt.fyi/results/svg/struct/reftests/conditional-processing-never-rendered-resources.svg) | Pass | 1 / 1 | CF |  |  |
+| [`struct/reftests/currentScale-change-repaint.html`](https://wpt.fyi/results/svg/struct/reftests/currentScale-change-repaint.html) | Pass | 1 / 1 | FS |  |  |
+| [`struct/reftests/currentScale.svg`](https://wpt.fyi/results/svg/struct/reftests/currentScale.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/gradient-in-symbol.svg`](https://wpt.fyi/results/svg/struct/reftests/gradient-in-symbol.svg) | Pass | 1 / 1 | CF |  |  |
+| [`struct/reftests/image-symbol.svg`](https://wpt.fyi/results/svg/struct/reftests/image-symbol.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/inner-svg-css-transform.svg`](https://wpt.fyi/results/svg/struct/reftests/inner-svg-css-transform.svg) | Pass | 1 / 1 | CF |  |  |
+| [`struct/reftests/inner-svg-rotate-transform.svg`](https://wpt.fyi/results/svg/struct/reftests/inner-svg-rotate-transform.svg) | Pass | 1 / 1 | CF |  |  |
+| [`struct/reftests/inner-svg-transform-and-viewbox.svg`](https://wpt.fyi/results/svg/struct/reftests/inner-svg-transform-and-viewbox.svg) | Pass | 1 / 1 | CF |  |  |
+| [`struct/reftests/inner-svg-transform.svg`](https://wpt.fyi/results/svg/struct/reftests/inner-svg-transform.svg) | Pass | 1 / 1 | CF |  |  |
+| [`struct/reftests/nested-svg-through-display-contents.svg`](https://wpt.fyi/results/svg/struct/reftests/nested-svg-through-display-contents.svg) | Pass | 1 / 1 | CS |  |  |
+| [`struct/reftests/outer-svg-css-transform-in-html-scale.html`](https://wpt.fyi/results/svg/struct/reftests/outer-svg-css-transform-in-html-scale.html) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/outer-svg-transform-in-html-scale.html`](https://wpt.fyi/results/svg/struct/reftests/outer-svg-transform-in-html-scale.html) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/outer-svg-transform-in-html.html`](https://wpt.fyi/results/svg/struct/reftests/outer-svg-transform-in-html.html) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/outer-svg-transform.svg`](https://wpt.fyi/results/svg/struct/reftests/outer-svg-transform.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/requiredextensions-empty-string.svg`](https://wpt.fyi/results/svg/struct/reftests/requiredextensions-empty-string.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/requiredextensions-xhtml.tentative.svg`](https://wpt.fyi/results/svg/struct/reftests/requiredextensions-xhtml.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/svg-getIntersectionList-001.svg`](https://wpt.fyi/results/svg/struct/reftests/svg-getIntersectionList-001.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/sync-svg-attributes.svg`](https://wpt.fyi/results/svg/struct/reftests/sync-svg-attributes.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-a.svg`](https://wpt.fyi/results/svg/struct/reftests/use-a.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-adopted-with-external-resource.tentative.svg`](https://wpt.fyi/results/svg/struct/reftests/use-adopted-with-external-resource.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-cross-origin.svg`](https://wpt.fyi/results/svg/struct/reftests/use-cross-origin.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-data-url-set-attributeName.tentative.svg`](https://wpt.fyi/results/svg/struct/reftests/use-data-url-set-attributeName.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-data-url-setAttribute.tentative.html`](https://wpt.fyi/results/svg/struct/reftests/use-data-url-setAttribute.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-data-url.tentative.svg`](https://wpt.fyi/results/svg/struct/reftests/use-data-url.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-encoding.svg`](https://wpt.fyi/results/svg/struct/reftests/use-encoding.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`struct/reftests/use-event-handler-no-loss-of-events.html`](https://wpt.fyi/results/svg/struct/reftests/use-event-handler-no-loss-of-events.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the event listeners of the element instances of a `use` element: the events are dispatched to the `use` element, the `onclick` handler of the referenced element does not run |
-| [`struct/reftests/use-external-html-resource-with-content-type-svg.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-html-resource-with-content-type-svg.html) | Pass | 1 / 1 | C F S |  |  |
+| [`struct/reftests/use-external-html-resource-with-content-type-svg.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-html-resource-with-content-type-svg.html) | Pass | 1 / 1 | CFS |  |  |
 | [`struct/reftests/use-external-html-resource-with-doctype.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-html-resource-with-doctype.html) | Fail | 0 / 1 | S | NOT IMPLEMENTED | an HTML document as the external resource document of a `use` element (only WebKit): the resource documents are XML documents |
 | [`struct/reftests/use-external-html-resource.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-html-resource.html) | Fail | 0 / 1 | S | NOT IMPLEMENTED | an HTML document as the external resource document of a `use` element (only WebKit): the resource documents are XML documents |
 | [`struct/reftests/use-external-resource-nested-image.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-resource-nested-image.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the `image` elements of the external resource document of a `use` element: a resource document has no browsing context, its images are not fetched |
-| [`struct/reftests/use-external-resource-nested-symbol.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-resource-nested-symbol.html) | Pass | 1 / 1 | C F |  |  |
-| [`struct/reftests/use-external-resource-no-svg-root.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-resource-no-svg-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-external-resource-target-pseudo-001.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-resource-target-pseudo-001.html) | Pass | 1 / 1 | C F |  |  |
+| [`struct/reftests/use-external-resource-nested-symbol.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-resource-nested-symbol.html) | Pass | 1 / 1 | CF |  |  |
+| [`struct/reftests/use-external-resource-no-svg-root.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-resource-no-svg-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-external-resource-target-pseudo-001.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-resource-target-pseudo-001.html) | Pass | 1 / 1 | CF |  |  |
 | [`struct/reftests/use-external-resource-target-pseudo-002.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-resource-target-pseudo-002.html) | Pass | 1 / 1 | C |  |  |
-| [`struct/reftests/use-external-resource-with-revalidation.tentative.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-resource-with-revalidation.tentative.html) | Pass | 1 / 1 | C S |  |  |
-| [`struct/reftests/use-external-svg-resource-no-fragment-id.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-svg-resource-no-fragment-id.html) | Pass | 1 / 1 | C S |  |  |
+| [`struct/reftests/use-external-resource-with-revalidation.tentative.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-resource-with-revalidation.tentative.html) | Pass | 1 / 1 | CS |  |  |
+| [`struct/reftests/use-external-svg-resource-no-fragment-id.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-svg-resource-no-fragment-id.html) | Pass | 1 / 1 | CS |  |  |
 | [`struct/reftests/use-external-then-data-url-href.html`](https://wpt.fyi/results/svg/struct/reftests/use-external-then-data-url-href.html) | Pass | 1 / 1 | C |  |  |
-| [`struct/reftests/use-external-use.svg`](https://wpt.fyi/results/svg/struct/reftests/use-external-use.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`struct/reftests/use-external-use.svg`](https://wpt.fyi/results/svg/struct/reftests/use-external-use.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`struct/reftests/use-foreignObject.html`](https://wpt.fyi/results/svg/struct/reftests/use-foreignObject.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the `foreignObject` elements in the shadow tree of a `use` element (only Gecko renders them): their boxes are laid out for the referenced element only |
-| [`struct/reftests/use-image-href-mutating.svg`](https://wpt.fyi/results/svg/struct/reftests/use-image-href-mutating.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-inheritance-001.svg`](https://wpt.fyi/results/svg/struct/reftests/use-inheritance-001.svg) | Pass | 1 / 1 | C F |  |  |
-| [`struct/reftests/use-inheritance-nth-child-of.svg`](https://wpt.fyi/results/svg/struct/reftests/use-inheritance-nth-child-of.svg) | Pass | 1 / 1 | C F |  |  |
-| [`struct/reftests/use-inheritance-nth-last-child-of.svg`](https://wpt.fyi/results/svg/struct/reftests/use-inheritance-nth-last-child-of.svg) | Pass | 1 / 1 | C F |  |  |
-| [`struct/reftests/use-no-tspan.svg`](https://wpt.fyi/results/svg/struct/reftests/use-no-tspan.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-ref-inside-data-url.tentative.html`](https://wpt.fyi/results/svg/struct/reftests/use-ref-inside-data-url.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`struct/reftests/use-referencing-non-svg-fragment-element.html`](https://wpt.fyi/results/svg/struct/reftests/use-referencing-non-svg-fragment-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-same-origin.svg`](https://wpt.fyi/results/svg/struct/reftests/use-same-origin.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-svg-dimensions-override-001.svg`](https://wpt.fyi/results/svg/struct/reftests/use-svg-dimensions-override-001.svg) | Pass | 1 / 1 | C F |  |  |
-| [`struct/reftests/use-svg-dimensions-override-002.svg`](https://wpt.fyi/results/svg/struct/reftests/use-svg-dimensions-override-002.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-svg-inline-css.svg`](https://wpt.fyi/results/svg/struct/reftests/use-svg-inline-css.svg) | Pass | 1 / 1 | C F |  |  |
-| [`struct/reftests/use-switch.svg`](https://wpt.fyi/results/svg/struct/reftests/use-switch.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-symbol-dimensions-override-001.svg`](https://wpt.fyi/results/svg/struct/reftests/use-symbol-dimensions-override-001.svg) | Pass | 1 / 1 | C F |  |  |
-| [`struct/reftests/use-symbol-dimensions-override-002.svg`](https://wpt.fyi/results/svg/struct/reftests/use-symbol-dimensions-override-002.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-symbol-display-none.svg`](https://wpt.fyi/results/svg/struct/reftests/use-symbol-display-none.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-symbol-inline-css-001.svg`](https://wpt.fyi/results/svg/struct/reftests/use-symbol-inline-css-001.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-symbol-inline-css-002.svg`](https://wpt.fyi/results/svg/struct/reftests/use-symbol-inline-css-002.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/reftests/use-symbol-inline-css-003.svg`](https://wpt.fyi/results/svg/struct/reftests/use-symbol-inline-css-003.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/border-spacing-svg-zoom-table-display.html`](https://wpt.fyi/results/svg/styling/border-spacing-svg-zoom-table-display.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/color-inherit-link-visited.svg`](https://wpt.fyi/results/svg/styling/color-inherit-link-visited.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`struct/reftests/use-image-href-mutating.svg`](https://wpt.fyi/results/svg/struct/reftests/use-image-href-mutating.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-inheritance-001.svg`](https://wpt.fyi/results/svg/struct/reftests/use-inheritance-001.svg) | Pass | 1 / 1 | CF |  |  |
+| [`struct/reftests/use-inheritance-nth-child-of.svg`](https://wpt.fyi/results/svg/struct/reftests/use-inheritance-nth-child-of.svg) | Pass | 1 / 1 | CF |  |  |
+| [`struct/reftests/use-inheritance-nth-last-child-of.svg`](https://wpt.fyi/results/svg/struct/reftests/use-inheritance-nth-last-child-of.svg) | Pass | 1 / 1 | CF |  |  |
+| [`struct/reftests/use-no-tspan.svg`](https://wpt.fyi/results/svg/struct/reftests/use-no-tspan.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-ref-inside-data-url.tentative.html`](https://wpt.fyi/results/svg/struct/reftests/use-ref-inside-data-url.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`struct/reftests/use-referencing-non-svg-fragment-element.html`](https://wpt.fyi/results/svg/struct/reftests/use-referencing-non-svg-fragment-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-same-origin.svg`](https://wpt.fyi/results/svg/struct/reftests/use-same-origin.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-svg-dimensions-override-001.svg`](https://wpt.fyi/results/svg/struct/reftests/use-svg-dimensions-override-001.svg) | Pass | 1 / 1 | CF |  |  |
+| [`struct/reftests/use-svg-dimensions-override-002.svg`](https://wpt.fyi/results/svg/struct/reftests/use-svg-dimensions-override-002.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-svg-inline-css.svg`](https://wpt.fyi/results/svg/struct/reftests/use-svg-inline-css.svg) | Pass | 1 / 1 | CF |  |  |
+| [`struct/reftests/use-switch.svg`](https://wpt.fyi/results/svg/struct/reftests/use-switch.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-symbol-dimensions-override-001.svg`](https://wpt.fyi/results/svg/struct/reftests/use-symbol-dimensions-override-001.svg) | Pass | 1 / 1 | CF |  |  |
+| [`struct/reftests/use-symbol-dimensions-override-002.svg`](https://wpt.fyi/results/svg/struct/reftests/use-symbol-dimensions-override-002.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-symbol-display-none.svg`](https://wpt.fyi/results/svg/struct/reftests/use-symbol-display-none.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-symbol-inline-css-001.svg`](https://wpt.fyi/results/svg/struct/reftests/use-symbol-inline-css-001.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-symbol-inline-css-002.svg`](https://wpt.fyi/results/svg/struct/reftests/use-symbol-inline-css-002.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/reftests/use-symbol-inline-css-003.svg`](https://wpt.fyi/results/svg/struct/reftests/use-symbol-inline-css-003.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/border-spacing-svg-zoom-table-display.html`](https://wpt.fyi/results/svg/styling/border-spacing-svg-zoom-table-display.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/color-inherit-link-visited.svg`](https://wpt.fyi/results/svg/styling/color-inherit-link-visited.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`styling/css-linked-parameters/css-linked-parameters-precedence-1.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/css-linked-parameters-precedence-1.html) | Pass | 1 / 1 | none |  |  |
 | [`styling/css-linked-parameters/css-linked-parameters-precedence-2.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/css-linked-parameters-precedence-2.html) | Pass | 1 / 1 | none |  |  |
 | [`styling/css-linked-parameters/img-with-custom-property-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/img-with-custom-property-dynamic.html) | Pass | 1 / 1 | C |  |  |
 | [`styling/css-linked-parameters/img-with-linked-parameters-1.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/img-with-linked-parameters-1.html) | Pass | 1 / 1 | C |  |  |
 | [`styling/css-linked-parameters/img-with-linked-parameters-2.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/img-with-linked-parameters-2.html) | Pass | 1 / 1 | C |  |  |
-| [`styling/css-linked-parameters/img-with-linked-parameters-cleared-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/img-with-linked-parameters-cleared-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
+| [`styling/css-linked-parameters/img-with-linked-parameters-cleared-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/img-with-linked-parameters-cleared-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
 | [`styling/css-linked-parameters/img-with-url-fragment-identifiers-1.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/img-with-url-fragment-identifiers-1.html) | Pass | 1 / 1 | none |  |  |
 | [`styling/css-linked-parameters/img-with-url-fragment-identifiers-2.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/img-with-url-fragment-identifiers-2.html) | Pass | 1 / 1 | none |  |  |
 | [`styling/css-linked-parameters/img-with-url-function-1.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/img-with-url-function-1.html) | Pass | 1 / 1 | none |  |  |
@@ -1431,98 +1431,98 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`styling/css-linked-parameters/link-parameters-fragment-shared-resource.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-fragment-shared-resource.html) | Fail | 0 / 1 | S | TEST BUG | the test uses the comma of the former grammar (`param(--bg, green)`), which the specification replaced with a colon (`param(--bg: green)`, w3c/csswg-drafts#14275) in the link parameter directives of the URLs: the directives are not valid `param()`, so they are ignored (the test passes with the colon) |
 | [`styling/css-linked-parameters/link-parameters-geometry.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-geometry.html) | Fail | 0 / 1 | C | TEST BUG | `param(--x: 50)` passes the unitless number `50`, which is substituted in the `x` attribute of the image (`x="env(--x, 0)"`): a unitless number that results from a substitution is invalid at computed-value time in an SVG document, as with `var()` (css-var-on-length-attributes-04.svg, web-platform-tests/wpt#56390), so the rectangle stays at 0 |
 | [`styling/css-linked-parameters/link-parameters-invalid-typed-value.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-invalid-typed-value.html) | Pass | 1 / 1 | none |  |  |
-| [`styling/css-linked-parameters/link-parameters-none.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-none.html) | Pass | 1 / 1 | C F S |  |  |
+| [`styling/css-linked-parameters/link-parameters-none.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-none.html) | Pass | 1 / 1 | CFS |  |  |
 | [`styling/css-linked-parameters/link-parameters-per-container.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-per-container.html) | Pass | 1 / 1 | C |  |  |
-| [`styling/css-var-on-length-attributes-01.svg`](https://wpt.fyi/results/svg/styling/css-var-on-length-attributes-01.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/css-var-on-length-attributes-02.svg`](https://wpt.fyi/results/svg/styling/css-var-on-length-attributes-02.svg) | Pass | 1 / 1 | C F |  |  |
-| [`styling/css-var-on-length-attributes-03.svg`](https://wpt.fyi/results/svg/styling/css-var-on-length-attributes-03.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/css-var-on-length-attributes-04.svg`](https://wpt.fyi/results/svg/styling/css-var-on-length-attributes-04.svg) | Pass | 1 / 1 | C F |  |  |
-| [`styling/css-var-on-length-attributes-05.svg`](https://wpt.fyi/results/svg/styling/css-var-on-length-attributes-05.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/css-var-on-length-attributes-06.html`](https://wpt.fyi/results/svg/styling/css-var-on-length-attributes-06.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/css-var-on-length-attributes-quirk.html`](https://wpt.fyi/results/svg/styling/css-var-on-length-attributes-quirk.html) | Pass | 1 / 1 | C S |  |  |
+| [`styling/css-var-on-length-attributes-01.svg`](https://wpt.fyi/results/svg/styling/css-var-on-length-attributes-01.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/css-var-on-length-attributes-02.svg`](https://wpt.fyi/results/svg/styling/css-var-on-length-attributes-02.svg) | Pass | 1 / 1 | CF |  |  |
+| [`styling/css-var-on-length-attributes-03.svg`](https://wpt.fyi/results/svg/styling/css-var-on-length-attributes-03.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/css-var-on-length-attributes-04.svg`](https://wpt.fyi/results/svg/styling/css-var-on-length-attributes-04.svg) | Pass | 1 / 1 | CF |  |  |
+| [`styling/css-var-on-length-attributes-05.svg`](https://wpt.fyi/results/svg/styling/css-var-on-length-attributes-05.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/css-var-on-length-attributes-06.html`](https://wpt.fyi/results/svg/styling/css-var-on-length-attributes-06.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/css-var-on-length-attributes-quirk.html`](https://wpt.fyi/results/svg/styling/css-var-on-length-attributes-quirk.html) | Pass | 1 / 1 | CS |  |  |
 | [`styling/image-sizing-min-content.tentative.svg`](https://wpt.fyi/results/svg/styling/image-sizing-min-content.tentative.svg) | Pass | 1 / 1 | F |  |  |
-| [`styling/invalidation/nth-child-of-class.svg`](https://wpt.fyi/results/svg/styling/invalidation/nth-child-of-class.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/invalidation/nth-last-child-of-class.svg`](https://wpt.fyi/results/svg/styling/invalidation/nth-last-child-of-class.svg) | Pass | 1 / 1 | C F |  |  |
-| [`styling/invalidation/pct-filter-grow.html`](https://wpt.fyi/results/svg/styling/invalidation/pct-filter-grow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/invalidation/pct-filter.html`](https://wpt.fyi/results/svg/styling/invalidation/pct-filter.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/invalidation/pct-marker-grow.html`](https://wpt.fyi/results/svg/styling/invalidation/pct-marker-grow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/invalidation/pct-marker.html`](https://wpt.fyi/results/svg/styling/invalidation/pct-marker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/invalidation/pct-stroke-dasharray-01.html`](https://wpt.fyi/results/svg/styling/invalidation/pct-stroke-dasharray-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/invalidation/pct-stroke-dasharray-02.html`](https://wpt.fyi/results/svg/styling/invalidation/pct-stroke-dasharray-02.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-auto.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-auto.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-calc-size.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-calc-size.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-calc.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-calc.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-ems.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-ems.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-fit-content.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-fit-content.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-inherit.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-inherit.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-initial.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-initial.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-max-content.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-max-content.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-min-content.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-min-content.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-percent.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-percent.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-rems.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-rems.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-stretch.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-stretch.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-viewport-units-with-ICB.tentative.html`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-viewport-units-with-ICB.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-viewport-units.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-viewport-units.tentative.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing-with-use.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-with-use.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/nested-svg-sizing.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/outermost-svg-sizing-viewport-units.svg`](https://wpt.fyi/results/svg/styling/outermost-svg-sizing-viewport-units.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/padding-on-svg-via-img.tentative.html`](https://wpt.fyi/results/svg/styling/padding-on-svg-via-img.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/rect-sizing-viewport-units.svg`](https://wpt.fyi/results/svg/styling/rect-sizing-viewport-units.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/render/opacity-text-decoration.html`](https://wpt.fyi/results/svg/styling/render/opacity-text-decoration.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/render/transform-box.svg`](https://wpt.fyi/results/svg/styling/render/transform-box.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/render/transform-origin.svg`](https://wpt.fyi/results/svg/styling/render/transform-origin.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/render/transform.svg`](https://wpt.fyi/results/svg/styling/render/transform.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/stroke-color-inherit-link-visited.svg`](https://wpt.fyi/results/svg/styling/stroke-color-inherit-link-visited.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/svg-filter-render-cross-origin-frame-in-cross-origin-frame.tentative.sub.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-cross-origin-frame-in-cross-origin-frame.tentative.sub.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`styling/svg-filter-render-cross-origin-frame-in-same-origin-frame.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-cross-origin-frame-in-same-origin-frame.tentative.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`styling/svg-filter-render-cross-origin-frame.tentative.sub.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-cross-origin-frame.tentative.sub.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`styling/svg-filter-render-cross-origin-navigation-in-srcdoc-frame.tentative.sub.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-cross-origin-navigation-in-srcdoc-frame.tentative.sub.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`styling/invalidation/nth-child-of-class.svg`](https://wpt.fyi/results/svg/styling/invalidation/nth-child-of-class.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/invalidation/nth-last-child-of-class.svg`](https://wpt.fyi/results/svg/styling/invalidation/nth-last-child-of-class.svg) | Pass | 1 / 1 | CF |  |  |
+| [`styling/invalidation/pct-filter-grow.html`](https://wpt.fyi/results/svg/styling/invalidation/pct-filter-grow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/invalidation/pct-filter.html`](https://wpt.fyi/results/svg/styling/invalidation/pct-filter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/invalidation/pct-marker-grow.html`](https://wpt.fyi/results/svg/styling/invalidation/pct-marker-grow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/invalidation/pct-marker.html`](https://wpt.fyi/results/svg/styling/invalidation/pct-marker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/invalidation/pct-stroke-dasharray-01.html`](https://wpt.fyi/results/svg/styling/invalidation/pct-stroke-dasharray-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/invalidation/pct-stroke-dasharray-02.html`](https://wpt.fyi/results/svg/styling/invalidation/pct-stroke-dasharray-02.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-auto.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-auto.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-calc-size.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-calc-size.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-calc.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-calc.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-ems.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-ems.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-fit-content.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-fit-content.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-inherit.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-inherit.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-initial.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-initial.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-max-content.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-max-content.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-min-content.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-min-content.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-percent.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-percent.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-rems.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-rems.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-stretch.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-stretch.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-viewport-units-with-ICB.tentative.html`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-viewport-units-with-ICB.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-viewport-units.tentative.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-viewport-units.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing-with-use.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing-with-use.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/nested-svg-sizing.svg`](https://wpt.fyi/results/svg/styling/nested-svg-sizing.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/outermost-svg-sizing-viewport-units.svg`](https://wpt.fyi/results/svg/styling/outermost-svg-sizing-viewport-units.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/padding-on-svg-via-img.tentative.html`](https://wpt.fyi/results/svg/styling/padding-on-svg-via-img.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/rect-sizing-viewport-units.svg`](https://wpt.fyi/results/svg/styling/rect-sizing-viewport-units.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/render/opacity-text-decoration.html`](https://wpt.fyi/results/svg/styling/render/opacity-text-decoration.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/render/transform-box.svg`](https://wpt.fyi/results/svg/styling/render/transform-box.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/render/transform-origin.svg`](https://wpt.fyi/results/svg/styling/render/transform-origin.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/render/transform.svg`](https://wpt.fyi/results/svg/styling/render/transform.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/stroke-color-inherit-link-visited.svg`](https://wpt.fyi/results/svg/styling/stroke-color-inherit-link-visited.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/svg-filter-render-cross-origin-frame-in-cross-origin-frame.tentative.sub.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-cross-origin-frame-in-cross-origin-frame.tentative.sub.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`styling/svg-filter-render-cross-origin-frame-in-same-origin-frame.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-cross-origin-frame-in-same-origin-frame.tentative.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`styling/svg-filter-render-cross-origin-frame.tentative.sub.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-cross-origin-frame.tentative.sub.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`styling/svg-filter-render-cross-origin-navigation-in-srcdoc-frame.tentative.sub.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-cross-origin-navigation-in-srcdoc-frame.tentative.sub.https.html) | Pass | 1 / 1 | CF |  |  |
 | [`styling/svg-filter-render-feimage-cross-origin-frame.tentative.sub.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-feimage-cross-origin-frame.tentative.sub.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the element references of `feImage` in the SVG filters of a canvas (`ctx.filter = 'url(#feimage-filter)'`): the canvas gets its filters from `FilterEffects.Get` without the delegate that paints the referenced elements (`Html/Canvas/CanvasRenderingContext2DBase.Text.cs`), so `<feImage href="#source">` is transparent and the canvas only shows its blue fill, without the black square of the same-origin frame; the `foreignObject` elements in the image of an `feImage` primitive that references an element (`Painter.Svg`: a `foreignObject` is not painted in the content of a resource): the frames of the referenced `<g>` are in `foreignObject` elements |
-| [`styling/svg-filter-render-same-origin-frame-in-cross-origin-frame.tentative.sub.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-same-origin-frame-in-cross-origin-frame.tentative.sub.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`styling/svg-filter-render-same-origin-frame-in-same-origin-frame.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-same-origin-frame-in-same-origin-frame.tentative.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/svg-filter-render-same-origin-frame-reload-as-sandbox.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-same-origin-frame-reload-as-sandbox.tentative.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`styling/svg-filter-render-same-origin-frame.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-same-origin-frame.tentative.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/svg-filter-render-sandbox-frame.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-sandbox-frame.tentative.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`styling/svg-filter-render-srcdoc-frame.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-srcdoc-frame.tentative.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`styling/svg-filter-render-same-origin-frame-in-cross-origin-frame.tentative.sub.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-same-origin-frame-in-cross-origin-frame.tentative.sub.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`styling/svg-filter-render-same-origin-frame-in-same-origin-frame.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-same-origin-frame-in-same-origin-frame.tentative.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/svg-filter-render-same-origin-frame-reload-as-sandbox.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-same-origin-frame-reload-as-sandbox.tentative.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`styling/svg-filter-render-same-origin-frame.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-same-origin-frame.tentative.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/svg-filter-render-sandbox-frame.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-sandbox-frame.tentative.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`styling/svg-filter-render-srcdoc-frame.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-srcdoc-frame.tentative.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`styling/svg-filter-render-swap-content-visibility.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-swap-content-visibility.tentative.https.html) | Pass | 1 / 1 | C |  |  |
-| [`styling/svg-filter-render-swap.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-swap.tentative.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`styling/svg-filter-render-web-plugin.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-web-plugin.tentative.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/text-overflow-presentation-attribute-foreignobject.html`](https://wpt.fyi/results/svg/styling/text-overflow-presentation-attribute-foreignobject.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/use-element-animations.html`](https://wpt.fyi/results/svg/styling/use-element-animations.html) | Pass | 1 / 1 | C F S |  |  |
+| [`styling/svg-filter-render-swap.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-swap.tentative.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`styling/svg-filter-render-web-plugin.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-web-plugin.tentative.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/text-overflow-presentation-attribute-foreignobject.html`](https://wpt.fyi/results/svg/styling/text-overflow-presentation-attribute-foreignobject.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/use-element-animations.html`](https://wpt.fyi/results/svg/styling/use-element-animations.html) | Pass | 1 / 1 | CFS |  |  |
 | [`styling/use-element-attr-selector-transition.tentative.html`](https://wpt.fyi/results/svg/styling/use-element-attr-selector-transition.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`styling/use-element-attr-selector.html`](https://wpt.fyi/results/svg/styling/use-element-attr-selector.html) | Pass | 1 / 1 | C F |  |  |
+| [`styling/use-element-attr-selector.html`](https://wpt.fyi/results/svg/styling/use-element-attr-selector.html) | Pass | 1 / 1 | CF |  |  |
 | [`styling/use-element-class-selector-transition.tentative.html`](https://wpt.fyi/results/svg/styling/use-element-class-selector-transition.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`styling/use-element-class-selector.html`](https://wpt.fyi/results/svg/styling/use-element-class-selector.html) | Pass | 1 / 1 | C F S |  |  |
+| [`styling/use-element-class-selector.html`](https://wpt.fyi/results/svg/styling/use-element-class-selector.html) | Pass | 1 / 1 | CFS |  |  |
 | [`styling/use-element-id-selector-transition.tentative.html`](https://wpt.fyi/results/svg/styling/use-element-id-selector-transition.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`styling/use-element-id-selector.html`](https://wpt.fyi/results/svg/styling/use-element-id-selector.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/use-element-non-rendered-has-selector.html`](https://wpt.fyi/results/svg/styling/use-element-non-rendered-has-selector.html) | Pass | 1 / 1 | F S |  |  |
-| [`styling/use-element-non-rendered-sibling-selector.html`](https://wpt.fyi/results/svg/styling/use-element-non-rendered-sibling-selector.html) | Pass | 1 / 1 | F S |  |  |
+| [`styling/use-element-id-selector.html`](https://wpt.fyi/results/svg/styling/use-element-id-selector.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/use-element-non-rendered-has-selector.html`](https://wpt.fyi/results/svg/styling/use-element-non-rendered-has-selector.html) | Pass | 1 / 1 | FS |  |  |
+| [`styling/use-element-non-rendered-sibling-selector.html`](https://wpt.fyi/results/svg/styling/use-element-non-rendered-sibling-selector.html) | Pass | 1 / 1 | FS |  |  |
 | [`styling/use-element-transitions-dom-mutation.tentative.html`](https://wpt.fyi/results/svg/styling/use-element-transitions-dom-mutation.tentative.html) | Pass | 1 / 1 | none |  |  |
 | [`styling/use-element-transitions.tentative.html`](https://wpt.fyi/results/svg/styling/use-element-transitions.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`styling/use-element-web-animations.html`](https://wpt.fyi/results/svg/styling/use-element-web-animations.html) | Pass | 1 / 1 | none |  |  |
-| [`text/reftests/dominant-baseline-central-large-font-size.svg`](https://wpt.fyi/results/svg/text/reftests/dominant-baseline-central-large-font-size.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/dominant-baseline-hanging-small-font-size.svg`](https://wpt.fyi/results/svg/text/reftests/dominant-baseline-hanging-small-font-size.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/dominant-baseline-text-after-edge.svg`](https://wpt.fyi/results/svg/text/reftests/dominant-baseline-text-after-edge.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/dominant-baseline-text-before-edge.svg`](https://wpt.fyi/results/svg/text/reftests/dominant-baseline-text-before-edge.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`text/reftests/dominant-baseline-central-large-font-size.svg`](https://wpt.fyi/results/svg/text/reftests/dominant-baseline-central-large-font-size.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/dominant-baseline-hanging-small-font-size.svg`](https://wpt.fyi/results/svg/text/reftests/dominant-baseline-hanging-small-font-size.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/dominant-baseline-text-after-edge.svg`](https://wpt.fyi/results/svg/text/reftests/dominant-baseline-text-after-edge.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/dominant-baseline-text-before-edge.svg`](https://wpt.fyi/results/svg/text/reftests/dominant-baseline-text-before-edge.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`text/reftests/first-letter.svg`](https://wpt.fyi/results/svg/text/reftests/first-letter.svg) | Fail | 0 / 1 | F | NOT IMPLEMENTED | `::first-letter` in the SVG texts (only Gecko) |
-| [`text/reftests/font-size-scaling.html`](https://wpt.fyi/results/svg/text/reftests/font-size-scaling.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/gradient-after-reposition.html`](https://wpt.fyi/results/svg/text/reftests/gradient-after-reposition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/lang-attribute-dynamic.svg`](https://wpt.fyi/results/svg/text/reftests/lang-attribute-dynamic.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/lang-attribute.svg`](https://wpt.fyi/results/svg/text/reftests/lang-attribute.svg) | Fail | 0 / 1 | C F S | TEST RUNNER | the fallback font of the runner for the Han characters (M+ 1p) has no language-specific glyphs (no `locl` feature): the characters are painted the same way with and without the language of the element, so the test renders as its mismatch reference (the language of the element is the language of the OpenType shaping) |
-| [`text/reftests/lengthAdjust-large-font-vertical.svg`](https://wpt.fyi/results/svg/text/reftests/lengthAdjust-large-font-vertical.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/lengthAdjust-large-font.svg`](https://wpt.fyi/results/svg/text/reftests/lengthAdjust-large-font.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/lengthAdjust-vertical.svg`](https://wpt.fyi/results/svg/text/reftests/lengthAdjust-vertical.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/multiple-textpaths.svg`](https://wpt.fyi/results/svg/text/reftests/multiple-textpaths.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/no-background.svg`](https://wpt.fyi/results/svg/text/reftests/no-background.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/no-margin-border-padding.svg`](https://wpt.fyi/results/svg/text/reftests/no-margin-border-padding.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/opacity.svg`](https://wpt.fyi/results/svg/text/reftests/opacity.svg) | Pass | 1 / 1 | C S |  |  |
-| [`text/reftests/rtl-text-path.html`](https://wpt.fyi/results/svg/text/reftests/rtl-text-path.html) | Pass | 1 / 1 | C F |  |  |
-| [`text/reftests/text-bidi-controls-anchors-1.svg`](https://wpt.fyi/results/svg/text/reftests/text-bidi-controls-anchors-1.svg) | Fail | 0 / 1 | C F | TEST RUNNER | the test is laid out as its reference, except the group `Start &#x202b;Anchor&#x202c;`: `Start ` and `Anchor` are two level runs (levels 0 and 2), shaped separately as in the browsers, so the kerning pair of the space and `A` of the bundled sans-serif font (-0.66px) is not applied, while the single run of the reference has it |
-| [`text/reftests/text-bidi-controls-anchors-2.svg`](https://wpt.fyi/results/svg/text/reftests/text-bidi-controls-anchors-2.svg) | Fail | 0 / 1 | C F | TEST RUNNER | the test is laid out as its reference, except the group `Start &#x202b;Anchor&#x202c;`: `Start ` and `Anchor` are two level runs (levels 0 and 2), shaped separately as in the browsers, so the kerning pair of the space and `A` of the bundled sans-serif font (-0.66px) is not applied, while the single run of the reference has it |
-| [`text/reftests/text-clipped-offscreen-move-onscreen.html`](https://wpt.fyi/results/svg/text/reftests/text-clipped-offscreen-move-onscreen.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/text-context-fill.svg`](https://wpt.fyi/results/svg/text/reftests/text-context-fill.svg) | Pass | 1 / 1 | C F |  |  |
-| [`text/reftests/text-decoration-zero-width-fragment-stroke.svg`](https://wpt.fyi/results/svg/text/reftests/text-decoration-zero-width-fragment-stroke.svg) | Pass | 1 / 1 | C F |  |  |
-| [`text/reftests/text-font-face-load-image.html`](https://wpt.fyi/results/svg/text/reftests/text-font-face-load-image.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text/reftests/font-size-scaling.html`](https://wpt.fyi/results/svg/text/reftests/font-size-scaling.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/gradient-after-reposition.html`](https://wpt.fyi/results/svg/text/reftests/gradient-after-reposition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/lang-attribute-dynamic.svg`](https://wpt.fyi/results/svg/text/reftests/lang-attribute-dynamic.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/lang-attribute.svg`](https://wpt.fyi/results/svg/text/reftests/lang-attribute.svg) | Fail | 0 / 1 | CFS | TEST RUNNER | the fallback font of the runner for the Han characters (M+ 1p) has no language-specific glyphs (no `locl` feature): the characters are painted the same way with and without the language of the element, so the test renders as its mismatch reference (the language of the element is the language of the OpenType shaping) |
+| [`text/reftests/lengthAdjust-large-font-vertical.svg`](https://wpt.fyi/results/svg/text/reftests/lengthAdjust-large-font-vertical.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/lengthAdjust-large-font.svg`](https://wpt.fyi/results/svg/text/reftests/lengthAdjust-large-font.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/lengthAdjust-vertical.svg`](https://wpt.fyi/results/svg/text/reftests/lengthAdjust-vertical.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/multiple-textpaths.svg`](https://wpt.fyi/results/svg/text/reftests/multiple-textpaths.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/no-background.svg`](https://wpt.fyi/results/svg/text/reftests/no-background.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/no-margin-border-padding.svg`](https://wpt.fyi/results/svg/text/reftests/no-margin-border-padding.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/opacity.svg`](https://wpt.fyi/results/svg/text/reftests/opacity.svg) | Pass | 1 / 1 | CS |  |  |
+| [`text/reftests/rtl-text-path.html`](https://wpt.fyi/results/svg/text/reftests/rtl-text-path.html) | Pass | 1 / 1 | CF |  |  |
+| [`text/reftests/text-bidi-controls-anchors-1.svg`](https://wpt.fyi/results/svg/text/reftests/text-bidi-controls-anchors-1.svg) | Fail | 0 / 1 | CF | TEST RUNNER | the test is laid out as its reference, except the group `Start &#x202b;Anchor&#x202c;`: `Start ` and `Anchor` are two level runs (levels 0 and 2), shaped separately as in the browsers, so the kerning pair of the space and `A` of the bundled sans-serif font (-0.66px) is not applied, while the single run of the reference has it |
+| [`text/reftests/text-bidi-controls-anchors-2.svg`](https://wpt.fyi/results/svg/text/reftests/text-bidi-controls-anchors-2.svg) | Fail | 0 / 1 | CF | TEST RUNNER | the test is laid out as its reference, except the group `Start &#x202b;Anchor&#x202c;`: `Start ` and `Anchor` are two level runs (levels 0 and 2), shaped separately as in the browsers, so the kerning pair of the space and `A` of the bundled sans-serif font (-0.66px) is not applied, while the single run of the reference has it |
+| [`text/reftests/text-clipped-offscreen-move-onscreen.html`](https://wpt.fyi/results/svg/text/reftests/text-clipped-offscreen-move-onscreen.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/text-context-fill.svg`](https://wpt.fyi/results/svg/text/reftests/text-context-fill.svg) | Pass | 1 / 1 | CF |  |  |
+| [`text/reftests/text-decoration-zero-width-fragment-stroke.svg`](https://wpt.fyi/results/svg/text/reftests/text-decoration-zero-width-fragment-stroke.svg) | Pass | 1 / 1 | CF |  |  |
+| [`text/reftests/text-font-face-load-image.html`](https://wpt.fyi/results/svg/text/reftests/text-font-face-load-image.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text/reftests/text-inline-size-001.svg`](https://wpt.fyi/results/svg/text/reftests/text-inline-size-001.svg) | Fail | 0 / 1 | none | TEST BUG | the reference hard-codes the lines computed with the font of its author (`fonts/FreeSans.woff`, which the test suite does not have: the text falls back to the bundled sans-serif font): its lines are 20px apart (`line-spacing: 1.25` is not a property), the lines of the test are wrapped at the same words and 18.4px apart, the normal line height of the fallback font. No browser wraps the SVG texts |
 | [`text/reftests/text-inline-size-002.svg`](https://wpt.fyi/results/svg/text/reftests/text-inline-size-002.svg) | Fail | 0 / 1 | none | TEST BUG | the reference hard-codes the lines computed with the font of its author (`fonts/FreeSans.woff`, which the test suite does not have: the text falls back to the bundled sans-serif font): its vertical lines are 20px apart with the alphabetic baseline 4.8px from the central baseline, the lines of the test are wrapped at the same words, 18.4px apart (the normal line height of the fallback font) with the baseline 5.5px from the central baseline. No browser wraps the SVG texts |
 | [`text/reftests/text-inline-size-003.svg`](https://wpt.fyi/results/svg/text/reftests/text-inline-size-003.svg) | Fail | 0 / 1 | none | TEST BUG | the reference hard-codes the lines computed with the font of its author (`fonts/FreeSans.woff`, which the test suite does not have: the Arabic text falls back to the Arabic fallback font of the runner, Scheherazade): with that narrower font, each right-to-left text fits in its `inline-size` of 320px and is not wrapped, where the reference has two lines (the first one ends at `الأفكار`). No browser wraps the SVG texts |
@@ -1534,121 +1534,121 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`text/reftests/text-multiline-001.svg`](https://wpt.fyi/results/svg/text/reftests/text-multiline-001.svg) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the preserved line breaks of the SVG texts (the pre-formatted multi-line text of SVG 2, which no browser implements): the text is laid out on one line |
 | [`text/reftests/text-multiline-002.svg`](https://wpt.fyi/results/svg/text/reftests/text-multiline-002.svg) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the preserved line breaks of the SVG texts (the pre-formatted multi-line text of SVG 2, which no browser implements): the text is laid out on one line |
 | [`text/reftests/text-multiline-003.svg`](https://wpt.fyi/results/svg/text/reftests/text-multiline-003.svg) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the preserved line breaks of the SVG texts (the pre-formatted multi-line text of SVG 2, which no browser implements): the text is laid out on one line |
-| [`text/reftests/text-path-transformed-002.html`](https://wpt.fyi/results/svg/text/reftests/text-path-transformed-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text/reftests/text-path-transformed-002.html`](https://wpt.fyi/results/svg/text/reftests/text-path-transformed-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text/reftests/text-path-transformed-fill-box-path-after-text.html`](https://wpt.fyi/results/svg/text/reftests/text-path-transformed-fill-box-path-after-text.html) | Pass | 1 / 1 | S |  |  |
-| [`text/reftests/text-path-transformed-fill-box-path-change.html`](https://wpt.fyi/results/svg/text/reftests/text-path-transformed-fill-box-path-change.html) | Pass | 1 / 1 | C S |  |  |
-| [`text/reftests/text-path-transformed-fill-box.html`](https://wpt.fyi/results/svg/text/reftests/text-path-transformed-fill-box.html) | Pass | 1 / 1 | C S |  |  |
-| [`text/reftests/text-path-transformed.html`](https://wpt.fyi/results/svg/text/reftests/text-path-transformed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/text-positioning-list-combining-marks-indexing.html`](https://wpt.fyi/results/svg/text/reftests/text-positioning-list-combining-marks-indexing.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/text-positioning-list-combining-marks.html`](https://wpt.fyi/results/svg/text/reftests/text-positioning-list-combining-marks.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/text-transform-001.html`](https://wpt.fyi/results/svg/text/reftests/text-transform-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/text-transform-002.html`](https://wpt.fyi/results/svg/text/reftests/text-transform-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/text-unknown-element-not-rendered.svg`](https://wpt.fyi/results/svg/text/reftests/text-unknown-element-not-rendered.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/text-visibility-hidden-tspan-visible.html`](https://wpt.fyi/results/svg/text/reftests/text-visibility-hidden-tspan-visible.html) | Pass | 1 / 1 | C S |  |  |
+| [`text/reftests/text-path-transformed-fill-box-path-change.html`](https://wpt.fyi/results/svg/text/reftests/text-path-transformed-fill-box-path-change.html) | Pass | 1 / 1 | CS |  |  |
+| [`text/reftests/text-path-transformed-fill-box.html`](https://wpt.fyi/results/svg/text/reftests/text-path-transformed-fill-box.html) | Pass | 1 / 1 | CS |  |  |
+| [`text/reftests/text-path-transformed.html`](https://wpt.fyi/results/svg/text/reftests/text-path-transformed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/text-positioning-list-combining-marks-indexing.html`](https://wpt.fyi/results/svg/text/reftests/text-positioning-list-combining-marks-indexing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/text-positioning-list-combining-marks.html`](https://wpt.fyi/results/svg/text/reftests/text-positioning-list-combining-marks.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/text-transform-001.html`](https://wpt.fyi/results/svg/text/reftests/text-transform-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/text-transform-002.html`](https://wpt.fyi/results/svg/text/reftests/text-transform-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/text-unknown-element-not-rendered.svg`](https://wpt.fyi/results/svg/text/reftests/text-unknown-element-not-rendered.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/text-visibility-hidden-tspan-visible.html`](https://wpt.fyi/results/svg/text/reftests/text-visibility-hidden-tspan-visible.html) | Pass | 1 / 1 | CS |  |  |
 | [`text/reftests/text-xml-space-001.svg`](https://wpt.fyi/results/svg/text/reftests/text-xml-space-001.svg) | Pass | 1 / 1 | F |  |  |
-| [`text/reftests/textLength-list-x-spacingAndGlyphs.svg`](https://wpt.fyi/results/svg/text/reftests/textLength-list-x-spacingAndGlyphs.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textLength-list-y-spacing.svg`](https://wpt.fyi/results/svg/text/reftests/textLength-list-y-spacing.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textLength-list-y-spacingAndGlyphs.svg`](https://wpt.fyi/results/svg/text/reftests/textLength-list-y-spacingAndGlyphs.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-combining-marks.html`](https://wpt.fyi/results/svg/text/reftests/textpath-combining-marks.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-dynamic-href-change.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-dynamic-href-change.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-dynamic-insert-target.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-dynamic-insert-target.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-dynamic-remove-readd-target.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-dynamic-remove-readd-target.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-letter-spacing-01.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-letter-spacing-01.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-ancestor-transform.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-ancestor-transform.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-combining-marks.html`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-combining-marks.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-dangling-href.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-dangling-href.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-empty-fallback.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-empty-fallback.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-invalid-path-fallback.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-invalid-path-fallback.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-multiple-subpaths.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-multiple-subpaths.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-pathlength-ignored.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-pathlength-ignored.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-precedence-over-href.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-precedence-over-href.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-rtl.html`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-rtl.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-side-right.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-side-right.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-truncated-coordinate.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-truncated-coordinate.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-two-textpaths.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-two-textpaths.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-use-up-to-first-error.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-use-up-to-first-error.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-user-space.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-user-space.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr-whitespace-fallback.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-whitespace-fallback.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-path-attr.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`text/reftests/textLength-list-x-spacingAndGlyphs.svg`](https://wpt.fyi/results/svg/text/reftests/textLength-list-x-spacingAndGlyphs.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textLength-list-y-spacing.svg`](https://wpt.fyi/results/svg/text/reftests/textLength-list-y-spacing.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textLength-list-y-spacingAndGlyphs.svg`](https://wpt.fyi/results/svg/text/reftests/textLength-list-y-spacingAndGlyphs.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-combining-marks.html`](https://wpt.fyi/results/svg/text/reftests/textpath-combining-marks.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-dynamic-href-change.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-dynamic-href-change.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-dynamic-insert-target.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-dynamic-insert-target.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-dynamic-remove-readd-target.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-dynamic-remove-readd-target.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-letter-spacing-01.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-letter-spacing-01.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-ancestor-transform.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-ancestor-transform.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-combining-marks.html`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-combining-marks.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-dangling-href.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-dangling-href.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-empty-fallback.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-empty-fallback.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-invalid-path-fallback.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-invalid-path-fallback.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-multiple-subpaths.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-multiple-subpaths.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-pathlength-ignored.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-pathlength-ignored.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-precedence-over-href.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-precedence-over-href.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-rtl.html`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-rtl.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-side-right.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-side-right.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-truncated-coordinate.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-truncated-coordinate.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-two-textpaths.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-two-textpaths.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-use-up-to-first-error.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-use-up-to-first-error.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-user-space.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-user-space.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr-whitespace-fallback.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr-whitespace-fallback.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-path-attr.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-path-attr.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`text/reftests/textpath-pathlength-css-display-none.tentative.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-pathlength-css-display-none.tentative.svg) | Pass | 1 / 1 | C |  |  |
-| [`text/reftests/textpath-pathlength-zero-offset-percentage.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-pathlength-zero-offset-percentage.svg) | Pass | 1 / 1 | C S |  |  |
-| [`text/reftests/textpath-pathlength-zero-offset-positive.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-pathlength-zero-offset-positive.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-pathlength-zero-offset-zero.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-pathlength-zero-offset-zero.svg) | Pass | 1 / 1 | C F S |  |  |
+| [`text/reftests/textpath-pathlength-zero-offset-percentage.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-pathlength-zero-offset-percentage.svg) | Pass | 1 / 1 | CS |  |  |
+| [`text/reftests/textpath-pathlength-zero-offset-positive.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-pathlength-zero-offset-positive.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-pathlength-zero-offset-zero.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-pathlength-zero-offset-zero.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`text/reftests/textpath-shape-001.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-shape-001.svg) | Pass | 1 / 1 | S |  |  |
-| [`text/reftests/textpath-side-001.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-side-001.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-side-002.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-side-002.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-side-003.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-side-003.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-side-004.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-side-004.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-side-005.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-side-005.svg) | Pass | 1 / 1 | C S |  |  |
-| [`text/reftests/textpath-side-right-startoffset.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-side-right-startoffset.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/textpath-side-right-subpaths.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-side-right-subpaths.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/tiny-text-with-scaling.html`](https://wpt.fyi/results/svg/text/reftests/tiny-text-with-scaling.html) | Pass | 1 / 1 | C F |  |  |
-| [`text/reftests/transform-dynamic-change-root.html`](https://wpt.fyi/results/svg/text/reftests/transform-dynamic-change-root.html) | Pass | 1 / 1 | C F |  |  |
-| [`text/reftests/transform-dynamic-change.html`](https://wpt.fyi/results/svg/text/reftests/transform-dynamic-change.html) | Pass | 1 / 1 | C F |  |  |
-| [`text/reftests/tspan-opacity-mixed-direction.svg`](https://wpt.fyi/results/svg/text/reftests/tspan-opacity-mixed-direction.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/writing-mode-dynamic-change.html`](https://wpt.fyi/results/svg/text/reftests/writing-mode-dynamic-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/xml-lang-attribute-dynamic.svg`](https://wpt.fyi/results/svg/text/reftests/xml-lang-attribute-dynamic.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/xml-lang-attribute.svg`](https://wpt.fyi/results/svg/text/reftests/xml-lang-attribute.svg) | Fail | 0 / 1 | C F S | TEST RUNNER | the fallback font of the runner for the Han characters (M+ 1p) has no language-specific glyphs (no `locl` feature): the characters are painted the same way with and without the language of the element, so the test renders as its mismatch reference (the language of the element is the language of the OpenType shaping) |
-| [`top-level-document/svg-image-document-svg-xml-mime-type.tentative.html`](https://wpt.fyi/results/svg/top-level-document/svg-image-document-svg-xml-mime-type.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text/reftests/textpath-side-001.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-side-001.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-side-002.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-side-002.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-side-003.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-side-003.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-side-004.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-side-004.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-side-005.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-side-005.svg) | Pass | 1 / 1 | CS |  |  |
+| [`text/reftests/textpath-side-right-startoffset.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-side-right-startoffset.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/textpath-side-right-subpaths.svg`](https://wpt.fyi/results/svg/text/reftests/textpath-side-right-subpaths.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/tiny-text-with-scaling.html`](https://wpt.fyi/results/svg/text/reftests/tiny-text-with-scaling.html) | Pass | 1 / 1 | CF |  |  |
+| [`text/reftests/transform-dynamic-change-root.html`](https://wpt.fyi/results/svg/text/reftests/transform-dynamic-change-root.html) | Pass | 1 / 1 | CF |  |  |
+| [`text/reftests/transform-dynamic-change.html`](https://wpt.fyi/results/svg/text/reftests/transform-dynamic-change.html) | Pass | 1 / 1 | CF |  |  |
+| [`text/reftests/tspan-opacity-mixed-direction.svg`](https://wpt.fyi/results/svg/text/reftests/tspan-opacity-mixed-direction.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/writing-mode-dynamic-change.html`](https://wpt.fyi/results/svg/text/reftests/writing-mode-dynamic-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/xml-lang-attribute-dynamic.svg`](https://wpt.fyi/results/svg/text/reftests/xml-lang-attribute-dynamic.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/xml-lang-attribute.svg`](https://wpt.fyi/results/svg/text/reftests/xml-lang-attribute.svg) | Fail | 0 / 1 | CFS | TEST RUNNER | the fallback font of the runner for the Han characters (M+ 1p) has no language-specific glyphs (no `locl` feature): the characters are painted the same way with and without the language of the element, so the test renders as its mismatch reference (the language of the element is the language of the OpenType shaping) |
+| [`top-level-document/svg-image-document-svg-xml-mime-type.tentative.html`](https://wpt.fyi/results/svg/top-level-document/svg-image-document-svg-xml-mime-type.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animations/animated-classname-crash.svg`](https://wpt.fyi/results/svg/animations/animated-classname-crash.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/crashtests/empty-values-list-paced-animation.html`](https://wpt.fyi/results/svg/animations/crashtests/empty-values-list-paced-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/crashtests/firefox-bug-1930221.html`](https://wpt.fyi/results/svg/animations/crashtests/firefox-bug-1930221.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/crashtests/firefox-bug-1949899.html`](https://wpt.fyi/results/svg/animations/crashtests/firefox-bug-1949899.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/crashtests/firefox-bug-1957178.html`](https://wpt.fyi/results/svg/animations/crashtests/firefox-bug-1957178.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/crashtests/firefox-bug-1974334.html`](https://wpt.fyi/results/svg/animations/crashtests/firefox-bug-1974334.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/end-of-time-001-crash.html`](https://wpt.fyi/results/svg/animations/end-of-time-001-crash.html) | Pass | 1 / 1 | C S |  |  |
-| [`animations/end-of-time-002-crash.html`](https://wpt.fyi/results/svg/animations/end-of-time-002-crash.html) | Pass | 1 / 1 | C S |  |  |
-| [`animations/mpath-zero-radius-crash.html`](https://wpt.fyi/results/svg/animations/mpath-zero-radius-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/svg-style-animate-crash.html`](https://wpt.fyi/results/svg/animations/svg-style-animate-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-bug-1172059.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-1172059.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-bug-1205852.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-1205852.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-bug-1207590.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-1207590.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-bug-1238412.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-1238412.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-bug-1345806.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-1345806.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-bug-1371700.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-1371700.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-bug-1474157.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-1474157.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-bug-333487749.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-333487749.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-bug-452651700.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-452651700.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-bug-485819134.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-485819134.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-bug-517309206.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-517309206.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-bug-565674533.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-565674533.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/deep-nesting.html`](https://wpt.fyi/results/svg/crashtests/deep-nesting.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/firefox-bug-1688293.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1688293.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/firefox-bug-1703592.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1703592.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/firefox-bug-1719483.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1719483.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/firefox-bug-1723249.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1723249.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/firefox-bug-1724237.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1724237.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/firefox-bug-1753105.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1753105.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/firefox-bug-1883804.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1883804.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/firefox-bug-1966754.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1966754.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/firefox-bug-1980267.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1980267.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/firefox-bug-2018671.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-2018671.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/image-dispatch-event-on-destruct.html`](https://wpt.fyi/results/svg/crashtests/image-dispatch-event-on-destruct.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/negative-viewbox.html`](https://wpt.fyi/results/svg/crashtests/negative-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/svg-zero-width-img-crash.html`](https://wpt.fyi/results/svg/crashtests/svg-zero-width-img-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`embedded/svg-zero-size-crash.html`](https://wpt.fyi/results/svg/embedded/svg-zero-size-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/foreign-object-circular-filter-reference-crash.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-circular-filter-reference-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/foreign-object-under-clip-path-crash.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-under-clip-path-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`extensibility/foreignObject/foreign-object-under-defs-crash.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-under-defs-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linking/scripted/use-iframe-crash.html`](https://wpt.fyi/results/svg/linking/scripted/use-iframe-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/marker-with-clip-path-cycle-crash.html`](https://wpt.fyi/results/svg/painting/marker-with-clip-path-cycle-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`painting/marker-with-mask-cycle-crash.html`](https://wpt.fyi/results/svg/painting/marker-with-mask-cycle-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/crashtests/chrome-bug-425405650.html`](https://wpt.fyi/results/svg/struct/crashtests/chrome-bug-425405650.html) | Pass | 1 / 1 | C F S |  |  |
-| [`struct/crashtests/use-referencing-select.html`](https://wpt.fyi/results/svg/struct/crashtests/use-referencing-select.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/cx-sibling-index-crash.html`](https://wpt.fyi/results/svg/styling/cx-sibling-index-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`styling/font-size-number-calc-crash.svg`](https://wpt.fyi/results/svg/styling/font-size-number-calc-crash.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`svg-in-svg/svg-in-svg-circular-filter-reference-crash.html`](https://wpt.fyi/results/svg/svg-in-svg/svg-in-svg-circular-filter-reference-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/crashtests/abspos-pseudo.html`](https://wpt.fyi/results/svg/text/crashtests/abspos-pseudo.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/crashtests/bidi-getrotationofchar-crash.html`](https://wpt.fyi/results/svg/text/crashtests/bidi-getrotationofchar-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/crashtests/ruby-crash.svg`](https://wpt.fyi/results/svg/text/crashtests/ruby-crash.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/crashtests/textlength-zwj-crash.svg`](https://wpt.fyi/results/svg/text/crashtests/textlength-zwj-crash.svg) | Pass | 1 / 1 | C F S |  |  |
-| [`text/crashtests/unicode-bidi-crash.html`](https://wpt.fyi/results/svg/text/crashtests/unicode-bidi-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/reftests/text-display-contents-crash.html`](https://wpt.fyi/results/svg/text/reftests/text-display-contents-crash.html) | Pass | 1 / 1 | C F |  |  |
-| [`text/reftests/text-huge-font-size-crash.html`](https://wpt.fyi/results/svg/text/reftests/text-huge-font-size-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text/scripted/reattach-crash.html`](https://wpt.fyi/results/svg/text/scripted/reattach-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`types/scripted/svglength-value-access-when-in-detached-document-crash.html`](https://wpt.fyi/results/svg/types/scripted/svglength-value-access-when-in-detached-document-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/animated-classname-crash.svg`](https://wpt.fyi/results/svg/animations/animated-classname-crash.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/crashtests/empty-values-list-paced-animation.html`](https://wpt.fyi/results/svg/animations/crashtests/empty-values-list-paced-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/crashtests/firefox-bug-1930221.html`](https://wpt.fyi/results/svg/animations/crashtests/firefox-bug-1930221.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/crashtests/firefox-bug-1949899.html`](https://wpt.fyi/results/svg/animations/crashtests/firefox-bug-1949899.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/crashtests/firefox-bug-1957178.html`](https://wpt.fyi/results/svg/animations/crashtests/firefox-bug-1957178.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/crashtests/firefox-bug-1974334.html`](https://wpt.fyi/results/svg/animations/crashtests/firefox-bug-1974334.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/end-of-time-001-crash.html`](https://wpt.fyi/results/svg/animations/end-of-time-001-crash.html) | Pass | 1 / 1 | CS |  |  |
+| [`animations/end-of-time-002-crash.html`](https://wpt.fyi/results/svg/animations/end-of-time-002-crash.html) | Pass | 1 / 1 | CS |  |  |
+| [`animations/mpath-zero-radius-crash.html`](https://wpt.fyi/results/svg/animations/mpath-zero-radius-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/svg-style-animate-crash.html`](https://wpt.fyi/results/svg/animations/svg-style-animate-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-bug-1172059.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-1172059.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-bug-1205852.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-1205852.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-bug-1207590.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-1207590.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-bug-1238412.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-1238412.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-bug-1345806.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-1345806.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-bug-1371700.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-1371700.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-bug-1474157.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-1474157.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-bug-333487749.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-333487749.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-bug-452651700.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-452651700.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-bug-485819134.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-485819134.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-bug-517309206.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-517309206.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-bug-565674533.html`](https://wpt.fyi/results/svg/crashtests/chrome-bug-565674533.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/deep-nesting.html`](https://wpt.fyi/results/svg/crashtests/deep-nesting.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/firefox-bug-1688293.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1688293.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/firefox-bug-1703592.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1703592.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/firefox-bug-1719483.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1719483.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/firefox-bug-1723249.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1723249.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/firefox-bug-1724237.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1724237.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/firefox-bug-1753105.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1753105.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/firefox-bug-1883804.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1883804.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/firefox-bug-1966754.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1966754.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/firefox-bug-1980267.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-1980267.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/firefox-bug-2018671.html`](https://wpt.fyi/results/svg/crashtests/firefox-bug-2018671.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/image-dispatch-event-on-destruct.html`](https://wpt.fyi/results/svg/crashtests/image-dispatch-event-on-destruct.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/negative-viewbox.html`](https://wpt.fyi/results/svg/crashtests/negative-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/svg-zero-width-img-crash.html`](https://wpt.fyi/results/svg/crashtests/svg-zero-width-img-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`embedded/svg-zero-size-crash.html`](https://wpt.fyi/results/svg/embedded/svg-zero-size-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/foreign-object-circular-filter-reference-crash.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-circular-filter-reference-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/foreign-object-under-clip-path-crash.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-under-clip-path-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`extensibility/foreignObject/foreign-object-under-defs-crash.html`](https://wpt.fyi/results/svg/extensibility/foreignObject/foreign-object-under-defs-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linking/scripted/use-iframe-crash.html`](https://wpt.fyi/results/svg/linking/scripted/use-iframe-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/marker-with-clip-path-cycle-crash.html`](https://wpt.fyi/results/svg/painting/marker-with-clip-path-cycle-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`painting/marker-with-mask-cycle-crash.html`](https://wpt.fyi/results/svg/painting/marker-with-mask-cycle-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/crashtests/chrome-bug-425405650.html`](https://wpt.fyi/results/svg/struct/crashtests/chrome-bug-425405650.html) | Pass | 1 / 1 | CFS |  |  |
+| [`struct/crashtests/use-referencing-select.html`](https://wpt.fyi/results/svg/struct/crashtests/use-referencing-select.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/cx-sibling-index-crash.html`](https://wpt.fyi/results/svg/styling/cx-sibling-index-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`styling/font-size-number-calc-crash.svg`](https://wpt.fyi/results/svg/styling/font-size-number-calc-crash.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`svg-in-svg/svg-in-svg-circular-filter-reference-crash.html`](https://wpt.fyi/results/svg/svg-in-svg/svg-in-svg-circular-filter-reference-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/crashtests/abspos-pseudo.html`](https://wpt.fyi/results/svg/text/crashtests/abspos-pseudo.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/crashtests/bidi-getrotationofchar-crash.html`](https://wpt.fyi/results/svg/text/crashtests/bidi-getrotationofchar-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/crashtests/ruby-crash.svg`](https://wpt.fyi/results/svg/text/crashtests/ruby-crash.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/crashtests/textlength-zwj-crash.svg`](https://wpt.fyi/results/svg/text/crashtests/textlength-zwj-crash.svg) | Pass | 1 / 1 | CFS |  |  |
+| [`text/crashtests/unicode-bidi-crash.html`](https://wpt.fyi/results/svg/text/crashtests/unicode-bidi-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/reftests/text-display-contents-crash.html`](https://wpt.fyi/results/svg/text/reftests/text-display-contents-crash.html) | Pass | 1 / 1 | CF |  |  |
+| [`text/reftests/text-huge-font-size-crash.html`](https://wpt.fyi/results/svg/text/reftests/text-huge-font-size-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text/scripted/reattach-crash.html`](https://wpt.fyi/results/svg/text/scripted/reattach-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`types/scripted/svglength-value-access-when-in-detached-document-crash.html`](https://wpt.fyi/results/svg/types/scripted/svglength-value-access-when-in-detached-document-crash.html) | Pass | 1 / 1 | CFS |  |  |

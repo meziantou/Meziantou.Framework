@@ -28,5 +28,5 @@ description: "The results of the web-platform-tests of web-nfc, and why the test
 | [`NDEFReadingEvent_constructor.https.window.js`](https://wpt.fyi/results/web-nfc/NDEFReadingEvent_constructor.https.window.js) | Pass | 6 / 6 | none |  |  |
 | [`NDEFRecord_constructor.https.window.js`](https://wpt.fyi/results/web-nfc/NDEFRecord_constructor.https.window.js) | Pass | 25 / 25 | none |  |  |
 | [`idlharness.https.window.js`](https://wpt.fyi/results/web-nfc/idlharness.https.window.js) | Pass | 67 / 67 | none |  |  |
-| [`nfc_insecure_context.html`](https://wpt.fyi/results/web-nfc/nfc_insecure_context.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nfc_insecure_context.html`](https://wpt.fyi/results/web-nfc/nfc_insecure_context.html) | Pass | 1 / 1 | CFS |  |  |
 | [`nfc_permission.https.window.js`](https://wpt.fyi/results/web-nfc/nfc_permission.https.window.js) | Pass | 2 / 2 | none |  |  |

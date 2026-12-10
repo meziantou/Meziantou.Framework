@@ -19,73 +19,73 @@ description: "The results of the web-platform-tests of png, and why the tests th
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`cicp-chunk.html`](https://wpt.fyi/results/png/cicp-chunk.html) | Pass | 1 / 1 | C F S |  |  |
-| [`errors/idat-crc-error-recovery.html`](https://wpt.fyi/results/png/errors/idat-crc-error-recovery.html) | Pass | 1 / 1 | C F S |  |  |
-| [`exif-chunk.html`](https://wpt.fyi/results/png/exif-chunk.html) | Pass | 1 / 1 | C F S |  |  |
-| [`trns-chunk.html`](https://wpt.fyi/results/png/trns-chunk.html) | Pass | 1 / 1 | C F S |  |  |
+| [`cicp-chunk.html`](https://wpt.fyi/results/png/cicp-chunk.html) | Pass | 1 / 1 | CFS |  |  |
+| [`errors/idat-crc-error-recovery.html`](https://wpt.fyi/results/png/errors/idat-crc-error-recovery.html) | Pass | 1 / 1 | CFS |  |  |
+| [`exif-chunk.html`](https://wpt.fyi/results/png/exif-chunk.html) | Pass | 1 / 1 | CFS |  |  |
+| [`trns-chunk.html`](https://wpt.fyi/results/png/trns-chunk.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`apng/acTL-plays-one.html`](https://wpt.fyi/results/png/apng/acTL-plays-one.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/acTL-plays-two.html`](https://wpt.fyi/results/png/apng/acTL-plays-two.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fDAT-inherits-cICP.html`](https://wpt.fyi/results/png/apng/fDAT-inherits-cICP.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fcTL-acTL-ordering.html`](https://wpt.fyi/results/png/apng/fcTL-acTL-ordering.html) | Pass | 1 / 1 | C F |  |  |
-| [`apng/fcTL-blend-over-repeatedly.html`](https://wpt.fyi/results/png/apng/fcTL-blend-over-repeatedly.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fcTL-blend-over-solid.html`](https://wpt.fyi/results/png/apng/fcTL-blend-over-solid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fcTL-blend-source-nearly-transparent.html`](https://wpt.fyi/results/png/apng/fcTL-blend-source-nearly-transparent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fcTL-blend-source-solid.html`](https://wpt.fyi/results/png/apng/fcTL-blend-source-solid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fcTL-blend-source-transparent.html`](https://wpt.fyi/results/png/apng/fcTL-blend-source-transparent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fcTL-dispose-background-final.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-background-final.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fcTL-dispose-background.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-background.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fcTL-dispose-before-region-background.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-before-region-background.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fcTL-dispose-in-region-background.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-in-region-background.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fcTL-dispose-in-region-none.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-in-region-none.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fcTL-dispose-in-region-previous.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-in-region-previous.html) | Pass | 1 / 1 | C F |  |  |
-| [`apng/fcTL-dispose-none.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-none.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fcTL-dispose-previous-final.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-previous-final.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fcTL-dispose-previous-first.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-previous-first.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fcTL-dispose-previous.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-previous.html) | Pass | 1 / 1 | C F |  |  |
-| [`apng/fdAT-16bit.html`](https://wpt.fyi/results/png/apng/fdAT-16bit.html) | Pass | 1 / 1 | C F |  |  |
-| [`apng/fdAT-1bit-PLTE-tRNS.html`](https://wpt.fyi/results/png/apng/fdAT-1bit-PLTE-tRNS.html) | Pass | 1 / 1 | C F |  |  |
-| [`apng/fdAT-1bit-PLTE.html`](https://wpt.fyi/results/png/apng/fdAT-1bit-PLTE.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fdAT-2bit-PLTE-tRNS.html`](https://wpt.fyi/results/png/apng/fdAT-2bit-PLTE-tRNS.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fdAT-8bit-gray-alpha.html`](https://wpt.fyi/results/png/apng/fdAT-8bit-gray-alpha.html) | Pass | 1 / 1 | C F |  |  |
-| [`apng/fdAT-8bit-gray.html`](https://wpt.fyi/results/png/apng/fdAT-8bit-gray.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fdAT-split-basic.html`](https://wpt.fyi/results/png/apng/fdAT-split-basic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/fdAT-split-zero-length.html`](https://wpt.fyi/results/png/apng/fdAT-split-zero-length.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/first-frame-IDAT.html`](https://wpt.fyi/results/png/apng/first-frame-IDAT.html) | Pass | 1 / 1 | C F S |  |  |
-| [`apng/first-frame-not-IDAT.html`](https://wpt.fyi/results/png/apng/first-frame-not-IDAT.html) | Pass | 1 / 1 | C F S |  |  |
-| [`cICP-wins.html`](https://wpt.fyi/results/png/cICP-wins.html) | Pass | 1 / 1 | C F S |  |  |
-| [`errors/unknown-ancillary-error-recovery-2.html`](https://wpt.fyi/results/png/errors/unknown-ancillary-error-recovery-2.html) | Pass | 1 / 1 | C F S |  |  |
+| [`apng/acTL-plays-one.html`](https://wpt.fyi/results/png/apng/acTL-plays-one.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/acTL-plays-two.html`](https://wpt.fyi/results/png/apng/acTL-plays-two.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fDAT-inherits-cICP.html`](https://wpt.fyi/results/png/apng/fDAT-inherits-cICP.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fcTL-acTL-ordering.html`](https://wpt.fyi/results/png/apng/fcTL-acTL-ordering.html) | Pass | 1 / 1 | CF |  |  |
+| [`apng/fcTL-blend-over-repeatedly.html`](https://wpt.fyi/results/png/apng/fcTL-blend-over-repeatedly.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fcTL-blend-over-solid.html`](https://wpt.fyi/results/png/apng/fcTL-blend-over-solid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fcTL-blend-source-nearly-transparent.html`](https://wpt.fyi/results/png/apng/fcTL-blend-source-nearly-transparent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fcTL-blend-source-solid.html`](https://wpt.fyi/results/png/apng/fcTL-blend-source-solid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fcTL-blend-source-transparent.html`](https://wpt.fyi/results/png/apng/fcTL-blend-source-transparent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fcTL-dispose-background-final.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-background-final.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fcTL-dispose-background.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-background.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fcTL-dispose-before-region-background.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-before-region-background.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fcTL-dispose-in-region-background.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-in-region-background.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fcTL-dispose-in-region-none.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-in-region-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fcTL-dispose-in-region-previous.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-in-region-previous.html) | Pass | 1 / 1 | CF |  |  |
+| [`apng/fcTL-dispose-none.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fcTL-dispose-previous-final.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-previous-final.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fcTL-dispose-previous-first.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-previous-first.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fcTL-dispose-previous.html`](https://wpt.fyi/results/png/apng/fcTL-dispose-previous.html) | Pass | 1 / 1 | CF |  |  |
+| [`apng/fdAT-16bit.html`](https://wpt.fyi/results/png/apng/fdAT-16bit.html) | Pass | 1 / 1 | CF |  |  |
+| [`apng/fdAT-1bit-PLTE-tRNS.html`](https://wpt.fyi/results/png/apng/fdAT-1bit-PLTE-tRNS.html) | Pass | 1 / 1 | CF |  |  |
+| [`apng/fdAT-1bit-PLTE.html`](https://wpt.fyi/results/png/apng/fdAT-1bit-PLTE.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fdAT-2bit-PLTE-tRNS.html`](https://wpt.fyi/results/png/apng/fdAT-2bit-PLTE-tRNS.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fdAT-8bit-gray-alpha.html`](https://wpt.fyi/results/png/apng/fdAT-8bit-gray-alpha.html) | Pass | 1 / 1 | CF |  |  |
+| [`apng/fdAT-8bit-gray.html`](https://wpt.fyi/results/png/apng/fdAT-8bit-gray.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fdAT-split-basic.html`](https://wpt.fyi/results/png/apng/fdAT-split-basic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/fdAT-split-zero-length.html`](https://wpt.fyi/results/png/apng/fdAT-split-zero-length.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/first-frame-IDAT.html`](https://wpt.fyi/results/png/apng/first-frame-IDAT.html) | Pass | 1 / 1 | CFS |  |  |
+| [`apng/first-frame-not-IDAT.html`](https://wpt.fyi/results/png/apng/first-frame-not-IDAT.html) | Pass | 1 / 1 | CFS |  |  |
+| [`cICP-wins.html`](https://wpt.fyi/results/png/cICP-wins.html) | Pass | 1 / 1 | CFS |  |  |
+| [`errors/unknown-ancillary-error-recovery-2.html`](https://wpt.fyi/results/png/errors/unknown-ancillary-error-recovery-2.html) | Pass | 1 / 1 | CFS |  |  |
 | [`errors/unknown-ancillary-error-recovery.html`](https://wpt.fyi/results/png/errors/unknown-ancillary-error-recovery.html) | Pass | 1 / 1 | C |  |  |
-| [`progressive/1bit_19x13-progressive.html`](https://wpt.fyi/results/png/progressive/1bit_19x13-progressive.html) | Pass | 1 / 1 | C F S |  |  |
-| [`progressive/I16_37x23-progressive.html`](https://wpt.fyi/results/png/progressive/I16_37x23-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/I16_3x5-hdr-progressive.html`](https://wpt.fyi/results/png/progressive/I16_3x5-hdr-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/I16_3x5-progressive.html`](https://wpt.fyi/results/png/progressive/I16_3x5-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/I16_5x3-progressive.html`](https://wpt.fyi/results/png/progressive/I16_5x3-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/I16_64x64-progressive.html`](https://wpt.fyi/results/png/progressive/I16_64x64-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/L_37x23-progressive.html`](https://wpt.fyi/results/png/progressive/L_37x23-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/L_3x5-progressive.html`](https://wpt.fyi/results/png/progressive/L_3x5-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/L_5x3-progressive.html`](https://wpt.fyi/results/png/progressive/L_5x3-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/L_64x64-progressive.html`](https://wpt.fyi/results/png/progressive/L_64x64-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/P_37x23-hdr-progressive.html`](https://wpt.fyi/results/png/progressive/P_37x23-hdr-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/P_37x23-progressive.html`](https://wpt.fyi/results/png/progressive/P_37x23-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/P_3x5-progressive.html`](https://wpt.fyi/results/png/progressive/P_3x5-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/P_5x3-progressive.html`](https://wpt.fyi/results/png/progressive/P_5x3-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/P_64x64-progressive.html`](https://wpt.fyi/results/png/progressive/P_64x64-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/Ptrns_21x17-hdr-progressive.html`](https://wpt.fyi/results/png/progressive/Ptrns_21x17-hdr-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/Ptrns_21x17-progressive.html`](https://wpt.fyi/results/png/progressive/Ptrns_21x17-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/RGBA_37x23-progressive.html`](https://wpt.fyi/results/png/progressive/RGBA_37x23-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/RGBA_3x5-progressive.html`](https://wpt.fyi/results/png/progressive/RGBA_3x5-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/RGBA_5x3-progressive.html`](https://wpt.fyi/results/png/progressive/RGBA_5x3-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/RGBA_64x64-hdr-progressive.html`](https://wpt.fyi/results/png/progressive/RGBA_64x64-hdr-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/RGBA_64x64-progressive.html`](https://wpt.fyi/results/png/progressive/RGBA_64x64-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/RGB_37x23-hdr-progressive.html`](https://wpt.fyi/results/png/progressive/RGB_37x23-hdr-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/RGB_37x23-progressive.html`](https://wpt.fyi/results/png/progressive/RGB_37x23-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/RGB_3x5-progressive.html`](https://wpt.fyi/results/png/progressive/RGB_3x5-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/RGB_5x3-progressive.html`](https://wpt.fyi/results/png/progressive/RGB_5x3-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/RGB_64x64-progressive.html`](https://wpt.fyi/results/png/progressive/RGB_64x64-progressive.html) | Pass | 1 / 1 | C F |  |  |
-| [`progressive/RGBflat_40x40-progressive.html`](https://wpt.fyi/results/png/progressive/RGBflat_40x40-progressive.html) | Pass | 1 / 1 | C F S |  |  |
-| [`progressive/RGBgradient_64x64-progressive.html`](https://wpt.fyi/results/png/progressive/RGBgradient_64x64-progressive.html) | Pass | 1 / 1 | C F |  |  |
+| [`progressive/1bit_19x13-progressive.html`](https://wpt.fyi/results/png/progressive/1bit_19x13-progressive.html) | Pass | 1 / 1 | CFS |  |  |
+| [`progressive/I16_37x23-progressive.html`](https://wpt.fyi/results/png/progressive/I16_37x23-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/I16_3x5-hdr-progressive.html`](https://wpt.fyi/results/png/progressive/I16_3x5-hdr-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/I16_3x5-progressive.html`](https://wpt.fyi/results/png/progressive/I16_3x5-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/I16_5x3-progressive.html`](https://wpt.fyi/results/png/progressive/I16_5x3-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/I16_64x64-progressive.html`](https://wpt.fyi/results/png/progressive/I16_64x64-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/L_37x23-progressive.html`](https://wpt.fyi/results/png/progressive/L_37x23-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/L_3x5-progressive.html`](https://wpt.fyi/results/png/progressive/L_3x5-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/L_5x3-progressive.html`](https://wpt.fyi/results/png/progressive/L_5x3-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/L_64x64-progressive.html`](https://wpt.fyi/results/png/progressive/L_64x64-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/P_37x23-hdr-progressive.html`](https://wpt.fyi/results/png/progressive/P_37x23-hdr-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/P_37x23-progressive.html`](https://wpt.fyi/results/png/progressive/P_37x23-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/P_3x5-progressive.html`](https://wpt.fyi/results/png/progressive/P_3x5-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/P_5x3-progressive.html`](https://wpt.fyi/results/png/progressive/P_5x3-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/P_64x64-progressive.html`](https://wpt.fyi/results/png/progressive/P_64x64-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/Ptrns_21x17-hdr-progressive.html`](https://wpt.fyi/results/png/progressive/Ptrns_21x17-hdr-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/Ptrns_21x17-progressive.html`](https://wpt.fyi/results/png/progressive/Ptrns_21x17-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/RGBA_37x23-progressive.html`](https://wpt.fyi/results/png/progressive/RGBA_37x23-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/RGBA_3x5-progressive.html`](https://wpt.fyi/results/png/progressive/RGBA_3x5-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/RGBA_5x3-progressive.html`](https://wpt.fyi/results/png/progressive/RGBA_5x3-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/RGBA_64x64-hdr-progressive.html`](https://wpt.fyi/results/png/progressive/RGBA_64x64-hdr-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/RGBA_64x64-progressive.html`](https://wpt.fyi/results/png/progressive/RGBA_64x64-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/RGB_37x23-hdr-progressive.html`](https://wpt.fyi/results/png/progressive/RGB_37x23-hdr-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/RGB_37x23-progressive.html`](https://wpt.fyi/results/png/progressive/RGB_37x23-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/RGB_3x5-progressive.html`](https://wpt.fyi/results/png/progressive/RGB_3x5-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/RGB_5x3-progressive.html`](https://wpt.fyi/results/png/progressive/RGB_5x3-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/RGB_64x64-progressive.html`](https://wpt.fyi/results/png/progressive/RGB_64x64-progressive.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive/RGBflat_40x40-progressive.html`](https://wpt.fyi/results/png/progressive/RGBflat_40x40-progressive.html) | Pass | 1 / 1 | CFS |  |  |
+| [`progressive/RGBgradient_64x64-progressive.html`](https://wpt.fyi/results/png/progressive/RGBgradient_64x64-progressive.html) | Pass | 1 / 1 | CF |  |  |

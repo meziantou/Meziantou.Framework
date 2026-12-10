@@ -19,22 +19,22 @@ description: "The results of the web-platform-tests of pointerlock, and why the 
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`constructor.html`](https://wpt.fyi/results/pointerlock/constructor.html) | Pass | 2 / 2 | C F S |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/pointerlock/idlharness.window.js) | Pass | 49 / 49 | C F S |  |  |
-| [`mouse_buttons_back_forward.html`](https://wpt.fyi/results/pointerlock/mouse_buttons_back_forward.html) | Pass | 1 / 1 | C F |  |  |
-| [`movementX_Y_basic.html`](https://wpt.fyi/results/pointerlock/movementX_Y_basic.html) | Pass | 1 / 1 | C F S |  |  |
+| [`constructor.html`](https://wpt.fyi/results/pointerlock/constructor.html) | Pass | 2 / 2 | CFS |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/pointerlock/idlharness.window.js) | Pass | 49 / 49 | CFS |  |  |
+| [`mouse_buttons_back_forward.html`](https://wpt.fyi/results/pointerlock/mouse_buttons_back_forward.html) | Pass | 1 / 1 | CF |  |  |
+| [`movementX_Y_basic.html`](https://wpt.fyi/results/pointerlock/movementX_Y_basic.html) | Pass | 1 / 1 | CFS |  |  |
 | [`pointerlock-maintains-mousedown.html`](https://wpt.fyi/results/pointerlock/pointerlock-maintains-mousedown.html) | Pass | 2 / 2 | S |  |  |
-| [`pointerlock-requires-gesture.html`](https://wpt.fyi/results/pointerlock/pointerlock-requires-gesture.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pointerlock_all_mouse_events_to_locktarget.html`](https://wpt.fyi/results/pointerlock/pointerlock_all_mouse_events_to_locktarget.html) | Pass | 1 / 1 | C F |  |  |
+| [`pointerlock-requires-gesture.html`](https://wpt.fyi/results/pointerlock/pointerlock-requires-gesture.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pointerlock_all_mouse_events_to_locktarget.html`](https://wpt.fyi/results/pointerlock/pointerlock_all_mouse_events_to_locktarget.html) | Pass | 1 / 1 | CF |  |  |
 | [`pointerlock_api_behavior.html`](https://wpt.fyi/results/pointerlock/pointerlock_api_behavior.html) | Pass | 2 / 2 | C |  |  |
-| [`pointerlock_fullscreen-change.html`](https://wpt.fyi/results/pointerlock/pointerlock_fullscreen-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pointerlock_promise.html`](https://wpt.fyi/results/pointerlock/pointerlock_promise.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pointerlock_remove_target.html`](https://wpt.fyi/results/pointerlock/pointerlock_remove_target.html) | Pass | 1 / 1 | C F |  |  |
-| [`pointerlock_remove_target_on_mouseup.html`](https://wpt.fyi/results/pointerlock/pointerlock_remove_target_on_mouseup.html) | Pass | 1 / 1 | C F |  |  |
-| [`pointerlock_shadow.html`](https://wpt.fyi/results/pointerlock/pointerlock_shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pointerlock_suppress_mouse_boundary_events_when_locked.html`](https://wpt.fyi/results/pointerlock/pointerlock_suppress_mouse_boundary_events_when_locked.html) | Pass | 1 / 1 | C F |  |  |
-| [`pointerlock_target_change.html`](https://wpt.fyi/results/pointerlock/pointerlock_target_change.html) | Pass | 1 / 1 | C F |  |  |
+| [`pointerlock_fullscreen-change.html`](https://wpt.fyi/results/pointerlock/pointerlock_fullscreen-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pointerlock_promise.html`](https://wpt.fyi/results/pointerlock/pointerlock_promise.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pointerlock_remove_target.html`](https://wpt.fyi/results/pointerlock/pointerlock_remove_target.html) | Pass | 1 / 1 | CF |  |  |
+| [`pointerlock_remove_target_on_mouseup.html`](https://wpt.fyi/results/pointerlock/pointerlock_remove_target_on_mouseup.html) | Pass | 1 / 1 | CF |  |  |
+| [`pointerlock_shadow.html`](https://wpt.fyi/results/pointerlock/pointerlock_shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pointerlock_suppress_mouse_boundary_events_when_locked.html`](https://wpt.fyi/results/pointerlock/pointerlock_suppress_mouse_boundary_events_when_locked.html) | Pass | 1 / 1 | CF |  |  |
+| [`pointerlock_target_change.html`](https://wpt.fyi/results/pointerlock/pointerlock_target_change.html) | Pass | 1 / 1 | CF |  |  |
 | [`pointerlock_unadjustedMovement.html`](https://wpt.fyi/results/pointerlock/pointerlock_unadjustedMovement.html) | Pass | 1 / 1 | S |  |  |
 | [`pointerlock_unadjustedMovement_update.html`](https://wpt.fyi/results/pointerlock/pointerlock_unadjustedMovement_update.html) | Pass | 2 / 2 | none |  |  |
 | [`pointerlock_wheel_event_outside_target.html`](https://wpt.fyi/results/pointerlock/pointerlock_wheel_event_outside_target.html) | Pass | 2 / 2 | none |  |  |
-| [`pointerlock_without_gesture.html`](https://wpt.fyi/results/pointerlock/pointerlock_without_gesture.html) | Pass | 1 / 1 | F S |  |  |
+| [`pointerlock_without_gesture.html`](https://wpt.fyi/results/pointerlock/pointerlock_without_gesture.html) | Pass | 1 / 1 | FS |  |  |

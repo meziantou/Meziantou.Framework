@@ -234,4 +234,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`language_detection/availability-detached-crash.https.html`](https://wpt.fyi/results/ai/language_detection/availability-detached-crash.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`language_detection/availability-detached-crash.https.html`](https://wpt.fyi/results/ai/language_detection/availability-detached-crash.https.html) | Pass | 1 / 1 | CFS |  |  |

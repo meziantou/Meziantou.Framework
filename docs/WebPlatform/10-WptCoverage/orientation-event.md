@@ -37,11 +37,11 @@ description: "The results of the web-platform-tests of orientation-event, and wh
 | [`orientation/add-listener-from-callback.https.html`](https://wpt.fyi/results/orientation-event/orientation/add-listener-from-callback.https.html) | Pass | 1 / 1 | C |  |  |
 | [`orientation/basic-operation-absolute.https.html`](https://wpt.fyi/results/orientation-event/orientation/basic-operation-absolute.https.html) | Pass | 2 / 2 | C |  |  |
 | [`orientation/basic-operation.https.html`](https://wpt.fyi/results/orientation-event/orientation/basic-operation.https.html) | Pass | 2 / 2 | C |  |  |
-| [`orientation/create-event.https.html`](https://wpt.fyi/results/orientation-event/orientation/create-event.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`orientation/create-event.https.html`](https://wpt.fyi/results/orientation-event/orientation/create-event.https.html) | Pass | 1 / 1 | CF |  |  |
 | [`orientation/multiple-event-listeners.https.html`](https://wpt.fyi/results/orientation-event/orientation/multiple-event-listeners.https.html) | Pass | 1 / 1 | C |  |  |
 | [`orientation/no-synchronous-events.https.html`](https://wpt.fyi/results/orientation-event/orientation/no-synchronous-events.https.html) | Pass | 1 / 1 | C |  |  |
 | [`orientation/null-values.https.html`](https://wpt.fyi/results/orientation-event/orientation/null-values.https.html) | Pass | 2 / 2 | C |  |  |
-| [`orientation/optional-event-properties.https.html`](https://wpt.fyi/results/orientation-event/orientation/optional-event-properties.https.html) | Pass | 8 / 8 | C F |  |  |
+| [`orientation/optional-event-properties.https.html`](https://wpt.fyi/results/orientation-event/orientation/optional-event-properties.https.html) | Pass | 8 / 8 | CF |  |  |
 | [`orientation/page-visibility.https.html`](https://wpt.fyi/results/orientation-event/orientation/page-visibility.https.html) | Pass | 1 / 1 | C |  |  |
 | [`orientation/permission-denied.https.html`](https://wpt.fyi/results/orientation-event/orientation/permission-denied.https.html) | Pass | 2 / 2 | C |  |  |
 | [`orientation/requestPermission-fully-active.https.window.js`](https://wpt.fyi/results/orientation-event/orientation/requestPermission-fully-active.https.window.js) | Pass | 2 / 2 | none |  |  |

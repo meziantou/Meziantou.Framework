@@ -26,69 +26,69 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animation/alignment-baseline-no-interpolation.html`](https://wpt.fyi/results/css/css-inline/animation/alignment-baseline-no-interpolation.html) | Pass | 42 / 42 | C F S |  |  |
-| [`animation/baseline-shift-composition.html`](https://wpt.fyi/results/css/css-inline/animation/baseline-shift-composition.html) | Pass | 30 / 30 | C F S |  |  |
-| [`animation/dominant-baseline-no-interpolation.html`](https://wpt.fyi/results/css/css-inline/animation/dominant-baseline-no-interpolation.html) | Pass | 42 / 42 | C F S |  |  |
-| [`animation/initial-letter-no-interpolation.html`](https://wpt.fyi/results/css/css-inline/animation/initial-letter-no-interpolation.html) | Pass | 42 / 42 | C F |  |  |
+| [`animation/alignment-baseline-no-interpolation.html`](https://wpt.fyi/results/css/css-inline/animation/alignment-baseline-no-interpolation.html) | Pass | 42 / 42 | CFS |  |  |
+| [`animation/baseline-shift-composition.html`](https://wpt.fyi/results/css/css-inline/animation/baseline-shift-composition.html) | Pass | 30 / 30 | CFS |  |  |
+| [`animation/dominant-baseline-no-interpolation.html`](https://wpt.fyi/results/css/css-inline/animation/dominant-baseline-no-interpolation.html) | Pass | 42 / 42 | CFS |  |  |
+| [`animation/initial-letter-no-interpolation.html`](https://wpt.fyi/results/css/css-inline/animation/initial-letter-no-interpolation.html) | Pass | 42 / 42 | CF |  |  |
 | [`atomic-inline-intrinsic-size-001.html`](https://wpt.fyi/results/css/css-inline/atomic-inline-intrinsic-size-001.html) | Pass | 12 / 12 | S |  |  |
-| [`baseline-shift/baseline-shift-sub-super-svg.html`](https://wpt.fyi/results/css/css-inline/baseline-shift/baseline-shift-sub-super-svg.html) | Pass | 2 / 2 | C F |  |  |
+| [`baseline-shift/baseline-shift-sub-super-svg.html`](https://wpt.fyi/results/css/css-inline/baseline-shift/baseline-shift-sub-super-svg.html) | Pass | 2 / 2 | CF |  |  |
 | [`baseline-shift/baseline-shift-sub-super.html`](https://wpt.fyi/results/css/css-inline/baseline-shift/baseline-shift-sub-super.html) | Pass | 2 / 2 | F |  |  |
-| [`baseline-source/baseline-source-computed.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-computed.html) | Pass | 3 / 3 | C F |  |  |
-| [`baseline-source/baseline-source-first-001.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-first-001.html) | Pass | 22 / 22 | C F |  |  |
+| [`baseline-source/baseline-source-computed.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-computed.html) | Pass | 3 / 3 | CF |  |  |
+| [`baseline-source/baseline-source-first-001.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-first-001.html) | Pass | 22 / 22 | CF |  |  |
 | [`baseline-source/baseline-source-first-002.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-first-002.html) | Pass | 22 / 22 | C |  |  |
-| [`baseline-source/baseline-source-first-003.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-first-003.html) | Pass | 22 / 22 | C F |  |  |
-| [`baseline-source/baseline-source-invalid.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-invalid.html) | Pass | 6 / 6 | C F S |  |  |
-| [`baseline-source/baseline-source-last-001.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-last-001.html) | Pass | 22 / 22 | C F |  |  |
+| [`baseline-source/baseline-source-first-003.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-first-003.html) | Pass | 22 / 22 | CF |  |  |
+| [`baseline-source/baseline-source-invalid.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-invalid.html) | Pass | 6 / 6 | CFS |  |  |
+| [`baseline-source/baseline-source-last-001.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-last-001.html) | Pass | 22 / 22 | CF |  |  |
 | [`baseline-source/baseline-source-last-002.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-last-002.html) | Pass | 22 / 22 | C |  |  |
-| [`baseline-source/baseline-source-last-003.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-last-003.html) | Pass | 22 / 22 | C F |  |  |
-| [`baseline-source/baseline-source-no-interpolation.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-no-interpolation.html) | Pass | 42 / 42 | C F |  |  |
-| [`baseline-source/baseline-source-valid.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-valid.html) | Pass | 3 / 3 | C F |  |  |
-| [`baseline-source/baseline-source-vertical-align.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-vertical-align.html) | Pass | 1 / 1 | C F |  |  |
+| [`baseline-source/baseline-source-last-003.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-last-003.html) | Pass | 22 / 22 | CF |  |  |
+| [`baseline-source/baseline-source-no-interpolation.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-no-interpolation.html) | Pass | 42 / 42 | CF |  |  |
+| [`baseline-source/baseline-source-valid.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-valid.html) | Pass | 3 / 3 | CF |  |  |
+| [`baseline-source/baseline-source-vertical-align.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-vertical-align.html) | Pass | 1 / 1 | CF |  |  |
 | [`inheritance.html`](https://wpt.fyi/results/css/css-inline/inheritance.html) | Fail | 10 / 18 | none | TEST BUG | the test checks the properties of an old draft of CSS Inline (`initial-letters`, `initial-letters-align`, `initial-letters-wrap`, `initial-sizing`) |
 | [`initial-letter/initial-letter-computed.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-computed.html) | Pass | 8 / 8 | C |  |  |
-| [`initial-letter/initial-letter-invalid.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-invalid.html) | Pass | 16 / 16 | C F S |  |  |
-| [`initial-letter/initial-letter-sign-function.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-sign-function.html) | Pass | 1 / 1 | C F |  |  |
+| [`initial-letter/initial-letter-invalid.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-invalid.html) | Pass | 16 / 16 | CFS |  |  |
+| [`initial-letter/initial-letter-sign-function.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-sign-function.html) | Pass | 1 / 1 | CF |  |  |
 | [`initial-letter/initial-letter-valid.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-valid.html) | Pass | 8 / 8 | C |  |  |
-| [`inline-crash-chrome-001.html`](https://wpt.fyi/results/css/css-inline/inline-crash-chrome-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`inline-crash-chrome-001.html`](https://wpt.fyi/results/css/css-inline/inline-crash-chrome-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`parsing/alignment-baseline-computed.html`](https://wpt.fyi/results/css/css-inline/parsing/alignment-baseline-computed.html) | Pass | 9 / 9 | F |  |  |
-| [`parsing/alignment-baseline-invalid.html`](https://wpt.fyi/results/css/css-inline/parsing/alignment-baseline-invalid.html) | Pass | 6 / 6 | F S |  |  |
+| [`parsing/alignment-baseline-invalid.html`](https://wpt.fyi/results/css/css-inline/parsing/alignment-baseline-invalid.html) | Pass | 6 / 6 | FS |  |  |
 | [`parsing/alignment-baseline-valid.html`](https://wpt.fyi/results/css/css-inline/parsing/alignment-baseline-valid.html) | Pass | 9 / 9 | F |  |  |
 | [`parsing/baseline-shift-computed.html`](https://wpt.fyi/results/css/css-inline/parsing/baseline-shift-computed.html) | Pass | 8 / 8 | F |  |  |
-| [`parsing/baseline-shift-invalid.html`](https://wpt.fyi/results/css/css-inline/parsing/baseline-shift-invalid.html) | Pass | 5 / 5 | F S |  |  |
+| [`parsing/baseline-shift-invalid.html`](https://wpt.fyi/results/css/css-inline/parsing/baseline-shift-invalid.html) | Pass | 5 / 5 | FS |  |  |
 | [`parsing/baseline-shift-valid.html`](https://wpt.fyi/results/css/css-inline/parsing/baseline-shift-valid.html) | Pass | 9 / 9 | F |  |  |
 | [`parsing/dominant-baseline-computed.html`](https://wpt.fyi/results/css/css-inline/parsing/dominant-baseline-computed.html) | Pass | 9 / 9 | F |  |  |
-| [`parsing/dominant-baseline-invalid.html`](https://wpt.fyi/results/css/css-inline/parsing/dominant-baseline-invalid.html) | Pass | 4 / 4 | C F S |  |  |
+| [`parsing/dominant-baseline-invalid.html`](https://wpt.fyi/results/css/css-inline/parsing/dominant-baseline-invalid.html) | Pass | 4 / 4 | CFS |  |  |
 | [`parsing/dominant-baseline-valid.html`](https://wpt.fyi/results/css/css-inline/parsing/dominant-baseline-valid.html) | Pass | 9 / 9 | F |  |  |
-| [`parsing/line-height-computed.html`](https://wpt.fyi/results/css/css-inline/parsing/line-height-computed.html) | Pass | 15 / 15 | C F |  |  |
-| [`parsing/line-height-invalid.html`](https://wpt.fyi/results/css/css-inline/parsing/line-height-invalid.html) | Pass | 8 / 8 | C F S |  |  |
-| [`parsing/line-height-valid.html`](https://wpt.fyi/results/css/css-inline/parsing/line-height-valid.html) | Pass | 8 / 8 | C F S |  |  |
+| [`parsing/line-height-computed.html`](https://wpt.fyi/results/css/css-inline/parsing/line-height-computed.html) | Pass | 15 / 15 | CF |  |  |
+| [`parsing/line-height-invalid.html`](https://wpt.fyi/results/css/css-inline/parsing/line-height-invalid.html) | Pass | 8 / 8 | CFS |  |  |
+| [`parsing/line-height-valid.html`](https://wpt.fyi/results/css/css-inline/parsing/line-height-valid.html) | Pass | 8 / 8 | CFS |  |  |
 | [`parsing/vertical-align-computed.html`](https://wpt.fyi/results/css/css-inline/parsing/vertical-align-computed.html) | Pass | 23 / 23 | F |  |  |
-| [`parsing/vertical-align-invalid.html`](https://wpt.fyi/results/css/css-inline/parsing/vertical-align-invalid.html) | Pass | 9 / 9 | C F S |  |  |
+| [`parsing/vertical-align-invalid.html`](https://wpt.fyi/results/css/css-inline/parsing/vertical-align-invalid.html) | Pass | 9 / 9 | CFS |  |  |
 | [`parsing/vertical-align-valid.html`](https://wpt.fyi/results/css/css-inline/parsing/vertical-align-valid.html) | Pass | 30 / 30 | F |  |  |
-| [`text-box-trim/parsing/inheritance.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/inheritance.html) | Pass | 4 / 4 | C F S |  |  |
+| [`text-box-trim/parsing/inheritance.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/inheritance.html) | Pass | 4 / 4 | CFS |  |  |
 | [`text-box-trim/parsing/text-box-computed.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-computed.html) | Pass | 38 / 38 | F |  |  |
 | [`text-box-trim/parsing/text-box-edge-computed.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-edge-computed.html) | Pass | 27 / 27 | F |  |  |
-| [`text-box-trim/parsing/text-box-edge-invalid.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-edge-invalid.html) | Pass | 25 / 25 | C F S |  |  |
+| [`text-box-trim/parsing/text-box-edge-invalid.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-edge-invalid.html) | Pass | 25 / 25 | CFS |  |  |
 | [`text-box-trim/parsing/text-box-edge-valid.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-edge-valid.html) | Pass | 27 / 27 | F |  |  |
-| [`text-box-trim/parsing/text-box-invalid.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-invalid.html) | Pass | 18 / 18 | C F S |  |  |
+| [`text-box-trim/parsing/text-box-invalid.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-invalid.html) | Pass | 18 / 18 | CFS |  |  |
 | [`text-box-trim/parsing/text-box-shorthand.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-shorthand.html) | Pass | 18 / 18 | F |  |  |
-| [`text-box-trim/parsing/text-box-trim-computed.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-trim-computed.html) | Pass | 4 / 4 | C F S |  |  |
-| [`text-box-trim/parsing/text-box-trim-invalid.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-trim-invalid.html) | Pass | 6 / 6 | C F S |  |  |
-| [`text-box-trim/parsing/text-box-trim-valid.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-trim-valid.html) | Pass | 4 / 4 | C F S |  |  |
+| [`text-box-trim/parsing/text-box-trim-computed.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-trim-computed.html) | Pass | 4 / 4 | CFS |  |  |
+| [`text-box-trim/parsing/text-box-trim-invalid.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-trim-invalid.html) | Pass | 6 / 6 | CFS |  |  |
+| [`text-box-trim/parsing/text-box-trim-valid.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-trim-valid.html) | Pass | 4 / 4 | CFS |  |  |
 | [`text-box-trim/parsing/text-box-valid.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/parsing/text-box-valid.html) | Pass | 38 / 38 | F |  |  |
-| [`text-box-trim/text-box-on-non-root-inline-box.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-on-non-root-inline-box.html) | Pass | 4 / 4 | C F |  |  |
-| [`text-box-trim/text-box-trim-multicol-013.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-013.html) | Pass | 5 / 5 | C F |  |  |
-| [`text-box-trim/text-box-trim-om-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-om-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`text-box-trim/text-box-trim-scroll-container-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-scroll-container-004.html) | Pass | 3 / 3 | F S |  |  |
+| [`text-box-trim/text-box-on-non-root-inline-box.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-on-non-root-inline-box.html) | Pass | 4 / 4 | CF |  |  |
+| [`text-box-trim/text-box-trim-multicol-013.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-013.html) | Pass | 5 / 5 | CF |  |  |
+| [`text-box-trim/text-box-trim-om-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-om-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`text-box-trim/text-box-trim-scroll-container-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-scroll-container-004.html) | Pass | 3 / 3 | FS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`baseline-source/baseline-source-first-textarea-001.tentative.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-first-textarea-001.tentative.html) | Pass | 12 / 12 | C F |  |  |
+| [`baseline-source/baseline-source-first-textarea-001.tentative.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-first-textarea-001.tentative.html) | Pass | 12 / 12 | CF |  |  |
 | [`baseline-source/baseline-source-first-textarea-002.tentative.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-first-textarea-002.tentative.html) | Fail | 10 / 12 | F | TEST BUG | the test depends on overlay scrollbars: in the two `vertical-rl` cases whose line of 100px overflows the inline axis of the `textarea`, the classic scrollbar displayed at its block-start edge shifts its first line by 15px (`offsetLeft` 10 instead of 25); Chrome fails the same way |
-| [`baseline-source/baseline-source-first-textarea-003.tentative.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-first-textarea-003.tentative.html) | Pass | 12 / 12 | C F |  |  |
-| [`baseline-source/baseline-source-last-textarea-001.tentative.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-last-textarea-001.tentative.html) | Pass | 12 / 12 | F S |  |  |
+| [`baseline-source/baseline-source-first-textarea-003.tentative.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-first-textarea-003.tentative.html) | Pass | 12 / 12 | CF |  |  |
+| [`baseline-source/baseline-source-last-textarea-001.tentative.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-last-textarea-001.tentative.html) | Pass | 12 / 12 | FS |  |  |
 | [`baseline-source/baseline-source-last-textarea-002.tentative.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-last-textarea-002.tentative.html) | Pass | 12 / 12 | F |  |  |
 | [`baseline-source/baseline-source-last-textarea-003.tentative.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-last-textarea-003.tentative.html) | Pass | 12 / 12 | F |  |  |
 
@@ -97,7 +97,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`alignment-baseline/alignment-baseline-atomic-inline-001.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-atomic-inline-001.html) | Pass | 1 / 1 | F |  |  |
-| [`alignment-baseline/alignment-baseline-flex-item-export-001.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-flex-item-export-001.html) | Pass | 9 / 9 | C F S |  |  |
+| [`alignment-baseline/alignment-baseline-flex-item-export-001.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-flex-item-export-001.html) | Pass | 9 / 9 | CFS |  |  |
 | [`alignment-baseline/alignment-baseline-horizontal-001.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-horizontal-001.html) | Fail | 8 / 9 | C | NOT IMPLEMENTED | `alignment-baseline: middle` on an inline box aligns the midpoint of its layout bounds with the x-middle baseline of its parent (the CSS 2 `vertical-align: middle`, kept as in the browsers that apply the property to CSS boxes: Firefox fails the test too, Chrome ignores `alignment-baseline` on CSS boxes) instead of aligning the x-middle baselines of the two boxes (css-inline-3): a box with the font and the size of its parent (200px/1 BaselineDiagnostic) is moved down by 30px instead of staying on the line. Aligning the x-middle baselines of the inline boxes (css-inline-3, where `vertical-align: middle` is a shorthand for `alignment-baseline: middle`) makes the `middle` variants of alignment-baseline-horizontal-001/002 and alignment-baseline-vertical-rl-001 pass, but breaks the interoperable tests of the CSS 2 `vertical-align: middle` (the midpoint of the box on the x-middle baseline of the parent): css/css-writing-modes/vertical-alignment-vrl-022/024/026, vlr-023/025/027, srl-040, slr-041 and css/CSS2/linebox/vertical-align-sub-001/super-001; the two values have the same computed value, so the library keeps the behavior of the browsers (Chrome ignores `alignment-baseline` on CSS boxes, Firefox fails the `middle` variants too) |
 | [`alignment-baseline/alignment-baseline-horizontal-002.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-horizontal-002.html) | Fail | 8 / 9 | none | NOT IMPLEMENTED | `alignment-baseline: middle` on an inline box aligns the midpoint of its layout bounds with the x-middle baseline of its parent (the CSS 2 `vertical-align: middle`, as in the browsers) instead of aligning the x-middle baselines of the two boxes (css-inline-3): the 100px box is 15px too low in the 200px parent (the image is right: the middle of its margin box is its synthesized x-middle baseline); the `middle` variant fails in every browser. Aligning the x-middle baselines of the inline boxes (css-inline-3, where `vertical-align: middle` is a shorthand for `alignment-baseline: middle`) makes the `middle` variants of alignment-baseline-horizontal-001/002 and alignment-baseline-vertical-rl-001 pass, but breaks the interoperable tests of the CSS 2 `vertical-align: middle` (the midpoint of the box on the x-middle baseline of the parent): css/css-writing-modes/vertical-alignment-vrl-022/024/026, vlr-023/025/027, srl-040, slr-041 and css/CSS2/linebox/vertical-align-sub-001/super-001; the two values have the same computed value, so the library keeps the behavior of the browsers (Chrome ignores `alignment-baseline` on CSS boxes, Firefox fails the `middle` variants too) |
 | [`alignment-baseline/alignment-baseline-horizontal-003.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-horizontal-003.html) | Pass | 9 / 9 | none |  |  |
@@ -107,7 +107,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`alignment-baseline/alignment-baseline-inline-box-dynamic-001.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-inline-box-dynamic-001.html) | Pass | 1 / 1 | F |  |  |
 | [`alignment-baseline/alignment-baseline-nested-001.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-nested-001.html) | Pass | 1 / 1 | F |  |  |
 | [`alignment-baseline/alignment-baseline-nested-002.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-nested-002.html) | Pass | 1 / 1 | F |  |  |
-| [`alignment-baseline/alignment-baseline-vertical-rl-001.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-vertical-rl-001.html) | Fail | 8 / 9 | C F S | NOT IMPLEMENTED | in vertical text (`writing-mode: vertical-rl`) `alignment-baseline: middle` aligns the midpoint of the layout bounds of the box with the central baseline of its parent plus half the x-height of the parent (as Blink for `vertical-align: middle`, WPT `css/css-writing-modes/vertical-alignment-vrl-022.xht`) instead of aligning the x-middle baselines of the two boxes (css-inline-3): a box with the font and the size of its parent (200px/1 BaselineDiagnostic) is moved by 35px toward the line-over side (the right) instead of staying on the line. Aligning the x-middle baselines of the inline boxes (css-inline-3, where `vertical-align: middle` is a shorthand for `alignment-baseline: middle`) makes the `middle` variants of alignment-baseline-horizontal-001/002 and alignment-baseline-vertical-rl-001 pass, but breaks the interoperable tests of the CSS 2 `vertical-align: middle` (the midpoint of the box on the x-middle baseline of the parent): css/css-writing-modes/vertical-alignment-vrl-022/024/026, vlr-023/025/027, srl-040, slr-041 and css/CSS2/linebox/vertical-align-sub-001/super-001; the two values have the same computed value, so the library keeps the behavior of the browsers (Chrome ignores `alignment-baseline` on CSS boxes, Firefox fails the `middle` variants too) |
+| [`alignment-baseline/alignment-baseline-vertical-rl-001.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-vertical-rl-001.html) | Fail | 8 / 9 | CFS | NOT IMPLEMENTED | in vertical text (`writing-mode: vertical-rl`) `alignment-baseline: middle` aligns the midpoint of the layout bounds of the box with the central baseline of its parent plus half the x-height of the parent (as Blink for `vertical-align: middle`, WPT `css/css-writing-modes/vertical-alignment-vrl-022.xht`) instead of aligning the x-middle baselines of the two boxes (css-inline-3): a box with the font and the size of its parent (200px/1 BaselineDiagnostic) is moved by 35px toward the line-over side (the right) instead of staying on the line. Aligning the x-middle baselines of the inline boxes (css-inline-3, where `vertical-align: middle` is a shorthand for `alignment-baseline: middle`) makes the `middle` variants of alignment-baseline-horizontal-001/002 and alignment-baseline-vertical-rl-001 pass, but breaks the interoperable tests of the CSS 2 `vertical-align: middle` (the midpoint of the box on the x-middle baseline of the parent): css/css-writing-modes/vertical-alignment-vrl-022/024/026, vlr-023/025/027, srl-040, slr-041 and css/CSS2/linebox/vertical-align-sub-001/super-001; the two values have the same computed value, so the library keeps the behavior of the browsers (Chrome ignores `alignment-baseline` on CSS boxes, Firefox fails the `middle` variants too) |
 | [`alignment-baseline/alignment-baseline-vertical-rl-002.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-vertical-rl-002.html) | Fail | 8 / 9 | none | NOT IMPLEMENTED | in vertical text (`writing-mode: vertical-rl`) `alignment-baseline: middle` aligns the midpoint of the box with the central baseline of the parent plus half its x-height (as Blink for `vertical-align: middle`, WPT `css/css-writing-modes/vertical-alignment-vrl-022.xht`) instead of aligning the x-middle baselines (css-inline-3): the 100px box is 50px and the image 65px too far on the line-over side; the `middle` variant fails in every browser. Aligning the x-middle baselines of the inline boxes (css-inline-3, where `vertical-align: middle` is a shorthand for `alignment-baseline: middle`) makes the `middle` variants of alignment-baseline-horizontal-001/002 and alignment-baseline-vertical-rl-001 pass, but breaks the interoperable tests of the CSS 2 `vertical-align: middle` (the midpoint of the box on the x-middle baseline of the parent): css/css-writing-modes/vertical-alignment-vrl-022/024/026, vlr-023/025/027, srl-040, slr-041 and css/CSS2/linebox/vertical-align-sub-001/super-001; the two values have the same computed value, so the library keeps the behavior of the browsers (Chrome ignores `alignment-baseline` on CSS boxes, Firefox fails the `middle` variants too) |
 | [`alignment-baseline/alignment-baseline-vertical-rl-003.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-vertical-rl-003.html) | Fail | 8 / 9 | none | NOT IMPLEMENTED | in vertical text (`writing-mode: vertical-rl`) `alignment-baseline: middle` aligns the middle of the margin box of the image with the central baseline of the parent plus half its x-height (as Blink for `vertical-align: middle`, WPT `css/css-writing-modes/vertical-alignment-vrl-022.xht`) instead of the x-middle baseline of the parent (css-inline-3): the image is 65px too far on the line-over side; the `middle` variant fails in every browser. Aligning the x-middle baselines of the inline boxes (css-inline-3, where `vertical-align: middle` is a shorthand for `alignment-baseline: middle`) makes the `middle` variants of alignment-baseline-horizontal-001/002 and alignment-baseline-vertical-rl-001 pass, but breaks the interoperable tests of the CSS 2 `vertical-align: middle` (the midpoint of the box on the x-middle baseline of the parent): css/css-writing-modes/vertical-alignment-vrl-022/024/026, vlr-023/025/027, srl-040, slr-041 and css/CSS2/linebox/vertical-align-sub-001/super-001; the two values have the same computed value, so the library keeps the behavior of the browsers (Chrome ignores `alignment-baseline` on CSS boxes, Firefox fails the `middle` variants too) |
 | [`baseline-shift/baseline-shift-bottom-svg.html`](https://wpt.fyi/results/css/css-inline/baseline-shift/baseline-shift-bottom-svg.html) | Pass | 1 / 1 | F |  |  |
@@ -118,26 +118,26 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`baseline-shift/baseline-shift-length-percentage.html`](https://wpt.fyi/results/css/css-inline/baseline-shift/baseline-shift-length-percentage.html) | Pass | 1 / 1 | F |  |  |
 | [`baseline-shift/baseline-shift-top-svg.html`](https://wpt.fyi/results/css/css-inline/baseline-shift/baseline-shift-top-svg.html) | Pass | 1 / 1 | F |  |  |
 | [`baseline-shift/baseline-shift-top.html`](https://wpt.fyi/results/css/css-inline/baseline-shift/baseline-shift-top.html) | Pass | 1 / 1 | F |  |  |
-| [`baseline-source/baseline-source-inline-box.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-inline-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-source/baseline-source-last-004.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-last-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`br-font-size.html`](https://wpt.fyi/results/css/css-inline/br-font-size.html) | Pass | 1 / 1 | C F |  |  |
-| [`br-line-height-inherited-quirks.html`](https://wpt.fyi/results/css/css-inline/br-line-height-inherited-quirks.html) | Pass | 1 / 1 | C F S |  |  |
-| [`br-line-height-shrink-quirks.html`](https://wpt.fyi/results/css/css-inline/br-line-height-shrink-quirks.html) | Pass | 1 / 1 | C S |  |  |
-| [`br-line-height-shrink.html`](https://wpt.fyi/results/css/css-inline/br-line-height-shrink.html) | Pass | 1 / 1 | C F S |  |  |
-| [`br-line-height-stretch-quirks.html`](https://wpt.fyi/results/css/css-inline/br-line-height-stretch-quirks.html) | Pass | 1 / 1 | C S |  |  |
-| [`br-line-height-zero-quirks.html`](https://wpt.fyi/results/css/css-inline/br-line-height-zero-quirks.html) | Pass | 1 / 1 | C S |  |  |
-| [`br-line-height-zero.html`](https://wpt.fyi/results/css/css-inline/br-line-height-zero.html) | Pass | 1 / 1 | C F S |  |  |
-| [`br-line-height.html`](https://wpt.fyi/results/css/css-inline/br-line-height.html) | Pass | 1 / 1 | C F |  |  |
-| [`dominant-baseline/dominant-baseline-alignment-baseline.html`](https://wpt.fyi/results/css/css-inline/dominant-baseline/dominant-baseline-alignment-baseline.html) | Pass | 9 / 9 | C F S |  |  |
-| [`dominant-baseline/dominant-baseline-auto.html`](https://wpt.fyi/results/css/css-inline/dominant-baseline/dominant-baseline-auto.html) | Pass | 4 / 4 | C F S |  |  |
-| [`dominant-baseline/dominant-baseline-mixed-writing-modes-001.html`](https://wpt.fyi/results/css/css-inline/dominant-baseline/dominant-baseline-mixed-writing-modes-001.html) | Pass | 9 / 9 | C F S |  |  |
-| [`dominant-baseline/dominant-baseline-mixed-writing-modes-002.html`](https://wpt.fyi/results/css/css-inline/dominant-baseline/dominant-baseline-mixed-writing-modes-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`empty-span-height.html`](https://wpt.fyi/results/css/css-inline/empty-span-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`empty-span-scroll.html`](https://wpt.fyi/results/css/css-inline/empty-span-scroll.html) | Pass | 1 / 1 | C F S |  |  |
-| [`empty-span-size-001.html`](https://wpt.fyi/results/css/css-inline/empty-span-size-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`empty-span-size-002.html`](https://wpt.fyi/results/css/css-inline/empty-span-size-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`empty-text-node-001.html`](https://wpt.fyi/results/css/css-inline/empty-text-node-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`firefox-bug-2073465.html`](https://wpt.fyi/results/css/css-inline/firefox-bug-2073465.html) | Pass | 1 / 1 | C F S |  |  |
+| [`baseline-source/baseline-source-inline-box.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-inline-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-source/baseline-source-last-004.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-last-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`br-font-size.html`](https://wpt.fyi/results/css/css-inline/br-font-size.html) | Pass | 1 / 1 | CF |  |  |
+| [`br-line-height-inherited-quirks.html`](https://wpt.fyi/results/css/css-inline/br-line-height-inherited-quirks.html) | Pass | 1 / 1 | CFS |  |  |
+| [`br-line-height-shrink-quirks.html`](https://wpt.fyi/results/css/css-inline/br-line-height-shrink-quirks.html) | Pass | 1 / 1 | CS |  |  |
+| [`br-line-height-shrink.html`](https://wpt.fyi/results/css/css-inline/br-line-height-shrink.html) | Pass | 1 / 1 | CFS |  |  |
+| [`br-line-height-stretch-quirks.html`](https://wpt.fyi/results/css/css-inline/br-line-height-stretch-quirks.html) | Pass | 1 / 1 | CS |  |  |
+| [`br-line-height-zero-quirks.html`](https://wpt.fyi/results/css/css-inline/br-line-height-zero-quirks.html) | Pass | 1 / 1 | CS |  |  |
+| [`br-line-height-zero.html`](https://wpt.fyi/results/css/css-inline/br-line-height-zero.html) | Pass | 1 / 1 | CFS |  |  |
+| [`br-line-height.html`](https://wpt.fyi/results/css/css-inline/br-line-height.html) | Pass | 1 / 1 | CF |  |  |
+| [`dominant-baseline/dominant-baseline-alignment-baseline.html`](https://wpt.fyi/results/css/css-inline/dominant-baseline/dominant-baseline-alignment-baseline.html) | Pass | 9 / 9 | CFS |  |  |
+| [`dominant-baseline/dominant-baseline-auto.html`](https://wpt.fyi/results/css/css-inline/dominant-baseline/dominant-baseline-auto.html) | Pass | 4 / 4 | CFS |  |  |
+| [`dominant-baseline/dominant-baseline-mixed-writing-modes-001.html`](https://wpt.fyi/results/css/css-inline/dominant-baseline/dominant-baseline-mixed-writing-modes-001.html) | Pass | 9 / 9 | CFS |  |  |
+| [`dominant-baseline/dominant-baseline-mixed-writing-modes-002.html`](https://wpt.fyi/results/css/css-inline/dominant-baseline/dominant-baseline-mixed-writing-modes-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`empty-span-height.html`](https://wpt.fyi/results/css/css-inline/empty-span-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`empty-span-scroll.html`](https://wpt.fyi/results/css/css-inline/empty-span-scroll.html) | Pass | 1 / 1 | CFS |  |  |
+| [`empty-span-size-001.html`](https://wpt.fyi/results/css/css-inline/empty-span-size-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`empty-span-size-002.html`](https://wpt.fyi/results/css/css-inline/empty-span-size-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`empty-text-node-001.html`](https://wpt.fyi/results/css/css-inline/empty-text-node-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`firefox-bug-2073465.html`](https://wpt.fyi/results/css/css-inline/firefox-bug-2073465.html) | Pass | 1 / 1 | CFS |  |  |
 | [`initial-letter/Initial-letter-breaking-rtl.html`](https://wpt.fyi/results/css/css-inline/initial-letter/Initial-letter-breaking-rtl.html) | Pass | 1 / 1 | C |  |  |
 | [`initial-letter/Initial-letter-breaking-vlr.html`](https://wpt.fyi/results/css/css-inline/initial-letter/Initial-letter-breaking-vlr.html) | Pass | 1 / 1 | C |  |  |
 | [`initial-letter/Initial-letter-breaking-vrl.html`](https://wpt.fyi/results/css/css-inline/initial-letter/Initial-letter-breaking-vrl.html) | Pass | 1 / 1 | C |  |  |
@@ -186,7 +186,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`initial-letter/initial-letter-indentation-rtl.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-indentation-rtl.html) | Pass | 1 / 1 | C |  |  |
 | [`initial-letter/initial-letter-indentation.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-indentation.html) | Pass | 1 / 1 | C |  |  |
 | [`initial-letter/initial-letter-layout-text-decoration-underline.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-layout-text-decoration-underline.html) | Fail | 0 / 1 | C | TEST BUG | the reference draws the underline of the initial letter 1px below its baseline (the position of `text-underline-position: auto` in Blink, at a fixed gap from the baseline); the library draws it at the underline position of the font (Ahem: 11px below the baseline of the 80px initial letter) |
-| [`initial-letter/initial-letter-popover.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-popover.html) | Pass | 1 / 1 | C F S |  |  |
+| [`initial-letter/initial-letter-popover.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-popover.html) | Pass | 1 / 1 | CFS |  |  |
 | [`initial-letter/initial-letter-raise-initial-slr.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-raise-initial-slr.html) | Pass | 1 / 1 | C |  |  |
 | [`initial-letter/initial-letter-raise-initial-srl.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-raise-initial-srl.html) | Pass | 1 / 1 | C |  |  |
 | [`initial-letter/initial-letter-raise-initial-vlr.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-raise-initial-vlr.html) | Pass | 1 / 1 | C |  |  |
@@ -204,123 +204,123 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`initial-letter/initial-letter-with-first-line.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-with-first-line.html) | Pass | 1 / 1 | C |  |  |
 | [`initial-letter/initial-letter-with-tab-rtl.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-with-tab-rtl.html) | Pass | 1 / 1 | C |  |  |
 | [`initial-letter/initial-letter-with-tab.html`](https://wpt.fyi/results/css/css-inline/initial-letter/initial-letter-with-tab.html) | Pass | 1 / 1 | C |  |  |
-| [`inline-block-baseline-with-block-in-inline.html`](https://wpt.fyi/results/css/css-inline/inline-block-baseline-with-block-in-inline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-block-last-baseline-skips-non-contributing-block-in-inline.html`](https://wpt.fyi/results/css/css-inline/inline-block-last-baseline-skips-non-contributing-block-in-inline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`model/phantom-line-boxes-001.html`](https://wpt.fyi/results/css/css-inline/model/phantom-line-boxes-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`model/phantom-line-boxes-002.html`](https://wpt.fyi/results/css/css-inline/model/phantom-line-boxes-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`model/phantom-line-boxes-003.html`](https://wpt.fyi/results/css/css-inline/model/phantom-line-boxes-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`model/phantom-line-boxes-004.html`](https://wpt.fyi/results/css/css-inline/model/phantom-line-boxes-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`model/phantom-line-boxes-005.html`](https://wpt.fyi/results/css/css-inline/model/phantom-line-boxes-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`model/phantom-line-boxes-006.html`](https://wpt.fyi/results/css/css-inline/model/phantom-line-boxes-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/border-padding-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/border-padding-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/border-padding-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/border-padding-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/border-padding-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/border-padding-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/border-padding-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/border-padding-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`inline-block-baseline-with-block-in-inline.html`](https://wpt.fyi/results/css/css-inline/inline-block-baseline-with-block-in-inline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-block-last-baseline-skips-non-contributing-block-in-inline.html`](https://wpt.fyi/results/css/css-inline/inline-block-last-baseline-skips-non-contributing-block-in-inline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`model/phantom-line-boxes-001.html`](https://wpt.fyi/results/css/css-inline/model/phantom-line-boxes-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`model/phantom-line-boxes-002.html`](https://wpt.fyi/results/css/css-inline/model/phantom-line-boxes-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`model/phantom-line-boxes-003.html`](https://wpt.fyi/results/css/css-inline/model/phantom-line-boxes-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`model/phantom-line-boxes-004.html`](https://wpt.fyi/results/css/css-inline/model/phantom-line-boxes-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`model/phantom-line-boxes-005.html`](https://wpt.fyi/results/css/css-inline/model/phantom-line-boxes-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`model/phantom-line-boxes-006.html`](https://wpt.fyi/results/css/css-inline/model/phantom-line-boxes-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/border-padding-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/border-padding-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/border-padding-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/border-padding-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/border-padding-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/border-padding-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/border-padding-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/border-padding-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-box-trim/new-fc-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/new-fc-001.html) | Pass | 1 / 1 | C |  |  |
-| [`text-box-trim/not-at-page-edges-001-print.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/not-at-page-edges-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`text-box-trim/not-at-page-edges-002-print.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/not-at-page-edges-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`text-box-trim/not-at-page-edges-003-print.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/not-at-page-edges-003-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`text-box-trim/out-of-flow-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/out-of-flow-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/out-of-flow-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/out-of-flow-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-box-trim/text-box-trim-accumulation-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-accumulation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-accumulation-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-accumulation-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-accumulation-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-accumulation-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-accumulation-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-accumulation-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-atomic-inline-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-atomic-inline-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-block-in-inline-end-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-block-in-inline-end-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-block-in-inline-end-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-block-in-inline-end-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-block-in-inline-start-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-block-in-inline-start-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-block-in-inline-start-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-both-with-bottom-aligned-box.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-both-with-bottom-aligned-box.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-box-trim/text-box-trim-dynamic-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-dynamic-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-dynamic-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-dynamic-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-box-trim/not-at-page-edges-001-print.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/not-at-page-edges-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`text-box-trim/not-at-page-edges-002-print.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/not-at-page-edges-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`text-box-trim/not-at-page-edges-003-print.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/not-at-page-edges-003-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`text-box-trim/out-of-flow-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/out-of-flow-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/out-of-flow-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/out-of-flow-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-box-trim/text-box-trim-accumulation-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-accumulation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-accumulation-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-accumulation-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-accumulation-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-accumulation-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-accumulation-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-accumulation-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-atomic-inline-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-atomic-inline-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-block-in-inline-end-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-block-in-inline-end-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-block-in-inline-end-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-block-in-inline-end-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-block-in-inline-start-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-block-in-inline-start-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-block-in-inline-start-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-both-with-bottom-aligned-box.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-both-with-bottom-aligned-box.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-box-trim/text-box-trim-dynamic-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-dynamic-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-dynamic-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-dynamic-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-box-trim/text-box-trim-end-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-end-001.html) | Pass | 16 / 16 | F |  |  |
 | [`text-box-trim/text-box-trim-end-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-end-002.html) | Pass | 1 / 1 | F |  |  |
-| [`text-box-trim/text-box-trim-end-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-end-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-end-empty-line-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-end-empty-line-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-fieldset-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-fieldset-001.html) | Pass | 1 / 1 | F S |  |  |
-| [`text-box-trim/text-box-trim-first-line-pseudo-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-first-line-pseudo-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-first-line-pseudo-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-first-line-pseudo-002.html) | Pass | 1 / 1 | C S |  |  |
-| [`text-box-trim/text-box-trim-first-line-pseudo-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-first-line-pseudo-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-first-line-pseudo-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-first-line-pseudo-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-first-line-pseudo-005.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-first-line-pseudo-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-float-clear-br-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-float-clear-br-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-float-clear-br-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-float-clear-br-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-box-trim/text-box-trim-float-clear-br-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-float-clear-br-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-float-start-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-float-start-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-fragmented-last-inline-box-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-fragmented-last-inline-box-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-fragmented-last-inline-box-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-fragmented-last-inline-box-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-half-leading-block-box-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-half-leading-block-box-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-half-leading-block-box-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-half-leading-block-box-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-box-trim/text-box-trim-end-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-end-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-end-empty-line-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-end-empty-line-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-fieldset-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-fieldset-001.html) | Pass | 1 / 1 | FS |  |  |
+| [`text-box-trim/text-box-trim-first-line-pseudo-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-first-line-pseudo-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-first-line-pseudo-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-first-line-pseudo-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`text-box-trim/text-box-trim-first-line-pseudo-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-first-line-pseudo-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-first-line-pseudo-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-first-line-pseudo-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-first-line-pseudo-005.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-first-line-pseudo-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-float-clear-br-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-float-clear-br-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-float-clear-br-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-float-clear-br-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-box-trim/text-box-trim-float-clear-br-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-float-clear-br-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-float-start-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-float-start-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-fragmented-last-inline-box-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-fragmented-last-inline-box-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-fragmented-last-inline-box-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-fragmented-last-inline-box-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-half-leading-block-box-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-half-leading-block-box-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-half-leading-block-box-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-half-leading-block-box-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-box-trim/text-box-trim-half-leading-block-box-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-half-leading-block-box-003.html) | Pass | 1 / 1 | C |  |  |
-| [`text-box-trim/text-box-trim-half-leading-block-box-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-half-leading-block-box-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-half-leading-block-box-005.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-half-leading-block-box-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-half-leading-block-box-006.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-half-leading-block-box-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-height-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-height-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-height-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-height-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-initial-letter-end-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-initial-letter-end-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-initial-letter-start-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-initial-letter-start-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-box-trim/text-box-trim-half-leading-block-box-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-half-leading-block-box-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-half-leading-block-box-005.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-half-leading-block-box-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-half-leading-block-box-006.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-half-leading-block-box-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-height-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-height-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-height-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-height-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-initial-letter-end-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-initial-letter-end-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-initial-letter-start-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-initial-letter-start-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-box-trim/text-box-trim-initial-letter-start-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-initial-letter-start-002.html) | Pass | 1 / 1 | F |  |  |
-| [`text-box-trim/text-box-trim-inline-box-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-inline-box-001.html) | Pass | 11 / 11 | C F S |  |  |
-| [`text-box-trim/text-box-trim-inline-box-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-inline-box-002.html) | Pass | 10 / 10 | C F S |  |  |
-| [`text-box-trim/text-box-trim-inline-box-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-inline-box-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-inline-box-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-inline-box-004.html) | Pass | 11 / 11 | C F S |  |  |
-| [`text-box-trim/text-box-trim-inline-box-005.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-inline-box-005.html) | Pass | 10 / 10 | C F S |  |  |
-| [`text-box-trim/text-box-trim-inline-box-006.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-inline-box-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-box-trim/text-box-trim-inline-box-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-inline-box-001.html) | Pass | 11 / 11 | CFS |  |  |
+| [`text-box-trim/text-box-trim-inline-box-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-inline-box-002.html) | Pass | 10 / 10 | CFS |  |  |
+| [`text-box-trim/text-box-trim-inline-box-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-inline-box-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-inline-box-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-inline-box-004.html) | Pass | 11 / 11 | CFS |  |  |
+| [`text-box-trim/text-box-trim-inline-box-005.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-inline-box-005.html) | Pass | 10 / 10 | CFS |  |  |
+| [`text-box-trim/text-box-trim-inline-box-006.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-inline-box-006.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-box-trim/text-box-trim-inline-box-text-decoration-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-inline-box-text-decoration-001.html) | Pass | 14 / 14 | F |  |  |
 | [`text-box-trim/text-box-trim-inline-box-text-decoration-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-inline-box-text-decoration-002.html) | Pass | 10 / 10 | F |  |  |
 | [`text-box-trim/text-box-trim-line-clamp-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-line-clamp-001.html) | Pass | 1 / 1 | C |  |  |
 | [`text-box-trim/text-box-trim-line-clamp-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-line-clamp-002.html) | Pass | 1 / 1 | C |  |  |
-| [`text-box-trim/text-box-trim-line-clamp-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-line-clamp-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-box-trim/text-box-trim-line-clamp-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-line-clamp-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-box-trim/text-box-trim-line-clamp-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-line-clamp-004.html) | Pass | 1 / 1 | F |  |  |
 | [`text-box-trim/text-box-trim-line-clamp-auto-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-001.html) | Pass | 1 / 1 | C |  |  |
 | [`text-box-trim/text-box-trim-line-clamp-auto-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-002.html) | Pass | 1 / 1 | C |  |  |
-| [`text-box-trim/text-box-trim-line-clamp-auto-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-box-trim/text-box-trim-line-clamp-auto-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-box-trim/text-box-trim-line-clamp-auto-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-004.html) | Pass | 1 / 1 | C |  |  |
 | [`text-box-trim/text-box-trim-line-clamp-auto-block-in-inline-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-block-in-inline-001.html) | Pass | 1 / 1 | C |  |  |
 | [`text-box-trim/text-box-trim-line-clamp-auto-block-in-inline-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-block-in-inline-002.html) | Pass | 1 / 1 | C |  |  |
-| [`text-box-trim/text-box-trim-list-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-list-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-multicol-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-box-trim/text-box-trim-multicol-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-multicol-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-003.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-box-trim/text-box-trim-multicol-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-004.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-box-trim/text-box-trim-multicol-005.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-005.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-box-trim/text-box-trim-multicol-006.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-006.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-box-trim/text-box-trim-multicol-007.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-007.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-box-trim/text-box-trim-multicol-008.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-008.html) | Pass | 1 / 1 | C F |  |  |
+| [`text-box-trim/text-box-trim-list-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-list-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-multicol-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-box-trim/text-box-trim-multicol-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-multicol-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-003.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-box-trim/text-box-trim-multicol-004.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-004.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-box-trim/text-box-trim-multicol-005.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-005.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-box-trim/text-box-trim-multicol-006.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-006.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-box-trim/text-box-trim-multicol-007.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-007.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-box-trim/text-box-trim-multicol-008.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-008.html) | Pass | 1 / 1 | CF |  |  |
 | [`text-box-trim/text-box-trim-multicol-009.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-009.html) | Pass | 1 / 1 | C |  |  |
-| [`text-box-trim/text-box-trim-multicol-010.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-010.html) | Pass | 1 / 1 | C F |  |  |
-| [`text-box-trim/text-box-trim-multicol-011.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-011.html) | Pass | 1 / 1 | C F |  |  |
+| [`text-box-trim/text-box-trim-multicol-010.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-010.html) | Pass | 1 / 1 | CF |  |  |
+| [`text-box-trim/text-box-trim-multicol-011.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-011.html) | Pass | 1 / 1 | CF |  |  |
 | [`text-box-trim/text-box-trim-multicol-012.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-012.html) | Pass | 1 / 1 | C |  |  |
 | [`text-box-trim/text-box-trim-multicol-014.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-014.html) | Fail | 0 / 1 | F | TEST BUG | the trimming matches (only the first and the last `column-span: all` boxes are adjacent to the edges of the container: the columns between the spanners are not trimmed), but the 5 lines of the block between two spanners are balanced as 3 and 2 lines in two columns where the reference, which has one block per line, has 2, 2 and 1: the default `orphans: 2` and `widows: 2` forbid a column with the single last line of the block (css-break-3 #widows-orphans); only Firefox passes |
-| [`text-box-trim/text-box-trim-not-ignore-nested-text-box-edge.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-not-ignore-nested-text-box-edge.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-on-button.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-on-button.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-pseudo-before-after-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-pseudo-before-after-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-pseudo-before-after-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-pseudo-before-after-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-ruby-end-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-ruby-end-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-ruby-start-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-ruby-start-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-ruby-start-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-ruby-start-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-scroll-container-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-scroll-container-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-scroll-container-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-scroll-container-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-scroll-container-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-scroll-container-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-set-dynamically.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-set-dynamically.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-box-trim/text-box-trim-not-ignore-nested-text-box-edge.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-not-ignore-nested-text-box-edge.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-on-button.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-on-button.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-pseudo-before-after-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-pseudo-before-after-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-pseudo-before-after-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-pseudo-before-after-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-ruby-end-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-ruby-end-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-ruby-start-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-ruby-start-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-ruby-start-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-ruby-start-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-scroll-container-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-scroll-container-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-scroll-container-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-scroll-container-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-scroll-container-003.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-scroll-container-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-set-dynamically.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-set-dynamically.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-box-trim/text-box-trim-start-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-start-001.html) | Pass | 17 / 17 | F |  |  |
-| [`text-box-trim/text-box-trim-start-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-start-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-tall-line-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-tall-line-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`text-box-trim/text-box-trim-text-emphasis-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-text-emphasis-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-box-trim/text-box-trim-start-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-start-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-tall-line-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-tall-line-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-box-trim/text-box-trim-text-emphasis-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-text-emphasis-001.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`change-inline-change-abspos-crash.html`](https://wpt.fyi/results/css/css-inline/change-inline-change-abspos-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`firefox-bug-1901624-crash.html`](https://wpt.fyi/results/css/css-inline/firefox-bug-1901624-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`float-becomes-inflow-crash.html`](https://wpt.fyi/results/css/css-inline/float-becomes-inflow-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`initial-letter/crashtests/initial-letter-dynamic-crash.html`](https://wpt.fyi/results/css/css-inline/initial-letter/crashtests/initial-letter-dynamic-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`initial-letter/crashtests/initial-letter-in-float-container-query-crash.html`](https://wpt.fyi/results/css/css-inline/initial-letter/crashtests/initial-letter-in-float-container-query-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-002-crash.html`](https://wpt.fyi/results/css/css-inline/inline-002-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-crash.html`](https://wpt.fyi/results/css/css-inline/inline-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`too-big-line-height-crash.html`](https://wpt.fyi/results/css/css-inline/too-big-line-height-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`change-inline-change-abspos-crash.html`](https://wpt.fyi/results/css/css-inline/change-inline-change-abspos-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`firefox-bug-1901624-crash.html`](https://wpt.fyi/results/css/css-inline/firefox-bug-1901624-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`float-becomes-inflow-crash.html`](https://wpt.fyi/results/css/css-inline/float-becomes-inflow-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`initial-letter/crashtests/initial-letter-dynamic-crash.html`](https://wpt.fyi/results/css/css-inline/initial-letter/crashtests/initial-letter-dynamic-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`initial-letter/crashtests/initial-letter-in-float-container-query-crash.html`](https://wpt.fyi/results/css/css-inline/initial-letter/crashtests/initial-letter-in-float-container-query-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-002-crash.html`](https://wpt.fyi/results/css/css-inline/inline-002-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-crash.html`](https://wpt.fyi/results/css/css-inline/inline-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`too-big-line-height-crash.html`](https://wpt.fyi/results/css/css-inline/too-big-line-height-crash.html) | Pass | 1 / 1 | CFS |  |  |

@@ -42,7 +42,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`auto-block-size/flex.https.html`](https://wpt.fyi/results/css/css-layout-api/auto-block-size/flex.https.html) | Pass | 1 / 1 | C |  |  |
 | [`auto-block-size/floats.https.html`](https://wpt.fyi/results/css/css-layout-api/auto-block-size/floats.https.html) | Pass | 1 / 1 | C |  |  |
 | [`auto-block-size/inflow.https.html`](https://wpt.fyi/results/css/css-layout-api/auto-block-size/inflow.https.html) | Pass | 1 / 1 | C |  |  |
-| [`auto-block-size/negative.https.html`](https://wpt.fyi/results/css/css-layout-api/auto-block-size/negative.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`auto-block-size/negative.https.html`](https://wpt.fyi/results/css/css-layout-api/auto-block-size/negative.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`baseline/child-baseline.https.html`](https://wpt.fyi/results/css/css-layout-api/baseline/child-baseline.https.html) | Fail | 0 / 1 | C | TEST BUG | the test uses the `baseline` member of the result of `layout()` and the `baseline` attribute of `LayoutFragment` of Chromium, which the draft does not define (https://drafts.css-houdini.org/css-layout-api-1/#interaction-alignment: the baselines of a layout API container are the ones of a block container, in the order of the child fragments; the author-defined baselines are left to a future level): `childFragments[0].baseline` is undefined, so the layout returns an auto block size of 0 instead of 100 |
 | [`baseline/flex-baseline.https.html`](https://wpt.fyi/results/css/css-layout-api/baseline/flex-baseline.https.html) | Fail | 0 / 1 | C | TEST BUG | the test uses the `baseline` member of the result of `layout()` and the `baseline` attribute of `LayoutFragment` of Chromium, which the draft does not define (https://drafts.css-houdini.org/css-layout-api-1/#interaction-alignment: the baselines of a layout API container are the ones of a block container, in the order of the child fragments; the author-defined baselines are left to a future level): the member is ignored, so the baseline of the flex item is the one of its text instead of -50px, and the item is not moved down by the baseline alignment |
 | [`baseline/no-baseline.https.html`](https://wpt.fyi/results/css/css-layout-api/baseline/no-baseline.https.html) | Pass | 1 / 1 | C |  |  |
@@ -128,12 +128,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`edges/padding-vrl-rtl.https.html`](https://wpt.fyi/results/css/css-layout-api/edges/padding-vrl-rtl.https.html) | Pass | 1 / 1 | C |  |  |
 | [`edges/padding-vrl.https.html`](https://wpt.fyi/results/css/css-layout-api/edges/padding-vrl.https.html) | Pass | 1 / 1 | C |  |  |
 | [`edges/scrollbar.https.html`](https://wpt.fyi/results/css/css-layout-api/edges/scrollbar.https.html) | Pass | 1 / 1 | C |  |  |
-| [`fallback-intrinsic-sizes/bad-return.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/bad-return.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fallback-intrinsic-sizes/constructor-error.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/constructor-error.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fallback-intrinsic-sizes/error.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/error.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fallback-intrinsic-sizes/invalid-child.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/invalid-child.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fallback-intrinsic-sizes/no-promise.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/no-promise.https.html) | Fail | 0 / 1 | C F S | TEST BUG | the callback returns a value that is not a promise, which the draft accepts ("If value is a promise: [run a work queue]. Otherwise: Let intrinsicSizesValue be value", https://drafts.css-houdini.org/css-layout-api-1/#invoke-an-intrinsic-sizes-callback) and which is followed; the test expects Chromium, which falls back to the flow layout: the sizes of `intrinsicSizes()` and the result of `layout()` (no child fragment, an auto block size of 0) are used, so the box is 0px tall instead of the 100px of its child |
-| [`fallback-intrinsic-sizes/unresolved-promise.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/unresolved-promise.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`fallback-intrinsic-sizes/bad-return.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/bad-return.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fallback-intrinsic-sizes/constructor-error.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/constructor-error.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fallback-intrinsic-sizes/error.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/error.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fallback-intrinsic-sizes/invalid-child.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/invalid-child.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fallback-intrinsic-sizes/no-promise.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/no-promise.https.html) | Fail | 0 / 1 | CFS | TEST BUG | the callback returns a value that is not a promise, which the draft accepts ("If value is a promise: [run a work queue]. Otherwise: Let intrinsicSizesValue be value", https://drafts.css-houdini.org/css-layout-api-1/#invoke-an-intrinsic-sizes-callback) and which is followed; the test expects Chromium, which falls back to the flow layout: the sizes of `intrinsicSizes()` and the result of `layout()` (no child fragment, an auto block size of 0) are used, so the box is 0px tall instead of the 100px of its child |
+| [`fallback-intrinsic-sizes/unresolved-promise.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/unresolved-promise.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`fallback-layout/bad-return.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-layout/bad-return.https.html) | Pass | 1 / 1 | C |  |  |
 | [`fallback-layout/constructor-error.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-layout/constructor-error.https.html) | Pass | 1 / 1 | C |  |  |
 | [`fallback-layout/error.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-layout/error.https.html) | Pass | 1 / 1 | C |  |  |
@@ -155,8 +155,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`intrinsic-sizes/content-size.https.html`](https://wpt.fyi/results/css/css-layout-api/intrinsic-sizes/content-size.https.html) | Pass | 1 / 1 | C |  |  |
 | [`intrinsic-sizes/floats.https.html`](https://wpt.fyi/results/css/css-layout-api/intrinsic-sizes/floats.https.html) | Pass | 1 / 1 | C |  |  |
 | [`intrinsic-sizes/invalid-min-max.https.html`](https://wpt.fyi/results/css/css-layout-api/intrinsic-sizes/invalid-min-max.https.html) | Pass | 1 / 1 | C |  |  |
-| [`intrinsic-sizes/negative-max.https.html`](https://wpt.fyi/results/css/css-layout-api/intrinsic-sizes/negative-max.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`intrinsic-sizes/negative-min.https.html`](https://wpt.fyi/results/css/css-layout-api/intrinsic-sizes/negative-min.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`intrinsic-sizes/negative-max.https.html`](https://wpt.fyi/results/css/css-layout-api/intrinsic-sizes/negative-max.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-sizes/negative-min.https.html`](https://wpt.fyi/results/css/css-layout-api/intrinsic-sizes/negative-min.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`layout-child/absolute.https.html`](https://wpt.fyi/results/css/css-layout-api/layout-child/absolute.https.html) | Pass | 1 / 1 | C |  |  |
 | [`layout-child/before-after.https.html`](https://wpt.fyi/results/css/css-layout-api/layout-child/before-after.https.html) | Pass | 1 / 1 | C |  |  |
 | [`layout-child/fixed.https.html`](https://wpt.fyi/results/css/css-layout-api/layout-child/fixed.https.html) | Pass | 1 / 1 | C |  |  |
@@ -178,14 +178,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`chrome-bug-1287843-000-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/chrome-bug-1287843-000-crash.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-bug-1287843-001-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/chrome-bug-1287843-001-crash.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-bug-1291449-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/chrome-bug-1291449-crash.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`chrome-bug-1296664-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/chrome-bug-1296664-crash.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`input-text-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/input-text-crash.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inside-multicol-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/inside-multicol-crash.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`list-item-multicol-with-custom-layout-child-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/list-item-multicol-with-custom-layout-child-crash.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`multicol-break-before-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/multicol-break-before-crash.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`multicol-child-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/multicol-child-crash.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`multicol-details-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/multicol-details-crash.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`multicol-fieldset-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/multicol-fieldset-crash.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`chrome-bug-1287843-000-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/chrome-bug-1287843-000-crash.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-bug-1287843-001-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/chrome-bug-1287843-001-crash.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-bug-1291449-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/chrome-bug-1291449-crash.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`chrome-bug-1296664-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/chrome-bug-1296664-crash.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`input-text-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/input-text-crash.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inside-multicol-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/inside-multicol-crash.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`list-item-multicol-with-custom-layout-child-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/list-item-multicol-with-custom-layout-child-crash.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`multicol-break-before-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/multicol-break-before-crash.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`multicol-child-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/multicol-child-crash.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`multicol-details-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/multicol-details-crash.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`multicol-fieldset-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/multicol-fieldset-crash.https.html) | Pass | 1 / 1 | CFS |  |  |

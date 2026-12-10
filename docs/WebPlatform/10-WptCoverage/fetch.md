@@ -27,240 +27,240 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`api/abort/cache.https.any.js`](https://wpt.fyi/results/fetch/api/abort/cache.https.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`api/abort/destroyed-context.html`](https://wpt.fyi/results/fetch/api/abort/destroyed-context.html) | Pass | 1 / 1 | C F S |  |  |
+| [`api/abort/cache.https.any.js`](https://wpt.fyi/results/fetch/api/abort/cache.https.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`api/abort/destroyed-context.html`](https://wpt.fyi/results/fetch/api/abort/destroyed-context.html) | Pass | 1 / 1 | CFS |  |  |
 | [`api/abort/general.any.js`](https://wpt.fyi/results/fetch/api/abort/general.any.js) | Pass | 183 / 183 | none |  |  |
-| [`api/abort/keepalive.html`](https://wpt.fyi/results/fetch/api/abort/keepalive.html) | Pass | 2 / 2 | C F S |  |  |
-| [`api/abort/request.any.js`](https://wpt.fyi/results/fetch/api/abort/request.any.js) | Pass | 54 / 54 | C F S |  |  |
+| [`api/abort/keepalive.html`](https://wpt.fyi/results/fetch/api/abort/keepalive.html) | Pass | 2 / 2 | CFS |  |  |
+| [`api/abort/request.any.js`](https://wpt.fyi/results/fetch/api/abort/request.any.js) | Pass | 54 / 54 | CFS |  |  |
 | [`api/abort/serviceworker-intercepted.https.html`](https://wpt.fyi/results/fetch/api/abort/serviceworker-intercepted.https.html) | Timeout | 10 / 12 | none | TEST BUG | the iframe of the test navigates to the scope of `sw-intercept-abort.js`, whose fetch event of the navigation request waits for the abort of its signal: the iframe never loads, so `with_iframe()` never resolves and the test times out (as in the browsers on wpt.fyi, 10 of 12 subtests with a TIMEOUT). The signal of the request of the fetch event is aborted with the serialized abort reason of the fetch |
-| [`api/basic/accept-header.any.js`](https://wpt.fyi/results/fetch/api/basic/accept-header.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`api/basic/block-mime-as-script.html`](https://wpt.fyi/results/fetch/api/basic/block-mime-as-script.html) | Pass | 22 / 22 | C F S |  |  |
-| [`api/basic/conditional-get.any.js`](https://wpt.fyi/results/fetch/api/basic/conditional-get.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`api/basic/error-after-response.any.js`](https://wpt.fyi/results/fetch/api/basic/error-after-response.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`api/basic/fetch-in-popup-from-iframe.html`](https://wpt.fyi/results/fetch/api/basic/fetch-in-popup-from-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/basic/gc.any.js`](https://wpt.fyi/results/fetch/api/basic/gc.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`api/basic/header-value-combining.any.js`](https://wpt.fyi/results/fetch/api/basic/header-value-combining.any.js) | Pass | 18 / 18 | C S |  |  |
-| [`api/basic/header-value-null-byte.any.js`](https://wpt.fyi/results/fetch/api/basic/header-value-null-byte.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`api/basic/historical.any.js`](https://wpt.fyi/results/fetch/api/basic/historical.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`api/basic/http-response-code.any.js`](https://wpt.fyi/results/fetch/api/basic/http-response-code.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`api/basic/integrity.sub.any.js`](https://wpt.fyi/results/fetch/api/basic/integrity.sub.any.js) | Pass | 54 / 54 | C F S |  |  |
-| [`api/basic/keepalive.any.js`](https://wpt.fyi/results/fetch/api/basic/keepalive.any.js) | Pass | 14 / 14 | F S |  |  |
-| [`api/basic/mediasource.window.js`](https://wpt.fyi/results/fetch/api/basic/mediasource.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`api/basic/mode-no-cors.sub.any.js`](https://wpt.fyi/results/fetch/api/basic/mode-no-cors.sub.any.js) | Pass | 8 / 8 | C F S |  |  |
-| [`api/basic/mode-same-origin.any.js`](https://wpt.fyi/results/fetch/api/basic/mode-same-origin.any.js) | Pass | 16 / 16 | C F S |  |  |
-| [`api/basic/referrer.any.js`](https://wpt.fyi/results/fetch/api/basic/referrer.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`api/basic/request-forbidden-headers.any.js`](https://wpt.fyi/results/fetch/api/basic/request-forbidden-headers.any.js) | Pass | 288 / 288 | C F S |  |  |
-| [`api/basic/request-head.any.js`](https://wpt.fyi/results/fetch/api/basic/request-head.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`api/basic/request-headers-case.any.js`](https://wpt.fyi/results/fetch/api/basic/request-headers-case.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`api/basic/request-headers-nonascii.any.js`](https://wpt.fyi/results/fetch/api/basic/request-headers-nonascii.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`api/basic/request-headers.any.js`](https://wpt.fyi/results/fetch/api/basic/request-headers.any.js) | Pass | 75 / 75 | C F |  |  |
-| [`api/basic/request-referrer-redirected-worker.html`](https://wpt.fyi/results/fetch/api/basic/request-referrer-redirected-worker.html) | Pass | 2 / 2 | C F S |  |  |
-| [`api/basic/request-referrer.any.js`](https://wpt.fyi/results/fetch/api/basic/request-referrer.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`api/basic/request-upload-421.any.js`](https://wpt.fyi/results/fetch/api/basic/request-upload-421.any.js) | Pass | 3 / 3 | C F |  |  |
-| [`api/basic/request-upload.any.js`](https://wpt.fyi/results/fetch/api/basic/request-upload.any.js) | Pass | 54 / 54 | C F S |  |  |
-| [`api/basic/request-upload.h2.any.js`](https://wpt.fyi/results/fetch/api/basic/request-upload.h2.any.js) | Pass | 36 / 36 | C F S |  |  |
+| [`api/basic/accept-header.any.js`](https://wpt.fyi/results/fetch/api/basic/accept-header.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`api/basic/block-mime-as-script.html`](https://wpt.fyi/results/fetch/api/basic/block-mime-as-script.html) | Pass | 22 / 22 | CFS |  |  |
+| [`api/basic/conditional-get.any.js`](https://wpt.fyi/results/fetch/api/basic/conditional-get.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`api/basic/error-after-response.any.js`](https://wpt.fyi/results/fetch/api/basic/error-after-response.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`api/basic/fetch-in-popup-from-iframe.html`](https://wpt.fyi/results/fetch/api/basic/fetch-in-popup-from-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/basic/gc.any.js`](https://wpt.fyi/results/fetch/api/basic/gc.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`api/basic/header-value-combining.any.js`](https://wpt.fyi/results/fetch/api/basic/header-value-combining.any.js) | Pass | 18 / 18 | CS |  |  |
+| [`api/basic/header-value-null-byte.any.js`](https://wpt.fyi/results/fetch/api/basic/header-value-null-byte.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`api/basic/historical.any.js`](https://wpt.fyi/results/fetch/api/basic/historical.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`api/basic/http-response-code.any.js`](https://wpt.fyi/results/fetch/api/basic/http-response-code.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`api/basic/integrity.sub.any.js`](https://wpt.fyi/results/fetch/api/basic/integrity.sub.any.js) | Pass | 54 / 54 | CFS |  |  |
+| [`api/basic/keepalive.any.js`](https://wpt.fyi/results/fetch/api/basic/keepalive.any.js) | Pass | 14 / 14 | FS |  |  |
+| [`api/basic/mediasource.window.js`](https://wpt.fyi/results/fetch/api/basic/mediasource.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`api/basic/mode-no-cors.sub.any.js`](https://wpt.fyi/results/fetch/api/basic/mode-no-cors.sub.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`api/basic/mode-same-origin.any.js`](https://wpt.fyi/results/fetch/api/basic/mode-same-origin.any.js) | Pass | 16 / 16 | CFS |  |  |
+| [`api/basic/referrer.any.js`](https://wpt.fyi/results/fetch/api/basic/referrer.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`api/basic/request-forbidden-headers.any.js`](https://wpt.fyi/results/fetch/api/basic/request-forbidden-headers.any.js) | Pass | 288 / 288 | CFS |  |  |
+| [`api/basic/request-head.any.js`](https://wpt.fyi/results/fetch/api/basic/request-head.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`api/basic/request-headers-case.any.js`](https://wpt.fyi/results/fetch/api/basic/request-headers-case.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`api/basic/request-headers-nonascii.any.js`](https://wpt.fyi/results/fetch/api/basic/request-headers-nonascii.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`api/basic/request-headers.any.js`](https://wpt.fyi/results/fetch/api/basic/request-headers.any.js) | Pass | 75 / 75 | CF |  |  |
+| [`api/basic/request-referrer-redirected-worker.html`](https://wpt.fyi/results/fetch/api/basic/request-referrer-redirected-worker.html) | Pass | 2 / 2 | CFS |  |  |
+| [`api/basic/request-referrer.any.js`](https://wpt.fyi/results/fetch/api/basic/request-referrer.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`api/basic/request-upload-421.any.js`](https://wpt.fyi/results/fetch/api/basic/request-upload-421.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`api/basic/request-upload.any.js`](https://wpt.fyi/results/fetch/api/basic/request-upload.any.js) | Pass | 54 / 54 | CFS |  |  |
+| [`api/basic/request-upload.h2.any.js`](https://wpt.fyi/results/fetch/api/basic/request-upload.h2.any.js) | Pass | 36 / 36 | CFS |  |  |
 | [`api/basic/response-null-body.any.js`](https://wpt.fyi/results/fetch/api/basic/response-null-body.any.js) | Pass | 33 / 33 | none |  |  |
-| [`api/basic/response-url.sub.any.js`](https://wpt.fyi/results/fetch/api/basic/response-url.sub.any.js) | Pass | 8 / 8 | C F S |  |  |
-| [`api/basic/scheme-about.any.js`](https://wpt.fyi/results/fetch/api/basic/scheme-about.any.js) | Pass | 21 / 21 | C F S |  |  |
+| [`api/basic/response-url.sub.any.js`](https://wpt.fyi/results/fetch/api/basic/response-url.sub.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`api/basic/scheme-about.any.js`](https://wpt.fyi/results/fetch/api/basic/scheme-about.any.js) | Pass | 21 / 21 | CFS |  |  |
 | [`api/basic/scheme-blob.sub.any.js`](https://wpt.fyi/results/fetch/api/basic/scheme-blob.sub.any.js) | Pass | 36 / 36 | none |  |  |
-| [`api/basic/scheme-data.any.js`](https://wpt.fyi/results/fetch/api/basic/scheme-data.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`api/basic/scheme-others.sub.any.js`](https://wpt.fyi/results/fetch/api/basic/scheme-others.sub.any.js) | Pass | 48 / 48 | C F S |  |  |
-| [`api/basic/split-byte-order-mark.any.js`](https://wpt.fyi/results/fetch/api/basic/split-byte-order-mark.any.js) | Pass | 10 / 10 | C F S |  |  |
-| [`api/basic/status.h2.any.js`](https://wpt.fyi/results/fetch/api/basic/status.h2.any.js) | Pass | 14 / 14 | C F S |  |  |
-| [`api/basic/stream-response.any.js`](https://wpt.fyi/results/fetch/api/basic/stream-response.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`api/basic/stream-safe-creation.any.js`](https://wpt.fyi/results/fetch/api/basic/stream-safe-creation.any.js) | Pass | 189 / 189 | C F S |  |  |
-| [`api/basic/text-utf8.any.js`](https://wpt.fyi/results/fetch/api/basic/text-utf8.any.js) | Pass | 90 / 90 | C F S |  |  |
-| [`api/basic/url-parsing.sub.html`](https://wpt.fyi/results/fetch/api/basic/url-parsing.sub.html) | Pass | 9 / 9 | C F S |  |  |
-| [`api/body/formdata.any.js`](https://wpt.fyi/results/fetch/api/body/formdata.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`api/body/mime-type.any.js`](https://wpt.fyi/results/fetch/api/body/mime-type.any.js) | Pass | 40 / 40 | C F S |  |  |
+| [`api/basic/scheme-data.any.js`](https://wpt.fyi/results/fetch/api/basic/scheme-data.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`api/basic/scheme-others.sub.any.js`](https://wpt.fyi/results/fetch/api/basic/scheme-others.sub.any.js) | Pass | 48 / 48 | CFS |  |  |
+| [`api/basic/split-byte-order-mark.any.js`](https://wpt.fyi/results/fetch/api/basic/split-byte-order-mark.any.js) | Pass | 10 / 10 | CFS |  |  |
+| [`api/basic/status.h2.any.js`](https://wpt.fyi/results/fetch/api/basic/status.h2.any.js) | Pass | 14 / 14 | CFS |  |  |
+| [`api/basic/stream-response.any.js`](https://wpt.fyi/results/fetch/api/basic/stream-response.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`api/basic/stream-safe-creation.any.js`](https://wpt.fyi/results/fetch/api/basic/stream-safe-creation.any.js) | Pass | 189 / 189 | CFS |  |  |
+| [`api/basic/text-utf8.any.js`](https://wpt.fyi/results/fetch/api/basic/text-utf8.any.js) | Pass | 90 / 90 | CFS |  |  |
+| [`api/basic/url-parsing.sub.html`](https://wpt.fyi/results/fetch/api/basic/url-parsing.sub.html) | Pass | 9 / 9 | CFS |  |  |
+| [`api/body/formdata.any.js`](https://wpt.fyi/results/fetch/api/body/formdata.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`api/body/mime-type.any.js`](https://wpt.fyi/results/fetch/api/body/mime-type.any.js) | Pass | 40 / 40 | CFS |  |  |
 | [`api/body/textstream.any.js`](https://wpt.fyi/results/fetch/api/body/textstream.any.js) | Pass | 42 / 42 | C |  |  |
-| [`api/cors/cors-basic.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-basic.any.js) | Pass | 30 / 30 | C F S |  |  |
-| [`api/cors/cors-cookies-redirect.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-cookies-redirect.any.js) | Pass | 8 / 8 | C F S |  |  |
-| [`api/cors/cors-cookies.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-cookies.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`api/cors/cors-expose-star.sub.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-expose-star.sub.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`api/cors/cors-filtering.sub.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-filtering.sub.any.js) | Pass | 38 / 38 | C F S |  |  |
-| [`api/cors/cors-keepalive.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-keepalive.any.js) | Pass | 95 / 95 | F S |  |  |
-| [`api/cors/cors-multiple-origins.sub.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-multiple-origins.sub.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`api/cors/cors-no-preflight.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-no-preflight.any.js) | Pass | 30 / 30 | C F S |  |  |
-| [`api/cors/cors-origin.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-origin.any.js) | Pass | 34 / 34 | C F S |  |  |
-| [`api/cors/cors-preflight-cache-tainted.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-cache-tainted.any.js) | Pass | 4 / 4 | C F S |  |  |
+| [`api/cors/cors-basic.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-basic.any.js) | Pass | 30 / 30 | CFS |  |  |
+| [`api/cors/cors-cookies-redirect.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-cookies-redirect.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`api/cors/cors-cookies.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-cookies.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`api/cors/cors-expose-star.sub.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-expose-star.sub.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`api/cors/cors-filtering.sub.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-filtering.sub.any.js) | Pass | 38 / 38 | CFS |  |  |
+| [`api/cors/cors-keepalive.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-keepalive.any.js) | Pass | 95 / 95 | FS |  |  |
+| [`api/cors/cors-multiple-origins.sub.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-multiple-origins.sub.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`api/cors/cors-no-preflight.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-no-preflight.any.js) | Pass | 30 / 30 | CFS |  |  |
+| [`api/cors/cors-origin.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-origin.any.js) | Pass | 34 / 34 | CFS |  |  |
+| [`api/cors/cors-preflight-cache-tainted.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-cache-tainted.any.js) | Pass | 4 / 4 | CFS |  |  |
 | [`api/cors/cors-preflight-cache.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-cache.any.js) | Pass | 6 / 6 | none |  |  |
-| [`api/cors/cors-preflight-not-cors-safelisted.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-not-cors-safelisted.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`api/cors/cors-preflight-redirect.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-redirect.any.js) | Pass | 30 / 30 | C F S |  |  |
-| [`api/cors/cors-preflight-referrer.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-referrer.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`api/cors/cors-preflight-response-validation.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-response-validation.any.js) | Pass | 4 / 4 | C F S |  |  |
+| [`api/cors/cors-preflight-not-cors-safelisted.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-not-cors-safelisted.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`api/cors/cors-preflight-redirect.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-redirect.any.js) | Pass | 30 / 30 | CFS |  |  |
+| [`api/cors/cors-preflight-referrer.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-referrer.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`api/cors/cors-preflight-response-validation.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-response-validation.any.js) | Pass | 4 / 4 | CFS |  |  |
 | [`api/cors/cors-preflight-safelist-value-size.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-safelist-value-size.any.js) | Fail | 8 / 10 | F | TEST BUG | 1 of 5 subtests (in the window and the dedicated worker): "fetch" appends `Accept: */*` to the header list of a request without `Accept` before the CORS-preflight (https://fetch.spec.whatwg.org/#fetching, step 12), and the CORS-unsafe request-header names count every CORS-safelisted header in the size above 1024 bytes (https://fetch.spec.whatwg.org/#cors-unsafe-request-header-names): with 1200 bytes of `Content-Language`, the preflight asks for `accept,content-language`, but the preflight response of the test only allows `content-language`, so the fetch fails with a `TypeError` (the test expects the `Accept` header added by the user agent not to be counted, as in Chromium) |
 | [`api/cors/cors-preflight-star.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-star.any.js) | Pass | 68 / 68 | none |  |  |
-| [`api/cors/cors-preflight-status.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-status.any.js) | Pass | 54 / 54 | C F S |  |  |
-| [`api/cors/cors-preflight-unterminated-body.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-unterminated-body.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`api/cors/cors-preflight-status.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-status.any.js) | Pass | 54 / 54 | CFS |  |  |
+| [`api/cors/cors-preflight-unterminated-body.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight-unterminated-body.any.js) | Pass | 2 / 2 | CFS |  |  |
 | [`api/cors/cors-preflight.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-preflight.any.js) | Pass | 44 / 44 | none |  |  |
-| [`api/cors/cors-redirect-credentials.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-redirect-credentials.any.js) | Pass | 130 / 130 | C F S |  |  |
-| [`api/cors/cors-redirect-preflight.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-redirect-preflight.any.js) | Pass | 60 / 60 | C F S |  |  |
-| [`api/cors/cors-redirect.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-redirect.any.js) | Pass | 40 / 40 | C F S |  |  |
-| [`api/cors/data-url-iframe.html`](https://wpt.fyi/results/fetch/api/cors/data-url-iframe.html) | Pass | 3 / 3 | C F S |  |  |
-| [`api/cors/data-url-shared-worker.html`](https://wpt.fyi/results/fetch/api/cors/data-url-shared-worker.html) | Pass | 3 / 3 | C F S |  |  |
-| [`api/cors/data-url-worker.html`](https://wpt.fyi/results/fetch/api/cors/data-url-worker.html) | Pass | 3 / 3 | C F S |  |  |
-| [`api/cors/sandboxed-iframe.html`](https://wpt.fyi/results/fetch/api/cors/sandboxed-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/crashtests/huge-fetch.any.js`](https://wpt.fyi/results/fetch/api/crashtests/huge-fetch.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`api/credentials/authentication-basic.any.js`](https://wpt.fyi/results/fetch/api/credentials/authentication-basic.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`api/credentials/authentication-redirection-stored-credentials.window.js`](https://wpt.fyi/results/fetch/api/credentials/authentication-redirection-stored-credentials.window.js) | Pass | 2 / 2 | C F |  |  |
-| [`api/credentials/authentication-redirection.any.js`](https://wpt.fyi/results/fetch/api/credentials/authentication-redirection.any.js) | Pass | 9 / 9 | C F |  |  |
-| [`api/credentials/cookies.any.js`](https://wpt.fyi/results/fetch/api/credentials/cookies.any.js) | Pass | 21 / 21 | C F S |  |  |
-| [`api/headers/header-setcookie.any.js`](https://wpt.fyi/results/fetch/api/headers/header-setcookie.any.js) | Pass | 72 / 72 | C F S |  |  |
-| [`api/headers/header-values-last-event-id.any.js`](https://wpt.fyi/results/fetch/api/headers/header-values-last-event-id.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`api/headers/header-values-normalize.any.js`](https://wpt.fyi/results/fetch/api/headers/header-values-normalize.any.js) | Pass | 124 / 124 | C F S |  |  |
-| [`api/headers/header-values.any.js`](https://wpt.fyi/results/fetch/api/headers/header-values.any.js) | Pass | 16 / 16 | C F S |  |  |
-| [`api/headers/headers-basic.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-basic.any.js) | Pass | 69 / 69 | C F S |  |  |
-| [`api/headers/headers-casing.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-casing.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`api/headers/headers-combine.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-combine.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`api/headers/headers-errors.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-errors.any.js) | Pass | 54 / 54 | C F S |  |  |
-| [`api/headers/headers-forbidden-override.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-forbidden-override.any.js) | Pass | 270 / 270 | C F S |  |  |
-| [`api/headers/headers-no-cors.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-no-cors.any.js) | Pass | 81 / 81 | C F S |  |  |
-| [`api/headers/headers-normalize.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-normalize.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`api/headers/headers-record.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-record.any.js) | Pass | 39 / 39 | C F S |  |  |
-| [`api/headers/headers-structure.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-structure.any.js) | Pass | 24 / 24 | C F S |  |  |
+| [`api/cors/cors-redirect-credentials.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-redirect-credentials.any.js) | Pass | 130 / 130 | CFS |  |  |
+| [`api/cors/cors-redirect-preflight.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-redirect-preflight.any.js) | Pass | 60 / 60 | CFS |  |  |
+| [`api/cors/cors-redirect.any.js`](https://wpt.fyi/results/fetch/api/cors/cors-redirect.any.js) | Pass | 40 / 40 | CFS |  |  |
+| [`api/cors/data-url-iframe.html`](https://wpt.fyi/results/fetch/api/cors/data-url-iframe.html) | Pass | 3 / 3 | CFS |  |  |
+| [`api/cors/data-url-shared-worker.html`](https://wpt.fyi/results/fetch/api/cors/data-url-shared-worker.html) | Pass | 3 / 3 | CFS |  |  |
+| [`api/cors/data-url-worker.html`](https://wpt.fyi/results/fetch/api/cors/data-url-worker.html) | Pass | 3 / 3 | CFS |  |  |
+| [`api/cors/sandboxed-iframe.html`](https://wpt.fyi/results/fetch/api/cors/sandboxed-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/crashtests/huge-fetch.any.js`](https://wpt.fyi/results/fetch/api/crashtests/huge-fetch.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`api/credentials/authentication-basic.any.js`](https://wpt.fyi/results/fetch/api/credentials/authentication-basic.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`api/credentials/authentication-redirection-stored-credentials.window.js`](https://wpt.fyi/results/fetch/api/credentials/authentication-redirection-stored-credentials.window.js) | Pass | 2 / 2 | CF |  |  |
+| [`api/credentials/authentication-redirection.any.js`](https://wpt.fyi/results/fetch/api/credentials/authentication-redirection.any.js) | Pass | 9 / 9 | CF |  |  |
+| [`api/credentials/cookies.any.js`](https://wpt.fyi/results/fetch/api/credentials/cookies.any.js) | Pass | 21 / 21 | CFS |  |  |
+| [`api/headers/header-setcookie.any.js`](https://wpt.fyi/results/fetch/api/headers/header-setcookie.any.js) | Pass | 72 / 72 | CFS |  |  |
+| [`api/headers/header-values-last-event-id.any.js`](https://wpt.fyi/results/fetch/api/headers/header-values-last-event-id.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`api/headers/header-values-normalize.any.js`](https://wpt.fyi/results/fetch/api/headers/header-values-normalize.any.js) | Pass | 124 / 124 | CFS |  |  |
+| [`api/headers/header-values.any.js`](https://wpt.fyi/results/fetch/api/headers/header-values.any.js) | Pass | 16 / 16 | CFS |  |  |
+| [`api/headers/headers-basic.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-basic.any.js) | Pass | 69 / 69 | CFS |  |  |
+| [`api/headers/headers-casing.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-casing.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`api/headers/headers-combine.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-combine.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`api/headers/headers-errors.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-errors.any.js) | Pass | 54 / 54 | CFS |  |  |
+| [`api/headers/headers-forbidden-override.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-forbidden-override.any.js) | Pass | 270 / 270 | CFS |  |  |
+| [`api/headers/headers-no-cors.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-no-cors.any.js) | Pass | 81 / 81 | CFS |  |  |
+| [`api/headers/headers-normalize.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-normalize.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`api/headers/headers-record.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-record.any.js) | Pass | 39 / 39 | CFS |  |  |
+| [`api/headers/headers-structure.any.js`](https://wpt.fyi/results/fetch/api/headers/headers-structure.any.js) | Pass | 24 / 24 | CFS |  |  |
 | [`api/idlharness.https.any.js`](https://wpt.fyi/results/fetch/api/idlharness.https.any.js) | Pass | 477 / 477 | C |  |  |
-| [`api/policies/csp-blocked-worker.html`](https://wpt.fyi/results/fetch/api/policies/csp-blocked-worker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/policies/csp-blocked.html`](https://wpt.fyi/results/fetch/api/policies/csp-blocked.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/policies/referrer-no-referrer-service-worker.https.html`](https://wpt.fyi/results/fetch/api/policies/referrer-no-referrer-service-worker.https.html) | Pass | 2 / 2 | C F S |  |  |
-| [`api/policies/referrer-no-referrer-worker.html`](https://wpt.fyi/results/fetch/api/policies/referrer-no-referrer-worker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/policies/referrer-no-referrer.html`](https://wpt.fyi/results/fetch/api/policies/referrer-no-referrer.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/policies/referrer-origin-service-worker.https.html`](https://wpt.fyi/results/fetch/api/policies/referrer-origin-service-worker.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`api/policies/csp-blocked-worker.html`](https://wpt.fyi/results/fetch/api/policies/csp-blocked-worker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/policies/csp-blocked.html`](https://wpt.fyi/results/fetch/api/policies/csp-blocked.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/policies/referrer-no-referrer-service-worker.https.html`](https://wpt.fyi/results/fetch/api/policies/referrer-no-referrer-service-worker.https.html) | Pass | 2 / 2 | CFS |  |  |
+| [`api/policies/referrer-no-referrer-worker.html`](https://wpt.fyi/results/fetch/api/policies/referrer-no-referrer-worker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/policies/referrer-no-referrer.html`](https://wpt.fyi/results/fetch/api/policies/referrer-no-referrer.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/policies/referrer-origin-service-worker.https.html`](https://wpt.fyi/results/fetch/api/policies/referrer-origin-service-worker.https.html) | Pass | 3 / 3 | CFS |  |  |
 | [`api/policies/referrer-origin-when-cross-origin-service-worker.https.html`](https://wpt.fyi/results/fetch/api/policies/referrer-origin-when-cross-origin-service-worker.https.html) | Fail | 1 / 2 | none | TEST BUG | the service worker (an `https:` context) fetches `HTTP_REMOTE_ORIGIN`, an `http:` URL: the request is blocked as mixed content (https://w3c.github.io/webappsec-mixed-content/#should-block-fetch), so `fetch()` rejects |
-| [`api/policies/referrer-origin-when-cross-origin-worker.html`](https://wpt.fyi/results/fetch/api/policies/referrer-origin-when-cross-origin-worker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/policies/referrer-origin-when-cross-origin.html`](https://wpt.fyi/results/fetch/api/policies/referrer-origin-when-cross-origin.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/policies/referrer-origin-worker.html`](https://wpt.fyi/results/fetch/api/policies/referrer-origin-worker.html) | Pass | 2 / 2 | C F S |  |  |
-| [`api/policies/referrer-origin.html`](https://wpt.fyi/results/fetch/api/policies/referrer-origin.html) | Pass | 2 / 2 | C F S |  |  |
-| [`api/policies/referrer-unsafe-url-service-worker.https.html`](https://wpt.fyi/results/fetch/api/policies/referrer-unsafe-url-service-worker.https.html) | Pass | 2 / 2 | C F S |  |  |
-| [`api/policies/referrer-unsafe-url-worker.html`](https://wpt.fyi/results/fetch/api/policies/referrer-unsafe-url-worker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/policies/referrer-unsafe-url.html`](https://wpt.fyi/results/fetch/api/policies/referrer-unsafe-url.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/redirect/redirect-back-to-original-origin.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-back-to-original-origin.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`api/redirect/redirect-count.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-count.any.js) | Pass | 30 / 30 | C F S |  |  |
-| [`api/redirect/redirect-empty-location.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-empty-location.any.js) | Pass | 33 / 33 | C F S |  |  |
-| [`api/redirect/redirect-keepalive.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-keepalive.any.js) | Pass | 12 / 12 | F S |  |  |
-| [`api/redirect/redirect-keepalive.https.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-keepalive.https.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`api/redirect/redirect-location.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-location.any.js) | Pass | 165 / 165 | C F S |  |  |
-| [`api/redirect/redirect-method.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-method.any.js) | Pass | 45 / 45 | C F S |  |  |
-| [`api/redirect/redirect-mode.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-mode.any.js) | Pass | 122 / 122 | C F S |  |  |
+| [`api/policies/referrer-origin-when-cross-origin-worker.html`](https://wpt.fyi/results/fetch/api/policies/referrer-origin-when-cross-origin-worker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/policies/referrer-origin-when-cross-origin.html`](https://wpt.fyi/results/fetch/api/policies/referrer-origin-when-cross-origin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/policies/referrer-origin-worker.html`](https://wpt.fyi/results/fetch/api/policies/referrer-origin-worker.html) | Pass | 2 / 2 | CFS |  |  |
+| [`api/policies/referrer-origin.html`](https://wpt.fyi/results/fetch/api/policies/referrer-origin.html) | Pass | 2 / 2 | CFS |  |  |
+| [`api/policies/referrer-unsafe-url-service-worker.https.html`](https://wpt.fyi/results/fetch/api/policies/referrer-unsafe-url-service-worker.https.html) | Pass | 2 / 2 | CFS |  |  |
+| [`api/policies/referrer-unsafe-url-worker.html`](https://wpt.fyi/results/fetch/api/policies/referrer-unsafe-url-worker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/policies/referrer-unsafe-url.html`](https://wpt.fyi/results/fetch/api/policies/referrer-unsafe-url.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/redirect/redirect-back-to-original-origin.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-back-to-original-origin.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`api/redirect/redirect-count.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-count.any.js) | Pass | 30 / 30 | CFS |  |  |
+| [`api/redirect/redirect-empty-location.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-empty-location.any.js) | Pass | 33 / 33 | CFS |  |  |
+| [`api/redirect/redirect-keepalive.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-keepalive.any.js) | Pass | 12 / 12 | FS |  |  |
+| [`api/redirect/redirect-keepalive.https.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-keepalive.https.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`api/redirect/redirect-location.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-location.any.js) | Pass | 165 / 165 | CFS |  |  |
+| [`api/redirect/redirect-method.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-method.any.js) | Pass | 45 / 45 | CFS |  |  |
+| [`api/redirect/redirect-mode.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-mode.any.js) | Pass | 122 / 122 | CFS |  |  |
 | [`api/redirect/redirect-origin.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-origin.any.js) | Fail | 76 / 80 | none | TEST BUG | the test expects no `Origin` header for a same-origin POST redirected (307/308) to the same origin: the method stays POST, and "append a request `Origin` header" (https://fetch.spec.whatwg.org/#append-a-request-origin-header, step 4) appends the serialized origin to a request whose method is neither GET nor HEAD unless the referrer policy prevents it (the default `strict-origin-when-cross-origin` does not for a same-origin request); `fetch/origin/assorted.window.js` expects this header for a same-origin POST |
-| [`api/redirect/redirect-referrer-override.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-referrer-override.any.js) | Pass | 256 / 256 | C F S |  |  |
-| [`api/redirect/redirect-referrer.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-referrer.any.js) | Pass | 64 / 64 | C F S |  |  |
-| [`api/redirect/redirect-schemes.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-schemes.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`api/redirect/redirect-to-dataurl.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-to-dataurl.any.js) | Pass | 15 / 15 | C F S |  |  |
-| [`api/redirect/redirect-upload.h2.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-upload.h2.any.js) | Pass | 15 / 15 | C F S |  |  |
-| [`api/request/destination/fetch-destination-frame.https.html`](https://wpt.fyi/results/fetch/api/request/destination/fetch-destination-frame.https.html) | Pass | 2 / 2 | C F |  |  |
-| [`api/request/destination/fetch-destination-iframe.https.html`](https://wpt.fyi/results/fetch/api/request/destination/fetch-destination-iframe.https.html) | Pass | 2 / 2 | C F S |  |  |
-| [`api/request/destination/fetch-destination-no-load-event.https.html`](https://wpt.fyi/results/fetch/api/request/destination/fetch-destination-no-load-event.https.html) | Pass | 9 / 9 | C F S |  |  |
-| [`api/request/destination/fetch-destination-prefetch.https.html`](https://wpt.fyi/results/fetch/api/request/destination/fetch-destination-prefetch.https.html) | Pass | 2 / 2 | C F |  |  |
-| [`api/request/destination/fetch-destination-worker.https.html`](https://wpt.fyi/results/fetch/api/request/destination/fetch-destination-worker.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`api/redirect/redirect-referrer-override.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-referrer-override.any.js) | Pass | 256 / 256 | CFS |  |  |
+| [`api/redirect/redirect-referrer.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-referrer.any.js) | Pass | 64 / 64 | CFS |  |  |
+| [`api/redirect/redirect-schemes.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-schemes.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`api/redirect/redirect-to-dataurl.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-to-dataurl.any.js) | Pass | 15 / 15 | CFS |  |  |
+| [`api/redirect/redirect-upload.h2.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-upload.h2.any.js) | Pass | 15 / 15 | CFS |  |  |
+| [`api/request/destination/fetch-destination-frame.https.html`](https://wpt.fyi/results/fetch/api/request/destination/fetch-destination-frame.https.html) | Pass | 2 / 2 | CF |  |  |
+| [`api/request/destination/fetch-destination-iframe.https.html`](https://wpt.fyi/results/fetch/api/request/destination/fetch-destination-iframe.https.html) | Pass | 2 / 2 | CFS |  |  |
+| [`api/request/destination/fetch-destination-no-load-event.https.html`](https://wpt.fyi/results/fetch/api/request/destination/fetch-destination-no-load-event.https.html) | Pass | 9 / 9 | CFS |  |  |
+| [`api/request/destination/fetch-destination-prefetch.https.html`](https://wpt.fyi/results/fetch/api/request/destination/fetch-destination-prefetch.https.html) | Pass | 2 / 2 | CF |  |  |
+| [`api/request/destination/fetch-destination-worker.https.html`](https://wpt.fyi/results/fetch/api/request/destination/fetch-destination-worker.https.html) | Pass | 3 / 3 | CFS |  |  |
 | [`api/request/destination/fetch-destination.https.html`](https://wpt.fyi/results/fetch/api/request/destination/fetch-destination.https.html) | Timeout | 18 / 30 | C | NOT IMPLEMENTED | `<link rel=preload as=json>`: `json` is a potential destination (`link.as` reflects it) but not a preload destination of the specification (https://html.spec.whatwg.org/multipage/links.html#preload-destination), so nothing is fetched and no event is fired: `fetch-destination.https.html` times out there, before its next subtests (the browsers preload it); the external resource of the SVG `use` element is not fetched (`fetch-destination-no-load-event.https.html` times out there) |
-| [`api/request/forbidden-method.any.js`](https://wpt.fyi/results/fetch/api/request/forbidden-method.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`api/request/multi-globals/construct-in-detached-frame.window.js`](https://wpt.fyi/results/fetch/api/request/multi-globals/construct-in-detached-frame.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`api/request/multi-globals/url-parsing.html`](https://wpt.fyi/results/fetch/api/request/multi-globals/url-parsing.html) | Pass | 1 / 1 | C F S |  |  |
+| [`api/request/forbidden-method.any.js`](https://wpt.fyi/results/fetch/api/request/forbidden-method.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`api/request/multi-globals/construct-in-detached-frame.window.js`](https://wpt.fyi/results/fetch/api/request/multi-globals/construct-in-detached-frame.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`api/request/multi-globals/url-parsing.html`](https://wpt.fyi/results/fetch/api/request/multi-globals/url-parsing.html) | Pass | 1 / 1 | CFS |  |  |
 | [`api/request/request-bad-port.any.js`](https://wpt.fyi/results/fetch/api/request/request-bad-port.any.js) | Fail | 249 / 252 | F | TEST RUNNER | the proxy of the WPT server is not emulated (the request fails) |
-| [`api/request/request-cache-default-conditional.any.js`](https://wpt.fyi/results/fetch/api/request/request-cache-default-conditional.any.js) | Pass | 120 / 120 | C F S |  |  |
-| [`api/request/request-cache-default.any.js`](https://wpt.fyi/results/fetch/api/request/request-cache-default.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`api/request/request-cache-force-cache.any.js`](https://wpt.fyi/results/fetch/api/request/request-cache-force-cache.any.js) | Pass | 48 / 48 | C F S |  |  |
-| [`api/request/request-cache-no-cache.any.js`](https://wpt.fyi/results/fetch/api/request/request-cache-no-cache.any.js) | Pass | 12 / 12 | C F S |  |  |
-| [`api/request/request-cache-no-store.any.js`](https://wpt.fyi/results/fetch/api/request/request-cache-no-store.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`api/request/request-cache-only-if-cached.any.js`](https://wpt.fyi/results/fetch/api/request/request-cache-only-if-cached.any.js) | Pass | 42 / 42 | C F S |  |  |
-| [`api/request/request-cache-reload.any.js`](https://wpt.fyi/results/fetch/api/request/request-cache-reload.any.js) | Pass | 36 / 36 | C F S |  |  |
-| [`api/request/request-clone-readable-stream-body.any.js`](https://wpt.fyi/results/fetch/api/request/request-clone-readable-stream-body.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`api/request/request-clone.sub.html`](https://wpt.fyi/results/fetch/api/request/request-clone.sub.html) | Pass | 2 / 2 | C F S |  |  |
-| [`api/request/request-constructor-init-body-override.any.js`](https://wpt.fyi/results/fetch/api/request/request-constructor-init-body-override.any.js) | Pass | 4 / 4 | C F S |  |  |
+| [`api/request/request-cache-default-conditional.any.js`](https://wpt.fyi/results/fetch/api/request/request-cache-default-conditional.any.js) | Pass | 120 / 120 | CFS |  |  |
+| [`api/request/request-cache-default.any.js`](https://wpt.fyi/results/fetch/api/request/request-cache-default.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`api/request/request-cache-force-cache.any.js`](https://wpt.fyi/results/fetch/api/request/request-cache-force-cache.any.js) | Pass | 48 / 48 | CFS |  |  |
+| [`api/request/request-cache-no-cache.any.js`](https://wpt.fyi/results/fetch/api/request/request-cache-no-cache.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`api/request/request-cache-no-store.any.js`](https://wpt.fyi/results/fetch/api/request/request-cache-no-store.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`api/request/request-cache-only-if-cached.any.js`](https://wpt.fyi/results/fetch/api/request/request-cache-only-if-cached.any.js) | Pass | 42 / 42 | CFS |  |  |
+| [`api/request/request-cache-reload.any.js`](https://wpt.fyi/results/fetch/api/request/request-cache-reload.any.js) | Pass | 36 / 36 | CFS |  |  |
+| [`api/request/request-clone-readable-stream-body.any.js`](https://wpt.fyi/results/fetch/api/request/request-clone-readable-stream-body.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`api/request/request-clone.sub.html`](https://wpt.fyi/results/fetch/api/request/request-clone.sub.html) | Pass | 2 / 2 | CFS |  |  |
+| [`api/request/request-constructor-init-body-override.any.js`](https://wpt.fyi/results/fetch/api/request/request-constructor-init-body-override.any.js) | Pass | 4 / 4 | CFS |  |  |
 | [`api/request/request-consume-empty.any.js`](https://wpt.fyi/results/fetch/api/request/request-consume-empty.any.js) | Fail | 39 / 42 | none | TEST BUG | the FormData subtest ("Consume empty FormData request body as text") expects an empty `FormData` to be serialized as an empty body, which the test itself marks as unclear (FIXME, web-platform-tests/wpt#3950). The multipart/form-data encoding (RFC 7578) writes the close delimiter `--boundary--` even without entries, which `fetch/api/response/response-form-data.html` ("Empty form data") and the round trips of `fetch/api/body/formdata.any.js` require: the two expectations cannot both be met |
-| [`api/request/request-consume.any.js`](https://wpt.fyi/results/fetch/api/request/request-consume.any.js) | Pass | 135 / 135 | C F |  |  |
-| [`api/request/request-disturbed.any.js`](https://wpt.fyi/results/fetch/api/request/request-disturbed.any.js) | Pass | 27 / 27 | C F S |  |  |
+| [`api/request/request-consume.any.js`](https://wpt.fyi/results/fetch/api/request/request-consume.any.js) | Pass | 135 / 135 | CF |  |  |
+| [`api/request/request-disturbed.any.js`](https://wpt.fyi/results/fetch/api/request/request-disturbed.any.js) | Pass | 27 / 27 | CFS |  |  |
 | [`api/request/request-error.any.js`](https://wpt.fyi/results/fetch/api/request/request-error.any.js) | Pass | 66 / 66 | S |  |  |
-| [`api/request/request-headers.any.js`](https://wpt.fyi/results/fetch/api/request/request-headers.any.js) | Pass | 183 / 183 | F S |  |  |
-| [`api/request/request-init-001.sub.html`](https://wpt.fyi/results/fetch/api/request/request-init-001.sub.html) | Pass | 53 / 53 | C F S |  |  |
-| [`api/request/request-init-002.any.js`](https://wpt.fyi/results/fetch/api/request/request-init-002.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`api/request/request-init-003.sub.html`](https://wpt.fyi/results/fetch/api/request/request-init-003.sub.html) | Pass | 4 / 4 | C F S |  |  |
-| [`api/request/request-init-contenttype.any.js`](https://wpt.fyi/results/fetch/api/request/request-init-contenttype.any.js) | Pass | 36 / 36 | C F S |  |  |
-| [`api/request/request-init-priority.any.js`](https://wpt.fyi/results/fetch/api/request/request-init-priority.any.js) | Pass | 16 / 16 | C F S |  |  |
-| [`api/request/request-init-stream.any.js`](https://wpt.fyi/results/fetch/api/request/request-init-stream.any.js) | Pass | 69 / 69 | C F S |  |  |
-| [`api/request/request-keepalive-quota.html`](https://wpt.fyi/results/fetch/api/request/request-keepalive-quota.html) | Pass | 6 / 6 | C F S |  |  |
-| [`api/request/request-keepalive.any.js`](https://wpt.fyi/results/fetch/api/request/request-keepalive.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`api/request/request-headers.any.js`](https://wpt.fyi/results/fetch/api/request/request-headers.any.js) | Pass | 183 / 183 | FS |  |  |
+| [`api/request/request-init-001.sub.html`](https://wpt.fyi/results/fetch/api/request/request-init-001.sub.html) | Pass | 53 / 53 | CFS |  |  |
+| [`api/request/request-init-002.any.js`](https://wpt.fyi/results/fetch/api/request/request-init-002.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`api/request/request-init-003.sub.html`](https://wpt.fyi/results/fetch/api/request/request-init-003.sub.html) | Pass | 4 / 4 | CFS |  |  |
+| [`api/request/request-init-contenttype.any.js`](https://wpt.fyi/results/fetch/api/request/request-init-contenttype.any.js) | Pass | 36 / 36 | CFS |  |  |
+| [`api/request/request-init-priority.any.js`](https://wpt.fyi/results/fetch/api/request/request-init-priority.any.js) | Pass | 16 / 16 | CFS |  |  |
+| [`api/request/request-init-stream.any.js`](https://wpt.fyi/results/fetch/api/request/request-init-stream.any.js) | Pass | 69 / 69 | CFS |  |  |
+| [`api/request/request-keepalive-quota.html`](https://wpt.fyi/results/fetch/api/request/request-keepalive-quota.html) | Pass | 6 / 6 | CFS |  |  |
+| [`api/request/request-keepalive.any.js`](https://wpt.fyi/results/fetch/api/request/request-keepalive.any.js) | Pass | 6 / 6 | CFS |  |  |
 | [`api/request/request-reset-attributes.https.html`](https://wpt.fyi/results/fetch/api/request/request-reset-attributes.https.html) | Pass | 3 / 3 | C |  |  |
 | [`api/request/request-structure.any.js`](https://wpt.fyi/results/fetch/api/request/request-structure.any.js) | Pass | 72 / 72 | C |  |  |
-| [`api/request/url-encoding.html`](https://wpt.fyi/results/fetch/api/request/url-encoding.html) | Pass | 2 / 2 | C F S |  |  |
-| [`api/response/json.any.js`](https://wpt.fyi/results/fetch/api/response/json.any.js) | Pass | 4 / 4 | C F |  |  |
-| [`api/response/multi-globals/url-parsing.html`](https://wpt.fyi/results/fetch/api/response/multi-globals/url-parsing.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/response/response-arraybuffer-realm.window.js`](https://wpt.fyi/results/fetch/api/response/response-arraybuffer-realm.window.js) | Pass | 1 / 1 | C F |  |  |
-| [`api/response/response-blob-realm.any.js`](https://wpt.fyi/results/fetch/api/response/response-blob-realm.any.js) | Pass | 1 / 1 | C F |  |  |
-| [`api/response/response-body-read-task-handling.html`](https://wpt.fyi/results/fetch/api/response/response-body-read-task-handling.html) | Pass | 2 / 2 | C F S |  |  |
-| [`api/response/response-body-stashed-chunk.html`](https://wpt.fyi/results/fetch/api/response/response-body-stashed-chunk.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/response/response-cancel-stream.any.js`](https://wpt.fyi/results/fetch/api/response/response-cancel-stream.any.js) | Pass | 21 / 21 | C F S |  |  |
-| [`api/response/response-clone-iframe.window.js`](https://wpt.fyi/results/fetch/api/response/response-clone-iframe.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`api/response/response-clone.any.js`](https://wpt.fyi/results/fetch/api/response/response-clone.any.js) | Pass | 63 / 63 | C S |  |  |
+| [`api/request/url-encoding.html`](https://wpt.fyi/results/fetch/api/request/url-encoding.html) | Pass | 2 / 2 | CFS |  |  |
+| [`api/response/json.any.js`](https://wpt.fyi/results/fetch/api/response/json.any.js) | Pass | 4 / 4 | CF |  |  |
+| [`api/response/multi-globals/url-parsing.html`](https://wpt.fyi/results/fetch/api/response/multi-globals/url-parsing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/response/response-arraybuffer-realm.window.js`](https://wpt.fyi/results/fetch/api/response/response-arraybuffer-realm.window.js) | Pass | 1 / 1 | CF |  |  |
+| [`api/response/response-blob-realm.any.js`](https://wpt.fyi/results/fetch/api/response/response-blob-realm.any.js) | Pass | 1 / 1 | CF |  |  |
+| [`api/response/response-body-read-task-handling.html`](https://wpt.fyi/results/fetch/api/response/response-body-read-task-handling.html) | Pass | 2 / 2 | CFS |  |  |
+| [`api/response/response-body-stashed-chunk.html`](https://wpt.fyi/results/fetch/api/response/response-body-stashed-chunk.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/response/response-cancel-stream.any.js`](https://wpt.fyi/results/fetch/api/response/response-cancel-stream.any.js) | Pass | 21 / 21 | CFS |  |  |
+| [`api/response/response-clone-iframe.window.js`](https://wpt.fyi/results/fetch/api/response/response-clone-iframe.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`api/response/response-clone.any.js`](https://wpt.fyi/results/fetch/api/response/response-clone.any.js) | Pass | 63 / 63 | CS |  |  |
 | [`api/response/response-consume-empty.any.js`](https://wpt.fyi/results/fetch/api/response/response-consume-empty.any.js) | Fail | 39 / 42 | none | TEST BUG | the FormData subtest ("Consume empty FormData response body as text") expects an empty `FormData` to be serialized as an empty body, which the test itself marks as unclear (FIXME, web-platform-tests/wpt#3950). The multipart/form-data encoding (RFC 7578) writes the close delimiter `--boundary--` even without entries, which `fetch/api/response/response-form-data.html` ("Empty form data") and the round trips of `fetch/api/body/formdata.any.js` require: the two expectations cannot both be met |
-| [`api/response/response-consume-stream.any.js`](https://wpt.fyi/results/fetch/api/response/response-consume-stream.any.js) | Pass | 45 / 45 | C F S |  |  |
-| [`api/response/response-consume.html`](https://wpt.fyi/results/fetch/api/response/response-consume.html) | Fail | 38 / 40 | C S | TEST BUG | `from FormData to blob` and `from URLSearchParams to blob` expect the type of the blob to be the `Content-Type` of the body as is (lowercased by the test): the type of the blob of `blob()` is the serialized MIME type of the `Content-Type` of the body (https://fetch.spec.whatwg.org/#concept-body-package-data), which is `multipart/form-data;boundary=…` (without the space) and `application/x-www-form-urlencoded;charset=UTF-8` (https://fetch.spec.whatwg.org/#concept-bodyinit-extract); the browsers pass them because they keep the header and lowercase the type, and fail the subtests of `fetch/content-type/response.window.js` and `mimesniff/mime-types/parsing.any.js` that expect the case of the parameters to be kept |
+| [`api/response/response-consume-stream.any.js`](https://wpt.fyi/results/fetch/api/response/response-consume-stream.any.js) | Pass | 45 / 45 | CFS |  |  |
+| [`api/response/response-consume.html`](https://wpt.fyi/results/fetch/api/response/response-consume.html) | Fail | 38 / 40 | CS | TEST BUG | `from FormData to blob` and `from URLSearchParams to blob` expect the type of the blob to be the `Content-Type` of the body as is (lowercased by the test): the type of the blob of `blob()` is the serialized MIME type of the `Content-Type` of the body (https://fetch.spec.whatwg.org/#concept-body-package-data), which is `multipart/form-data;boundary=…` (without the space) and `application/x-www-form-urlencoded;charset=UTF-8` (https://fetch.spec.whatwg.org/#concept-bodyinit-extract); the browsers pass them because they keep the header and lowercase the type, and fail the subtests of `fetch/content-type/response.window.js` and `mimesniff/mime-types/parsing.any.js` that expect the case of the parameters to be kept |
 | [`api/response/response-error-from-stream.any.js`](https://wpt.fyi/results/fetch/api/response/response-error-from-stream.any.js) | Pass | 42 / 42 | S |  |  |
-| [`api/response/response-error.any.js`](https://wpt.fyi/results/fetch/api/response/response-error.any.js) | Pass | 30 / 30 | C F S |  |  |
+| [`api/response/response-error.any.js`](https://wpt.fyi/results/fetch/api/response/response-error.any.js) | Pass | 30 / 30 | CFS |  |  |
 | [`api/response/response-form-data.html`](https://wpt.fyi/results/fetch/api/response/response-form-data.html) | Pass | 14 / 14 | C |  |  |
-| [`api/response/response-from-stream.any.js`](https://wpt.fyi/results/fetch/api/response/response-from-stream.any.js) | Pass | 9 / 9 | C F S |  |  |
-| [`api/response/response-headers-guard.any.js`](https://wpt.fyi/results/fetch/api/response/response-headers-guard.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`api/response/response-init-001.any.js`](https://wpt.fyi/results/fetch/api/response/response-init-001.any.js) | Pass | 27 / 27 | C F S |  |  |
-| [`api/response/response-init-002.any.js`](https://wpt.fyi/results/fetch/api/response/response-init-002.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`api/response/response-init-contenttype.any.js`](https://wpt.fyi/results/fetch/api/response/response-init-contenttype.any.js) | Pass | 36 / 36 | C F S |  |  |
-| [`api/response/response-static-error.any.js`](https://wpt.fyi/results/fetch/api/response/response-static-error.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`api/response/response-static-json.any.js`](https://wpt.fyi/results/fetch/api/response/response-static-json.any.js) | Pass | 48 / 48 | C F S |  |  |
-| [`api/response/response-static-redirect.any.js`](https://wpt.fyi/results/fetch/api/response/response-static-redirect.any.js) | Pass | 33 / 33 | C F S |  |  |
-| [`api/response/response-stream-bad-chunk.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-bad-chunk.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`api/response/response-stream-disturbed-1.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-disturbed-1.any.js) | Pass | 36 / 36 | C F S |  |  |
-| [`api/response/response-stream-disturbed-2.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-disturbed-2.any.js) | Pass | 36 / 36 | C F S |  |  |
-| [`api/response/response-stream-disturbed-3.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-disturbed-3.any.js) | Pass | 36 / 36 | C F S |  |  |
-| [`api/response/response-stream-disturbed-4.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-disturbed-4.any.js) | Pass | 36 / 36 | C F S |  |  |
-| [`api/response/response-stream-disturbed-5.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-disturbed-5.any.js) | Pass | 36 / 36 | C F S |  |  |
-| [`api/response/response-stream-disturbed-6.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-disturbed-6.any.js) | Pass | 15 / 15 | C F S |  |  |
-| [`api/response/response-stream-disturbed-by-pipe.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-disturbed-by-pipe.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`api/response/response-stream-with-broken-then.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-with-broken-then.any.js) | Pass | 18 / 18 | C F S |  |  |
+| [`api/response/response-from-stream.any.js`](https://wpt.fyi/results/fetch/api/response/response-from-stream.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`api/response/response-headers-guard.any.js`](https://wpt.fyi/results/fetch/api/response/response-headers-guard.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`api/response/response-init-001.any.js`](https://wpt.fyi/results/fetch/api/response/response-init-001.any.js) | Pass | 27 / 27 | CFS |  |  |
+| [`api/response/response-init-002.any.js`](https://wpt.fyi/results/fetch/api/response/response-init-002.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`api/response/response-init-contenttype.any.js`](https://wpt.fyi/results/fetch/api/response/response-init-contenttype.any.js) | Pass | 36 / 36 | CFS |  |  |
+| [`api/response/response-static-error.any.js`](https://wpt.fyi/results/fetch/api/response/response-static-error.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`api/response/response-static-json.any.js`](https://wpt.fyi/results/fetch/api/response/response-static-json.any.js) | Pass | 48 / 48 | CFS |  |  |
+| [`api/response/response-static-redirect.any.js`](https://wpt.fyi/results/fetch/api/response/response-static-redirect.any.js) | Pass | 33 / 33 | CFS |  |  |
+| [`api/response/response-stream-bad-chunk.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-bad-chunk.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`api/response/response-stream-disturbed-1.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-disturbed-1.any.js) | Pass | 36 / 36 | CFS |  |  |
+| [`api/response/response-stream-disturbed-2.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-disturbed-2.any.js) | Pass | 36 / 36 | CFS |  |  |
+| [`api/response/response-stream-disturbed-3.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-disturbed-3.any.js) | Pass | 36 / 36 | CFS |  |  |
+| [`api/response/response-stream-disturbed-4.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-disturbed-4.any.js) | Pass | 36 / 36 | CFS |  |  |
+| [`api/response/response-stream-disturbed-5.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-disturbed-5.any.js) | Pass | 36 / 36 | CFS |  |  |
+| [`api/response/response-stream-disturbed-6.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-disturbed-6.any.js) | Pass | 15 / 15 | CFS |  |  |
+| [`api/response/response-stream-disturbed-by-pipe.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-disturbed-by-pipe.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`api/response/response-stream-with-broken-then.any.js`](https://wpt.fyi/results/fetch/api/response/response-stream-with-broken-then.any.js) | Pass | 18 / 18 | CFS |  |  |
 | [`connection-pool/network-partition-key.html`](https://wpt.fyi/results/fetch/connection-pool/network-partition-key.html) | Pass | 9 / 9 | none |  |  |
-| [`content-encoding/br/bad-br-body.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/br/bad-br-body.https.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`content-encoding/br/big-br-body.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/br/big-br-body.https.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`content-encoding/br/br-body.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/br/br-body.https.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`content-encoding/br/br-navigation.https.window.js`](https://wpt.fyi/results/fetch/content-encoding/br/br-navigation.https.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`content-encoding/gzip/bad-gzip-body.any.js`](https://wpt.fyi/results/fetch/content-encoding/gzip/bad-gzip-body.any.js) | Pass | 21 / 21 | C F S |  |  |
-| [`content-encoding/gzip/big-gzip-body.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/gzip/big-gzip-body.https.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`content-encoding/gzip/gzip-body.any.js`](https://wpt.fyi/results/fetch/content-encoding/gzip/gzip-body.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`content-encoding/gzip/gzip-navigation.https.window.js`](https://wpt.fyi/results/fetch/content-encoding/gzip/gzip-navigation.https.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`content-encoding/zstd/bad-zstd-body.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/zstd/bad-zstd-body.https.any.js) | Pass | 21 / 21 | C F S |  |  |
-| [`content-encoding/zstd/big-zstd-body.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/zstd/big-zstd-body.https.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`content-encoding/zstd/zstd-body.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/zstd/zstd-body.https.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`content-encoding/zstd/zstd-navigation.https.window.js`](https://wpt.fyi/results/fetch/content-encoding/zstd/zstd-navigation.https.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`content-length/api-and-duplicate-headers.any.js`](https://wpt.fyi/results/fetch/content-length/api-and-duplicate-headers.any.js) | Pass | 4 / 4 | C S |  |  |
-| [`content-length/content-length.html`](https://wpt.fyi/results/fetch/content-length/content-length.html) | Pass | 1 / 1 | C F S |  |  |
-| [`content-length/parsing.window.js`](https://wpt.fyi/results/fetch/content-length/parsing.window.js) | Pass | 36 / 36 | C F |  |  |
-| [`content-length/too-long.window.js`](https://wpt.fyi/results/fetch/content-length/too-long.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`content-encoding/br/bad-br-body.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/br/bad-br-body.https.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`content-encoding/br/big-br-body.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/br/big-br-body.https.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`content-encoding/br/br-body.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/br/br-body.https.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`content-encoding/br/br-navigation.https.window.js`](https://wpt.fyi/results/fetch/content-encoding/br/br-navigation.https.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`content-encoding/gzip/bad-gzip-body.any.js`](https://wpt.fyi/results/fetch/content-encoding/gzip/bad-gzip-body.any.js) | Pass | 21 / 21 | CFS |  |  |
+| [`content-encoding/gzip/big-gzip-body.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/gzip/big-gzip-body.https.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`content-encoding/gzip/gzip-body.any.js`](https://wpt.fyi/results/fetch/content-encoding/gzip/gzip-body.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`content-encoding/gzip/gzip-navigation.https.window.js`](https://wpt.fyi/results/fetch/content-encoding/gzip/gzip-navigation.https.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`content-encoding/zstd/bad-zstd-body.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/zstd/bad-zstd-body.https.any.js) | Pass | 21 / 21 | CFS |  |  |
+| [`content-encoding/zstd/big-zstd-body.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/zstd/big-zstd-body.https.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`content-encoding/zstd/zstd-body.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/zstd/zstd-body.https.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`content-encoding/zstd/zstd-navigation.https.window.js`](https://wpt.fyi/results/fetch/content-encoding/zstd/zstd-navigation.https.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`content-length/api-and-duplicate-headers.any.js`](https://wpt.fyi/results/fetch/content-length/api-and-duplicate-headers.any.js) | Pass | 4 / 4 | CS |  |  |
+| [`content-length/content-length.html`](https://wpt.fyi/results/fetch/content-length/content-length.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-length/parsing.window.js`](https://wpt.fyi/results/fetch/content-length/parsing.window.js) | Pass | 36 / 36 | CF |  |  |
+| [`content-length/too-long.window.js`](https://wpt.fyi/results/fetch/content-length/too-long.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`content-type/formdata.any.js`](https://wpt.fyi/results/fetch/content-type/formdata.any.js) | Pass | 14 / 14 | none |  |  |
-| [`content-type/multipart-malformed.any.js`](https://wpt.fyi/results/fetch/content-type/multipart-malformed.any.js) | Pass | 2 / 2 | C S |  |  |
-| [`content-type/multipart.window.js`](https://wpt.fyi/results/fetch/content-type/multipart.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`content-type/multipart-malformed.any.js`](https://wpt.fyi/results/fetch/content-type/multipart-malformed.any.js) | Pass | 2 / 2 | CS |  |  |
+| [`content-type/multipart.window.js`](https://wpt.fyi/results/fetch/content-type/multipart.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`content-type/response.window.js`](https://wpt.fyi/results/fetch/content-type/response.window.js) | Fail | 120 / 121 | none | TEST BUG | the combined-header variant of `text/html;x="` + `text/plain` expects `text/html;x=", text/plain"`, but `content-type.py` joins the values of `single_header` with `,` (no space): the response has the single header `text/html;x=",text/plain"`, whose MIME type keeps the comma without the space; the other subtests pass |
-| [`content-type/script.window.js`](https://wpt.fyi/results/fetch/content-type/script.window.js) | Pass | 31 / 31 | C F |  |  |
-| [`corb/script-html-js-polyglot.sub.html`](https://wpt.fyi/results/fetch/corb/script-html-js-polyglot.sub.html) | Pass | 2 / 2 | C F S |  |  |
-| [`corb/script-html-via-cross-origin-blob-url.sub.html`](https://wpt.fyi/results/fetch/corb/script-html-via-cross-origin-blob-url.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`corb/script-js-mislabeled-as-html-nosniff.sub.html`](https://wpt.fyi/results/fetch/corb/script-js-mislabeled-as-html-nosniff.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`corb/script-js-mislabeled-as-html.sub.html`](https://wpt.fyi/results/fetch/corb/script-js-mislabeled-as-html.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`corb/style-css-mislabeled-as-html-nosniff.sub.html`](https://wpt.fyi/results/fetch/corb/style-css-mislabeled-as-html-nosniff.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`corb/style-css-mislabeled-as-html.sub.html`](https://wpt.fyi/results/fetch/corb/style-css-mislabeled-as-html.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`corb/style-css-with-json-parser-breaker.sub.html`](https://wpt.fyi/results/fetch/corb/style-css-with-json-parser-breaker.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`corb/style-html-correctly-labeled.sub.html`](https://wpt.fyi/results/fetch/corb/style-html-correctly-labeled.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`cross-origin-resource-policy/fetch-in-iframe.html`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/fetch-in-iframe.html) | Pass | 5 / 5 | C F S |  |  |
-| [`cross-origin-resource-policy/fetch.any.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/fetch.any.js) | Pass | 36 / 36 | C F S |  |  |
-| [`cross-origin-resource-policy/fetch.https.any.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/fetch.https.any.js) | Pass | 27 / 27 | C F S |  |  |
-| [`cross-origin-resource-policy/iframe-loads.html`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/iframe-loads.html) | Pass | 1 / 1 | C F S |  |  |
-| [`cross-origin-resource-policy/image-loads.html`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/image-loads.html) | Pass | 6 / 6 | C F S |  |  |
-| [`cross-origin-resource-policy/scheme-restriction.any.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/scheme-restriction.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`content-type/script.window.js`](https://wpt.fyi/results/fetch/content-type/script.window.js) | Pass | 31 / 31 | CF |  |  |
+| [`corb/script-html-js-polyglot.sub.html`](https://wpt.fyi/results/fetch/corb/script-html-js-polyglot.sub.html) | Pass | 2 / 2 | CFS |  |  |
+| [`corb/script-html-via-cross-origin-blob-url.sub.html`](https://wpt.fyi/results/fetch/corb/script-html-via-cross-origin-blob-url.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`corb/script-js-mislabeled-as-html-nosniff.sub.html`](https://wpt.fyi/results/fetch/corb/script-js-mislabeled-as-html-nosniff.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`corb/script-js-mislabeled-as-html.sub.html`](https://wpt.fyi/results/fetch/corb/script-js-mislabeled-as-html.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`corb/style-css-mislabeled-as-html-nosniff.sub.html`](https://wpt.fyi/results/fetch/corb/style-css-mislabeled-as-html-nosniff.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`corb/style-css-mislabeled-as-html.sub.html`](https://wpt.fyi/results/fetch/corb/style-css-mislabeled-as-html.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`corb/style-css-with-json-parser-breaker.sub.html`](https://wpt.fyi/results/fetch/corb/style-css-with-json-parser-breaker.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`corb/style-html-correctly-labeled.sub.html`](https://wpt.fyi/results/fetch/corb/style-html-correctly-labeled.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`cross-origin-resource-policy/fetch-in-iframe.html`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/fetch-in-iframe.html) | Pass | 5 / 5 | CFS |  |  |
+| [`cross-origin-resource-policy/fetch.any.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/fetch.any.js) | Pass | 36 / 36 | CFS |  |  |
+| [`cross-origin-resource-policy/fetch.https.any.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/fetch.https.any.js) | Pass | 27 / 27 | CFS |  |  |
+| [`cross-origin-resource-policy/iframe-loads.html`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/iframe-loads.html) | Pass | 1 / 1 | CFS |  |  |
+| [`cross-origin-resource-policy/image-loads.html`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/image-loads.html) | Pass | 6 / 6 | CFS |  |  |
+| [`cross-origin-resource-policy/scheme-restriction.any.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/scheme-restriction.any.js) | Pass | 2 / 2 | CFS |  |  |
 | [`cross-origin-resource-policy/scheme-restriction.https.window.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/scheme-restriction.https.window.js) | Fail | 0 / 1 | none | TEST BUG | the mixed-content `<img>` of `HTTP_REMOTE_ORIGIN` is upgraded to `https:` on the same port (the port of the HTTP server, https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm only changes port 80), where no HTTPS server listens: the image fires `error` (it fails in the browsers on wpt.fyi too) |
-| [`cross-origin-resource-policy/script-loads.html`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/script-loads.html) | Pass | 6 / 6 | C F S |  |  |
-| [`cross-origin-resource-policy/syntax.any.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/syntax.any.js) | Pass | 14 / 14 | C F S |  |  |
-| [`data-urls/base64.any.js`](https://wpt.fyi/results/fetch/data-urls/base64.any.js) | Pass | 243 / 243 | C F S |  |  |
-| [`data-urls/navigate.window.js`](https://wpt.fyi/results/fetch/data-urls/navigate.window.js) | Pass | 7 / 7 | C F S |  |  |
-| [`data-urls/processing.any.js`](https://wpt.fyi/results/fetch/data-urls/processing.any.js) | Pass | 219 / 219 | C F S |  |  |
+| [`cross-origin-resource-policy/script-loads.html`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/script-loads.html) | Pass | 6 / 6 | CFS |  |  |
+| [`cross-origin-resource-policy/syntax.any.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/syntax.any.js) | Pass | 14 / 14 | CFS |  |  |
+| [`data-urls/base64.any.js`](https://wpt.fyi/results/fetch/data-urls/base64.any.js) | Pass | 243 / 243 | CFS |  |  |
+| [`data-urls/navigate.window.js`](https://wpt.fyi/results/fetch/data-urls/navigate.window.js) | Pass | 7 / 7 | CFS |  |  |
+| [`data-urls/processing.any.js`](https://wpt.fyi/results/fetch/data-urls/processing.any.js) | Pass | 219 / 219 | CFS |  |  |
 | [`fetch-later/activate-after.https.window.js`](https://wpt.fyi/results/fetch/fetch-later/activate-after.https.window.js) | Pass | 2 / 2 | C |  |  |
 | [`fetch-later/basic.https.window.js`](https://wpt.fyi/results/fetch/fetch-later/basic.https.window.js) | Pass | 23 / 23 | none |  |  |
-| [`fetch-later/basic.https.worker.js`](https://wpt.fyi/results/fetch/fetch-later/basic.https.worker.js) | Pass | 1 / 1 | C F S |  |  |
+| [`fetch-later/basic.https.worker.js`](https://wpt.fyi/results/fetch/fetch-later/basic.https.worker.js) | Pass | 1 / 1 | CFS |  |  |
 | [`fetch-later/headers/header-referrer-no-referrer-when-downgrade.https.html`](https://wpt.fyi/results/fetch/fetch-later/headers/header-referrer-no-referrer-when-downgrade.https.html) | Pass | 1 / 1 | C |  |  |
 | [`fetch-later/headers/header-referrer-no-referrer.https.html`](https://wpt.fyi/results/fetch/fetch-later/headers/header-referrer-no-referrer.https.html) | Pass | 1 / 1 | C |  |  |
 | [`fetch-later/headers/header-referrer-origin-when-cross-origin.https.html`](https://wpt.fyi/results/fetch/fetch-later/headers/header-referrer-origin-when-cross-origin.https.html) | Pass | 2 / 2 | C |  |  |
@@ -271,7 +271,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`fetch-later/headers/header-referrer-unsafe-url.https.html`](https://wpt.fyi/results/fetch/fetch-later/headers/header-referrer-unsafe-url.https.html) | Pass | 1 / 1 | C |  |  |
 | [`fetch-later/iframe.https.window.js`](https://wpt.fyi/results/fetch/fetch-later/iframe.https.window.js) | Pass | 1 / 1 | C |  |  |
 | [`fetch-later/new-window.https.window.js`](https://wpt.fyi/results/fetch/fetch-later/new-window.https.window.js) | Pass | 12 / 12 | C |  |  |
-| [`fetch-later/non-secure.window.js`](https://wpt.fyi/results/fetch/fetch-later/non-secure.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`fetch-later/non-secure.window.js`](https://wpt.fyi/results/fetch/fetch-later/non-secure.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`fetch-later/permissions-policy/deferred-fetch-allowed-by-permissions-policy-attribute-redirect.https.window.js`](https://wpt.fyi/results/fetch/fetch-later/permissions-policy/deferred-fetch-allowed-by-permissions-policy-attribute-redirect.https.window.js) | Pass | 2 / 2 | C |  |  |
 | [`fetch-later/permissions-policy/deferred-fetch-allowed-by-permissions-policy-attribute.https.window.js`](https://wpt.fyi/results/fetch/fetch-later/permissions-policy/deferred-fetch-allowed-by-permissions-policy-attribute.https.window.js) | Pass | 2 / 2 | C |  |  |
 | [`fetch-later/permissions-policy/deferred-fetch-allowed-by-permissions-policy.https.window.js`](https://wpt.fyi/results/fetch/fetch-later/permissions-policy/deferred-fetch-allowed-by-permissions-policy.https.window.js) | Pass | 4 / 4 | C |  |  |
@@ -306,144 +306,144 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`fetch-later/send-on-discard/send-multiple-with-activate-after.https.window.js`](https://wpt.fyi/results/fetch/fetch-later/send-on-discard/send-multiple-with-activate-after.https.window.js) | Pass | 1 / 1 | C |  |  |
 | [`fetch-later/send-on-discard/send-multiple.https.window.js`](https://wpt.fyi/results/fetch/fetch-later/send-on-discard/send-multiple.https.window.js) | Pass | 1 / 1 | C |  |  |
 | [`h1-parsing/lone-cr.window.js`](https://wpt.fyi/results/fetch/h1-parsing/lone-cr.window.js) | Fail | 9 / 10 | none | TEST BUG | the case `HTTP/1.1 200 OK\nHeader: Value\r\n\nBody` has no lone CR (each CR is followed by a LF, and a single LF ends a line, https://www.rfc-editor.org/rfc/rfc9112.html#section-2.2): the response is valid |
-| [`h1-parsing/resources-with-0x00-in-header.window.js`](https://wpt.fyi/results/fetch/h1-parsing/resources-with-0x00-in-header.window.js) | Pass | 4 / 4 | C F S |  |  |
-| [`h1-parsing/status-code.window.js`](https://wpt.fyi/results/fetch/h1-parsing/status-code.window.js) | Pass | 16 / 16 | F S |  |  |
-| [`http-cache/304-update.any.js`](https://wpt.fyi/results/fetch/http-cache/304-update.any.js) | Pass | 15 / 15 | C F S |  |  |
-| [`http-cache/cache-mode.any.js`](https://wpt.fyi/results/fetch/http-cache/cache-mode.any.js) | Pass | 15 / 15 | C F S |  |  |
+| [`h1-parsing/resources-with-0x00-in-header.window.js`](https://wpt.fyi/results/fetch/h1-parsing/resources-with-0x00-in-header.window.js) | Pass | 4 / 4 | CFS |  |  |
+| [`h1-parsing/status-code.window.js`](https://wpt.fyi/results/fetch/h1-parsing/status-code.window.js) | Pass | 16 / 16 | FS |  |  |
+| [`http-cache/304-update.any.js`](https://wpt.fyi/results/fetch/http-cache/304-update.any.js) | Pass | 15 / 15 | CFS |  |  |
+| [`http-cache/cache-mode.any.js`](https://wpt.fyi/results/fetch/http-cache/cache-mode.any.js) | Pass | 15 / 15 | CFS |  |  |
 | [`http-cache/cc-request.any.js`](https://wpt.fyi/results/fetch/http-cache/cc-request.any.js) | Pass | 36 / 36 | none |  |  |
-| [`http-cache/freshness.any.js`](https://wpt.fyi/results/fetch/http-cache/freshness.any.js) | Pass | 51 / 51 | C F S |  |  |
+| [`http-cache/freshness.any.js`](https://wpt.fyi/results/fetch/http-cache/freshness.any.js) | Pass | 51 / 51 | CFS |  |  |
 | [`http-cache/heuristic.any.js`](https://wpt.fyi/results/fetch/http-cache/heuristic.any.js) | Pass | 51 / 51 | S |  |  |
 | [`http-cache/invalidate.any.js`](https://wpt.fyi/results/fetch/http-cache/invalidate.any.js) | Pass | 45 / 45 | none |  |  |
 | [`http-cache/partial.any.js`](https://wpt.fyi/results/fetch/http-cache/partial.any.js) | Fail | 18 / 27 | none | TEST BUG | 3 subtests store the partial response `Content-Range: bytes 4-9/10` whose body has 5 bytes (`01234`, the bytes 4 to 8): they expect it to answer `bytes=-5` with `01234`, `bytes=6-` with `234` and `bytes=-1` with `4`, that is the last bytes of a representation of 9 bytes, while the complete length is 10 (https://httpwg.org/specs/rfc9110.html#field.content-range): the stored response does not contain the last byte, so the cache sends these requests to the network (https://httpwg.org/specs/rfc9111.html#incomplete.responses; no browser passes them) |
 | [`http-cache/post-patch.any.js`](https://wpt.fyi/results/fetch/http-cache/post-patch.any.js) | Fail | 0 / 6 | none | TEST BUG | the response of the POST or PATCH request is stored and reused by the GET request, but the test expects its body to be the default body (the uuid) instead of the `abc` body of the stored response |
 | [`http-cache/pragma-no-cache-with-cache-control.html`](https://wpt.fyi/results/fetch/http-cache/pragma-no-cache-with-cache-control.html) | Pass | 2 / 2 | F |  |  |
-| [`http-cache/split-cache.html`](https://wpt.fyi/results/fetch/http-cache/split-cache.html) | Pass | 4 / 4 | C F S |  |  |
-| [`http-cache/status.any.js`](https://wpt.fyi/results/fetch/http-cache/status.any.js) | Pass | 78 / 78 | C S |  |  |
+| [`http-cache/split-cache.html`](https://wpt.fyi/results/fetch/http-cache/split-cache.html) | Pass | 4 / 4 | CFS |  |  |
+| [`http-cache/status.any.js`](https://wpt.fyi/results/fetch/http-cache/status.any.js) | Pass | 78 / 78 | CS |  |  |
 | [`http-cache/vary.any.js`](https://wpt.fyi/results/fetch/http-cache/vary.any.js) | Pass | 42 / 42 | none |  |  |
-| [`images/canvas-remote-read-remote-image-redirect.html`](https://wpt.fyi/results/fetch/images/canvas-remote-read-remote-image-redirect.html) | Pass | 1 / 1 | C F S |  |  |
-| [`metadata/audio-worklet.https.html`](https://wpt.fyi/results/fetch/metadata/audio-worklet.https.html) | Pass | 5 / 5 | C F S |  |  |
-| [`metadata/fetch-preflight.https.sub.any.js`](https://wpt.fyi/results/fetch/metadata/fetch-preflight.https.sub.any.js) | Pass | 30 / 30 | C F S |  |  |
-| [`metadata/fetch.https.sub.any.js`](https://wpt.fyi/results/fetch/metadata/fetch.https.sub.any.js) | Pass | 90 / 90 | C F S |  |  |
+| [`images/canvas-remote-read-remote-image-redirect.html`](https://wpt.fyi/results/fetch/images/canvas-remote-read-remote-image-redirect.html) | Pass | 1 / 1 | CFS |  |  |
+| [`metadata/audio-worklet.https.html`](https://wpt.fyi/results/fetch/metadata/audio-worklet.https.html) | Pass | 5 / 5 | CFS |  |  |
+| [`metadata/fetch-preflight.https.sub.any.js`](https://wpt.fyi/results/fetch/metadata/fetch-preflight.https.sub.any.js) | Pass | 30 / 30 | CFS |  |  |
+| [`metadata/fetch.https.sub.any.js`](https://wpt.fyi/results/fetch/metadata/fetch.https.sub.any.js) | Pass | 90 / 90 | CFS |  |  |
 | [`metadata/generated/audioworklet.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/audioworklet.https.sub.html) | Pass | 19 / 19 | C |  |  |
 | [`metadata/generated/element-a.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-a.https.sub.html) | Pass | 23 / 23 | none |  |  |
-| [`metadata/generated/element-a.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-a.sub.html) | Pass | 18 / 18 | C F |  |  |
+| [`metadata/generated/element-a.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-a.sub.html) | Pass | 18 / 18 | CF |  |  |
 | [`metadata/generated/element-area.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-area.https.sub.html) | Pass | 23 / 23 | none |  |  |
-| [`metadata/generated/element-area.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-area.sub.html) | Pass | 18 / 18 | C F |  |  |
+| [`metadata/generated/element-area.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-area.sub.html) | Pass | 18 / 18 | CF |  |  |
 | [`metadata/generated/element-audio.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-audio.https.sub.html) | Fail | 22 / 23 | none | TEST BUG | the HTTPS downgrade-upgrade subtests redirect the request through an `http:` URL, which is mixed content in an `https:` document: they fail in every browser |
-| [`metadata/generated/element-audio.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-audio.sub.html) | Pass | 18 / 18 | C F |  |  |
+| [`metadata/generated/element-audio.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-audio.sub.html) | Pass | 18 / 18 | CF |  |  |
 | [`metadata/generated/element-embed.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-embed.https.sub.html) | Fail | 18 / 19 | none | TEST BUG | expects `Sec-Fetch-Mode: no-cors` for an `embed` element, as Chromium does; the HTML Standard fetches its resource with the "navigate" mode (as `fetch/metadata/embed.https.sub.tentative.html` expects) |
-| [`metadata/generated/element-embed.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-embed.sub.html) | Pass | 18 / 18 | C F |  |  |
+| [`metadata/generated/element-embed.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-embed.sub.html) | Pass | 18 / 18 | CF |  |  |
 | [`metadata/generated/element-frame.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-frame.https.sub.html) | Pass | 20 / 20 | F |  |  |
-| [`metadata/generated/element-frame.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-frame.sub.html) | Pass | 18 / 18 | C F S |  |  |
+| [`metadata/generated/element-frame.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-frame.sub.html) | Pass | 18 / 18 | CFS |  |  |
 | [`metadata/generated/element-iframe.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-iframe.https.sub.html) | Pass | 20 / 20 | F |  |  |
-| [`metadata/generated/element-iframe.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-iframe.sub.html) | Pass | 18 / 18 | C F S |  |  |
+| [`metadata/generated/element-iframe.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-iframe.sub.html) | Pass | 18 / 18 | CFS |  |  |
 | [`metadata/generated/element-img-environment-change.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-img-environment-change.https.sub.html) | Pass | 22 / 22 | F |  |  |
-| [`metadata/generated/element-img-environment-change.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-img-environment-change.sub.html) | Pass | 18 / 18 | C F S |  |  |
+| [`metadata/generated/element-img-environment-change.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-img-environment-change.sub.html) | Pass | 18 / 18 | CFS |  |  |
 | [`metadata/generated/element-img.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-img.https.sub.html) | Fail | 44 / 45 | none | TEST BUG | the HTTPS downgrade-upgrade subtests redirect the request through an `http:` URL, which is mixed content in an `https:` document: they fail in every browser |
-| [`metadata/generated/element-img.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-img.sub.html) | Pass | 36 / 36 | C F S |  |  |
+| [`metadata/generated/element-img.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-img.sub.html) | Pass | 36 / 36 | CFS |  |  |
 | [`metadata/generated/element-input-image.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-input-image.https.sub.html) | Fail | 19 / 20 | none | TEST BUG | the HTTPS downgrade-upgrade subtests redirect the request through an `http:` URL, which is mixed content in an `https:` document: they fail in every browser |
-| [`metadata/generated/element-input-image.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-input-image.sub.html) | Pass | 18 / 18 | C F S |  |  |
+| [`metadata/generated/element-input-image.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-input-image.sub.html) | Pass | 18 / 18 | CFS |  |  |
 | [`metadata/generated/element-link-icon.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-link-icon.https.sub.html) | Fail | 21 / 22 | none | TEST BUG | `sec-fetch-dest no attributes` expects `Sec-Fetch-Dest: empty`: the destination of the request of an icon is `image` (https://html.spec.whatwg.org/multipage/links.html#rel-icon, the linked resource fetch setup steps; Firefox sends `image` too) |
-| [`metadata/generated/element-link-icon.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-link-icon.sub.html) | Pass | 18 / 18 | C F |  |  |
+| [`metadata/generated/element-link-icon.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-link-icon.sub.html) | Pass | 18 / 18 | CF |  |  |
 | [`metadata/generated/element-link-prefetch.https.optional.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-link-prefetch.https.optional.sub.html) | Fail | 22 / 34 | S | TEST BUG | the optional test expects the `Sec-Fetch-Dest` of a prefetch to be the destination of its `as` attribute (Chromium): the specification makes the destination of a prefetch the empty string |
-| [`metadata/generated/element-link-prefetch.optional.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-link-prefetch.optional.sub.html) | Pass | 18 / 18 | C F S |  |  |
-| [`metadata/generated/element-meta-refresh.https.optional.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-meta-refresh.https.optional.sub.html) | Pass | 20 / 20 | C F |  |  |
-| [`metadata/generated/element-meta-refresh.optional.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-meta-refresh.optional.sub.html) | Pass | 18 / 18 | C F |  |  |
+| [`metadata/generated/element-link-prefetch.optional.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-link-prefetch.optional.sub.html) | Pass | 18 / 18 | CFS |  |  |
+| [`metadata/generated/element-meta-refresh.https.optional.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-meta-refresh.https.optional.sub.html) | Pass | 20 / 20 | CF |  |  |
+| [`metadata/generated/element-meta-refresh.optional.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-meta-refresh.optional.sub.html) | Pass | 18 / 18 | CF |  |  |
 | [`metadata/generated/element-picture.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-picture.https.sub.html) | Pass | 66 / 66 | F |  |  |
-| [`metadata/generated/element-picture.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-picture.sub.html) | Pass | 54 / 54 | C F S |  |  |
+| [`metadata/generated/element-picture.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-picture.sub.html) | Pass | 54 / 54 | CFS |  |  |
 | [`metadata/generated/element-script.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-script.https.sub.html) | Pass | 37 / 37 | F |  |  |
-| [`metadata/generated/element-script.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-script.sub.html) | Pass | 36 / 36 | C F |  |  |
+| [`metadata/generated/element-script.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-script.sub.html) | Pass | 36 / 36 | CF |  |  |
 | [`metadata/generated/element-video-poster.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-video-poster.https.sub.html) | Timeout | 14 / 20 | none | TEST BUG | the HTTPS downgrade-upgrade subtest redirects the request of the poster through an `http:` URL, which is mixed content in an `https:` document: the poster is not loaded, the test polls until the `clientWidth` of the video is the width of the poster (123) and the harness times out, so the subtests after it do not run (the other subtests pass: the video takes the size of its poster) |
-| [`metadata/generated/element-video-poster.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-video-poster.sub.html) | Pass | 18 / 18 | C F S |  |  |
+| [`metadata/generated/element-video-poster.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-video-poster.sub.html) | Pass | 18 / 18 | CFS |  |  |
 | [`metadata/generated/element-video.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-video.https.sub.html) | Fail | 22 / 23 | none | TEST BUG | the HTTPS downgrade-upgrade subtests redirect the request through an `http:` URL, which is mixed content in an `https:` document: they fail in every browser |
-| [`metadata/generated/element-video.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-video.sub.html) | Pass | 18 / 18 | C F |  |  |
+| [`metadata/generated/element-video.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-video.sub.html) | Pass | 18 / 18 | CF |  |  |
 | [`metadata/generated/fetch-via-serviceworker.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/fetch-via-serviceworker.https.sub.html) | Pass | 44 / 44 | none |  |  |
 | [`metadata/generated/fetch.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/fetch.https.sub.html) | Pass | 22 / 22 | F |  |  |
-| [`metadata/generated/fetch.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/fetch.sub.html) | Pass | 18 / 18 | C F |  |  |
-| [`metadata/generated/form-submission.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/form-submission.https.sub.html) | Pass | 42 / 42 | C F |  |  |
-| [`metadata/generated/form-submission.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/form-submission.sub.html) | Pass | 36 / 36 | C F |  |  |
+| [`metadata/generated/fetch.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/fetch.sub.html) | Pass | 18 / 18 | CF |  |  |
+| [`metadata/generated/form-submission.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/form-submission.https.sub.html) | Pass | 42 / 42 | CF |  |  |
+| [`metadata/generated/form-submission.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/form-submission.sub.html) | Pass | 36 / 36 | CF |  |  |
 | [`metadata/generated/header-link.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/header-link.https.sub.html) | Pass | 37 / 37 | none |  |  |
 | [`metadata/generated/header-link.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/header-link.sub.html) | Pass | 36 / 36 | none |  |  |
-| [`metadata/generated/header-refresh.https.optional.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/header-refresh.https.optional.sub.html) | Pass | 20 / 20 | C F |  |  |
-| [`metadata/generated/header-refresh.optional.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/header-refresh.optional.sub.html) | Pass | 18 / 18 | C F S |  |  |
-| [`metadata/generated/script-json-module-import-static.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-json-module-import-static.https.sub.html) | Pass | 17 / 17 | C F |  |  |
-| [`metadata/generated/script-json-module-import-static.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-json-module-import-static.sub.html) | Pass | 18 / 18 | C F |  |  |
-| [`metadata/generated/script-module-import-dynamic.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-module-import-dynamic.https.sub.html) | Pass | 19 / 19 | C F |  |  |
-| [`metadata/generated/script-module-import-dynamic.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-module-import-dynamic.sub.html) | Pass | 18 / 18 | C F |  |  |
-| [`metadata/generated/script-module-import-static.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-module-import-static.https.sub.html) | Pass | 19 / 19 | C F |  |  |
-| [`metadata/generated/script-module-import-static.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-module-import-static.sub.html) | Pass | 18 / 18 | C F |  |  |
-| [`metadata/generated/script-text-module-import-static.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-text-module-import-static.https.sub.html) | Pass | 17 / 17 | C F |  |  |
-| [`metadata/generated/script-text-module-import-static.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-text-module-import-static.sub.html) | Pass | 18 / 18 | C F |  |  |
-| [`metadata/generated/serviceworker.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/serviceworker.https.sub.html) | Pass | 10 / 10 | C F S |  |  |
+| [`metadata/generated/header-refresh.https.optional.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/header-refresh.https.optional.sub.html) | Pass | 20 / 20 | CF |  |  |
+| [`metadata/generated/header-refresh.optional.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/header-refresh.optional.sub.html) | Pass | 18 / 18 | CFS |  |  |
+| [`metadata/generated/script-json-module-import-static.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-json-module-import-static.https.sub.html) | Pass | 17 / 17 | CF |  |  |
+| [`metadata/generated/script-json-module-import-static.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-json-module-import-static.sub.html) | Pass | 18 / 18 | CF |  |  |
+| [`metadata/generated/script-module-import-dynamic.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-module-import-dynamic.https.sub.html) | Pass | 19 / 19 | CF |  |  |
+| [`metadata/generated/script-module-import-dynamic.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-module-import-dynamic.sub.html) | Pass | 18 / 18 | CF |  |  |
+| [`metadata/generated/script-module-import-static.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-module-import-static.https.sub.html) | Pass | 19 / 19 | CF |  |  |
+| [`metadata/generated/script-module-import-static.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-module-import-static.sub.html) | Pass | 18 / 18 | CF |  |  |
+| [`metadata/generated/script-text-module-import-static.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-text-module-import-static.https.sub.html) | Pass | 17 / 17 | CF |  |  |
+| [`metadata/generated/script-text-module-import-static.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/script-text-module-import-static.sub.html) | Pass | 18 / 18 | CF |  |  |
+| [`metadata/generated/serviceworker.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/serviceworker.https.sub.html) | Pass | 10 / 10 | CFS |  |  |
 | [`metadata/generated/svg-image.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/svg-image.https.sub.html) | Fail | 21 / 23 | none | TEST BUG | the HTTPS downgrade-upgrade subtests redirect the request through an `http:` URL, which is mixed content in an `https:` document: they fail in every browser; the test expects `Sec-Fetch-Dest: empty` for the SVG `<image>` request only because SVG 2 does not set the destination of its fetch (https://svgwg.org/svg2-draft/linking.html#processingURL-fetch, w3c/svgwg#782); the generator config of the test (fetch/metadata/tools/fetch-metadata.conf.yml) notes that Chromium and Firefox use `image`, which the content security policies (img-src) and the `Accept` header of an image request need |
-| [`metadata/generated/svg-image.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/svg-image.sub.html) | Pass | 18 / 18 | C F S |  |  |
-| [`metadata/generated/window-history.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/window-history.https.sub.html) | Pass | 16 / 16 | C F |  |  |
-| [`metadata/generated/window-history.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/window-history.sub.html) | Pass | 30 / 30 | C F |  |  |
+| [`metadata/generated/svg-image.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/svg-image.sub.html) | Pass | 18 / 18 | CFS |  |  |
+| [`metadata/generated/window-history.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/window-history.https.sub.html) | Pass | 16 / 16 | CF |  |  |
+| [`metadata/generated/window-history.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/window-history.sub.html) | Pass | 30 / 30 | CF |  |  |
 | [`metadata/generated/window-location.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/window-location.https.sub.html) | Fail | 80 / 84 | F | TEST BUG | the `with user activation` subtests now bless the popup (`test_driver.bless(..., win)`, changed with the `element-a`/`element-area` templates), but the navigation is started by the script of the test window (`win.location = url`): the source document of the Location-object navigate is the incumbent document (https://html.spec.whatwg.org/multipage/nav-history-apis.html#location-object-navigate), which has no transient activation, so the request has no `Sec-Fetch-User` header (it passed when the test window was blessed) |
-| [`metadata/generated/window-location.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/window-location.sub.html) | Pass | 72 / 72 | C F |  |  |
-| [`metadata/generated/worker-dedicated-constructor.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/worker-dedicated-constructor.https.sub.html) | Pass | 6 / 6 | C F S |  |  |
-| [`metadata/generated/worker-dedicated-constructor.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/worker-dedicated-constructor.sub.html) | Pass | 5 / 5 | C F S |  |  |
+| [`metadata/generated/window-location.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/window-location.sub.html) | Pass | 72 / 72 | CF |  |  |
+| [`metadata/generated/worker-dedicated-constructor.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/worker-dedicated-constructor.https.sub.html) | Pass | 6 / 6 | CFS |  |  |
+| [`metadata/generated/worker-dedicated-constructor.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/worker-dedicated-constructor.sub.html) | Pass | 5 / 5 | CFS |  |  |
 | [`metadata/generated/worker-dedicated-importscripts.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/worker-dedicated-importscripts.https.sub.html) | Pass | 19 / 19 | none |  |  |
-| [`metadata/generated/worker-dedicated-importscripts.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/worker-dedicated-importscripts.sub.html) | Pass | 18 / 18 | C F S |  |  |
-| [`metadata/navigation.https.sub.html`](https://wpt.fyi/results/fetch/metadata/navigation.https.sub.html) | Pass | 5 / 5 | C F S |  |  |
-| [`metadata/object.https.sub.html`](https://wpt.fyi/results/fetch/metadata/object.https.sub.html) | Pass | 15 / 15 | C F |  |  |
+| [`metadata/generated/worker-dedicated-importscripts.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/worker-dedicated-importscripts.sub.html) | Pass | 18 / 18 | CFS |  |  |
+| [`metadata/navigation.https.sub.html`](https://wpt.fyi/results/fetch/metadata/navigation.https.sub.html) | Pass | 5 / 5 | CFS |  |  |
+| [`metadata/object.https.sub.html`](https://wpt.fyi/results/fetch/metadata/object.https.sub.html) | Pass | 15 / 15 | CF |  |  |
 | [`metadata/paint-worklet.https.html`](https://wpt.fyi/results/fetch/metadata/paint-worklet.https.html) | Pass | 5 / 5 | C |  |  |
-| [`metadata/preload.https.sub.html`](https://wpt.fyi/results/fetch/metadata/preload.https.sub.html) | Pass | 91 / 91 | C S |  |  |
-| [`metadata/redirect/multiple-redirect-https-downgrade-upgrade.sub.html`](https://wpt.fyi/results/fetch/metadata/redirect/multiple-redirect-https-downgrade-upgrade.sub.html) | Pass | 26 / 26 | C F |  |  |
-| [`metadata/redirect/redirect-http-upgrade.sub.html`](https://wpt.fyi/results/fetch/metadata/redirect/redirect-http-upgrade.sub.html) | Pass | 26 / 26 | C F |  |  |
-| [`metadata/redirect/redirect-https-downgrade.sub.html`](https://wpt.fyi/results/fetch/metadata/redirect/redirect-https-downgrade.sub.html) | Pass | 26 / 26 | C F |  |  |
-| [`metadata/report.https.sub.html`](https://wpt.fyi/results/fetch/metadata/report.https.sub.html) | Pass | 15 / 15 | C F |  |  |
-| [`metadata/serviceworker-accessors.https.sub.html`](https://wpt.fyi/results/fetch/metadata/serviceworker-accessors.https.sub.html) | Pass | 5 / 5 | C F S |  |  |
-| [`metadata/sharedworker.https.sub.html`](https://wpt.fyi/results/fetch/metadata/sharedworker.https.sub.html) | Pass | 5 / 5 | C F S |  |  |
-| [`metadata/style.https.sub.html`](https://wpt.fyi/results/fetch/metadata/style.https.sub.html) | Pass | 20 / 20 | C F S |  |  |
-| [`metadata/text.https.html`](https://wpt.fyi/results/fetch/metadata/text.https.html) | Pass | 5 / 5 | C F S |  |  |
-| [`metadata/track.https.sub.html`](https://wpt.fyi/results/fetch/metadata/track.https.sub.html) | Pass | 20 / 20 | C F |  |  |
-| [`metadata/trailing-dot.https.sub.any.js`](https://wpt.fyi/results/fetch/metadata/trailing-dot.https.sub.any.js) | Pass | 45 / 45 | C F S |  |  |
-| [`metadata/unload.https.sub.html`](https://wpt.fyi/results/fetch/metadata/unload.https.sub.html) | Pass | 5 / 5 | F S |  |  |
-| [`metadata/window-open.https.sub.html`](https://wpt.fyi/results/fetch/metadata/window-open.https.sub.html) | Pass | 45 / 45 | C F |  |  |
-| [`metadata/worker.https.sub.html`](https://wpt.fyi/results/fetch/metadata/worker.https.sub.html) | Pass | 5 / 5 | C F S |  |  |
-| [`nosniff/image.html`](https://wpt.fyi/results/fetch/nosniff/image.html) | Pass | 11 / 11 | C F S |  |  |
-| [`nosniff/importscripts.html`](https://wpt.fyi/results/fetch/nosniff/importscripts.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nosniff/parsing-nosniff.window.js`](https://wpt.fyi/results/fetch/nosniff/parsing-nosniff.window.js) | Pass | 16 / 16 | C F S |  |  |
-| [`nosniff/script.html`](https://wpt.fyi/results/fetch/nosniff/script.html) | Pass | 10 / 10 | C F S |  |  |
-| [`nosniff/stylesheet.html`](https://wpt.fyi/results/fetch/nosniff/stylesheet.html) | Pass | 18 / 18 | C F S |  |  |
-| [`nosniff/worker.html`](https://wpt.fyi/results/fetch/nosniff/worker.html) | Pass | 9 / 9 | C F S |  |  |
-| [`origin/assorted.window.js`](https://wpt.fyi/results/fetch/origin/assorted.window.js) | Pass | 43 / 43 | F S |  |  |
-| [`range/blob.any.js`](https://wpt.fyi/results/fetch/range/blob.any.js) | Pass | 70 / 70 | C F S |  |  |
-| [`range/cache-revalidate-construct-range-response.html`](https://wpt.fyi/results/fetch/range/cache-revalidate-construct-range-response.html) | Pass | 1 / 1 | C F S |  |  |
-| [`range/data.any.js`](https://wpt.fyi/results/fetch/range/data.any.js) | Pass | 4 / 4 | C F S |  |  |
-| [`range/general.any.js`](https://wpt.fyi/results/fetch/range/general.any.js) | Pass | 21 / 21 | C F S |  |  |
-| [`range/general.window.js`](https://wpt.fyi/results/fetch/range/general.window.js) | Pass | 2 / 2 | C F S |  |  |
-| [`range/non-matching-range-response.html`](https://wpt.fyi/results/fetch/range/non-matching-range-response.html) | Pass | 3 / 3 | C F S |  |  |
-| [`range/sw-416.https.window.js`](https://wpt.fyi/results/fetch/range/sw-416.https.window.js) | Pass | 2 / 2 | C S |  |  |
-| [`range/sw-intercept-range.https.window.js`](https://wpt.fyi/results/fetch/range/sw-intercept-range.https.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`metadata/preload.https.sub.html`](https://wpt.fyi/results/fetch/metadata/preload.https.sub.html) | Pass | 91 / 91 | CS |  |  |
+| [`metadata/redirect/multiple-redirect-https-downgrade-upgrade.sub.html`](https://wpt.fyi/results/fetch/metadata/redirect/multiple-redirect-https-downgrade-upgrade.sub.html) | Pass | 26 / 26 | CF |  |  |
+| [`metadata/redirect/redirect-http-upgrade.sub.html`](https://wpt.fyi/results/fetch/metadata/redirect/redirect-http-upgrade.sub.html) | Pass | 26 / 26 | CF |  |  |
+| [`metadata/redirect/redirect-https-downgrade.sub.html`](https://wpt.fyi/results/fetch/metadata/redirect/redirect-https-downgrade.sub.html) | Pass | 26 / 26 | CF |  |  |
+| [`metadata/report.https.sub.html`](https://wpt.fyi/results/fetch/metadata/report.https.sub.html) | Pass | 15 / 15 | CF |  |  |
+| [`metadata/serviceworker-accessors.https.sub.html`](https://wpt.fyi/results/fetch/metadata/serviceworker-accessors.https.sub.html) | Pass | 5 / 5 | CFS |  |  |
+| [`metadata/sharedworker.https.sub.html`](https://wpt.fyi/results/fetch/metadata/sharedworker.https.sub.html) | Pass | 5 / 5 | CFS |  |  |
+| [`metadata/style.https.sub.html`](https://wpt.fyi/results/fetch/metadata/style.https.sub.html) | Pass | 20 / 20 | CFS |  |  |
+| [`metadata/text.https.html`](https://wpt.fyi/results/fetch/metadata/text.https.html) | Pass | 5 / 5 | CFS |  |  |
+| [`metadata/track.https.sub.html`](https://wpt.fyi/results/fetch/metadata/track.https.sub.html) | Pass | 20 / 20 | CF |  |  |
+| [`metadata/trailing-dot.https.sub.any.js`](https://wpt.fyi/results/fetch/metadata/trailing-dot.https.sub.any.js) | Pass | 45 / 45 | CFS |  |  |
+| [`metadata/unload.https.sub.html`](https://wpt.fyi/results/fetch/metadata/unload.https.sub.html) | Pass | 5 / 5 | FS |  |  |
+| [`metadata/window-open.https.sub.html`](https://wpt.fyi/results/fetch/metadata/window-open.https.sub.html) | Pass | 45 / 45 | CF |  |  |
+| [`metadata/worker.https.sub.html`](https://wpt.fyi/results/fetch/metadata/worker.https.sub.html) | Pass | 5 / 5 | CFS |  |  |
+| [`nosniff/image.html`](https://wpt.fyi/results/fetch/nosniff/image.html) | Pass | 11 / 11 | CFS |  |  |
+| [`nosniff/importscripts.html`](https://wpt.fyi/results/fetch/nosniff/importscripts.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nosniff/parsing-nosniff.window.js`](https://wpt.fyi/results/fetch/nosniff/parsing-nosniff.window.js) | Pass | 16 / 16 | CFS |  |  |
+| [`nosniff/script.html`](https://wpt.fyi/results/fetch/nosniff/script.html) | Pass | 10 / 10 | CFS |  |  |
+| [`nosniff/stylesheet.html`](https://wpt.fyi/results/fetch/nosniff/stylesheet.html) | Pass | 18 / 18 | CFS |  |  |
+| [`nosniff/worker.html`](https://wpt.fyi/results/fetch/nosniff/worker.html) | Pass | 9 / 9 | CFS |  |  |
+| [`origin/assorted.window.js`](https://wpt.fyi/results/fetch/origin/assorted.window.js) | Pass | 43 / 43 | FS |  |  |
+| [`range/blob.any.js`](https://wpt.fyi/results/fetch/range/blob.any.js) | Pass | 70 / 70 | CFS |  |  |
+| [`range/cache-revalidate-construct-range-response.html`](https://wpt.fyi/results/fetch/range/cache-revalidate-construct-range-response.html) | Pass | 1 / 1 | CFS |  |  |
+| [`range/data.any.js`](https://wpt.fyi/results/fetch/range/data.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`range/general.any.js`](https://wpt.fyi/results/fetch/range/general.any.js) | Pass | 21 / 21 | CFS |  |  |
+| [`range/general.window.js`](https://wpt.fyi/results/fetch/range/general.window.js) | Pass | 2 / 2 | CFS |  |  |
+| [`range/non-matching-range-response.html`](https://wpt.fyi/results/fetch/range/non-matching-range-response.html) | Pass | 3 / 3 | CFS |  |  |
+| [`range/sw-416.https.window.js`](https://wpt.fyi/results/fetch/range/sw-416.https.window.js) | Pass | 2 / 2 | CS |  |  |
+| [`range/sw-intercept-range.https.window.js`](https://wpt.fyi/results/fetch/range/sw-intercept-range.https.window.js) | Pass | 2 / 2 | CFS |  |  |
 | [`range/sw-opaque.https.window.js`](https://wpt.fyi/results/fetch/range/sw-opaque.https.window.js) | Pass | 1 / 1 | C |  |  |
-| [`range/sw.https.window.js`](https://wpt.fyi/results/fetch/range/sw.https.window.js) | Pass | 10 / 10 | C S |  |  |
-| [`redirect-navigate/302-found-post.html`](https://wpt.fyi/results/fetch/redirect-navigate/302-found-post.html) | Pass | 1 / 1 | C F S |  |  |
-| [`redirect-navigate/preserve-fragment.html`](https://wpt.fyi/results/fetch/redirect-navigate/preserve-fragment.html) | Pass | 120 / 120 | C F S |  |  |
-| [`redirects/data.window.js`](https://wpt.fyi/results/fetch/redirects/data.window.js) | Pass | 3 / 3 | C F S |  |  |
+| [`range/sw.https.window.js`](https://wpt.fyi/results/fetch/range/sw.https.window.js) | Pass | 10 / 10 | CS |  |  |
+| [`redirect-navigate/302-found-post.html`](https://wpt.fyi/results/fetch/redirect-navigate/302-found-post.html) | Pass | 1 / 1 | CFS |  |  |
+| [`redirect-navigate/preserve-fragment.html`](https://wpt.fyi/results/fetch/redirect-navigate/preserve-fragment.html) | Pass | 120 / 120 | CFS |  |  |
+| [`redirects/data.window.js`](https://wpt.fyi/results/fetch/redirects/data.window.js) | Pass | 3 / 3 | CFS |  |  |
 | [`redirects/subresource-fragments.html`](https://wpt.fyi/results/fetch/redirects/subresource-fragments.html) | Pass | 4 / 4 | F |  |  |
-| [`security/1xx-response.any.js`](https://wpt.fyi/results/fetch/security/1xx-response.any.js) | Pass | 8 / 8 | F S |  |  |
-| [`security/canvas-tainted-serviceworker-passthrough-redirect.https.html`](https://wpt.fyi/results/fetch/security/canvas-tainted-serviceworker-passthrough-redirect.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`security/dangling-markup/dangling-markup-mitigation-allowed-apis.https.html`](https://wpt.fyi/results/fetch/security/dangling-markup/dangling-markup-mitigation-allowed-apis.https.html) | Pass | 10 / 10 | F S |  |  |
+| [`security/1xx-response.any.js`](https://wpt.fyi/results/fetch/security/1xx-response.any.js) | Pass | 8 / 8 | FS |  |  |
+| [`security/canvas-tainted-serviceworker-passthrough-redirect.https.html`](https://wpt.fyi/results/fetch/security/canvas-tainted-serviceworker-passthrough-redirect.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`security/dangling-markup/dangling-markup-mitigation-allowed-apis.https.html`](https://wpt.fyi/results/fetch/security/dangling-markup/dangling-markup-mitigation-allowed-apis.https.html) | Pass | 10 / 10 | FS |  |  |
 | [`security/dangling-markup/media.html`](https://wpt.fyi/results/fetch/security/dangling-markup/media.html) | Pass | 4 / 4 | C |  |  |
 | [`security/dangling-markup/option.html`](https://wpt.fyi/results/fetch/security/dangling-markup/option.html) | Fail | 0 / 6 | C | TEST BUG | the test waits for an `error` event at the form after the click on the submit button, which no specification defines: the form fires `submit` (the URL of the form is not dangling markup, the text of the dangling element is the data of the form) |
 | [`security/dangling-markup/textarea.html`](https://wpt.fyi/results/fetch/security/dangling-markup/textarea.html) | Fail | 0 / 3 | C | TEST BUG | the test waits for an `error` event at the form after the click on the submit button, which no specification defines: the form fires `submit` (the URL of the form is not dangling markup, the text of the dangling element is the data of the form) |
-| [`security/redirect-to-url-with-credentials.https.html`](https://wpt.fyi/results/fetch/security/redirect-to-url-with-credentials.https.html) | Pass | 7 / 7 | F S |  |  |
-| [`security/stylesheet-cssrules-serviceworker-passthrough-redirect.https.html`](https://wpt.fyi/results/fetch/security/stylesheet-cssrules-serviceworker-passthrough-redirect.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`stale-while-revalidate/fetch-sw.https.html`](https://wpt.fyi/results/fetch/stale-while-revalidate/fetch-sw.https.html) | Disabled | – | C F S | TEST BUG | the test expects the message that the service worker posts for the second fetch to arrive before the response of a later fetch, which nothing orders: the worker posts it after an awaited `clients.matchAll()` in a `waitUntil()` that runs concurrently with `respondWith(fetch(...))`, and `clients.matchAll()` queues a task on the event loop of each window client to read its window data (https://w3c.github.io/ServiceWorker/#clients-matchall), while the stale response of the second fetch and the revalidation can complete first. When the first revalidation check already sees the 2 requests, the page checks the count before the message: `assert_equals(service_worker_count, 2)` fails with 1 (it passes locally, and failed on the loaded Linux arm64 CI runners) |
-| [`stale-while-revalidate/fetch.any.js`](https://wpt.fyi/results/fetch/stale-while-revalidate/fetch.any.js) | Pass | 3 / 3 | C F S |  |  |
-| [`stale-while-revalidate/revalidate-not-blocked-by-csp.html`](https://wpt.fyi/results/fetch/stale-while-revalidate/revalidate-not-blocked-by-csp.html) | Pass | 1 / 1 | C F S |  |  |
+| [`security/redirect-to-url-with-credentials.https.html`](https://wpt.fyi/results/fetch/security/redirect-to-url-with-credentials.https.html) | Pass | 7 / 7 | FS |  |  |
+| [`security/stylesheet-cssrules-serviceworker-passthrough-redirect.https.html`](https://wpt.fyi/results/fetch/security/stylesheet-cssrules-serviceworker-passthrough-redirect.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stale-while-revalidate/fetch-sw.https.html`](https://wpt.fyi/results/fetch/stale-while-revalidate/fetch-sw.https.html) | Disabled | – | CFS | TEST BUG | the test expects the message that the service worker posts for the second fetch to arrive before the response of a later fetch, which nothing orders: the worker posts it after an awaited `clients.matchAll()` in a `waitUntil()` that runs concurrently with `respondWith(fetch(...))`, and `clients.matchAll()` queues a task on the event loop of each window client to read its window data (https://w3c.github.io/ServiceWorker/#clients-matchall), while the stale response of the second fetch and the revalidation can complete first. When the first revalidation check already sees the 2 requests, the page checks the count before the message: `assert_equals(service_worker_count, 2)` fails with 1 (it passes locally, and failed on the loaded Linux arm64 CI runners) |
+| [`stale-while-revalidate/fetch.any.js`](https://wpt.fyi/results/fetch/stale-while-revalidate/fetch.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`stale-while-revalidate/revalidate-not-blocked-by-csp.html`](https://wpt.fyi/results/fetch/stale-while-revalidate/revalidate-not-blocked-by-csp.html) | Pass | 1 / 1 | CFS |  |  |
 | [`stale-while-revalidate/stale-css.html`](https://wpt.fyi/results/fetch/stale-while-revalidate/stale-css.html) | Pass | 1 / 1 | S |  |  |
 | [`stale-while-revalidate/stale-image.html`](https://wpt.fyi/results/fetch/stale-while-revalidate/stale-image.html) | Pass | 1 / 1 | S |  |  |
-| [`stale-while-revalidate/stale-script.html`](https://wpt.fyi/results/fetch/stale-while-revalidate/stale-script.html) | Pass | 1 / 1 | F S |  |  |
+| [`stale-while-revalidate/stale-script.html`](https://wpt.fyi/results/fetch/stale-while-revalidate/stale-script.html) | Pass | 1 / 1 | FS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`api/headers/header-forbidden-compression-dictionary.tentative.any.js`](https://wpt.fyi/results/fetch/api/headers/header-forbidden-compression-dictionary.tentative.any.js) | Pass | 18 / 18 | none |  |  |
-| [`api/redirect/redirect-location-escape.tentative.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-location-escape.tentative.any.js) | Pass | 15 / 15 | C F S |  |  |
+| [`api/redirect/redirect-location-escape.tentative.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-location-escape.tentative.any.js) | Pass | 15 / 15 | CFS |  |  |
 | [`compression-dictionary/compressed-large-resources-001.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/compressed-large-resources-001.tentative.https.html) | Pass | 6 / 6 | C |  |  |
 | [`compression-dictionary/compressed-large-resources-002.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/compressed-large-resources-002.tentative.https.html) | Pass | 6 / 6 | C |  |  |
 | [`compression-dictionary/compressed-large-resources-dictionary-hashes.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/compressed-large-resources-dictionary-hashes.tentative.https.html) | Pass | 4 / 4 | C |  |  |
@@ -457,66 +457,66 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`compression-dictionary/dictionary-fetch-no-cors.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-no-cors.tentative.https.html) | Pass | 4 / 4 | C |  |  |
 | [`compression-dictionary/dictionary-fetch-timing-001.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-timing-001.tentative.https.html) | Pass | 1 / 1 | C |  |  |
 | [`compression-dictionary/dictionary-fetch-timing-002.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-timing-002.tentative.https.html) | Pass | 1 / 1 | C |  |  |
-| [`compression-dictionary/dictionary-fetch-with-imagesrcset.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-imagesrcset.tentative.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`compression-dictionary/dictionary-fetch-with-imagesrcset.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-imagesrcset.tentative.https.html) | Pass | 1 / 1 | CF |  |  |
 | [`compression-dictionary/dictionary-fetch-with-link-connect-src-nonce.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-connect-src-nonce.tentative.https.html) | Pass | 1 / 1 | C |  |  |
 | [`compression-dictionary/dictionary-fetch-with-link-connect-src.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-connect-src.tentative.https.html) | Pass | 1 / 1 | C |  |  |
 | [`compression-dictionary/dictionary-fetch-with-link-element-baseURL.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-element-baseURL.tentative.https.html) | Pass | 1 / 1 | C |  |  |
-| [`compression-dictionary/dictionary-fetch-with-link-element-crossorigin.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-element-crossorigin.tentative.https.html) | Pass | 4 / 4 | C F |  |  |
-| [`compression-dictionary/dictionary-fetch-with-link-element-events.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-element-events.tentative.https.html) | Pass | 2 / 2 | C F |  |  |
+| [`compression-dictionary/dictionary-fetch-with-link-element-crossorigin.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-element-crossorigin.tentative.https.html) | Pass | 4 / 4 | CF |  |  |
+| [`compression-dictionary/dictionary-fetch-with-link-element-events.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-element-events.tentative.https.html) | Pass | 2 / 2 | CF |  |  |
 | [`compression-dictionary/dictionary-fetch-with-link-element-in-body.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-element-in-body.tentative.https.html) | Pass | 2 / 2 | C |  |  |
-| [`compression-dictionary/dictionary-fetch-with-link-element-invalid-url.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-element-invalid-url.tentative.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`compression-dictionary/dictionary-fetch-with-link-element-invalid-url.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-element-invalid-url.tentative.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`compression-dictionary/dictionary-fetch-with-link-element.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-element.tentative.https.html) | Pass | 3 / 3 | C |  |  |
-| [`compression-dictionary/dictionary-fetch-with-link-header-in-subresources.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-header-in-subresources.tentative.https.html) | Pass | 4 / 4 | C F S |  |  |
+| [`compression-dictionary/dictionary-fetch-with-link-header-in-subresources.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-header-in-subresources.tentative.https.html) | Pass | 4 / 4 | CFS |  |  |
 | [`compression-dictionary/dictionary-fetch-with-link-header.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-header.tentative.https.html) | Pass | 1 / 1 | C |  |  |
-| [`compression-dictionary/dictionary-fetch-with-link-integrity.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-integrity.tentative.https.html) | Pass | 2 / 2 | C F |  |  |
-| [`compression-dictionary/dictionary-fetch-with-link-referrer-and-referrerpolicy.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-referrer-and-referrerpolicy.tentative.https.html) | Pass | 12 / 12 | C F |  |  |
-| [`compression-dictionary/dictionary-fetch-with-type-attribute.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-type-attribute.tentative.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`compression-dictionary/dictionary-insecure-context.tentative.http.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-insecure-context.tentative.http.html) | Pass | 1 / 1 | C F S |  |  |
+| [`compression-dictionary/dictionary-fetch-with-link-integrity.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-integrity.tentative.https.html) | Pass | 2 / 2 | CF |  |  |
+| [`compression-dictionary/dictionary-fetch-with-link-referrer-and-referrerpolicy.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-link-referrer-and-referrerpolicy.tentative.https.html) | Pass | 12 / 12 | CF |  |  |
+| [`compression-dictionary/dictionary-fetch-with-type-attribute.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-fetch-with-type-attribute.tentative.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`compression-dictionary/dictionary-insecure-context.tentative.http.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-insecure-context.tentative.http.html) | Pass | 1 / 1 | CFS |  |  |
 | [`compression-dictionary/dictionary-match.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-match.tentative.https.html) | Pass | 8 / 8 | C |  |  |
 | [`compression-dictionary/dictionary-registration.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/dictionary-registration.tentative.https.html) | Pass | 22 / 22 | C |  |  |
 | [`compression-dictionary/fetch-destination.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/fetch-destination.tentative.https.html) | Fail | 1 / 2 | C | NOT IMPLEMENTED | the `compression-dictionary` request destination of the `<link rel=compression-dictionary>` requests (https://github.com/whatwg/fetch/pull/1854): the library fetches them with the empty destination |
 | [`content-disposition/multiple-content-disposition.tentative.any.js`](https://wpt.fyi/results/fetch/content-disposition/multiple-content-disposition.tentative.any.js) | Pass | 8 / 8 | none |  |  |
 | [`content-disposition/multiple-content-disposition.tentative.h2.window.js`](https://wpt.fyi/results/fetch/content-disposition/multiple-content-disposition.tentative.h2.window.js) | Pass | 4 / 4 | none |  |  |
-| [`content-encoding/zstd/big-window-zstd-body.tentative.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/zstd/big-window-zstd-body.tentative.https.any.js) | Fail | 0 / 3 | C F | TEST RUNNER | the WPT loader decodes the `zstd` content coding of the served files without limiting the window size, so the body whose window is larger than 8 MiB (https://www.rfc-editor.org/rfc/rfc9659#section-3) is not rejected |
-| [`corb/img-mime-types-coverage.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/img-mime-types-coverage.tentative.sub.html) | Fail | 21 / 36 | C F | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses: the `<img>` of a cross-origin response labeled as HTML, JSON or XML (with `X-Content-Type-Options: nosniff`) loads instead of firing `error` |
+| [`content-encoding/zstd/big-window-zstd-body.tentative.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/zstd/big-window-zstd-body.tentative.https.any.js) | Fail | 0 / 3 | CF | TEST RUNNER | the WPT loader decodes the `zstd` content coding of the served files without limiting the window size, so the body whose window is larger than 8 MiB (https://www.rfc-editor.org/rfc/rfc9659#section-3) is not rejected |
+| [`corb/img-mime-types-coverage.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/img-mime-types-coverage.tentative.sub.html) | Fail | 21 / 36 | CF | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses: the `<img>` of a cross-origin response labeled as HTML, JSON or XML (with `X-Content-Type-Options: nosniff`) loads instead of firing `error` |
 | [`corb/preload-image-png-mislabeled-as-html-nosniff.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/preload-image-png-mislabeled-as-html-nosniff.tentative.sub.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses (`<link rel=preload as=image>` of an `text/html` nosniff response loads) |
 | [`corb/response_block.tentative.https.html`](https://wpt.fyi/results/fetch/corb/response_block.tentative.https.html) | Fail | 1 / 2 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses (a blocked no-cors `fetch()` should be a network error) |
-| [`corb/script-html-correctly-labeled.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/script-html-correctly-labeled.tentative.sub.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses (the cross-origin HTML response is executed as a script and throws a syntax error) |
+| [`corb/script-html-correctly-labeled.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/script-html-correctly-labeled.tentative.sub.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses (the cross-origin HTML response is executed as a script and throws a syntax error) |
 | [`corb/script-resource-with-json-parser-breaker.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/script-resource-with-json-parser-breaker.tentative.sub.html) | Fail | 3 / 27 | C | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses: the cross-origin responses labeled as HTML, XML, JSON or plain text that start with a JSON parser breaker are executed as scripts and throw a syntax error |
 | [`corb/script-resource-with-nonsniffable-types.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/script-resource-with-nonsniffable-types.tentative.sub.html) | Timeout | 0 / 1 | none | TEST BUG | the test calls `async_test()` with `setup({single_test: true})`, which testharness.js rejects (`Tried to create a test with file_is_test`) |
 | [`h1-parsing/h1-parsing.tentative.html`](https://wpt.fyi/results/fetch/h1-parsing/h1-parsing.tentative.html) | Fail | 138 / 204 | none | TEST RUNNER | the `.asis` raw responses are parsed leniently (invalid status lines and headers containing CR/LF/NUL are not network errors, as an HTTP/1.1 client would make them) |
 | [`http-cache/credentials.tentative.any.js`](https://wpt.fyi/results/fetch/http-cache/credentials.tentative.any.js) | Pass | 6 / 6 | F |  |  |
-| [`http-cache/no-vary-search.tentative.any.js`](https://wpt.fyi/results/fetch/http-cache/no-vary-search.tentative.any.js) | Fail | 21 / 39 | C F | NOT IMPLEMENTED | the `No-Vary-Search` header of the responses: the HTTP cache matches the stored responses by their complete URL |
-| [`local-network-access/dedicated-worker.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/dedicated-worker.tentative.https.html) | Fail | 3 / 6 | C F | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
+| [`http-cache/no-vary-search.tentative.any.js`](https://wpt.fyi/results/fetch/http-cache/no-vary-search.tentative.any.js) | Fail | 21 / 39 | CF | NOT IMPLEMENTED | the `No-Vary-Search` header of the responses: the HTTP cache matches the stored responses by their complete URL |
+| [`local-network-access/dedicated-worker.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/dedicated-worker.tentative.https.html) | Fail | 3 / 6 | CF | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
 | [`local-network-access/fetch.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/fetch.tentative.https.html) | Fail | 2 / 4 | C | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
 | [`local-network-access/iframe-opener.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/iframe-opener.tentative.https.html) | Timeout | 0 / 2 | F | TEST BUG | the iframe (`https:`) of an `http:` page is navigated to an `http:` URL by a window whose document is `https:` (`opener.location.href = ...`): Mixed Content checks the client of the navigation request, the settings of the initiator, which prohibit mixed security contexts (https://w3c.github.io/webappsec-mixed-content/#should-block-fetch), so the navigation is blocked; the test expects the check of the embedding document (`http:`), as in Chrome |
-| [`local-network-access/iframe.tentative.https.window.js`](https://wpt.fyi/results/fetch/local-network-access/iframe.tentative.https.window.js) | Fail | 9 / 11 | C F | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
-| [`local-network-access/navigate.tentative.https.window.js`](https://wpt.fyi/results/fetch/local-network-access/navigate.tentative.https.window.js) | Pass | 9 / 9 | C F S |  |  |
-| [`local-network-access/navigate.tentative.window.js`](https://wpt.fyi/results/fetch/local-network-access/navigate.tentative.window.js) | Pass | 9 / 9 | C F S |  |  |
+| [`local-network-access/iframe.tentative.https.window.js`](https://wpt.fyi/results/fetch/local-network-access/iframe.tentative.https.window.js) | Fail | 9 / 11 | CF | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
+| [`local-network-access/navigate.tentative.https.window.js`](https://wpt.fyi/results/fetch/local-network-access/navigate.tentative.https.window.js) | Pass | 9 / 9 | CFS |  |  |
+| [`local-network-access/navigate.tentative.window.js`](https://wpt.fyi/results/fetch/local-network-access/navigate.tentative.window.js) | Pass | 9 / 9 | CFS |  |  |
 | [`local-network-access/service-worker-background-fetch.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/service-worker-background-fetch.tentative.https.html) | Fail | 1 / 2 | none | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content); Background Fetch (`registration.backgroundFetch` is undefined) |
-| [`local-network-access/service-worker.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/service-worker.tentative.https.html) | Fail | 5 / 9 | C F | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
-| [`local-network-access/shared-worker.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/shared-worker.tentative.https.html) | Fail | 3 / 6 | C F | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
-| [`local-network-access/websocket.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/websocket.tentative.https.html) | Fail | 3 / 4 | C F | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
-| [`local-network-access/webtransport.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/webtransport.tentative.https.html) | Fail | 3 / 4 | C F | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
+| [`local-network-access/service-worker.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/service-worker.tentative.https.html) | Fail | 5 / 9 | CF | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
+| [`local-network-access/shared-worker.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/shared-worker.tentative.https.html) | Fail | 3 / 6 | CF | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
+| [`local-network-access/websocket.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/websocket.tentative.https.html) | Fail | 3 / 4 | CF | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
+| [`local-network-access/webtransport.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/webtransport.tentative.https.html) | Fail | 3 / 4 | CF | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
 | [`metadata/embed.https.sub.tentative.html`](https://wpt.fyi/results/fetch/metadata/embed.https.sub.tentative.html) | Pass | 30 / 30 | C |  |  |
-| [`metadata/generated/css-font-face.https.sub.tentative.html`](https://wpt.fyi/results/fetch/metadata/generated/css-font-face.https.sub.tentative.html) | Pass | 19 / 19 | C F |  |  |
-| [`metadata/generated/css-font-face.sub.tentative.html`](https://wpt.fyi/results/fetch/metadata/generated/css-font-face.sub.tentative.html) | Pass | 18 / 18 | C F |  |  |
+| [`metadata/generated/css-font-face.https.sub.tentative.html`](https://wpt.fyi/results/fetch/metadata/generated/css-font-face.https.sub.tentative.html) | Pass | 19 / 19 | CF |  |  |
+| [`metadata/generated/css-font-face.sub.tentative.html`](https://wpt.fyi/results/fetch/metadata/generated/css-font-face.sub.tentative.html) | Pass | 18 / 18 | CF |  |  |
 | [`metadata/generated/css-images.https.sub.tentative.html`](https://wpt.fyi/results/fetch/metadata/generated/css-images.https.sub.tentative.html) | Timeout | 78 / 100 | none | TEST BUG | the HTTPS downgrade-upgrade subtests redirect the request through an `http:` URL, which is mixed content in an `https:` document: they fail in every browser; the `background-image` subtests compare the array of the header values with a string, and their rejection handler `(error) => t.unreached_func()` never ends the test: they time out in every browser |
 | [`metadata/generated/css-images.sub.tentative.html`](https://wpt.fyi/results/fetch/metadata/generated/css-images.sub.tentative.html) | Timeout | 88 / 90 | none | TEST BUG | the `background-image` subtests compare the array of the header values with a string, and their rejection handler `(error) => t.unreached_func()` never ends the test: they time out in every browser |
 | [`metadata/generated/header-link.https.sub.tentative.html`](https://wpt.fyi/results/fetch/metadata/generated/header-link.https.sub.tentative.html) | Pass | 1 / 1 | F |  |  |
-| [`orb/tentative/compressed-image-sniffing.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/compressed-image-sniffing.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`orb/tentative/compressed-image-sniffing.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/compressed-image-sniffing.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`orb/tentative/content-range.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/content-range.sub.any.js) | Fail | 2 / 4 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses (a no-cors range response not starting at 0 is not blocked) |
-| [`orb/tentative/hls.html`](https://wpt.fyi/results/fetch/orb/tentative/hls.html) | Precondition failed | 0 / 0 | F S | NOT IMPLEMENTED | HTTP Live Streaming: the media backend of the tests does not play `application/vnd.apple.mpegurl` (the precondition of the test fails) |
+| [`orb/tentative/hls.html`](https://wpt.fyi/results/fetch/orb/tentative/hls.html) | Precondition failed | 0 / 0 | FS | NOT IMPLEMENTED | HTTP Live Streaming: the media backend of the tests does not play `application/vnd.apple.mpegurl` (the precondition of the test fails) |
 | [`orb/tentative/img-mime-types-coverage.tentative.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/img-mime-types-coverage.tentative.sub.html) | Fail | 18 / 64 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses: the `<img>` of a cross-origin response whose MIME type is not an image, a script, a style sheet or a media type (with `X-Content-Type-Options: nosniff`) loads instead of firing `error` |
 | [`orb/tentative/known-mime-type.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/known-mime-type.sub.any.js) | Error | 36 / 51 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses |
 | [`orb/tentative/nosniff.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/nosniff.sub.any.js) | Fail | 15 / 21 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses |
-| [`orb/tentative/ping.optional.html`](https://wpt.fyi/results/fetch/orb/tentative/ping.optional.html) | Pass | 4 / 4 | C S |  |  |
-| [`orb/tentative/script-js-unlabeled-gzipped.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/script-js-unlabeled-gzipped.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orb/tentative/script-unlabeled.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/script-unlabeled.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orb/tentative/script-utf16-without-bom-hint-charset.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/script-utf16-without-bom-hint-charset.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`orb/tentative/ping.optional.html`](https://wpt.fyi/results/fetch/orb/tentative/ping.optional.html) | Pass | 4 / 4 | CS |  |  |
+| [`orb/tentative/script-js-unlabeled-gzipped.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/script-js-unlabeled-gzipped.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orb/tentative/script-unlabeled.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/script-unlabeled.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orb/tentative/script-utf16-without-bom-hint-charset.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/script-utf16-without-bom-hint-charset.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`orb/tentative/status.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/status.sub.any.js) | Error | 7 / 12 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses |
-| [`orb/tentative/status.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/status.sub.html) | Pass | 1 / 1 | C F |  |  |
-| [`orb/tentative/unknown-mime-type.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/unknown-mime-type.sub.any.js) | Pass | 12 / 12 | C F S |  |  |
+| [`orb/tentative/status.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/status.sub.html) | Pass | 1 / 1 | CF |  |  |
+| [`orb/tentative/unknown-mime-type.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/unknown-mime-type.sub.any.js) | Pass | 12 / 12 | CFS |  |  |
 | [`security/dangling-markup/dangling-markup-mitigation-data-url.tentative.sub.html`](https://wpt.fyi/results/fetch/security/dangling-markup/dangling-markup-mitigation-data-url.tentative.sub.html) | Fail | 8 / 14 | C | TEST BUG | the nested subtests expect the newlines of a `data:` URL to be kept (as in Chromium, whose URL parser does not remove the tabs and newlines of the URLs that start with `data:`), so that the `img` of the `data:` document has a URL with a newline and a `<`; the URL Standard removes them, and the URL of the `img` loads |
 | [`security/dangling-markup/dangling-markup-mitigation.tentative.html`](https://wpt.fyi/results/fetch/security/dangling-markup/dangling-markup-mitigation.tentative.html) | Fail | 25 / 31 | C | TEST BUG | 6 of 31 subtests expect `fetch()` of a URL with a newline and a `<` to be blocked (as in Chromium), but `dangling-markup-mitigation-allowed-apis.https.html` expects it to be allowed, as in Firefox and Safari: the mitigation only applies to the URLs that come from markup |
 | [`security/dangling-markup/dangling-markup-mitigation.tentative.https.html`](https://wpt.fyi/results/fetch/security/dangling-markup/dangling-markup-mitigation.tentative.https.html) | Pass | 1 / 1 | C |  |  |
@@ -526,23 +526,23 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`corb/img-html-correctly-labeled.sub.html`](https://wpt.fyi/results/fetch/corb/img-html-correctly-labeled.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`corb/img-png-mislabeled-as-html-nosniff.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/img-png-mislabeled-as-html-nosniff.tentative.sub.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | opaque response blocking (ORB) of no-cors responses: the cross-origin PNG served as `text/html` with `X-Content-Type-Options: nosniff` is rendered by the `img`; Safari fails too |
-| [`corb/img-png-mislabeled-as-html.sub.html`](https://wpt.fyi/results/fetch/corb/img-png-mislabeled-as-html.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`corb/img-svg-doctype-html-mimetype-empty.sub.html`](https://wpt.fyi/results/fetch/corb/img-svg-doctype-html-mimetype-empty.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`corb/img-svg-doctype-html-mimetype-svg.sub.html`](https://wpt.fyi/results/fetch/corb/img-svg-doctype-html-mimetype-svg.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`corb/img-svg-labeled-as-dash.sub.html`](https://wpt.fyi/results/fetch/corb/img-svg-labeled-as-dash.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`corb/img-svg-labeled-as-svg-xml.sub.html`](https://wpt.fyi/results/fetch/corb/img-svg-labeled-as-svg-xml.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`corb/img-svg-xml-decl.sub.html`](https://wpt.fyi/results/fetch/corb/img-svg-xml-decl.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`http-cache/basic-auth-cache-test.html`](https://wpt.fyi/results/fetch/http-cache/basic-auth-cache-test.html) | Pass | 1 / 1 | F S |  |  |
-| [`orb/tentative/img-png-mislabeled-as-html.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/img-png-mislabeled-as-html.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`orb/tentative/img-png-unlabeled.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/img-png-unlabeled.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`corb/img-html-correctly-labeled.sub.html`](https://wpt.fyi/results/fetch/corb/img-html-correctly-labeled.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`corb/img-png-mislabeled-as-html-nosniff.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/img-png-mislabeled-as-html-nosniff.tentative.sub.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | opaque response blocking (ORB) of no-cors responses: the cross-origin PNG served as `text/html` with `X-Content-Type-Options: nosniff` is rendered by the `img`; Safari fails too |
+| [`corb/img-png-mislabeled-as-html.sub.html`](https://wpt.fyi/results/fetch/corb/img-png-mislabeled-as-html.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`corb/img-svg-doctype-html-mimetype-empty.sub.html`](https://wpt.fyi/results/fetch/corb/img-svg-doctype-html-mimetype-empty.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`corb/img-svg-doctype-html-mimetype-svg.sub.html`](https://wpt.fyi/results/fetch/corb/img-svg-doctype-html-mimetype-svg.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`corb/img-svg-labeled-as-dash.sub.html`](https://wpt.fyi/results/fetch/corb/img-svg-labeled-as-dash.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`corb/img-svg-labeled-as-svg-xml.sub.html`](https://wpt.fyi/results/fetch/corb/img-svg-labeled-as-svg-xml.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`corb/img-svg-xml-decl.sub.html`](https://wpt.fyi/results/fetch/corb/img-svg-xml-decl.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`http-cache/basic-auth-cache-test.html`](https://wpt.fyi/results/fetch/http-cache/basic-auth-cache-test.html) | Pass | 1 / 1 | FS |  |  |
+| [`orb/tentative/img-png-mislabeled-as-html.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/img-png-mislabeled-as-html.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orb/tentative/img-png-unlabeled.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/img-png-unlabeled.sub.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`api/crashtests/aborted-fetch-response.https.html`](https://wpt.fyi/results/fetch/api/crashtests/aborted-fetch-response.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/crashtests/body-window-destroy.html`](https://wpt.fyi/results/fetch/api/crashtests/body-window-destroy.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/crashtests/request.html`](https://wpt.fyi/results/fetch/api/crashtests/request.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/response/many-empty-chunks-crash.html`](https://wpt.fyi/results/fetch/api/response/many-empty-chunks-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`api/crashtests/aborted-fetch-response.https.html`](https://wpt.fyi/results/fetch/api/crashtests/aborted-fetch-response.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/crashtests/body-window-destroy.html`](https://wpt.fyi/results/fetch/api/crashtests/body-window-destroy.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/crashtests/request.html`](https://wpt.fyi/results/fetch/api/crashtests/request.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/response/many-empty-chunks-crash.html`](https://wpt.fyi/results/fetch/api/response/many-empty-chunks-crash.html) | Pass | 1 / 1 | CFS |  |  |

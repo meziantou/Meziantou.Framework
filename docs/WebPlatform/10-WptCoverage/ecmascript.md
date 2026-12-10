@@ -19,5 +19,5 @@ description: "The results of the web-platform-tests of ecmascript, and why the t
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`locale-compat.html`](https://wpt.fyi/results/ecmascript/locale-compat.html) | Pass | 4 / 4 | C F S |  |  |
-| [`regexp-lookbehind.html`](https://wpt.fyi/results/ecmascript/regexp-lookbehind.html) | Pass | 17 / 17 | C F S |  |  |
+| [`locale-compat.html`](https://wpt.fyi/results/ecmascript/locale-compat.html) | Pass | 4 / 4 | CFS |  |  |
+| [`regexp-lookbehind.html`](https://wpt.fyi/results/ecmascript/regexp-lookbehind.html) | Pass | 17 / 17 | CFS |  |  |

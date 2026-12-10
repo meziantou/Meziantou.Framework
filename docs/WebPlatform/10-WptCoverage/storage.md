@@ -29,17 +29,17 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`buckets/detached-iframe.https.html`](https://wpt.fyi/results/storage/buckets/detached-iframe.https.html) | Pass | 3 / 3 | C |  |  |
 | [`buckets/idlharness-worker.https.any.js`](https://wpt.fyi/results/storage/buckets/idlharness-worker.https.any.js) | Pass | 150 / 150 | C |  |  |
 | [`buckets/opaque-origin.https.window.js`](https://wpt.fyi/results/storage/buckets/opaque-origin.https.window.js) | Pass | 2 / 2 | C |  |  |
-| [`estimate-indexeddb.https.any.js`](https://wpt.fyi/results/storage/estimate-indexeddb.https.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`estimate-parallel.https.any.js`](https://wpt.fyi/results/storage/estimate-parallel.https.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/storage/idlharness.https.any.js) | Pass | 66 / 66 | C F S |  |  |
-| [`opaque-origin.https.window.js`](https://wpt.fyi/results/storage/opaque-origin.https.window.js) | Pass | 6 / 6 | C F S |  |  |
-| [`permission-query.https.any.js`](https://wpt.fyi/results/storage/permission-query.https.any.js) | Pass | 2 / 2 | C F |  |  |
-| [`persisted.https.any.js`](https://wpt.fyi/results/storage/persisted.https.any.js) | Pass | 4 / 4 | C F S |  |  |
-| [`storagemanager-estimate.https.any.js`](https://wpt.fyi/results/storage/storagemanager-estimate.https.any.js) | Pass | 4 / 4 | C F S |  |  |
-| [`storagemanager-persist-persisted-match.https.window.js`](https://wpt.fyi/results/storage/storagemanager-persist-persisted-match.https.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`storagemanager-persist.https.window.js`](https://wpt.fyi/results/storage/storagemanager-persist.https.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`storagemanager-persist.https.worker.js`](https://wpt.fyi/results/storage/storagemanager-persist.https.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`storagemanager-persisted.https.any.js`](https://wpt.fyi/results/storage/storagemanager-persisted.https.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`estimate-indexeddb.https.any.js`](https://wpt.fyi/results/storage/estimate-indexeddb.https.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`estimate-parallel.https.any.js`](https://wpt.fyi/results/storage/estimate-parallel.https.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/storage/idlharness.https.any.js) | Pass | 66 / 66 | CFS |  |  |
+| [`opaque-origin.https.window.js`](https://wpt.fyi/results/storage/opaque-origin.https.window.js) | Pass | 6 / 6 | CFS |  |  |
+| [`permission-query.https.any.js`](https://wpt.fyi/results/storage/permission-query.https.any.js) | Pass | 2 / 2 | CF |  |  |
+| [`persisted.https.any.js`](https://wpt.fyi/results/storage/persisted.https.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`storagemanager-estimate.https.any.js`](https://wpt.fyi/results/storage/storagemanager-estimate.https.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`storagemanager-persist-persisted-match.https.window.js`](https://wpt.fyi/results/storage/storagemanager-persist-persisted-match.https.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`storagemanager-persist.https.window.js`](https://wpt.fyi/results/storage/storagemanager-persist.https.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`storagemanager-persist.https.worker.js`](https://wpt.fyi/results/storage/storagemanager-persist.https.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`storagemanager-persisted.https.any.js`](https://wpt.fyi/results/storage/storagemanager-persisted.https.any.js) | Pass | 2 / 2 | CFS |  |  |
 
 ## Tentative tests
 

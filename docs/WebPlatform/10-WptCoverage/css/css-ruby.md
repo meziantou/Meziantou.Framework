@@ -29,28 +29,28 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animated-position-in-ruby.html`](https://wpt.fyi/results/css/css-ruby/animated-position-in-ruby.html) | Pass | 4 / 4 | C |  |  |
-| [`br-clear-all-000.html`](https://wpt.fyi/results/css/css-ruby/br-clear-all-000.html) | Pass | 1 / 1 | C F S |  |  |
-| [`br-clear-all-001.html`](https://wpt.fyi/results/css/css-ruby/br-clear-all-001.html) | Pass | 1 / 1 | C F |  |  |
+| [`br-clear-all-000.html`](https://wpt.fyi/results/css/css-ruby/br-clear-all-000.html) | Pass | 1 / 1 | CFS |  |  |
+| [`br-clear-all-001.html`](https://wpt.fyi/results/css/css-ruby/br-clear-all-001.html) | Pass | 1 / 1 | CF |  |  |
 | [`br-clear-all-002.html`](https://wpt.fyi/results/css/css-ruby/br-clear-all-002.html) | Pass | 1 / 1 | C |  |  |
 | [`break-within-bases/overflow-wrap-break-word.html`](https://wpt.fyi/results/css/css-ruby/break-within-bases/overflow-wrap-break-word.html) | Fail | 5 / 10 | C | NOT IMPLEMENTED | 5 of 10 subtests: the line breaks inside the ruby bases (https://drafts.csswg.org/css-ruby-1/#break-within): a ruby column is a unit of the line breaking (its items are the items of its bases followed by the items of its annotations), so breaking it needs the bases and the annotations to be broken at different positions on each line; Chrome only |
 | [`inheritance.html`](https://wpt.fyi/results/css/css-ruby/inheritance.html) | Pass | 8 / 8 | none |  |  |
-| [`line-break-around-ruby-001.html`](https://wpt.fyi/results/css/css-ruby/line-break-around-ruby-001.html) | Pass | 6 / 6 | C F S |  |  |
-| [`line-break-around-ruby-preserved-space.html`](https://wpt.fyi/results/css/css-ruby/line-break-around-ruby-preserved-space.html) | Pass | 9 / 9 | C S |  |  |
+| [`line-break-around-ruby-001.html`](https://wpt.fyi/results/css/css-ruby/line-break-around-ruby-001.html) | Pass | 6 / 6 | CFS |  |  |
+| [`line-break-around-ruby-preserved-space.html`](https://wpt.fyi/results/css/css-ruby/line-break-around-ruby-preserved-space.html) | Pass | 9 / 9 | CS |  |  |
 | [`line-spacing.html`](https://wpt.fyi/results/css/css-ruby/line-spacing.html) | Pass | 11 / 11 | C |  |  |
-| [`parsing/ruby-align-invalid.html`](https://wpt.fyi/results/css/css-ruby/parsing/ruby-align-invalid.html) | Pass | 4 / 4 | C F S |  |  |
-| [`parsing/ruby-align-valid.html`](https://wpt.fyi/results/css/css-ruby/parsing/ruby-align-valid.html) | Pass | 4 / 4 | C F S |  |  |
-| [`parsing/ruby-merge-invalid.html`](https://wpt.fyi/results/css/css-ruby/parsing/ruby-merge-invalid.html) | Pass | 6 / 6 | C F S |  |  |
+| [`parsing/ruby-align-invalid.html`](https://wpt.fyi/results/css/css-ruby/parsing/ruby-align-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/ruby-align-valid.html`](https://wpt.fyi/results/css/css-ruby/parsing/ruby-align-valid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/ruby-merge-invalid.html`](https://wpt.fyi/results/css/css-ruby/parsing/ruby-merge-invalid.html) | Pass | 6 / 6 | CFS |  |  |
 | [`parsing/ruby-merge-valid.html`](https://wpt.fyi/results/css/css-ruby/parsing/ruby-merge-valid.html) | Pass | 3 / 3 | none |  |  |
-| [`parsing/ruby-overhang-invalid.html`](https://wpt.fyi/results/css/css-ruby/parsing/ruby-overhang-invalid.html) | Pass | 11 / 11 | C F S |  |  |
-| [`parsing/ruby-overhang-valid.html`](https://wpt.fyi/results/css/css-ruby/parsing/ruby-overhang-valid.html) | Pass | 3 / 3 | C S |  |  |
-| [`parsing/ruby-position-invalid.html`](https://wpt.fyi/results/css/css-ruby/parsing/ruby-position-invalid.html) | Pass | 5 / 5 | C F S |  |  |
+| [`parsing/ruby-overhang-invalid.html`](https://wpt.fyi/results/css/css-ruby/parsing/ruby-overhang-invalid.html) | Pass | 11 / 11 | CFS |  |  |
+| [`parsing/ruby-overhang-valid.html`](https://wpt.fyi/results/css/css-ruby/parsing/ruby-overhang-valid.html) | Pass | 3 / 3 | CS |  |  |
+| [`parsing/ruby-position-invalid.html`](https://wpt.fyi/results/css/css-ruby/parsing/ruby-position-invalid.html) | Pass | 5 / 5 | CFS |  |  |
 | [`parsing/ruby-position-valid.html`](https://wpt.fyi/results/css/css-ruby/parsing/ruby-position-valid.html) | Pass | 3 / 3 | S |  |  |
-| [`position-relative.html`](https://wpt.fyi/results/css/css-ruby/position-relative.html) | Pass | 3 / 3 | C F |  |  |
-| [`rt-display-blockified.html`](https://wpt.fyi/results/css/css-ruby/rt-display-blockified.html) | Pass | 2 / 2 | C F |  |  |
-| [`ruby-overhang-no-overlap.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-no-overlap.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-overhang-spaces-no-overlap.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-no-overlap.html) | Pass | 1 / 1 | C F S |  |  |
+| [`position-relative.html`](https://wpt.fyi/results/css/css-ruby/position-relative.html) | Pass | 3 / 3 | CF |  |  |
+| [`rt-display-blockified.html`](https://wpt.fyi/results/css/css-ruby/rt-display-blockified.html) | Pass | 2 / 2 | CF |  |  |
+| [`ruby-overhang-no-overlap.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-no-overlap.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-overhang-spaces-no-overlap.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-no-overlap.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ruby-position-alternate.html`](https://wpt.fyi/results/css/css-ruby/ruby-position-alternate.html) | Pass | 7 / 7 | F |  |  |
-| [`ruby-position.html`](https://wpt.fyi/results/css/css-ruby/ruby-position.html) | Pass | 6 / 6 | C F S |  |  |
+| [`ruby-position.html`](https://wpt.fyi/results/css/css-ruby/ruby-position.html) | Pass | 6 / 6 | CFS |  |  |
 
 ## Tentative tests
 
@@ -62,94 +62,94 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`abs-in-ruby-base-container.html`](https://wpt.fyi/results/css/css-ruby/abs-in-ruby-base-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-in-ruby-base.html`](https://wpt.fyi/results/css/css-ruby/abs-in-ruby-base.html) | Pass | 1 / 1 | C F S |  |  |
-| [`abs-in-ruby-container.html`](https://wpt.fyi/results/css/css-ruby/abs-in-ruby-container.html) | Pass | 1 / 1 | C F S |  |  |
+| [`abs-in-ruby-base-container.html`](https://wpt.fyi/results/css/css-ruby/abs-in-ruby-base-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-in-ruby-base.html`](https://wpt.fyi/results/css/css-ruby/abs-in-ruby-base.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abs-in-ruby-container.html`](https://wpt.fyi/results/css/css-ruby/abs-in-ruby-container.html) | Pass | 1 / 1 | CFS |  |  |
 | [`block-ruby-001.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-001.html) | Fail | 0 / 1 | F | NOT IMPLEMENTED | as in Gecko, no line break between the bases of a ruby segment without annotation (the reference uses `white-space: nowrap`): each base is a ruby column |
-| [`block-ruby-002.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-002.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | the inlinification of the computed `display` of the block-level ruby containers in a ruby container (`block ruby` instead of `ruby`): the boxes are inlinified, not the computed values |
-| [`block-ruby-003.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-ruby-004.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-ruby-005.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-005.html) | Pass | 1 / 1 | C F |  |  |
+| [`block-ruby-002.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-002.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the inlinification of the computed `display` of the block-level ruby containers in a ruby container (`block ruby` instead of `ruby`): the boxes are inlinified, not the computed values |
+| [`block-ruby-003.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-ruby-004.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-ruby-005.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-005.html) | Pass | 1 / 1 | CF |  |  |
 | [`break-within-bases/basic.html`](https://wpt.fyi/results/css/css-ruby/break-within-bases/basic.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the line breaks inside the ruby bases (https://drafts.csswg.org/css-ruby-1/#break-within): a ruby column is a unit of the line breaking (its items are the items of its bases followed by the items of its annotations), so breaking it needs the bases and the annotations to be broken at different positions on each line; Chrome only |
 | [`break-within-bases/no-break-opportunity-at-end.html`](https://wpt.fyi/results/css/css-ruby/break-within-bases/no-break-opportunity-at-end.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the line breaks inside the ruby bases (https://drafts.csswg.org/css-ruby-1/#break-within): a ruby column is a unit of the line breaking (its items are the items of its bases followed by the items of its annotations), so breaking it needs the bases and the annotations to be broken at different positions on each line; Chrome only |
 | [`break-within-bases/nowrap.html`](https://wpt.fyi/results/css/css-ruby/break-within-bases/nowrap.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the line breaks inside the ruby bases (https://drafts.csswg.org/css-ruby-1/#break-within): a ruby column is a unit of the line breaking (its items are the items of its bases followed by the items of its annotations), so breaking it needs the bases and the annotations to be broken at different positions on each line; Chrome only |
 | [`collapse-trailing-whitespace.html`](https://wpt.fyi/results/css/css-ruby/collapse-trailing-whitespace.html) | Fail | 0 / 1 | C | TEST BUG | the reference pairs the base `n` with the annotation `n`, which is hidden (https://drafts.csswg.org/css-ruby-1/#autohide: its text content is the text content of its base, as in Gecko), where the base `n ` of the test (with a space) keeps its annotation; the test passes in Chrome, which does not hide annotations (the trailing space of the base is removed at the end of the line as expected) |
-| [`empty-ruby-base-container.html`](https://wpt.fyi/results/css/css-ruby/empty-ruby-base-container.html) | Pass | 1 / 1 | F S |  |  |
-| [`empty-ruby-text-container-abs.html`](https://wpt.fyi/results/css/css-ruby/empty-ruby-text-container-abs.html) | Pass | 1 / 1 | C F S |  |  |
-| [`empty-ruby-text-container-float.html`](https://wpt.fyi/results/css/css-ruby/empty-ruby-text-container-float.html) | Pass | 1 / 1 | F S |  |  |
-| [`empty-ruby-text-container.html`](https://wpt.fyi/results/css/css-ruby/empty-ruby-text-container.html) | Pass | 1 / 1 | C F S |  |  |
+| [`empty-ruby-base-container.html`](https://wpt.fyi/results/css/css-ruby/empty-ruby-base-container.html) | Pass | 1 / 1 | FS |  |  |
+| [`empty-ruby-text-container-abs.html`](https://wpt.fyi/results/css/css-ruby/empty-ruby-text-container-abs.html) | Pass | 1 / 1 | CFS |  |  |
+| [`empty-ruby-text-container-float.html`](https://wpt.fyi/results/css/css-ruby/empty-ruby-text-container-float.html) | Pass | 1 / 1 | FS |  |  |
+| [`empty-ruby-text-container.html`](https://wpt.fyi/results/css/css-ruby/empty-ruby-text-container.html) | Pass | 1 / 1 | CFS |  |  |
 | [`improperly-contained-annotation-001.html`](https://wpt.fyi/results/css/css-ruby/improperly-contained-annotation-001.html) | Pass | 1 / 1 | F |  |  |
-| [`interlinear-block-margin-box.html`](https://wpt.fyi/results/css/css-ruby/interlinear-block-margin-box.html) | Pass | 1 / 1 | C F S |  |  |
+| [`interlinear-block-margin-box.html`](https://wpt.fyi/results/css/css-ruby/interlinear-block-margin-box.html) | Pass | 1 / 1 | CFS |  |  |
 | [`intra-base-white-space-001.html`](https://wpt.fyi/results/css/css-ruby/intra-base-white-space-001.html) | Pass | 1 / 1 | F |  |  |
 | [`nested-ruby-pairing-001.html`](https://wpt.fyi/results/css/css-ruby/nested-ruby-pairing-001.html) | Pass | 1 / 1 | F |  |  |
-| [`pseudo-first-letter.html`](https://wpt.fyi/results/css/css-ruby/pseudo-first-letter.html) | Pass | 1 / 1 | C F |  |  |
+| [`pseudo-first-letter.html`](https://wpt.fyi/results/css/css-ruby/pseudo-first-letter.html) | Pass | 1 / 1 | CF |  |  |
 | [`pseudo-first-line.html`](https://wpt.fyi/results/css/css-ruby/pseudo-first-line.html) | Pass | 1 / 1 | C |  |  |
 | [`rb-display-001.html`](https://wpt.fyi/results/css/css-ruby/rb-display-001.html) | Pass | 1 / 1 | F |  |  |
 | [`rbc-rtc-basic-001.html`](https://wpt.fyi/results/css/css-ruby/rbc-rtc-basic-001.html) | Fail | 0 / 1 | F | BUG | the column of an annotation without base (the second annotation of a ruby with one base) does not overhang the text after the ruby, where the column of the reference, whose base is a no-break space, overhangs the white space that follows it by 7.5px (`ruby-overhang: auto`): the next two rubies are 7.5px to the right (passes in Firefox only) |
-| [`root-block-ruby.xhtml`](https://wpt.fyi/results/css/css-ruby/root-block-ruby.xhtml) | Pass | 1 / 1 | C F |  |  |
-| [`root-ruby.xhtml`](https://wpt.fyi/results/css/css-ruby/root-ruby.xhtml) | Pass | 1 / 1 | C F |  |  |
+| [`root-block-ruby.xhtml`](https://wpt.fyi/results/css/css-ruby/root-block-ruby.xhtml) | Pass | 1 / 1 | CF |  |  |
+| [`root-ruby.xhtml`](https://wpt.fyi/results/css/css-ruby/root-ruby.xhtml) | Pass | 1 / 1 | CF |  |  |
 | [`rt-display-001.html`](https://wpt.fyi/results/css/css-ruby/rt-display-001.html) | Pass | 1 / 1 | F |  |  |
-| [`rt-text-indent-001.html`](https://wpt.fyi/results/css/css-ruby/rt-text-indent-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-align-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-align-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rt-text-indent-001.html`](https://wpt.fyi/results/css/css-ruby/rt-text-indent-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-align-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-align-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ruby-align-001a.html`](https://wpt.fyi/results/css/css-ruby/ruby-align-001a.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-align-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-align-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`ruby-align-002a.html`](https://wpt.fyi/results/css/css-ruby/ruby-align-002a.html) | Pass | 1 / 1 | C F |  |  |
+| [`ruby-align-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-align-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`ruby-align-002a.html`](https://wpt.fyi/results/css/css-ruby/ruby-align-002a.html) | Pass | 1 / 1 | CF |  |  |
 | [`ruby-align-space-around.html`](https://wpt.fyi/results/css/css-ruby/ruby-align-space-around.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-annotation-pairing-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-annotation-pairing-001.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-annotation-with-margin.html`](https://wpt.fyi/results/css/css-ruby/ruby-annotation-with-margin.html) | Pass | 1 / 1 | C S |  |  |
+| [`ruby-annotation-with-margin.html`](https://wpt.fyi/results/css/css-ruby/ruby-annotation-with-margin.html) | Pass | 1 / 1 | CS |  |  |
 | [`ruby-autohide-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-autohide-001.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-autohide-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-autohide-002.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-autohide-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-autohide-003.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-autohide-004.html`](https://wpt.fyi/results/css/css-ruby/ruby-autohide-004.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-base-container-abs.html`](https://wpt.fyi/results/css/css-ruby/ruby-base-container-abs.html) | Pass | 1 / 1 | F S |  |  |
-| [`ruby-base-container-float.html`](https://wpt.fyi/results/css/css-ruby/ruby-base-container-float.html) | Pass | 1 / 1 | F S |  |  |
-| [`ruby-base-different-size.html`](https://wpt.fyi/results/css/css-ruby/ruby-base-different-size.html) | Pass | 1 / 1 | C F |  |  |
-| [`ruby-bidi-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-bidi-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`ruby-base-container-abs.html`](https://wpt.fyi/results/css/css-ruby/ruby-base-container-abs.html) | Pass | 1 / 1 | FS |  |  |
+| [`ruby-base-container-float.html`](https://wpt.fyi/results/css/css-ruby/ruby-base-container-float.html) | Pass | 1 / 1 | FS |  |  |
+| [`ruby-base-different-size.html`](https://wpt.fyi/results/css/css-ruby/ruby-base-different-size.html) | Pass | 1 / 1 | CF |  |  |
+| [`ruby-bidi-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-bidi-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ruby-bidi-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-bidi-002.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-bidi-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-bidi-003.html) | Fail | 0 / 1 | F S | BUG | the extent of an annotation is the content area of its text (the ascent and descent of its font), but the margin box of an atomic inline: the block of the reference, inlinified to an inline-block, is as tall as the `line-height: 1` of the `rt`, so the annotation of the test is 4px taller and its base 2px lower; the Hebrew characters have no glyph in the fonts of the runner |
-| [`ruby-bidi-004.html`](https://wpt.fyi/results/css/css-ruby/ruby-bidi-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`ruby-bidi-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-bidi-003.html) | Fail | 0 / 1 | FS | BUG | the extent of an annotation is the content area of its text (the ascent and descent of its font), but the margin box of an atomic inline: the block of the reference, inlinified to an inline-block, is as tall as the `line-height: 1` of the `rt`, so the annotation of the test is 4px taller and its base 2px lower; the Hebrew characters have no glyph in the fonts of the runner |
+| [`ruby-bidi-004.html`](https://wpt.fyi/results/css/css-ruby/ruby-bidi-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ruby-box-generation-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-box-generation-001.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-box-generation-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-box-generation-002.html) | Fail | 0 / 1 | F | TEST BUG | the reference assumes that the annotations do not overhang (`ruby-overhang: auto`: they "may overhang adjacent content"): the annotations wider than their base overhang the inter-segment white space before and after their column (`ruby-overhang: auto`, as Blink), where the reference (made for Gecko, which does not overhang) puts that white space in a ruby base of its own segment, which is not overhung: the columns `l` (002) and `t` (005) are 0.9px narrower than in the reference (passes in Firefox only) |
 | [`ruby-box-generation-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-box-generation-003.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-box-generation-004.html`](https://wpt.fyi/results/css/css-ruby/ruby-box-generation-004.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-box-generation-005.html`](https://wpt.fyi/results/css/css-ruby/ruby-box-generation-005.html) | Fail | 0 / 1 | F | TEST BUG | the reference assumes that the annotations do not overhang (`ruby-overhang: auto`: they "may overhang adjacent content"): the annotations wider than their base overhang the inter-segment white space before and after their column (`ruby-overhang: auto`, as Blink), where the reference (made for Gecko, which does not overhang) puts that white space in a ruby base of its own segment, which is not overhung: the columns `l` (002) and `t` (005) are 0.9px narrower than in the reference (passes in Firefox only) |
 | [`ruby-box-model-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-box-model-001.html) | Pass | 1 / 1 | none |  |  |
-| [`ruby-dynamic-insertion-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-insertion-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-dynamic-insertion-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-insertion-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-dynamic-insertion-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-insertion-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-dynamic-insertion-004.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-insertion-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-dynamic-insertion-005.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-insertion-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-dynamic-removal-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-removal-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-dynamic-removal-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-removal-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-dynamic-removal-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-removal-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`ruby-dynamic-insertion-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-insertion-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-dynamic-insertion-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-insertion-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-dynamic-insertion-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-insertion-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-dynamic-insertion-004.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-insertion-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-dynamic-insertion-005.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-insertion-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-dynamic-removal-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-removal-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-dynamic-removal-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-removal-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-dynamic-removal-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-removal-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ruby-float-handling-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-float-handling-001.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-inlinize-blocks-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-blocks-001.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-inlinize-blocks-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-blocks-002.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-inlinize-blocks-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-blocks-003.html) | Pass | 1 / 1 | C F |  |  |
+| [`ruby-inlinize-blocks-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-blocks-003.html) | Pass | 1 / 1 | CF |  |  |
 | [`ruby-inlinize-blocks-004.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-blocks-004.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-inlinize-blocks-005.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-blocks-005.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-inlinize-recursive-simple.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-recursive-simple.html) | Fail | 0 / 1 | C F | BUG | the extent of an annotation is the content area of its text (9px), but the margin box of an atomic inline (8px, the `line-height: 1` of the `rt`): the inlinified blocks of the test are inline-blocks (`display: block` becomes `inline flow-root`, https://drafts.csswg.org/css-display-3/#inlinify), so the annotation that only contains them is 1px shorter than the one of the reference, whose text is in an inline box |
-| [`ruby-intra-level-whitespace-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-intra-level-whitespace-001.html) | Pass | 1 / 1 | F S |  |  |
-| [`ruby-intra-level-whitespace-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-intra-level-whitespace-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-intra-level-whitespace-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-intra-level-whitespace-003.html) | Pass | 1 / 1 | F S |  |  |
+| [`ruby-inlinize-recursive-simple.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-recursive-simple.html) | Fail | 0 / 1 | CF | BUG | the extent of an annotation is the content area of its text (9px), but the margin box of an atomic inline (8px, the `line-height: 1` of the `rt`): the inlinified blocks of the test are inline-blocks (`display: block` becomes `inline flow-root`, https://drafts.csswg.org/css-display-3/#inlinify), so the annotation that only contains them is 1px shorter than the one of the reference, whose text is in an inline box |
+| [`ruby-intra-level-whitespace-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-intra-level-whitespace-001.html) | Pass | 1 / 1 | FS |  |  |
+| [`ruby-intra-level-whitespace-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-intra-level-whitespace-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-intra-level-whitespace-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-intra-level-whitespace-003.html) | Pass | 1 / 1 | FS |  |  |
 | [`ruby-intrinsic-isize-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-intrinsic-isize-001.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-intrinsic-isize-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-intrinsic-isize-002.html) | Fail | 0 / 1 | C F S | BUG | the text of each ruby base is shaped separately, so the kerning pair across two adjacent bases is lost: `<rb>ABC</rb><rb>DEF</rb>` is 63.125px wide (32.898px + 30.227px) where the single text `ABCDEF` of the reference is 62.242px (the serif font of the runner kerns `C` and `D` by -0.883px), so the second block is 0.883px wider and the blocks after it are shifted (the shaping across inline box boundaries without change of formatting, https://drafts.csswg.org/css-text-3/#boundary-shaping, is not applied across ruby bases) |
+| [`ruby-intrinsic-isize-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-intrinsic-isize-002.html) | Fail | 0 / 1 | CFS | BUG | the text of each ruby base is shaped separately, so the kerning pair across two adjacent bases is lost: `<rb>ABC</rb><rb>DEF</rb>` is 63.125px wide (32.898px + 30.227px) where the single text `ABCDEF` of the reference is 62.242px (the serif font of the runner kerns `C` and `D` by -0.883px), so the second block is 0.883px wider and the blocks after it are shifted (the shaping across inline box boundaries without change of formatting, https://drafts.csswg.org/css-text-3/#boundary-shaping, is not applied across ruby bases) |
 | [`ruby-intrinsic-isize-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-intrinsic-isize-003.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-justification-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-justification-001.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the expansion of the ruby columns by the justification of their line (`text-align: justify`): they are not expanded, and the annotation (an inline-block of 100px in an `rtc`) spans the two bases, which are centered in its column; the reference has no annotation and the bases at the start of the line. Chromium 152 matches the reference because it lays out `rtc` as an inline box (it does not implement `ruby-text-container`): the extra space of the justified line goes to the space before it |
+| [`ruby-justification-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-justification-001.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the expansion of the ruby columns by the justification of their line (`text-align: justify`): they are not expanded, and the annotation (an inline-block of 100px in an `rtc`) spans the two bases, which are centered in its column; the reference has no annotation and the bases at the start of the line. Chromium 152 matches the reference because it lays out `rtc` as an inline box (it does not implement `ruby-text-container`): the extra space of the justified line goes to the space before it |
 | [`ruby-justification-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-justification-002.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-lang-specific-style-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-lang-specific-style-001.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-layout-internal-boxes.html`](https://wpt.fyi/results/css/css-ruby/ruby-layout-internal-boxes.html) | Pass | 1 / 1 | C F S |  |  |
+| [`ruby-layout-internal-boxes.html`](https://wpt.fyi/results/css/css-ruby/ruby-layout-internal-boxes.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ruby-line-break-suppression-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-break-suppression-001.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-line-break-suppression-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-break-suppression-002.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-line-break-suppression-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-break-suppression-003.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-line-break-suppression-004.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-break-suppression-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-line-break-suppression-005.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-break-suppression-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`ruby-line-break-suppression-004.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-break-suppression-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-line-break-suppression-005.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-break-suppression-005.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ruby-line-breaking-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-breaking-001.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-line-breaking-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-breaking-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-line-breaking-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-breaking-003.html) | Pass | 1 / 1 | C F |  |  |
-| [`ruby-no-transform.html`](https://wpt.fyi/results/css/css-ruby/ruby-no-transform.html) | Pass | 1 / 1 | C F |  |  |
-| [`ruby-overhang-dynamic.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-dynamic.html) | Pass | 1 / 1 | C S |  |  |
-| [`ruby-overhang-none.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-none.html) | Pass | 1 / 1 | C S |  |  |
+| [`ruby-line-breaking-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-breaking-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-line-breaking-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-breaking-003.html) | Pass | 1 / 1 | CF |  |  |
+| [`ruby-no-transform.html`](https://wpt.fyi/results/css/css-ruby/ruby-no-transform.html) | Pass | 1 / 1 | CF |  |  |
+| [`ruby-overhang-dynamic.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-dynamic.html) | Pass | 1 / 1 | CS |  |  |
+| [`ruby-overhang-none.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-none.html) | Pass | 1 / 1 | CS |  |  |
 | [`ruby-overhang-spaces-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-001.html) | Pass | 1 / 1 | C |  |  |
 | [`ruby-overhang-spaces-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-002.html) | Pass | 1 / 1 | C |  |  |
 | [`ruby-overhang-spaces-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-003.html) | Pass | 1 / 1 | C |  |  |
@@ -169,9 +169,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`ruby-overhang-spaces-017.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-017.html) | Pass | 1 / 1 | C |  |  |
 | [`ruby-overhang-spaces-018.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-018.html) | Pass | 1 / 1 | C |  |  |
 | [`ruby-overhang-spaces-019.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-019.html) | Fail | 0 / 1 | C | TEST RUNNER | the test is made for a default font whose U+00B7 MIDDLE DOT is fullwidth (the Japanese fonts that the browsers use for `lang=ja`), with a blank quarter on each side that the annotation overhangs (5px); the middle dot of the default font of the runner is proportional (6.7px), and the annotation overhangs a quarter of it (1.7px): the test is 6.7px wider than the reference; passes in Chrome only |
-| [`ruby-overhang-spaces-020.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-020.html) | Pass | 1 / 1 | C F |  |  |
+| [`ruby-overhang-spaces-020.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-020.html) | Pass | 1 / 1 | CF |  |  |
 | [`ruby-overhang-spaces-021.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-021.html) | Pass | 1 / 1 | C |  |  |
-| [`ruby-overhang-spaces-022.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-022.html) | Pass | 1 / 1 | C F |  |  |
+| [`ruby-overhang-spaces-022.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-022.html) | Pass | 1 / 1 | CF |  |  |
 | [`ruby-overhang-spaces-align-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-align-001.html) | Pass | 1 / 1 | C |  |  |
 | [`ruby-overhang-spaces-align-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-align-002.html) | Pass | 1 / 1 | C |  |  |
 | [`ruby-overhang-spaces-align-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-align-003.html) | Pass | 1 / 1 | C |  |  |
@@ -186,46 +186,46 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`ruby-overhang-spaces-vertical-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-vertical-003.html) | Pass | 1 / 1 | C |  |  |
 | [`ruby-overhang-spaces-vertical-004.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-vertical-004.html) | Fail | 0 / 1 | C | TEST RUNNER | the Japanese fallback font of the runner (M+ 1p) has no vertical metrics (`vhea`, `vmtx`): its upright glyphs advance by the ascent and the descent of the font (1.395em) in vertical text, while the brackets that are set sideways advance by 1em; the reference assumes that the blank half of a bracket is half of the advance of an ideograph (the brackets set sideways are overhung by 10px, the reference expects 13.95px) |
 | [`ruby-overhang-spaces-vertical-005.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-vertical-005.html) | Pass | 1 / 1 | C |  |  |
-| [`ruby-overhang-spaces-vertical-006.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-vertical-006.html) | Fail | 0 / 1 | C F | TEST RUNNER | the Japanese fallback font of the runner (M+ 1p) has no vertical metrics (`vhea`, `vmtx`): its upright glyphs advance by the ascent and the descent of the font (1.395em) in vertical text, while the brackets that are set sideways advance by 1em; the reference assumes that the blank half of a bracket is half of the advance of an ideograph (the brackets set sideways are overhung by 10px, the reference expects 13.95px); the font has no `vhal` feature either |
-| [`ruby-reflow-001-opaqueruby.html`](https://wpt.fyi/results/css/css-ruby/ruby-reflow-001-opaqueruby.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-reflow-001-transparentruby.html`](https://wpt.fyi/results/css/css-ruby/ruby-reflow-001-transparentruby.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-span-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-span-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-tab-in-base-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-tab-in-base-001.html) | Pass | 1 / 1 | C S |  |  |
-| [`ruby-tab-in-base-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-tab-in-base-002.html) | Pass | 1 / 1 | C S |  |  |
-| [`ruby-tab-in-base-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-tab-in-base-003.html) | Pass | 1 / 1 | C S |  |  |
+| [`ruby-overhang-spaces-vertical-006.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-vertical-006.html) | Fail | 0 / 1 | CF | TEST RUNNER | the Japanese fallback font of the runner (M+ 1p) has no vertical metrics (`vhea`, `vmtx`): its upright glyphs advance by the ascent and the descent of the font (1.395em) in vertical text, while the brackets that are set sideways advance by 1em; the reference assumes that the blank half of a bracket is half of the advance of an ideograph (the brackets set sideways are overhung by 10px, the reference expects 13.95px); the font has no `vhal` feature either |
+| [`ruby-reflow-001-opaqueruby.html`](https://wpt.fyi/results/css/css-ruby/ruby-reflow-001-opaqueruby.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-reflow-001-transparentruby.html`](https://wpt.fyi/results/css/css-ruby/ruby-reflow-001-transparentruby.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-span-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-span-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-tab-in-base-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-tab-in-base-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`ruby-tab-in-base-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-tab-in-base-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`ruby-tab-in-base-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-tab-in-base-003.html) | Pass | 1 / 1 | CS |  |  |
 | [`ruby-text-collapse.html`](https://wpt.fyi/results/css/css-ruby/ruby-text-collapse.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-text-combine-upright-001a.html`](https://wpt.fyi/results/css/css-ruby/ruby-text-combine-upright-001a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-text-combine-upright-001b.html`](https://wpt.fyi/results/css/css-ruby/ruby-text-combine-upright-001b.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-text-combine-upright-002a.html`](https://wpt.fyi/results/css/css-ruby/ruby-text-combine-upright-002a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-text-combine-upright-002b.html`](https://wpt.fyi/results/css/css-ruby/ruby-text-combine-upright-002b.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-text-dynamic-style.html`](https://wpt.fyi/results/css/css-ruby/ruby-text-dynamic-style.html) | Pass | 1 / 1 | C F |  |  |
+| [`ruby-text-combine-upright-001a.html`](https://wpt.fyi/results/css/css-ruby/ruby-text-combine-upright-001a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-text-combine-upright-001b.html`](https://wpt.fyi/results/css/css-ruby/ruby-text-combine-upright-001b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-text-combine-upright-002a.html`](https://wpt.fyi/results/css/css-ruby/ruby-text-combine-upright-002a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-text-combine-upright-002b.html`](https://wpt.fyi/results/css/css-ruby/ruby-text-combine-upright-002b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-text-dynamic-style.html`](https://wpt.fyi/results/css/css-ruby/ruby-text-dynamic-style.html) | Pass | 1 / 1 | CF |  |  |
 | [`ruby-whitespace-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-whitespace-001.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-whitespace-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-whitespace-002.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-with-floats-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-with-floats-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-with-floats-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-with-floats-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`ruby-with-floats-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-with-floats-003.html) | Pass | 1 / 1 | C F |  |  |
-| [`whitespace-ruby-beside-float.html`](https://wpt.fyi/results/css/css-ruby/whitespace-ruby-beside-float.html) | Pass | 1 / 1 | C F S |  |  |
+| [`ruby-with-floats-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-with-floats-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-with-floats-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-with-floats-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`ruby-with-floats-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-with-floats-003.html) | Pass | 1 / 1 | CF |  |  |
+| [`whitespace-ruby-beside-float.html`](https://wpt.fyi/results/css/css-ruby/whitespace-ruby-beside-float.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`break-within-bases/break-spaces-crash.html`](https://wpt.fyi/results/css/css-ruby/break-within-bases/break-spaces-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/bidi.html`](https://wpt.fyi/results/css/css-ruby/crashtests/bidi.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/fragmented-float-in-ruby.html`](https://wpt.fyi/results/css/css-ruby/crashtests/fragmented-float-in-ruby.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/huge-base.html`](https://wpt.fyi/results/css/css-ruby/crashtests/huge-base.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/justification.html`](https://wpt.fyi/results/css/css-ruby/crashtests/justification.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/leading-float-in-ruby-crash.html`](https://wpt.fyi/results/css/css-ruby/crashtests/leading-float-in-ruby-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/oof-display-contents.html`](https://wpt.fyi/results/css/css-ruby/crashtests/oof-display-contents.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/oof-in-nested-ruby.html`](https://wpt.fyi/results/css/css-ruby/crashtests/oof-in-nested-ruby.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/overhang.html`](https://wpt.fyi/results/css/css-ruby/crashtests/overhang.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/rt-margin.html`](https://wpt.fyi/results/css/css-ruby/crashtests/rt-margin.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/ruby-overflow-rewind-duplicate-annotation.html`](https://wpt.fyi/results/css/css-ruby/crashtests/ruby-overflow-rewind-duplicate-annotation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/unpositioned-float-in-ruby-text.html`](https://wpt.fyi/results/css/css-ruby/crashtests/unpositioned-float-in-ruby-text.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/whitespace-reframe.html`](https://wpt.fyi/results/css/css-ruby/crashtests/whitespace-reframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/zero-width-base.html`](https://wpt.fyi/results/css/css-ruby/crashtests/zero-width-base.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-body-element-crash.html`](https://wpt.fyi/results/css/css-ruby/ruby-body-element-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-dynamic-removal-004-crash.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-removal-004-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-inlinize-fieldset-crash.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-fieldset-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-overhang-spaces-crash.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`ruby-tab-in-base-max-content-crash.html`](https://wpt.fyi/results/css/css-ruby/ruby-tab-in-base-max-content-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`break-within-bases/break-spaces-crash.html`](https://wpt.fyi/results/css/css-ruby/break-within-bases/break-spaces-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/bidi.html`](https://wpt.fyi/results/css/css-ruby/crashtests/bidi.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/fragmented-float-in-ruby.html`](https://wpt.fyi/results/css/css-ruby/crashtests/fragmented-float-in-ruby.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/huge-base.html`](https://wpt.fyi/results/css/css-ruby/crashtests/huge-base.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/justification.html`](https://wpt.fyi/results/css/css-ruby/crashtests/justification.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/leading-float-in-ruby-crash.html`](https://wpt.fyi/results/css/css-ruby/crashtests/leading-float-in-ruby-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/oof-display-contents.html`](https://wpt.fyi/results/css/css-ruby/crashtests/oof-display-contents.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/oof-in-nested-ruby.html`](https://wpt.fyi/results/css/css-ruby/crashtests/oof-in-nested-ruby.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/overhang.html`](https://wpt.fyi/results/css/css-ruby/crashtests/overhang.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/rt-margin.html`](https://wpt.fyi/results/css/css-ruby/crashtests/rt-margin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/ruby-overflow-rewind-duplicate-annotation.html`](https://wpt.fyi/results/css/css-ruby/crashtests/ruby-overflow-rewind-duplicate-annotation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/unpositioned-float-in-ruby-text.html`](https://wpt.fyi/results/css/css-ruby/crashtests/unpositioned-float-in-ruby-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/whitespace-reframe.html`](https://wpt.fyi/results/css/css-ruby/crashtests/whitespace-reframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/zero-width-base.html`](https://wpt.fyi/results/css/css-ruby/crashtests/zero-width-base.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-body-element-crash.html`](https://wpt.fyi/results/css/css-ruby/ruby-body-element-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-dynamic-removal-004-crash.html`](https://wpt.fyi/results/css/css-ruby/ruby-dynamic-removal-004-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-inlinize-fieldset-crash.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-fieldset-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-overhang-spaces-crash.html`](https://wpt.fyi/results/css/css-ruby/ruby-overhang-spaces-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ruby-tab-in-base-max-content-crash.html`](https://wpt.fyi/results/css/css-ruby/ruby-tab-in-base-max-content-crash.html) | Pass | 1 / 1 | CFS |  |  |

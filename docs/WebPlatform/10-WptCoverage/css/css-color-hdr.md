@@ -26,6 +26,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`computed.html`](https://wpt.fyi/results/css/css-color-hdr/computed.html) | Pass | 21 / 21 | C |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/css-color-hdr/inheritance.html) | Pass | 2 / 2 | C S |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-color-hdr/inheritance.html) | Pass | 2 / 2 | CS |  |  |
 | [`interpolation.html`](https://wpt.fyi/results/css/css-color-hdr/interpolation.html) | Pass | 64 / 64 | C |  |  |
 | [`parsing.html`](https://wpt.fyi/results/css/css-color-hdr/parsing.html) | Fail | 26 / 29 | none | TEST BUG | expects `dynamic-range-limit-mix()` with a single parameter or with percentages that sum to zero to be invalid, but the spec now takes one or more parameters, like `color-mix()` (w3c/csswg-drafts#14454), and a zero sum computes to the initial value (w3c/csswg-drafts#11678) |

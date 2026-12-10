@@ -26,130 +26,130 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`304-response-recorded.html`](https://wpt.fyi/results/resource-timing/304-response-recorded.html) | Pass | 1 / 1 | C F S |  |  |
-| [`SO-XO-SO-redirect-chain-tao.https.html`](https://wpt.fyi/results/resource-timing/SO-XO-SO-redirect-chain-tao.https.html) | Pass | 4 / 4 | C F |  |  |
-| [`TAO-match.html`](https://wpt.fyi/results/resource-timing/TAO-match.html) | Pass | 60 / 60 | C F |  |  |
-| [`TAO-port-mismatch-means-crossorigin.html`](https://wpt.fyi/results/resource-timing/TAO-port-mismatch-means-crossorigin.html) | Pass | 2 / 2 | C F |  |  |
+| [`304-response-recorded.html`](https://wpt.fyi/results/resource-timing/304-response-recorded.html) | Pass | 1 / 1 | CFS |  |  |
+| [`SO-XO-SO-redirect-chain-tao.https.html`](https://wpt.fyi/results/resource-timing/SO-XO-SO-redirect-chain-tao.https.html) | Pass | 4 / 4 | CF |  |  |
+| [`TAO-match.html`](https://wpt.fyi/results/resource-timing/TAO-match.html) | Pass | 60 / 60 | CF |  |  |
+| [`TAO-port-mismatch-means-crossorigin.html`](https://wpt.fyi/results/resource-timing/TAO-port-mismatch-means-crossorigin.html) | Pass | 2 / 2 | CF |  |  |
 | [`body-size-cross-origin.https.html`](https://wpt.fyi/results/resource-timing/body-size-cross-origin.https.html) | Pass | 6 / 6 | F |  |  |
-| [`buffer-full-add-after-full-event.html`](https://wpt.fyi/results/resource-timing/buffer-full-add-after-full-event.html) | Pass | 1 / 1 | C F S |  |  |
-| [`buffer-full-add-entries-during-callback-that-drop.html`](https://wpt.fyi/results/resource-timing/buffer-full-add-entries-during-callback-that-drop.html) | Pass | 1 / 1 | C F S |  |  |
-| [`buffer-full-add-entries-during-callback.html`](https://wpt.fyi/results/resource-timing/buffer-full-add-entries-during-callback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`buffer-full-add-then-clear.html`](https://wpt.fyi/results/resource-timing/buffer-full-add-then-clear.html) | Pass | 1 / 1 | C S |  |  |
-| [`buffer-full-decrease-buffer-during-callback.html`](https://wpt.fyi/results/resource-timing/buffer-full-decrease-buffer-during-callback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`buffer-full-eventually.html`](https://wpt.fyi/results/resource-timing/buffer-full-eventually.html) | Pass | 1 / 1 | C F S |  |  |
-| [`buffer-full-increase-buffer-during-callback.html`](https://wpt.fyi/results/resource-timing/buffer-full-increase-buffer-during-callback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`buffer-full-inspect-buffer-during-callback.html`](https://wpt.fyi/results/resource-timing/buffer-full-inspect-buffer-during-callback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`buffer-full-set-to-current-buffer.html`](https://wpt.fyi/results/resource-timing/buffer-full-set-to-current-buffer.html) | Pass | 1 / 1 | C F S |  |  |
-| [`buffer-full-store-and-clear-during-callback.html`](https://wpt.fyi/results/resource-timing/buffer-full-store-and-clear-during-callback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`buffer-full-then-decreased.html`](https://wpt.fyi/results/resource-timing/buffer-full-then-decreased.html) | Pass | 1 / 1 | C F S |  |  |
-| [`buffer-full-then-increased.html`](https://wpt.fyi/results/resource-timing/buffer-full-then-increased.html) | Pass | 1 / 1 | C S |  |  |
-| [`buffer-full-when-populate-entries.html`](https://wpt.fyi/results/resource-timing/buffer-full-when-populate-entries.html) | Pass | 1 / 1 | C F S |  |  |
-| [`buffered-flag.any.js`](https://wpt.fyi/results/resource-timing/buffered-flag.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`cached-image-from-other-document.html`](https://wpt.fyi/results/resource-timing/cached-image-from-other-document.html) | Pass | 3 / 3 | C S |  |  |
-| [`cached-image-gets-single-entry.html`](https://wpt.fyi/results/resource-timing/cached-image-gets-single-entry.html) | Pass | 1 / 1 | C F S |  |  |
-| [`clear-resource-timings.html`](https://wpt.fyi/results/resource-timing/clear-resource-timings.html) | Pass | 1 / 1 | C F S |  |  |
-| [`connection-reuse.html`](https://wpt.fyi/results/resource-timing/connection-reuse.html) | Pass | 6 / 6 | C F |  |  |
-| [`connection-reuse.https.html`](https://wpt.fyi/results/resource-timing/connection-reuse.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`buffer-full-add-after-full-event.html`](https://wpt.fyi/results/resource-timing/buffer-full-add-after-full-event.html) | Pass | 1 / 1 | CFS |  |  |
+| [`buffer-full-add-entries-during-callback-that-drop.html`](https://wpt.fyi/results/resource-timing/buffer-full-add-entries-during-callback-that-drop.html) | Pass | 1 / 1 | CFS |  |  |
+| [`buffer-full-add-entries-during-callback.html`](https://wpt.fyi/results/resource-timing/buffer-full-add-entries-during-callback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`buffer-full-add-then-clear.html`](https://wpt.fyi/results/resource-timing/buffer-full-add-then-clear.html) | Pass | 1 / 1 | CS |  |  |
+| [`buffer-full-decrease-buffer-during-callback.html`](https://wpt.fyi/results/resource-timing/buffer-full-decrease-buffer-during-callback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`buffer-full-eventually.html`](https://wpt.fyi/results/resource-timing/buffer-full-eventually.html) | Pass | 1 / 1 | CFS |  |  |
+| [`buffer-full-increase-buffer-during-callback.html`](https://wpt.fyi/results/resource-timing/buffer-full-increase-buffer-during-callback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`buffer-full-inspect-buffer-during-callback.html`](https://wpt.fyi/results/resource-timing/buffer-full-inspect-buffer-during-callback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`buffer-full-set-to-current-buffer.html`](https://wpt.fyi/results/resource-timing/buffer-full-set-to-current-buffer.html) | Pass | 1 / 1 | CFS |  |  |
+| [`buffer-full-store-and-clear-during-callback.html`](https://wpt.fyi/results/resource-timing/buffer-full-store-and-clear-during-callback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`buffer-full-then-decreased.html`](https://wpt.fyi/results/resource-timing/buffer-full-then-decreased.html) | Pass | 1 / 1 | CFS |  |  |
+| [`buffer-full-then-increased.html`](https://wpt.fyi/results/resource-timing/buffer-full-then-increased.html) | Pass | 1 / 1 | CS |  |  |
+| [`buffer-full-when-populate-entries.html`](https://wpt.fyi/results/resource-timing/buffer-full-when-populate-entries.html) | Pass | 1 / 1 | CFS |  |  |
+| [`buffered-flag.any.js`](https://wpt.fyi/results/resource-timing/buffered-flag.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`cached-image-from-other-document.html`](https://wpt.fyi/results/resource-timing/cached-image-from-other-document.html) | Pass | 3 / 3 | CS |  |  |
+| [`cached-image-gets-single-entry.html`](https://wpt.fyi/results/resource-timing/cached-image-gets-single-entry.html) | Pass | 1 / 1 | CFS |  |  |
+| [`clear-resource-timings.html`](https://wpt.fyi/results/resource-timing/clear-resource-timings.html) | Pass | 1 / 1 | CFS |  |  |
+| [`connection-reuse.html`](https://wpt.fyi/results/resource-timing/connection-reuse.html) | Pass | 6 / 6 | CF |  |  |
+| [`connection-reuse.https.html`](https://wpt.fyi/results/resource-timing/connection-reuse.https.html) | Pass | 2 / 2 | CFS |  |  |
 | [`content-encoding.https.html`](https://wpt.fyi/results/resource-timing/content-encoding.https.html) | Pass | 29 / 29 | C |  |  |
 | [`content-type-failed-subframe.html`](https://wpt.fyi/results/resource-timing/content-type-failed-subframe.html) | Pass | 13 / 13 | C |  |  |
 | [`content-type-minimization.html`](https://wpt.fyi/results/resource-timing/content-type-minimization.html) | Pass | 78 / 78 | C |  |  |
-| [`content-type.html`](https://wpt.fyi/results/resource-timing/content-type.html) | Pass | 21 / 21 | C F |  |  |
-| [`cors-preflight.any.js`](https://wpt.fyi/results/resource-timing/cors-preflight.any.js) | Pass | 2 / 2 | C F |  |  |
-| [`cross-origin-iframe.html`](https://wpt.fyi/results/resource-timing/cross-origin-iframe.html) | Pass | 2 / 2 | C F |  |  |
-| [`cross-origin-redirects.html`](https://wpt.fyi/results/resource-timing/cross-origin-redirects.html) | Pass | 11 / 11 | C F |  |  |
-| [`cross-origin-start-end-time-with-redirects.html`](https://wpt.fyi/results/resource-timing/cross-origin-start-end-time-with-redirects.html) | Pass | 1 / 1 | C F S |  |  |
-| [`cross-origin-status-codes.html`](https://wpt.fyi/results/resource-timing/cross-origin-status-codes.html) | Pass | 1 / 1 | C F S |  |  |
+| [`content-type.html`](https://wpt.fyi/results/resource-timing/content-type.html) | Pass | 21 / 21 | CF |  |  |
+| [`cors-preflight.any.js`](https://wpt.fyi/results/resource-timing/cors-preflight.any.js) | Pass | 2 / 2 | CF |  |  |
+| [`cross-origin-iframe.html`](https://wpt.fyi/results/resource-timing/cross-origin-iframe.html) | Pass | 2 / 2 | CF |  |  |
+| [`cross-origin-redirects.html`](https://wpt.fyi/results/resource-timing/cross-origin-redirects.html) | Pass | 11 / 11 | CF |  |  |
+| [`cross-origin-start-end-time-with-redirects.html`](https://wpt.fyi/results/resource-timing/cross-origin-start-end-time-with-redirects.html) | Pass | 1 / 1 | CFS |  |  |
+| [`cross-origin-status-codes.html`](https://wpt.fyi/results/resource-timing/cross-origin-status-codes.html) | Pass | 1 / 1 | CFS |  |  |
 | [`decoded-body-size-compressed.https.html`](https://wpt.fyi/results/resource-timing/decoded-body-size-compressed.https.html) | Pass | 8 / 8 | C |  |  |
-| [`document-domain-no-impact-opener.html`](https://wpt.fyi/results/resource-timing/document-domain-no-impact-opener.html) | Pass | 1 / 1 | C F S |  |  |
+| [`document-domain-no-impact-opener.html`](https://wpt.fyi/results/resource-timing/document-domain-no-impact-opener.html) | Pass | 1 / 1 | CFS |  |  |
 | [`encoded-body-size-cached.https.html`](https://wpt.fyi/results/resource-timing/encoded-body-size-cached.https.html) | Pass | 2 / 2 | C |  |  |
 | [`entries-for-network-errors.sub.https.html`](https://wpt.fyi/results/resource-timing/entries-for-network-errors.sub.https.html) | Pass | 9 / 9 | C |  |  |
-| [`entry-attributes.html`](https://wpt.fyi/results/resource-timing/entry-attributes.html) | Pass | 3 / 3 | C F |  |  |
-| [`event-source-timing.html`](https://wpt.fyi/results/resource-timing/event-source-timing.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fetch-cross-origin-redirect.https.html`](https://wpt.fyi/results/resource-timing/fetch-cross-origin-redirect.https.html) | Pass | 2 / 2 | C F S |  |  |
-| [`font-timestamps.html`](https://wpt.fyi/results/resource-timing/font-timestamps.html) | Pass | 2 / 2 | C F S |  |  |
+| [`entry-attributes.html`](https://wpt.fyi/results/resource-timing/entry-attributes.html) | Pass | 3 / 3 | CF |  |  |
+| [`event-source-timing.html`](https://wpt.fyi/results/resource-timing/event-source-timing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fetch-cross-origin-redirect.https.html`](https://wpt.fyi/results/resource-timing/fetch-cross-origin-redirect.https.html) | Pass | 2 / 2 | CFS |  |  |
+| [`font-timestamps.html`](https://wpt.fyi/results/resource-timing/font-timestamps.html) | Pass | 2 / 2 | CFS |  |  |
 | [`idlharness.any.js`](https://wpt.fyi/results/resource-timing/idlharness.any.js) | Pass | 158 / 158 | C |  |  |
 | [`iframe-failed-commit.html`](https://wpt.fyi/results/resource-timing/iframe-failed-commit.html) | Fail | 10 / 12 | C | NOT IMPLEMENTED | the `csp` attribute of the iframes (CSP Embedded Enforcement): the two same-origin responses that do not comply with it are loaded, so their entries are not opaque; the other subtests pass |
-| [`iframe-non-html.html`](https://wpt.fyi/results/resource-timing/iframe-non-html.html) | Pass | 4 / 4 | C F S |  |  |
-| [`iframe-redirect-without-location.html`](https://wpt.fyi/results/resource-timing/iframe-redirect-without-location.html) | Pass | 1 / 1 | C F |  |  |
-| [`iframe-sequence-of-events.html`](https://wpt.fyi/results/resource-timing/iframe-sequence-of-events.html) | Pass | 19 / 19 | C F S |  |  |
-| [`iframe-with-download.html`](https://wpt.fyi/results/resource-timing/iframe-with-download.html) | Pass | 1 / 1 | C F S |  |  |
-| [`image-sequence-of-events.html`](https://wpt.fyi/results/resource-timing/image-sequence-of-events.html) | Pass | 3 / 3 | C F S |  |  |
-| [`initiator-type-for-script.html`](https://wpt.fyi/results/resource-timing/initiator-type-for-script.html) | Pass | 1 / 1 | C F S |  |  |
-| [`initiator-type/audio.html`](https://wpt.fyi/results/resource-timing/initiator-type/audio.html) | Pass | 4 / 4 | C F S |  |  |
+| [`iframe-non-html.html`](https://wpt.fyi/results/resource-timing/iframe-non-html.html) | Pass | 4 / 4 | CFS |  |  |
+| [`iframe-redirect-without-location.html`](https://wpt.fyi/results/resource-timing/iframe-redirect-without-location.html) | Pass | 1 / 1 | CF |  |  |
+| [`iframe-sequence-of-events.html`](https://wpt.fyi/results/resource-timing/iframe-sequence-of-events.html) | Pass | 19 / 19 | CFS |  |  |
+| [`iframe-with-download.html`](https://wpt.fyi/results/resource-timing/iframe-with-download.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-sequence-of-events.html`](https://wpt.fyi/results/resource-timing/image-sequence-of-events.html) | Pass | 3 / 3 | CFS |  |  |
+| [`initiator-type-for-script.html`](https://wpt.fyi/results/resource-timing/initiator-type-for-script.html) | Pass | 1 / 1 | CFS |  |  |
+| [`initiator-type/audio.html`](https://wpt.fyi/results/resource-timing/initiator-type/audio.html) | Pass | 4 / 4 | CFS |  |  |
 | [`initiator-type/dynamic-insertion.html`](https://wpt.fyi/results/resource-timing/initiator-type/dynamic-insertion.html) | Pass | 6 / 6 | C |  |  |
-| [`initiator-type/embed.html`](https://wpt.fyi/results/resource-timing/initiator-type/embed.html) | Pass | 1 / 1 | C F |  |  |
-| [`initiator-type/frameset.html`](https://wpt.fyi/results/resource-timing/initiator-type/frameset.html) | Pass | 1 / 1 | C F S |  |  |
-| [`initiator-type/iframe.html`](https://wpt.fyi/results/resource-timing/initiator-type/iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`initiator-type/img-environment-change.html`](https://wpt.fyi/results/resource-timing/initiator-type/img-environment-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`initiator-type/img-lazy.html`](https://wpt.fyi/results/resource-timing/initiator-type/img-lazy.html) | Pass | 1 / 1 | C F S |  |  |
-| [`initiator-type/img-srcset.html`](https://wpt.fyi/results/resource-timing/initiator-type/img-srcset.html) | Pass | 1 / 1 | C F S |  |  |
-| [`initiator-type/img.html`](https://wpt.fyi/results/resource-timing/initiator-type/img.html) | Pass | 1 / 1 | C F S |  |  |
-| [`initiator-type/input.html`](https://wpt.fyi/results/resource-timing/initiator-type/input.html) | Pass | 1 / 1 | C F S |  |  |
+| [`initiator-type/embed.html`](https://wpt.fyi/results/resource-timing/initiator-type/embed.html) | Pass | 1 / 1 | CF |  |  |
+| [`initiator-type/frameset.html`](https://wpt.fyi/results/resource-timing/initiator-type/frameset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`initiator-type/iframe.html`](https://wpt.fyi/results/resource-timing/initiator-type/iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`initiator-type/img-environment-change.html`](https://wpt.fyi/results/resource-timing/initiator-type/img-environment-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`initiator-type/img-lazy.html`](https://wpt.fyi/results/resource-timing/initiator-type/img-lazy.html) | Pass | 1 / 1 | CFS |  |  |
+| [`initiator-type/img-srcset.html`](https://wpt.fyi/results/resource-timing/initiator-type/img-srcset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`initiator-type/img.html`](https://wpt.fyi/results/resource-timing/initiator-type/img.html) | Pass | 1 / 1 | CFS |  |  |
+| [`initiator-type/input.html`](https://wpt.fyi/results/resource-timing/initiator-type/input.html) | Pass | 1 / 1 | CFS |  |  |
 | [`initiator-type/link.html`](https://wpt.fyi/results/resource-timing/initiator-type/link.html) | Fail | 7 / 8 | C | NOT IMPLEMENTED | `<link rel="manifest">` is not fetched (the manifest is only fetched when the user agent needs it); the style sheets, the preloads, the module preloads, the prefetches and the icons pass |
-| [`initiator-type/misc.html`](https://wpt.fyi/results/resource-timing/initiator-type/misc.html) | Pass | 6 / 6 | C F |  |  |
-| [`initiator-type/picture.html`](https://wpt.fyi/results/resource-timing/initiator-type/picture.html) | Pass | 4 / 4 | C F S |  |  |
-| [`initiator-type/script.html`](https://wpt.fyi/results/resource-timing/initiator-type/script.html) | Pass | 3 / 3 | C F S |  |  |
-| [`initiator-type/style.html`](https://wpt.fyi/results/resource-timing/initiator-type/style.html) | Pass | 4 / 4 | C S |  |  |
+| [`initiator-type/misc.html`](https://wpt.fyi/results/resource-timing/initiator-type/misc.html) | Pass | 6 / 6 | CF |  |  |
+| [`initiator-type/picture.html`](https://wpt.fyi/results/resource-timing/initiator-type/picture.html) | Pass | 4 / 4 | CFS |  |  |
+| [`initiator-type/script.html`](https://wpt.fyi/results/resource-timing/initiator-type/script.html) | Pass | 3 / 3 | CFS |  |  |
+| [`initiator-type/style.html`](https://wpt.fyi/results/resource-timing/initiator-type/style.html) | Pass | 4 / 4 | CS |  |  |
 | [`initiator-type/svg.html`](https://wpt.fyi/results/resource-timing/initiator-type/svg.html) | Fail | 1 / 2 | C | NOT IMPLEMENTED | the external resources of the SVG `use` elements are not fetched; the `image` subtest passes |
 | [`initiator-type/video.html`](https://wpt.fyi/results/resource-timing/initiator-type/video.html) | Pass | 5 / 5 | C |  |  |
 | [`initiator-type/workers.html`](https://wpt.fyi/results/resource-timing/initiator-type/workers.html) | Pass | 2 / 2 | none |  |  |
-| [`input-sequence-of-events.html`](https://wpt.fyi/results/resource-timing/input-sequence-of-events.html) | Pass | 1 / 1 | C F S |  |  |
-| [`interim-response-times.h2.html`](https://wpt.fyi/results/resource-timing/interim-response-times.h2.html) | Pass | 12 / 12 | C F S |  |  |
-| [`interim-response-times.html`](https://wpt.fyi/results/resource-timing/interim-response-times.html) | Pass | 12 / 12 | C F |  |  |
-| [`internal-resources-not-counted.html`](https://wpt.fyi/results/resource-timing/internal-resources-not-counted.html) | Pass | 1 / 1 | C F S |  |  |
-| [`link-sequence-of-events.html`](https://wpt.fyi/results/resource-timing/link-sequence-of-events.html) | Pass | 1 / 1 | C F S |  |  |
-| [`load-from-mem-cache-transfer-size.html`](https://wpt.fyi/results/resource-timing/load-from-mem-cache-transfer-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested-context-navigations-embed.html`](https://wpt.fyi/results/resource-timing/nested-context-navigations-embed.html) | Pass | 9 / 9 | C F S |  |  |
-| [`nested-context-navigations-iframe.html`](https://wpt.fyi/results/resource-timing/nested-context-navigations-iframe.html) | Pass | 9 / 9 | C F |  |  |
-| [`nested-context-navigations-object.html`](https://wpt.fyi/results/resource-timing/nested-context-navigations-object.html) | Pass | 9 / 9 | C F S |  |  |
+| [`input-sequence-of-events.html`](https://wpt.fyi/results/resource-timing/input-sequence-of-events.html) | Pass | 1 / 1 | CFS |  |  |
+| [`interim-response-times.h2.html`](https://wpt.fyi/results/resource-timing/interim-response-times.h2.html) | Pass | 12 / 12 | CFS |  |  |
+| [`interim-response-times.html`](https://wpt.fyi/results/resource-timing/interim-response-times.html) | Pass | 12 / 12 | CF |  |  |
+| [`internal-resources-not-counted.html`](https://wpt.fyi/results/resource-timing/internal-resources-not-counted.html) | Pass | 1 / 1 | CFS |  |  |
+| [`link-sequence-of-events.html`](https://wpt.fyi/results/resource-timing/link-sequence-of-events.html) | Pass | 1 / 1 | CFS |  |  |
+| [`load-from-mem-cache-transfer-size.html`](https://wpt.fyi/results/resource-timing/load-from-mem-cache-transfer-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested-context-navigations-embed.html`](https://wpt.fyi/results/resource-timing/nested-context-navigations-embed.html) | Pass | 9 / 9 | CFS |  |  |
+| [`nested-context-navigations-iframe.html`](https://wpt.fyi/results/resource-timing/nested-context-navigations-iframe.html) | Pass | 9 / 9 | CF |  |  |
+| [`nested-context-navigations-object.html`](https://wpt.fyi/results/resource-timing/nested-context-navigations-object.html) | Pass | 9 / 9 | CFS |  |  |
 | [`nested-nav-fallback-timing.html`](https://wpt.fyi/results/resource-timing/nested-nav-fallback-timing.html) | Pass | 2 / 2 | C |  |  |
-| [`nextHopProtocol-is-tao-protected.https.html`](https://wpt.fyi/results/resource-timing/nextHopProtocol-is-tao-protected.https.html) | Pass | 16 / 16 | C F |  |  |
-| [`no-entries-for-cached-import-of-cross-origin-css.html`](https://wpt.fyi/results/resource-timing/no-entries-for-cached-import-of-cross-origin-css.html) | Pass | 3 / 3 | C F S |  |  |
-| [`no-entries-for-cross-origin-css-fetched-memory-cache.sub.html`](https://wpt.fyi/results/resource-timing/no-entries-for-cross-origin-css-fetched-memory-cache.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nextHopProtocol-is-tao-protected.https.html`](https://wpt.fyi/results/resource-timing/nextHopProtocol-is-tao-protected.https.html) | Pass | 16 / 16 | CF |  |  |
+| [`no-entries-for-cached-import-of-cross-origin-css.html`](https://wpt.fyi/results/resource-timing/no-entries-for-cached-import-of-cross-origin-css.html) | Pass | 3 / 3 | CFS |  |  |
+| [`no-entries-for-cross-origin-css-fetched-memory-cache.sub.html`](https://wpt.fyi/results/resource-timing/no-entries-for-cross-origin-css-fetched-memory-cache.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`no-entries-for-cross-origin-css-fetched-svg.sub.html`](https://wpt.fyi/results/resource-timing/no-entries-for-cross-origin-css-fetched-svg.sub.html) | Pass | 4 / 4 | C |  |  |
-| [`no-entries-for-cross-origin-css-fetched.sub.html`](https://wpt.fyi/results/resource-timing/no-entries-for-cross-origin-css-fetched.sub.html) | Pass | 1 / 1 | C S |  |  |
-| [`object-not-found-adds-entry.html`](https://wpt.fyi/results/resource-timing/object-not-found-adds-entry.html) | Pass | 3 / 3 | C F |  |  |
+| [`no-entries-for-cross-origin-css-fetched.sub.html`](https://wpt.fyi/results/resource-timing/no-entries-for-cross-origin-css-fetched.sub.html) | Pass | 1 / 1 | CS |  |  |
+| [`object-not-found-adds-entry.html`](https://wpt.fyi/results/resource-timing/object-not-found-adds-entry.html) | Pass | 3 / 3 | CF |  |  |
 | [`object-not-found-after-TAO-cross-origin-redirect.html`](https://wpt.fyi/results/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html) | Pass | 7 / 7 | C |  |  |
-| [`object-not-found-after-cross-origin-redirect.html`](https://wpt.fyi/results/resource-timing/object-not-found-after-cross-origin-redirect.html) | Pass | 1 / 1 | C F |  |  |
-| [`opaque-origin.html`](https://wpt.fyi/results/resource-timing/opaque-origin.html) | Pass | 2 / 2 | C F |  |  |
+| [`object-not-found-after-cross-origin-redirect.html`](https://wpt.fyi/results/resource-timing/object-not-found-after-cross-origin-redirect.html) | Pass | 1 / 1 | CF |  |  |
+| [`opaque-origin.html`](https://wpt.fyi/results/resource-timing/opaque-origin.html) | Pass | 2 / 2 | CF |  |  |
 | [`ping-rt-entries.html`](https://wpt.fyi/results/resource-timing/ping-rt-entries.html) | Pass | 1 / 1 | C |  |  |
-| [`queue-entry-regardless-buffer-size.html`](https://wpt.fyi/results/resource-timing/queue-entry-regardless-buffer-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`redirects.html`](https://wpt.fyi/results/resource-timing/redirects.html) | Pass | 6 / 6 | C F S |  |  |
+| [`queue-entry-regardless-buffer-size.html`](https://wpt.fyi/results/resource-timing/queue-entry-regardless-buffer-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`redirects.html`](https://wpt.fyi/results/resource-timing/redirects.html) | Pass | 6 / 6 | CFS |  |  |
 | [`render-blocking-status-link.html`](https://wpt.fyi/results/resource-timing/render-blocking-status-link.html) | Fail | 0 / 1 | C | TEST BUG | a Chrome-only test (Firefox and Safari do not implement `renderBlockingStatus`) of the behavior of Chrome: `renderBlockingStatus` is `blocking` for the style sheets that are render-blocking when their fetch starts, but the test also expects `blocking` for a style sheet preloaded by a `link rel=preload` and used immediately by a render-blocking style sheet link (the entry is the one of the preload request, which is not render-blocking), for the style sheets imported by a render-blocking style sheet, and for a `blocking=render` link inserted once the body element exists, which the specification does not make render-blocking (the document does not allow adding render-blocking elements) |
 | [`render-blocking-status-script.html`](https://wpt.fyi/results/resource-timing/render-blocking-status-script.html) | Fail | 0 / 1 | C | TEST BUG | a Chrome-only test (Firefox and Safari do not implement `renderBlockingStatus`) of the behavior of Chrome: `renderBlockingStatus` is `blocking` for the scripts that are render-blocking when they are prepared, but the test also expects `blocking` for a `blocking=render` script inserted into the head by a script of the body (`script-head-blocking-render-dynamic-dom`): the body element exists, so the document does not allow adding render-blocking elements and, per the specification, the script is not render-blocking (the render-blocking of its request is only set when it is "currently render-blocking") |
-| [`resource-ignore-data-url.html`](https://wpt.fyi/results/resource-timing/resource-ignore-data-url.html) | Pass | 1 / 1 | C F S |  |  |
-| [`resource-reload-TAO.html`](https://wpt.fyi/results/resource-timing/resource-reload-TAO.html) | Pass | 1 / 1 | C F |  |  |
-| [`resource-timing-failed-fetch.html`](https://wpt.fyi/results/resource-timing/resource-timing-failed-fetch.html) | Pass | 1 / 1 | C S |  |  |
-| [`resource-timing-level1.sub.html`](https://wpt.fyi/results/resource-timing/resource-timing-level1.sub.html) | Pass | 21 / 21 | C F |  |  |
-| [`resource_connection_reuse_mixed_content.html`](https://wpt.fyi/results/resource-timing/resource_connection_reuse_mixed_content.html) | Pass | 8 / 8 | C F S |  |  |
-| [`resource_connection_reuse_mixed_content_redirect.html`](https://wpt.fyi/results/resource-timing/resource_connection_reuse_mixed_content_redirect.html) | Pass | 8 / 8 | C F S |  |  |
-| [`resource_dedicated_worker.html`](https://wpt.fyi/results/resource-timing/resource_dedicated_worker.html) | Pass | 1 / 1 | C F S |  |  |
-| [`resource_nested_dedicated_worker.worker.js`](https://wpt.fyi/results/resource-timing/resource_nested_dedicated_worker.worker.js) | Pass | 1 / 1 | C S |  |  |
-| [`resource_reparenting.html`](https://wpt.fyi/results/resource-timing/resource_reparenting.html) | Pass | 1 / 1 | C F |  |  |
-| [`resource_subframe_self_navigation.html`](https://wpt.fyi/results/resource-timing/resource_subframe_self_navigation.html) | Pass | 4 / 4 | C F S |  |  |
-| [`resource_timing.worker.js`](https://wpt.fyi/results/resource-timing/resource_timing.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`resource_timing_content_length.html`](https://wpt.fyi/results/resource-timing/resource_timing_content_length.html) | Pass | 4 / 4 | C F |  |  |
-| [`response-status-code.cors.html`](https://wpt.fyi/results/resource-timing/response-status-code.cors.html) | Pass | 30 / 30 | C F |  |  |
-| [`response-status-code.cross-origin-redirect.html`](https://wpt.fyi/results/resource-timing/response-status-code.cross-origin-redirect.html) | Pass | 30 / 30 | C F |  |  |
-| [`response-status-code.no-cors.html`](https://wpt.fyi/results/resource-timing/response-status-code.no-cors.html) | Pass | 160 / 160 | C F |  |  |
-| [`response-status-code.same-origin-redirect.html`](https://wpt.fyi/results/resource-timing/response-status-code.same-origin-redirect.html) | Pass | 30 / 30 | C F |  |  |
-| [`response-status-code.same-origin.html`](https://wpt.fyi/results/resource-timing/response-status-code.same-origin.html) | Pass | 100 / 100 | C F |  |  |
-| [`same-origin-from-cross-origin-redirect.html`](https://wpt.fyi/results/resource-timing/same-origin-from-cross-origin-redirect.html) | Pass | 1 / 1 | C F S |  |  |
-| [`script-rt-entries.html`](https://wpt.fyi/results/resource-timing/script-rt-entries.html) | Pass | 2 / 2 | C F S |  |  |
-| [`secure-iframe-in-insecure-context.html`](https://wpt.fyi/results/resource-timing/secure-iframe-in-insecure-context.html) | Pass | 2 / 2 | C F |  |  |
-| [`shared-worker-rt-entry.html`](https://wpt.fyi/results/resource-timing/shared-worker-rt-entry.html) | Pass | 1 / 1 | C F |  |  |
+| [`resource-ignore-data-url.html`](https://wpt.fyi/results/resource-timing/resource-ignore-data-url.html) | Pass | 1 / 1 | CFS |  |  |
+| [`resource-reload-TAO.html`](https://wpt.fyi/results/resource-timing/resource-reload-TAO.html) | Pass | 1 / 1 | CF |  |  |
+| [`resource-timing-failed-fetch.html`](https://wpt.fyi/results/resource-timing/resource-timing-failed-fetch.html) | Pass | 1 / 1 | CS |  |  |
+| [`resource-timing-level1.sub.html`](https://wpt.fyi/results/resource-timing/resource-timing-level1.sub.html) | Pass | 21 / 21 | CF |  |  |
+| [`resource_connection_reuse_mixed_content.html`](https://wpt.fyi/results/resource-timing/resource_connection_reuse_mixed_content.html) | Pass | 8 / 8 | CFS |  |  |
+| [`resource_connection_reuse_mixed_content_redirect.html`](https://wpt.fyi/results/resource-timing/resource_connection_reuse_mixed_content_redirect.html) | Pass | 8 / 8 | CFS |  |  |
+| [`resource_dedicated_worker.html`](https://wpt.fyi/results/resource-timing/resource_dedicated_worker.html) | Pass | 1 / 1 | CFS |  |  |
+| [`resource_nested_dedicated_worker.worker.js`](https://wpt.fyi/results/resource-timing/resource_nested_dedicated_worker.worker.js) | Pass | 1 / 1 | CS |  |  |
+| [`resource_reparenting.html`](https://wpt.fyi/results/resource-timing/resource_reparenting.html) | Pass | 1 / 1 | CF |  |  |
+| [`resource_subframe_self_navigation.html`](https://wpt.fyi/results/resource-timing/resource_subframe_self_navigation.html) | Pass | 4 / 4 | CFS |  |  |
+| [`resource_timing.worker.js`](https://wpt.fyi/results/resource-timing/resource_timing.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`resource_timing_content_length.html`](https://wpt.fyi/results/resource-timing/resource_timing_content_length.html) | Pass | 4 / 4 | CF |  |  |
+| [`response-status-code.cors.html`](https://wpt.fyi/results/resource-timing/response-status-code.cors.html) | Pass | 30 / 30 | CF |  |  |
+| [`response-status-code.cross-origin-redirect.html`](https://wpt.fyi/results/resource-timing/response-status-code.cross-origin-redirect.html) | Pass | 30 / 30 | CF |  |  |
+| [`response-status-code.no-cors.html`](https://wpt.fyi/results/resource-timing/response-status-code.no-cors.html) | Pass | 160 / 160 | CF |  |  |
+| [`response-status-code.same-origin-redirect.html`](https://wpt.fyi/results/resource-timing/response-status-code.same-origin-redirect.html) | Pass | 30 / 30 | CF |  |  |
+| [`response-status-code.same-origin.html`](https://wpt.fyi/results/resource-timing/response-status-code.same-origin.html) | Pass | 100 / 100 | CF |  |  |
+| [`same-origin-from-cross-origin-redirect.html`](https://wpt.fyi/results/resource-timing/same-origin-from-cross-origin-redirect.html) | Pass | 1 / 1 | CFS |  |  |
+| [`script-rt-entries.html`](https://wpt.fyi/results/resource-timing/script-rt-entries.html) | Pass | 2 / 2 | CFS |  |  |
+| [`secure-iframe-in-insecure-context.html`](https://wpt.fyi/results/resource-timing/secure-iframe-in-insecure-context.html) | Pass | 2 / 2 | CF |  |  |
+| [`shared-worker-rt-entry.html`](https://wpt.fyi/results/resource-timing/shared-worker-rt-entry.html) | Pass | 1 / 1 | CF |  |  |
 | [`sizes-cache.any.js`](https://wpt.fyi/results/resource-timing/sizes-cache.any.js) | Pass | 3 / 3 | C |  |  |
-| [`sizes-redirect-img.html`](https://wpt.fyi/results/resource-timing/sizes-redirect-img.html) | Pass | 5 / 5 | C F |  |  |
+| [`sizes-redirect-img.html`](https://wpt.fyi/results/resource-timing/sizes-redirect-img.html) | Pass | 5 / 5 | CF |  |  |
 | [`sizes-redirect.any.js`](https://wpt.fyi/results/resource-timing/sizes-redirect.any.js) | Pass | 3 / 3 | C |  |  |
-| [`status-codes-create-entry.html`](https://wpt.fyi/results/resource-timing/status-codes-create-entry.html) | Pass | 1 / 1 | C F S |  |  |
-| [`supported_resource_type.any.js`](https://wpt.fyi/results/resource-timing/supported_resource_type.any.js) | Pass | 4 / 4 | C F S |  |  |
-| [`tao-failure-on-redirect-hop.https.html`](https://wpt.fyi/results/resource-timing/tao-failure-on-redirect-hop.https.html) | Pass | 2 / 2 | C F |  |  |
-| [`test_resource_timing.html`](https://wpt.fyi/results/resource-timing/test_resource_timing.html) | Pass | 28 / 28 | C F S |  |  |
-| [`test_resource_timing.https.html`](https://wpt.fyi/results/resource-timing/test_resource_timing.https.html) | Pass | 28 / 28 | C F S |  |  |
-| [`tojson.html`](https://wpt.fyi/results/resource-timing/tojson.html) | Pass | 1 / 1 | C F |  |  |
+| [`status-codes-create-entry.html`](https://wpt.fyi/results/resource-timing/status-codes-create-entry.html) | Pass | 1 / 1 | CFS |  |  |
+| [`supported_resource_type.any.js`](https://wpt.fyi/results/resource-timing/supported_resource_type.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`tao-failure-on-redirect-hop.https.html`](https://wpt.fyi/results/resource-timing/tao-failure-on-redirect-hop.https.html) | Pass | 2 / 2 | CF |  |  |
+| [`test_resource_timing.html`](https://wpt.fyi/results/resource-timing/test_resource_timing.html) | Pass | 28 / 28 | CFS |  |  |
+| [`test_resource_timing.https.html`](https://wpt.fyi/results/resource-timing/test_resource_timing.https.html) | Pass | 28 / 28 | CFS |  |  |
+| [`tojson.html`](https://wpt.fyi/results/resource-timing/tojson.html) | Pass | 1 / 1 | CF |  |  |
 | [`workerStart-tao-protected.https.html`](https://wpt.fyi/results/resource-timing/workerStart-tao-protected.https.html) | Pass | 3 / 3 | C |  |  |
 | [`worklet-rt-entries.https.html`](https://wpt.fyi/results/resource-timing/worklet-rt-entries.https.html) | Pass | 1 / 1 | C |  |  |
-| [`xhr-resource-timing.html`](https://wpt.fyi/results/resource-timing/xhr-resource-timing.html) | Pass | 2 / 2 | C F |  |  |
+| [`xhr-resource-timing.html`](https://wpt.fyi/results/resource-timing/xhr-resource-timing.html) | Pass | 2 / 2 | CF |  |  |
 
 ## Tentative tests
 

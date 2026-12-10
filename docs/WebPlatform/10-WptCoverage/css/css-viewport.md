@@ -25,169 +25,169 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animations/zoom-interpolation.html`](https://wpt.fyi/results/css/css-viewport/animations/zoom-interpolation.html) | Pass | 202 / 202 | C S |  |  |
-| [`computedStyle-zoom.html`](https://wpt.fyi/results/css/css-viewport/computedStyle-zoom.html) | Pass | 6 / 6 | C F S |  |  |
-| [`zoom/calc-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/calc-computed.html) | Pass | 2 / 2 | C F S |  |  |
-| [`zoom/computed-border-width-keywords.html`](https://wpt.fyi/results/css/css-viewport/zoom/computed-border-width-keywords.html) | Pass | 3 / 3 | C S |  |  |
-| [`zoom/computed-column-rule-width-keywords.html`](https://wpt.fyi/results/css/css-viewport/zoom/computed-column-rule-width-keywords.html) | Pass | 3 / 3 | C S |  |  |
-| [`zoom/computed-initial.html`](https://wpt.fyi/results/css/css-viewport/zoom/computed-initial.html) | Pass | 252 / 252 | C S |  |  |
-| [`zoom/computed-outline-width-keywords.html`](https://wpt.fyi/results/css/css-viewport/zoom/computed-outline-width-keywords.html) | Pass | 3 / 3 | C S |  |  |
-| [`zoom/explicit-inherit/all-length-properties.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/all-length-properties.html) | Pass | 204 / 204 | C S |  |  |
-| [`zoom/flex-item-margin.html`](https://wpt.fyi/results/css/css-viewport/zoom/flex-item-margin.html) | Pass | 4 / 4 | C F S |  |  |
-| [`zoom/font-relative-units-with-zoom.html`](https://wpt.fyi/results/css/css-viewport/zoom/font-relative-units-with-zoom.html) | Pass | 7 / 7 | C S |  |  |
-| [`zoom/font-relative-units.html`](https://wpt.fyi/results/css/css-viewport/zoom/font-relative-units.html) | Pass | 6 / 6 | C F S |  |  |
-| [`zoom/font-size-keyword-system-font.html`](https://wpt.fyi/results/css/css-viewport/zoom/font-size-keyword-system-font.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/iframe-zoom-child-viewport-dynamic.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-child-viewport-dynamic.html) | Pass | 4 / 4 | C F |  |  |
-| [`zoom/iframe-zoom-child-viewport-scrolling.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-child-viewport-scrolling.html) | Pass | 4 / 4 | C F |  |  |
-| [`zoom/iframe-zoom-child-viewport-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-child-viewport-size.html) | Pass | 5 / 5 | C F |  |  |
-| [`zoom/iframe-zoom-intersection-observer.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-intersection-observer.html) | Pass | 3 / 3 | C F |  |  |
-| [`zoom/length-implicit-and-explicit-inheritance.html`](https://wpt.fyi/results/css/css-viewport/zoom/length-implicit-and-explicit-inheritance.html) | Pass | 5 / 5 | C F S |  |  |
-| [`zoom/line-height-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/line-height-computed.html) | Pass | 6 / 6 | C F S |  |  |
-| [`zoom/matrix-zoom-anim-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/matrix-zoom-anim-computed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/parsing/zoom-computed-with-sign-expression.html`](https://wpt.fyi/results/css/css-viewport/zoom/parsing/zoom-computed-with-sign-expression.html) | Pass | 11 / 11 | C F S |  |  |
-| [`zoom/parsing/zoom-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/parsing/zoom-computed.html) | Pass | 13 / 13 | C F S |  |  |
-| [`zoom/parsing/zoom-valid.html`](https://wpt.fyi/results/css/css-viewport/zoom/parsing/zoom-valid.html) | Pass | 16 / 16 | C F S |  |  |
-| [`zoom/relative-units.html`](https://wpt.fyi/results/css/css-viewport/zoom/relative-units.html) | Pass | 6 / 6 | C F S |  |  |
-| [`zoom/scroll-top-test-with-zoom.html`](https://wpt.fyi/results/css/css-viewport/zoom/scroll-top-test-with-zoom.html) | Pass | 2 / 2 | C F S |  |  |
-| [`zoom/svg-computed-style.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-computed-style.html) | Pass | 88 / 88 | F S |  |  |
-| [`zoom/text-indent-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/text-indent-computed.html) | Pass | 10 / 10 | C F S |  |  |
-| [`zoom/textarea-placeholder-overflow.html`](https://wpt.fyi/results/css/css-viewport/zoom/textarea-placeholder-overflow.html) | Pass | 4 / 4 | C F |  |  |
+| [`animations/zoom-interpolation.html`](https://wpt.fyi/results/css/css-viewport/animations/zoom-interpolation.html) | Pass | 202 / 202 | CS |  |  |
+| [`computedStyle-zoom.html`](https://wpt.fyi/results/css/css-viewport/computedStyle-zoom.html) | Pass | 6 / 6 | CFS |  |  |
+| [`zoom/calc-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/calc-computed.html) | Pass | 2 / 2 | CFS |  |  |
+| [`zoom/computed-border-width-keywords.html`](https://wpt.fyi/results/css/css-viewport/zoom/computed-border-width-keywords.html) | Pass | 3 / 3 | CS |  |  |
+| [`zoom/computed-column-rule-width-keywords.html`](https://wpt.fyi/results/css/css-viewport/zoom/computed-column-rule-width-keywords.html) | Pass | 3 / 3 | CS |  |  |
+| [`zoom/computed-initial.html`](https://wpt.fyi/results/css/css-viewport/zoom/computed-initial.html) | Pass | 252 / 252 | CS |  |  |
+| [`zoom/computed-outline-width-keywords.html`](https://wpt.fyi/results/css/css-viewport/zoom/computed-outline-width-keywords.html) | Pass | 3 / 3 | CS |  |  |
+| [`zoom/explicit-inherit/all-length-properties.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/all-length-properties.html) | Pass | 204 / 204 | CS |  |  |
+| [`zoom/flex-item-margin.html`](https://wpt.fyi/results/css/css-viewport/zoom/flex-item-margin.html) | Pass | 4 / 4 | CFS |  |  |
+| [`zoom/font-relative-units-with-zoom.html`](https://wpt.fyi/results/css/css-viewport/zoom/font-relative-units-with-zoom.html) | Pass | 7 / 7 | CS |  |  |
+| [`zoom/font-relative-units.html`](https://wpt.fyi/results/css/css-viewport/zoom/font-relative-units.html) | Pass | 6 / 6 | CFS |  |  |
+| [`zoom/font-size-keyword-system-font.html`](https://wpt.fyi/results/css/css-viewport/zoom/font-size-keyword-system-font.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/iframe-zoom-child-viewport-dynamic.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-child-viewport-dynamic.html) | Pass | 4 / 4 | CF |  |  |
+| [`zoom/iframe-zoom-child-viewport-scrolling.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-child-viewport-scrolling.html) | Pass | 4 / 4 | CF |  |  |
+| [`zoom/iframe-zoom-child-viewport-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-child-viewport-size.html) | Pass | 5 / 5 | CF |  |  |
+| [`zoom/iframe-zoom-intersection-observer.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-intersection-observer.html) | Pass | 3 / 3 | CF |  |  |
+| [`zoom/length-implicit-and-explicit-inheritance.html`](https://wpt.fyi/results/css/css-viewport/zoom/length-implicit-and-explicit-inheritance.html) | Pass | 5 / 5 | CFS |  |  |
+| [`zoom/line-height-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/line-height-computed.html) | Pass | 6 / 6 | CFS |  |  |
+| [`zoom/matrix-zoom-anim-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/matrix-zoom-anim-computed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/parsing/zoom-computed-with-sign-expression.html`](https://wpt.fyi/results/css/css-viewport/zoom/parsing/zoom-computed-with-sign-expression.html) | Pass | 11 / 11 | CFS |  |  |
+| [`zoom/parsing/zoom-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/parsing/zoom-computed.html) | Pass | 13 / 13 | CFS |  |  |
+| [`zoom/parsing/zoom-valid.html`](https://wpt.fyi/results/css/css-viewport/zoom/parsing/zoom-valid.html) | Pass | 16 / 16 | CFS |  |  |
+| [`zoom/relative-units.html`](https://wpt.fyi/results/css/css-viewport/zoom/relative-units.html) | Pass | 6 / 6 | CFS |  |  |
+| [`zoom/scroll-top-test-with-zoom.html`](https://wpt.fyi/results/css/css-viewport/zoom/scroll-top-test-with-zoom.html) | Pass | 2 / 2 | CFS |  |  |
+| [`zoom/svg-computed-style.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-computed-style.html) | Pass | 88 / 88 | FS |  |  |
+| [`zoom/text-indent-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/text-indent-computed.html) | Pass | 10 / 10 | CFS |  |  |
+| [`zoom/textarea-placeholder-overflow.html`](https://wpt.fyi/results/css/css-viewport/zoom/textarea-placeholder-overflow.html) | Pass | 4 / 4 | CF |  |  |
 | [`zoom/translate-matrix-zoom-anim-accumulated-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/translate-matrix-zoom-anim-accumulated-computed.html) | Pass | 1 / 1 | F |  |  |
-| [`zoom/translate-zoom-anim-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/translate-zoom-anim-computed.html) | Pass | 2 / 2 | C F S |  |  |
-| [`zoom/widget.html`](https://wpt.fyi/results/css/css-viewport/zoom/widget.html) | Pass | 2 / 2 | C F S |  |  |
-| [`zoom/word-spacing-inherited-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/word-spacing-inherited-computed.html) | Pass | 3 / 3 | C F S |  |  |
-| [`zoom/zoom-computed-with-same-effective-zoom.html`](https://wpt.fyi/results/css/css-viewport/zoom/zoom-computed-with-same-effective-zoom.html) | Pass | 2 / 2 | C F S |  |  |
-| [`zoom/zoom-iframe-dynamic.html`](https://wpt.fyi/results/css/css-viewport/zoom/zoom-iframe-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/zoom-with-sign-function.html`](https://wpt.fyi/results/css/css-viewport/zoom/zoom-with-sign-function.html) | Pass | 2 / 2 | C F S |  |  |
+| [`zoom/translate-zoom-anim-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/translate-zoom-anim-computed.html) | Pass | 2 / 2 | CFS |  |  |
+| [`zoom/widget.html`](https://wpt.fyi/results/css/css-viewport/zoom/widget.html) | Pass | 2 / 2 | CFS |  |  |
+| [`zoom/word-spacing-inherited-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/word-spacing-inherited-computed.html) | Pass | 3 / 3 | CFS |  |  |
+| [`zoom/zoom-computed-with-same-effective-zoom.html`](https://wpt.fyi/results/css/css-viewport/zoom/zoom-computed-with-same-effective-zoom.html) | Pass | 2 / 2 | CFS |  |  |
+| [`zoom/zoom-iframe-dynamic.html`](https://wpt.fyi/results/css/css-viewport/zoom/zoom-iframe-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/zoom-with-sign-function.html`](https://wpt.fyi/results/css/css-viewport/zoom/zoom-with-sign-function.html) | Pass | 2 / 2 | CFS |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`zoom/abspos-static-position.html`](https://wpt.fyi/results/css/css-viewport/zoom/abspos-static-position.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/animation-range.html`](https://wpt.fyi/results/css/css-viewport/zoom/animation-range.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/aspect-ratio-height-with-automatic-minimum-size-tall.html`](https://wpt.fyi/results/css/css-viewport/zoom/aspect-ratio-height-with-automatic-minimum-size-tall.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/aspect-ratio-height-with-automatic-minimum-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/aspect-ratio-height-with-automatic-minimum-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/background-image.html`](https://wpt.fyi/results/css/css-viewport/zoom/background-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/background-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/background-size.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/basic.html`](https://wpt.fyi/results/css/css-viewport/zoom/basic.html) | Pass | 1 / 1 | C F S |  |  |
+| [`zoom/abspos-static-position.html`](https://wpt.fyi/results/css/css-viewport/zoom/abspos-static-position.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/animation-range.html`](https://wpt.fyi/results/css/css-viewport/zoom/animation-range.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/aspect-ratio-height-with-automatic-minimum-size-tall.html`](https://wpt.fyi/results/css/css-viewport/zoom/aspect-ratio-height-with-automatic-minimum-size-tall.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/aspect-ratio-height-with-automatic-minimum-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/aspect-ratio-height-with-automatic-minimum-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/background-image.html`](https://wpt.fyi/results/css/css-viewport/zoom/background-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/background-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/background-size.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/basic.html`](https://wpt.fyi/results/css/css-viewport/zoom/basic.html) | Pass | 1 / 1 | CFS |  |  |
 | [`zoom/block-step-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/block-step-size.html) | Pass | 1 / 1 | none |  |  |
-| [`zoom/border-image-outset.html`](https://wpt.fyi/results/css/css-viewport/zoom/border-image-outset.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/border-image-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/border-image-width.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/border-radius.html`](https://wpt.fyi/results/css/css-viewport/zoom/border-radius.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/border-spacing-without-border.html`](https://wpt.fyi/results/css/css-viewport/zoom/border-spacing-without-border.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/border-spacing.html`](https://wpt.fyi/results/css/css-viewport/zoom/border-spacing.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/border-width-keywords.html`](https://wpt.fyi/results/css/css-viewport/zoom/border-width-keywords.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/border-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/border-width.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/box-shadow-inset-spread.html`](https://wpt.fyi/results/css/css-viewport/zoom/box-shadow-inset-spread.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/box-shadow.html`](https://wpt.fyi/results/css/css-viewport/zoom/box-shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/canvas.html`](https://wpt.fyi/results/css/css-viewport/zoom/canvas.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/column-gap.html`](https://wpt.fyi/results/css/css-viewport/zoom/column-gap.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/column-rule-width-keywords.html`](https://wpt.fyi/results/css/css-viewport/zoom/column-rule-width-keywords.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/column-rule-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/column-rule-width.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/column-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/column-width.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/contain-intrinsic-height.html`](https://wpt.fyi/results/css/css-viewport/zoom/contain-intrinsic-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/contain-intrinsic-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/contain-intrinsic-width.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/container-queries-block-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/container-queries-block-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/container-queries-height.html`](https://wpt.fyi/results/css/css-viewport/zoom/container-queries-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/container-queries-inline-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/container-queries-inline-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/container-queries.html`](https://wpt.fyi/results/css/css-viewport/zoom/container-queries.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/custom-property.html`](https://wpt.fyi/results/css/css-viewport/zoom/custom-property.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/explicit-inherit/border-radius.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/border-radius.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/explicit-inherit/border.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/border.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/explicit-inherit/bottom.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/bottom.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/explicit-inherit/column.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/column.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/explicit-inherit/flex-basis.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/flex-basis.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/explicit-inherit/height.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/explicit-inherit/left.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/left.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/explicit-inherit/margin.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/margin.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/explicit-inherit/max-height.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/max-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/explicit-inherit/max-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/max-width.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/explicit-inherit/min-height.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/min-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/explicit-inherit/min-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/min-width.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/explicit-inherit/outline.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/outline.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/explicit-inherit/padding.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/padding.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/explicit-inherit/right.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/right.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/explicit-inherit/top.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/top.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/explicit-inherit/webkit-border-radius.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/webkit-border-radius.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/explicit-inherit/webkit-flex-basis.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/webkit-flex-basis.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/explicit-inherit/width.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/width.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/filters-blur.html`](https://wpt.fyi/results/css/css-viewport/zoom/filters-blur.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/filters-drop-shadow.html`](https://wpt.fyi/results/css/css-viewport/zoom/filters-drop-shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/font-size-keyword-specified.html`](https://wpt.fyi/results/css/css-viewport/zoom/font-size-keyword-specified.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/font-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/font-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/grid.html`](https://wpt.fyi/results/css/css-viewport/zoom/grid.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/iframe-zoom-fixed-root-background.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-fixed-root-background.html) | Pass | 1 / 1 | C F |  |  |
-| [`zoom/iframe-zoom-nested.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-nested.html) | Pass | 1 / 1 | C F S |  |  |
+| [`zoom/border-image-outset.html`](https://wpt.fyi/results/css/css-viewport/zoom/border-image-outset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/border-image-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/border-image-width.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/border-radius.html`](https://wpt.fyi/results/css/css-viewport/zoom/border-radius.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/border-spacing-without-border.html`](https://wpt.fyi/results/css/css-viewport/zoom/border-spacing-without-border.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/border-spacing.html`](https://wpt.fyi/results/css/css-viewport/zoom/border-spacing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/border-width-keywords.html`](https://wpt.fyi/results/css/css-viewport/zoom/border-width-keywords.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/border-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/border-width.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/box-shadow-inset-spread.html`](https://wpt.fyi/results/css/css-viewport/zoom/box-shadow-inset-spread.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/box-shadow.html`](https://wpt.fyi/results/css/css-viewport/zoom/box-shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/canvas.html`](https://wpt.fyi/results/css/css-viewport/zoom/canvas.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/column-gap.html`](https://wpt.fyi/results/css/css-viewport/zoom/column-gap.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/column-rule-width-keywords.html`](https://wpt.fyi/results/css/css-viewport/zoom/column-rule-width-keywords.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/column-rule-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/column-rule-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/column-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/column-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/contain-intrinsic-height.html`](https://wpt.fyi/results/css/css-viewport/zoom/contain-intrinsic-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/contain-intrinsic-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/contain-intrinsic-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/container-queries-block-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/container-queries-block-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/container-queries-height.html`](https://wpt.fyi/results/css/css-viewport/zoom/container-queries-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/container-queries-inline-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/container-queries-inline-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/container-queries.html`](https://wpt.fyi/results/css/css-viewport/zoom/container-queries.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/custom-property.html`](https://wpt.fyi/results/css/css-viewport/zoom/custom-property.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/explicit-inherit/border-radius.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/border-radius.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/explicit-inherit/border.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/border.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/explicit-inherit/bottom.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/bottom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/explicit-inherit/column.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/column.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/explicit-inherit/flex-basis.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/flex-basis.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/explicit-inherit/height.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/explicit-inherit/left.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/left.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/explicit-inherit/margin.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/margin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/explicit-inherit/max-height.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/max-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/explicit-inherit/max-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/max-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/explicit-inherit/min-height.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/min-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/explicit-inherit/min-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/min-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/explicit-inherit/outline.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/outline.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/explicit-inherit/padding.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/padding.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/explicit-inherit/right.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/right.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/explicit-inherit/top.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/top.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/explicit-inherit/webkit-border-radius.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/webkit-border-radius.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/explicit-inherit/webkit-flex-basis.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/webkit-flex-basis.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/explicit-inherit/width.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/filters-blur.html`](https://wpt.fyi/results/css/css-viewport/zoom/filters-blur.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/filters-drop-shadow.html`](https://wpt.fyi/results/css/css-viewport/zoom/filters-drop-shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/font-size-keyword-specified.html`](https://wpt.fyi/results/css/css-viewport/zoom/font-size-keyword-specified.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/font-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/font-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/grid.html`](https://wpt.fyi/results/css/css-viewport/zoom/grid.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/iframe-zoom-fixed-root-background.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-fixed-root-background.html) | Pass | 1 / 1 | CF |  |  |
+| [`zoom/iframe-zoom-nested.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-nested.html) | Pass | 1 / 1 | CFS |  |  |
 | [`zoom/iframe-zoom-scrollable-content-sharp.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-scrollable-content-sharp.html) | Fail | 0 / 1 | C | BUG | the display list of the nested document of a zoomed iframe is scaled by the zoom (Painter.Replaced), its viewport scrollbar included: the 15px classic scrollbar of the scrollable iframe at `zoom: 4` is painted 60px wide, where the reference (the root element zoomed in an unzoomed iframe) has a 15px scrollbar (7569 pixels differ, by up to 128) |
-| [`zoom/iframe-zoom-webgl-fills-frame.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-webgl-fills-frame.html) | Pass | 1 / 1 | C F |  |  |
-| [`zoom/iframe-zoom.sub.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/image-intrinsic-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/image-intrinsic-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/inherited-length.html`](https://wpt.fyi/results/css/css-viewport/zoom/inherited-length.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/inherited.html`](https://wpt.fyi/results/css/css-viewport/zoom/inherited.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/letter-spacing.html`](https://wpt.fyi/results/css/css-viewport/zoom/letter-spacing.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/line-height.html`](https://wpt.fyi/results/css/css-viewport/zoom/line-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/list-style-image.html`](https://wpt.fyi/results/css/css-viewport/zoom/list-style-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/margin.html`](https://wpt.fyi/results/css/css-viewport/zoom/margin.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/mask-border-outset.html`](https://wpt.fyi/results/css/css-viewport/zoom/mask-border-outset.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/mask-border-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/mask-border-width.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/matrix-zoom-anim.html`](https://wpt.fyi/results/css/css-viewport/zoom/matrix-zoom-anim.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/matrix-zoom.html`](https://wpt.fyi/results/css/css-viewport/zoom/matrix-zoom.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/matrix3d-zoom.html`](https://wpt.fyi/results/css/css-viewport/zoom/matrix3d-zoom.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/outline-offset.html`](https://wpt.fyi/results/css/css-viewport/zoom/outline-offset.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/outline-width-keywords.html`](https://wpt.fyi/results/css/css-viewport/zoom/outline-width-keywords.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/outline-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/outline-width.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/perspective.html`](https://wpt.fyi/results/css/css-viewport/zoom/perspective.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/relative-units-from-parent.html`](https://wpt.fyi/results/css/css-viewport/zoom/relative-units-from-parent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/row-gap.html`](https://wpt.fyi/results/css/css-viewport/zoom/row-gap.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/scroll-margin.html`](https://wpt.fyi/results/css/css-viewport/zoom/scroll-margin.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/scroll-padding.html`](https://wpt.fyi/results/css/css-viewport/zoom/scroll-padding.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/shape-outside-circle.html`](https://wpt.fyi/results/css/css-viewport/zoom/shape-outside-circle.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/shape-outside-ellipse.html`](https://wpt.fyi/results/css/css-viewport/zoom/shape-outside-ellipse.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/shape-outside-inset.html`](https://wpt.fyi/results/css/css-viewport/zoom/shape-outside-inset.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/shape-outside-polygon.html`](https://wpt.fyi/results/css/css-viewport/zoom/shape-outside-polygon.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/shape-outside-rect.html`](https://wpt.fyi/results/css/css-viewport/zoom/shape-outside-rect.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/shape-outside-xywh.html`](https://wpt.fyi/results/css/css-viewport/zoom/shape-outside-xywh.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/stroke.html`](https://wpt.fyi/results/css/css-viewport/zoom/stroke.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/svg-font-relative-units.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-font-relative-units.html) | Pass | 1 / 1 | C F |  |  |
-| [`zoom/svg-foreignObject-font-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-foreignObject-font-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/svg-path-simple.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-path-simple.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/svg-path.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-path.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/svg-stroke-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-stroke-width.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/svg-transform.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-transform.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/svg-viewBox.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-viewBox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/svg.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/tab-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/tab-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/text-decoration-thickness.html`](https://wpt.fyi/results/css/css-viewport/zoom/text-decoration-thickness.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/text-indent-svg.html`](https://wpt.fyi/results/css/css-viewport/zoom/text-indent-svg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/text-indent.html`](https://wpt.fyi/results/css/css-viewport/zoom/text-indent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/text-shadow.html`](https://wpt.fyi/results/css/css-viewport/zoom/text-shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/text-stroke-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/text-stroke-width.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/text-underline-offset.html`](https://wpt.fyi/results/css/css-viewport/zoom/text-underline-offset.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/transform-matrix-2d.html`](https://wpt.fyi/results/css/css-viewport/zoom/transform-matrix-2d.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/transform-matrix-3d.html`](https://wpt.fyi/results/css/css-viewport/zoom/transform-matrix-3d.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/transform-perspective.html`](https://wpt.fyi/results/css/css-viewport/zoom/transform-perspective.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/transform-translate.html`](https://wpt.fyi/results/css/css-viewport/zoom/transform-translate.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/translate-matrix-zoom-anim-accumulate.html`](https://wpt.fyi/results/css/css-viewport/zoom/translate-matrix-zoom-anim-accumulate.html) | Pass | 1 / 1 | F S |  |  |
-| [`zoom/translate-zoom-anim-calc.html`](https://wpt.fyi/results/css/css-viewport/zoom/translate-zoom-anim-calc.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/translate-zoom-anim.html`](https://wpt.fyi/results/css/css-viewport/zoom/translate-zoom-anim.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/translate.html`](https://wpt.fyi/results/css/css-viewport/zoom/translate.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/vertical-align.html`](https://wpt.fyi/results/css/css-viewport/zoom/vertical-align.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/view-timeline-inset.html`](https://wpt.fyi/results/css/css-viewport/zoom/view-timeline-inset.html) | Pass | 1 / 1 | C S |  |  |
-| [`zoom/word-spacing.html`](https://wpt.fyi/results/css/css-viewport/zoom/word-spacing.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/zoom-precision.html`](https://wpt.fyi/results/css/css-viewport/zoom/zoom-precision.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/zoom-pseudo-image.html`](https://wpt.fyi/results/css/css-viewport/zoom/zoom-pseudo-image.html) | Pass | 1 / 1 | C F S |  |  |
+| [`zoom/iframe-zoom-webgl-fills-frame.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-webgl-fills-frame.html) | Pass | 1 / 1 | CF |  |  |
+| [`zoom/iframe-zoom.sub.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/image-intrinsic-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/image-intrinsic-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/inherited-length.html`](https://wpt.fyi/results/css/css-viewport/zoom/inherited-length.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/inherited.html`](https://wpt.fyi/results/css/css-viewport/zoom/inherited.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/letter-spacing.html`](https://wpt.fyi/results/css/css-viewport/zoom/letter-spacing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/line-height.html`](https://wpt.fyi/results/css/css-viewport/zoom/line-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/list-style-image.html`](https://wpt.fyi/results/css/css-viewport/zoom/list-style-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/margin.html`](https://wpt.fyi/results/css/css-viewport/zoom/margin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/mask-border-outset.html`](https://wpt.fyi/results/css/css-viewport/zoom/mask-border-outset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/mask-border-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/mask-border-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/matrix-zoom-anim.html`](https://wpt.fyi/results/css/css-viewport/zoom/matrix-zoom-anim.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/matrix-zoom.html`](https://wpt.fyi/results/css/css-viewport/zoom/matrix-zoom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/matrix3d-zoom.html`](https://wpt.fyi/results/css/css-viewport/zoom/matrix3d-zoom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/outline-offset.html`](https://wpt.fyi/results/css/css-viewport/zoom/outline-offset.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/outline-width-keywords.html`](https://wpt.fyi/results/css/css-viewport/zoom/outline-width-keywords.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/outline-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/outline-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/perspective.html`](https://wpt.fyi/results/css/css-viewport/zoom/perspective.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/relative-units-from-parent.html`](https://wpt.fyi/results/css/css-viewport/zoom/relative-units-from-parent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/row-gap.html`](https://wpt.fyi/results/css/css-viewport/zoom/row-gap.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/scroll-margin.html`](https://wpt.fyi/results/css/css-viewport/zoom/scroll-margin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/scroll-padding.html`](https://wpt.fyi/results/css/css-viewport/zoom/scroll-padding.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/shape-outside-circle.html`](https://wpt.fyi/results/css/css-viewport/zoom/shape-outside-circle.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/shape-outside-ellipse.html`](https://wpt.fyi/results/css/css-viewport/zoom/shape-outside-ellipse.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/shape-outside-inset.html`](https://wpt.fyi/results/css/css-viewport/zoom/shape-outside-inset.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/shape-outside-polygon.html`](https://wpt.fyi/results/css/css-viewport/zoom/shape-outside-polygon.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/shape-outside-rect.html`](https://wpt.fyi/results/css/css-viewport/zoom/shape-outside-rect.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/shape-outside-xywh.html`](https://wpt.fyi/results/css/css-viewport/zoom/shape-outside-xywh.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/stroke.html`](https://wpt.fyi/results/css/css-viewport/zoom/stroke.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/svg-font-relative-units.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-font-relative-units.html) | Pass | 1 / 1 | CF |  |  |
+| [`zoom/svg-foreignObject-font-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-foreignObject-font-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/svg-path-simple.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-path-simple.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/svg-path.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-path.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/svg-stroke-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-stroke-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/svg-transform.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/svg-viewBox.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg-viewBox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/svg.html`](https://wpt.fyi/results/css/css-viewport/zoom/svg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/tab-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/tab-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/text-decoration-thickness.html`](https://wpt.fyi/results/css/css-viewport/zoom/text-decoration-thickness.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/text-indent-svg.html`](https://wpt.fyi/results/css/css-viewport/zoom/text-indent-svg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/text-indent.html`](https://wpt.fyi/results/css/css-viewport/zoom/text-indent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/text-shadow.html`](https://wpt.fyi/results/css/css-viewport/zoom/text-shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/text-stroke-width.html`](https://wpt.fyi/results/css/css-viewport/zoom/text-stroke-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/text-underline-offset.html`](https://wpt.fyi/results/css/css-viewport/zoom/text-underline-offset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/transform-matrix-2d.html`](https://wpt.fyi/results/css/css-viewport/zoom/transform-matrix-2d.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/transform-matrix-3d.html`](https://wpt.fyi/results/css/css-viewport/zoom/transform-matrix-3d.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/transform-perspective.html`](https://wpt.fyi/results/css/css-viewport/zoom/transform-perspective.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/transform-translate.html`](https://wpt.fyi/results/css/css-viewport/zoom/transform-translate.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/translate-matrix-zoom-anim-accumulate.html`](https://wpt.fyi/results/css/css-viewport/zoom/translate-matrix-zoom-anim-accumulate.html) | Pass | 1 / 1 | FS |  |  |
+| [`zoom/translate-zoom-anim-calc.html`](https://wpt.fyi/results/css/css-viewport/zoom/translate-zoom-anim-calc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/translate-zoom-anim.html`](https://wpt.fyi/results/css/css-viewport/zoom/translate-zoom-anim.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/translate.html`](https://wpt.fyi/results/css/css-viewport/zoom/translate.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/vertical-align.html`](https://wpt.fyi/results/css/css-viewport/zoom/vertical-align.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/view-timeline-inset.html`](https://wpt.fyi/results/css/css-viewport/zoom/view-timeline-inset.html) | Pass | 1 / 1 | CS |  |  |
+| [`zoom/word-spacing.html`](https://wpt.fyi/results/css/css-viewport/zoom/word-spacing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/zoom-precision.html`](https://wpt.fyi/results/css/css-viewport/zoom/zoom-precision.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/zoom-pseudo-image.html`](https://wpt.fyi/results/css/css-viewport/zoom/zoom-pseudo-image.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`zoom/iframe-very-small-zoom-001-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-very-small-zoom-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/massive-zoom-viewbox-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/massive-zoom-viewbox-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/perspective-small-effective-zoom-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/perspective-small-effective-zoom-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/scroll-corner-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/scroll-corner-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/scrollbar-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/scrollbar-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/textarea-very-small-zoom-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/textarea-very-small-zoom-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/tiny-zoom-iframe-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/tiny-zoom-iframe-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/view-timeline-inset-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/view-timeline-inset-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`zoom/zoom-revert-layer-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/zoom-revert-layer-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`zoom/iframe-very-small-zoom-001-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-very-small-zoom-001-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/massive-zoom-viewbox-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/massive-zoom-viewbox-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/perspective-small-effective-zoom-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/perspective-small-effective-zoom-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/scroll-corner-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/scroll-corner-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/scrollbar-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/scrollbar-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/textarea-very-small-zoom-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/textarea-very-small-zoom-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/tiny-zoom-iframe-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/tiny-zoom-iframe-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/view-timeline-inset-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/view-timeline-inset-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`zoom/zoom-revert-layer-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/zoom-revert-layer-crash.html) | Pass | 1 / 1 | CFS |  |  |

@@ -61,20 +61,20 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`subresource/sxg-subresource-header-integrity-mismatch.tentative.html`](https://wpt.fyi/results/signed-exchange/subresource/sxg-subresource-header-integrity-mismatch.tentative.html) | Timeout | 0 / 1 | none | NOT IMPLEMENTED | Signed HTTP Exchanges |
 | [`subresource/sxg-subresource.tentative.html`](https://wpt.fyi/results/signed-exchange/subresource/sxg-subresource.tentative.html) | Timeout | 0 / 1 | none | NOT IMPLEMENTED | Signed HTTP Exchanges |
 | [`sxg-data-cert-url.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-data-cert-url.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | Signed HTTP Exchanges |
-| [`sxg-double-prefetch.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-double-prefetch.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`sxg-double-prefetch.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-double-prefetch.tentative.html) | Pass | 1 / 1 | CF |  |  |
 | [`sxg-fallback-with-fragment.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-fallback-with-fragment.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | Signed HTTP Exchanges |
 | [`sxg-hsts.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-hsts.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | Signed HTTP Exchanges |
-| [`sxg-inner-url-bom.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-inner-url-bom.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`sxg-invalid-utf8-inner-url.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-invalid-utf8-inner-url.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`sxg-inner-url-bom.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-inner-url-bom.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sxg-invalid-utf8-inner-url.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-invalid-utf8-inner-url.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`sxg-invalid-validity-url.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-invalid-validity-url.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | Signed HTTP Exchanges |
 | [`sxg-location-fragment.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-location-fragment.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | Signed HTTP Exchanges |
 | [`sxg-location.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-location.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | Signed HTTP Exchanges |
-| [`sxg-merkle-integrity-error.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-merkle-integrity-error.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`sxg-merkle-integrity-error.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-merkle-integrity-error.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`sxg-navigation-timing.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-navigation-timing.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | Signed HTTP Exchanges |
 | [`sxg-non-secure-origin.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-non-secure-origin.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | Signed HTTP Exchanges |
 | [`sxg-noncacheable.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-noncacheable.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | Signed HTTP Exchanges |
 | [`sxg-prefetch-merkle-integrity-error.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-prefetch-merkle-integrity-error.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Signed HTTP Exchanges |
-| [`sxg-prefetch-resource-timing.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-prefetch-resource-timing.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`sxg-prefetch-resource-timing.tentative.html`](https://wpt.fyi/results/signed-exchange/sxg-prefetch-resource-timing.tentative.html) | Pass | 1 / 1 | CF |  |  |
 | [`sxg-prefetch.tentative.https.html`](https://wpt.fyi/results/signed-exchange/sxg-prefetch.tentative.https.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | Signed HTTP Exchanges |
 | [`sxg-referrer-policy-header.tentative.https.html`](https://wpt.fyi/results/signed-exchange/sxg-referrer-policy-header.tentative.https.html) | Timeout | 0 / 7 | none | NOT IMPLEMENTED | Signed HTTP Exchanges |
 | [`sxg-referrer-remote-physical-remote-logical.tentative.https.html`](https://wpt.fyi/results/signed-exchange/sxg-referrer-remote-physical-remote-logical.tentative.https.html) | Timeout | 0 / 8 | C | NOT IMPLEMENTED | Signed HTTP Exchanges |

@@ -26,42 +26,42 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`FileSystemBaseHandle-IndexedDB-deferred-deserialization.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-IndexedDB-deferred-deserialization.https.any.js) | Pass | 6 / 6 | C F S |  |  |
-| [`FileSystemBaseHandle-IndexedDB.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-IndexedDB.https.any.js) | Pass | 18 / 18 | C F S |  |  |
+| [`FileSystemBaseHandle-IndexedDB-deferred-deserialization.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-IndexedDB-deferred-deserialization.https.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`FileSystemBaseHandle-IndexedDB.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-IndexedDB.https.any.js) | Pass | 18 / 18 | CFS |  |  |
 | [`FileSystemBaseHandle-buckets.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-buckets.https.any.js) | Pass | 9 / 9 | C |  |  |
 | [`FileSystemBaseHandle-getUniqueId.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-getUniqueId.https.any.js) | Fail | 0 / 33 | C | NOT IMPLEMENTED | `FileSystemHandle.getUniqueId()`, a proposal (https://github.com/whatwg/fs/pull/46) that is not in the File System Standard; the test fails in every browser |
-| [`FileSystemBaseHandle-isSameEntry.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-isSameEntry.https.any.js) | Pass | 42 / 42 | C F S |  |  |
-| [`FileSystemBaseHandle-postMessage-BroadcastChannel.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-BroadcastChannel.https.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`FileSystemBaseHandle-postMessage-Error.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-Error.https.window.js) | Pass | 10 / 10 | C F S |  |  |
-| [`FileSystemBaseHandle-postMessage-MessagePort-frames.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-MessagePort-frames.https.window.js) | Pass | 4 / 4 | C F S |  |  |
-| [`FileSystemBaseHandle-postMessage-MessagePort-windows.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-MessagePort-windows.https.window.js) | Pass | 3 / 3 | C F S |  |  |
-| [`FileSystemBaseHandle-postMessage-MessagePort-workers.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-MessagePort-workers.https.window.js) | Pass | 3 / 3 | C F S |  |  |
-| [`FileSystemBaseHandle-postMessage-frames.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-frames.https.window.js) | Pass | 4 / 4 | C F S |  |  |
-| [`FileSystemBaseHandle-postMessage-insecure-context.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-insecure-context.https.window.js) | Pass | 3 / 3 | C F S |  |  |
-| [`FileSystemBaseHandle-postMessage-windows.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-windows.https.window.js) | Pass | 3 / 3 | C F S |  |  |
-| [`FileSystemBaseHandle-postMessage-workers.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-workers.https.window.js) | Pass | 3 / 3 | C F S |  |  |
+| [`FileSystemBaseHandle-isSameEntry.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-isSameEntry.https.any.js) | Pass | 42 / 42 | CFS |  |  |
+| [`FileSystemBaseHandle-postMessage-BroadcastChannel.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-BroadcastChannel.https.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`FileSystemBaseHandle-postMessage-Error.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-Error.https.window.js) | Pass | 10 / 10 | CFS |  |  |
+| [`FileSystemBaseHandle-postMessage-MessagePort-frames.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-MessagePort-frames.https.window.js) | Pass | 4 / 4 | CFS |  |  |
+| [`FileSystemBaseHandle-postMessage-MessagePort-windows.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-MessagePort-windows.https.window.js) | Pass | 3 / 3 | CFS |  |  |
+| [`FileSystemBaseHandle-postMessage-MessagePort-workers.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-MessagePort-workers.https.window.js) | Pass | 3 / 3 | CFS |  |  |
+| [`FileSystemBaseHandle-postMessage-frames.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-frames.https.window.js) | Pass | 4 / 4 | CFS |  |  |
+| [`FileSystemBaseHandle-postMessage-insecure-context.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-insecure-context.https.window.js) | Pass | 3 / 3 | CFS |  |  |
+| [`FileSystemBaseHandle-postMessage-windows.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-windows.https.window.js) | Pass | 3 / 3 | CFS |  |  |
+| [`FileSystemBaseHandle-postMessage-workers.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-workers.https.window.js) | Pass | 3 / 3 | CFS |  |  |
 | [`FileSystemBaseHandle-remove.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-remove.https.any.js) | Pass | 27 / 27 | C |  |  |
-| [`FileSystemDirectoryHandle-getDirectoryHandle.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-getDirectoryHandle.https.any.js) | Pass | 30 / 30 | C F S |  |  |
-| [`FileSystemDirectoryHandle-getFileHandle.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-getFileHandle.https.any.js) | Pass | 39 / 39 | C F S |  |  |
-| [`FileSystemDirectoryHandle-iteration.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-iteration.https.any.js) | Pass | 18 / 18 | C F S |  |  |
-| [`FileSystemDirectoryHandle-removeEntry.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-removeEntry.https.any.js) | Pass | 39 / 39 | C F S |  |  |
-| [`FileSystemDirectoryHandle-resolve.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-resolve.https.any.js) | Pass | 15 / 15 | C F S |  |  |
-| [`FileSystemFileHandle-create-sync-access-handle.https.window.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-create-sync-access-handle.https.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`FileSystemFileHandle-getFile.https.any.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-getFile.https.any.js) | Pass | 9 / 9 | C F S |  |  |
+| [`FileSystemDirectoryHandle-getDirectoryHandle.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-getDirectoryHandle.https.any.js) | Pass | 30 / 30 | CFS |  |  |
+| [`FileSystemDirectoryHandle-getFileHandle.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-getFileHandle.https.any.js) | Pass | 39 / 39 | CFS |  |  |
+| [`FileSystemDirectoryHandle-iteration.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-iteration.https.any.js) | Pass | 18 / 18 | CFS |  |  |
+| [`FileSystemDirectoryHandle-removeEntry.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-removeEntry.https.any.js) | Pass | 39 / 39 | CFS |  |  |
+| [`FileSystemDirectoryHandle-resolve.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-resolve.https.any.js) | Pass | 15 / 15 | CFS |  |  |
+| [`FileSystemFileHandle-create-sync-access-handle.https.window.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-create-sync-access-handle.https.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`FileSystemFileHandle-getFile.https.any.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-getFile.https.any.js) | Pass | 9 / 9 | CFS |  |  |
 | [`FileSystemFileHandle-move.https.any.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-move.https.any.js) | Pass | 72 / 72 | C |  |  |
 | [`FileSystemSyncAccessHandle-buckets.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-buckets.https.worker.js) | Pass | 2 / 2 | C |  |  |
-| [`FileSystemSyncAccessHandle-close.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-close.https.worker.js) | Pass | 6 / 6 | C F S |  |  |
-| [`FileSystemSyncAccessHandle-flush.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-flush.https.worker.js) | Pass | 2 / 2 | C F S |  |  |
-| [`FileSystemSyncAccessHandle-getSize.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-getSize.https.worker.js) | Pass | 1 / 1 | C F S |  |  |
-| [`FileSystemSyncAccessHandle-read-write.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-read-write.https.worker.js) | Pass | 14 / 14 | C F S |  |  |
-| [`FileSystemSyncAccessHandle-truncate.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-truncate.https.worker.js) | Pass | 3 / 3 | C F S |  |  |
-| [`FileSystemWritableFileStream-piped.https.any.js`](https://wpt.fyi/results/fs/FileSystemWritableFileStream-piped.https.any.js) | Pass | 24 / 24 | C F S |  |  |
-| [`FileSystemWritableFileStream-write.https.any.js`](https://wpt.fyi/results/fs/FileSystemWritableFileStream-write.https.any.js) | Pass | 93 / 93 | C F S |  |  |
+| [`FileSystemSyncAccessHandle-close.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-close.https.worker.js) | Pass | 6 / 6 | CFS |  |  |
+| [`FileSystemSyncAccessHandle-flush.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-flush.https.worker.js) | Pass | 2 / 2 | CFS |  |  |
+| [`FileSystemSyncAccessHandle-getSize.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-getSize.https.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`FileSystemSyncAccessHandle-read-write.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-read-write.https.worker.js) | Pass | 14 / 14 | CFS |  |  |
+| [`FileSystemSyncAccessHandle-truncate.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-truncate.https.worker.js) | Pass | 3 / 3 | CFS |  |  |
+| [`FileSystemWritableFileStream-piped.https.any.js`](https://wpt.fyi/results/fs/FileSystemWritableFileStream-piped.https.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`FileSystemWritableFileStream-write.https.any.js`](https://wpt.fyi/results/fs/FileSystemWritableFileStream-write.https.any.js) | Pass | 93 / 93 | CFS |  |  |
 | [`FileSystemWritableFileStream.https.any.js`](https://wpt.fyi/results/fs/FileSystemWritableFileStream.https.any.js) | Fail | 24 / 27 | none | TEST BUG | `createWritable() can be called on two handles representing the same file` calls `createDirectory(t, 'parent_dir', root)` and `createEmptyFile(t, file_name, dir)` with the test as first argument (the helpers take the name then the parent), so it calls `getDirectoryHandle()` on a string; it fails in every browser |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/fs/idlharness.https.any.js) | Pass | 140 / 140 | C F |  |  |
-| [`opaque-origin.https.window.js`](https://wpt.fyi/results/fs/opaque-origin.https.window.js) | Pass | 3 / 3 | C F S |  |  |
-| [`opfs-shared-worker-coep.https.window.js`](https://wpt.fyi/results/fs/opfs-shared-worker-coep.https.window.js) | Pass | 1 / 1 | C F S |  |  |
-| [`root-name.https.any.js`](https://wpt.fyi/results/fs/root-name.https.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/fs/idlharness.https.any.js) | Pass | 140 / 140 | CF |  |  |
+| [`opaque-origin.https.window.js`](https://wpt.fyi/results/fs/opaque-origin.https.window.js) | Pass | 3 / 3 | CFS |  |  |
+| [`opfs-shared-worker-coep.https.window.js`](https://wpt.fyi/results/fs/opfs-shared-worker-coep.https.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`root-name.https.any.js`](https://wpt.fyi/results/fs/root-name.https.any.js) | Pass | 3 / 3 | CFS |  |  |
 
 ## Tentative tests
 

@@ -29,7 +29,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`getDevices/reject_opaque_origin.https.html`](https://wpt.fyi/results/webusb/getDevices/reject_opaque_origin.https.html) | Pass | 1 / 1 | C |  |  |
 | [`getDevices/sandboxed_iframe.https.window.js`](https://wpt.fyi/results/webusb/getDevices/sandboxed_iframe.https.window.js) | Pass | 1 / 1 | C |  |  |
 | [`idlharness.https.any.js`](https://wpt.fyi/results/webusb/idlharness.https.any.js) | Fail | 395 / 557 | none | TEST BUG, NOT IMPLEMENTED | the setup awaits `getFakeDevice().device` (a property of the promise, undefined) instead of the device: the objects of the device are not created, in every browser; `USBPermissionResult` and the `usb` permission of `navigator.permissions.query()` (Chromium does not implement them either) |
-| [`insecure-context.any.js`](https://wpt.fyi/results/webusb/insecure-context.any.js) | Pass | 28 / 28 | C F S |  |  |
+| [`insecure-context.any.js`](https://wpt.fyi/results/webusb/insecure-context.any.js) | Pass | 28 / 28 | CFS |  |  |
 | [`protected-interface-classes.https.any.js`](https://wpt.fyi/results/webusb/protected-interface-classes.https.any.js) | Pass | 14 / 14 | C |  |  |
 | [`requestDevice/reject_opaque_origin.https.html`](https://wpt.fyi/results/webusb/requestDevice/reject_opaque_origin.https.html) | Pass | 1 / 1 | C |  |  |
 | [`requestDevice/sandboxed_iframe.https.window.js`](https://wpt.fyi/results/webusb/requestDevice/sandboxed_iframe.https.window.js) | Pass | 1 / 1 | none |  |  |
@@ -42,7 +42,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`usb-supported-by-permissions-policy.html`](https://wpt.fyi/results/webusb/usb-supported-by-permissions-policy.html) | Pass | 1 / 1 | C |  |  |
 | [`usb.https.any.js`](https://wpt.fyi/results/webusb/usb.https.any.js) | Pass | 8 / 8 | C |  |  |
 | [`usb.https.window.js`](https://wpt.fyi/results/webusb/usb.https.window.js) | Pass | 7 / 7 | C |  |  |
-| [`usb.serviceworker.https.html`](https://wpt.fyi/results/webusb/usb.serviceworker.https.html) | Fail | 1 / 2 | C F S | TEST BUG | the test expects no `navigator.usb` in a service worker, as in Chromium: the IDL exposes `USB` and `WorkerNavigator.usb` in every worker (`[Exposed=Worker]`, https://usb.spec.whatwg.org/), and `getDevices()` uses the permission storage of the service worker client in a `ServiceWorkerGlobalScope`. Firefox and Safari pass because they do not implement WebUSB at all |
+| [`usb.serviceworker.https.html`](https://wpt.fyi/results/webusb/usb.serviceworker.https.html) | Fail | 1 / 2 | CFS | TEST BUG | the test expects no `navigator.usb` in a service worker, as in Chromium: the IDL exposes `USB` and `WorkerNavigator.usb` in every worker (`[Exposed=Worker]`, https://usb.spec.whatwg.org/), and `getDevices()` uses the permission storage of the service worker client in a `ServiceWorkerGlobalScope`. Firefox and Safari pass because they do not implement WebUSB at all |
 | [`usbAlternateInterface.https.any.js`](https://wpt.fyi/results/webusb/usbAlternateInterface.https.any.js) | Pass | 4 / 4 | C |  |  |
 | [`usbConfiguration.https.any.js`](https://wpt.fyi/results/webusb/usbConfiguration.https.any.js) | Pass | 4 / 4 | C |  |  |
 | [`usbConnectionEvent.https.any.js`](https://wpt.fyi/results/webusb/usbConnectionEvent.https.any.js) | Pass | 4 / 4 | C |  |  |

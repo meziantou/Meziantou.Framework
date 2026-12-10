@@ -27,63 +27,63 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`abspos/align-self-default-overflow-htb-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-htb-ltr-htb.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/align-self-default-overflow-htb-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-htb-ltr-vrl.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/align-self-default-overflow-htb-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-htb-rtl-htb.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/align-self-default-overflow-htb-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-htb-rtl-vrl.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/align-self-default-overflow-vrl-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-vrl-ltr-htb.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/align-self-default-overflow-vrl-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-vrl-ltr-vrl.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/align-self-default-overflow-vrl-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-vrl-rtl-htb.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/align-self-default-overflow-vrl-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-vrl-rtl-vrl.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/align-self-htb-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-htb-ltr-htb.html) | Pass | 16 / 16 | C F S |  |  |
-| [`abspos/align-self-htb-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-htb-ltr-vlr.html) | Pass | 16 / 16 | C F S |  |  |
-| [`abspos/align-self-htb-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-htb-ltr-vrl.html) | Pass | 16 / 16 | C F S |  |  |
-| [`abspos/align-self-htb-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-htb-rtl-htb.html) | Pass | 16 / 16 | C F S |  |  |
-| [`abspos/align-self-htb-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-htb-rtl-vlr.html) | Pass | 16 / 16 | C F S |  |  |
-| [`abspos/align-self-htb-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-htb-rtl-vrl.html) | Pass | 16 / 16 | C F S |  |  |
-| [`abspos/align-self-vlr-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vlr-ltr-htb.html) | Pass | 16 / 16 | C F S |  |  |
-| [`abspos/align-self-vlr-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vlr-ltr-vlr.html) | Pass | 16 / 16 | C F S |  |  |
-| [`abspos/align-self-vlr-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vlr-ltr-vrl.html) | Pass | 16 / 16 | C F |  |  |
-| [`abspos/align-self-vlr-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vlr-rtl-htb.html) | Pass | 16 / 16 | C F S |  |  |
-| [`abspos/align-self-vlr-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vlr-rtl-vlr.html) | Pass | 16 / 16 | C F S |  |  |
-| [`abspos/align-self-vlr-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vlr-rtl-vrl.html) | Pass | 16 / 16 | C F |  |  |
-| [`abspos/align-self-vrl-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vrl-ltr-htb.html) | Pass | 16 / 16 | C F S |  |  |
-| [`abspos/align-self-vrl-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vrl-ltr-vlr.html) | Pass | 16 / 16 | C F |  |  |
-| [`abspos/align-self-vrl-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vrl-ltr-vrl.html) | Pass | 16 / 16 | C F S |  |  |
-| [`abspos/align-self-vrl-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vrl-rtl-htb.html) | Pass | 16 / 16 | C F S |  |  |
-| [`abspos/align-self-vrl-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vrl-rtl-vlr.html) | Pass | 16 / 16 | C F |  |  |
-| [`abspos/align-self-vrl-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vrl-rtl-vrl.html) | Pass | 16 / 16 | C F S |  |  |
-| [`abspos/default-overflow-with-scroll.html`](https://wpt.fyi/results/css/css-align/abspos/default-overflow-with-scroll.html) | Pass | 6 / 6 | C S |  |  |
-| [`abspos/justify-self-default-overflow-htb-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-htb-ltr-htb.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/justify-self-default-overflow-htb-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-htb-ltr-vrl.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/justify-self-default-overflow-htb-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-htb-rtl-htb.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/justify-self-default-overflow-htb-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-htb-rtl-vrl.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/justify-self-default-overflow-vrl-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-vrl-ltr-htb.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/justify-self-default-overflow-vrl-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-vrl-ltr-vrl.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/justify-self-default-overflow-vrl-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-vrl-rtl-htb.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/justify-self-default-overflow-vrl-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-vrl-rtl-vrl.html) | Pass | 14 / 14 | C F S |  |  |
-| [`abspos/justify-self-htb-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-htb-ltr-htb.html) | Pass | 20 / 20 | C F S |  |  |
-| [`abspos/justify-self-htb-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-htb-ltr-vlr.html) | Pass | 20 / 20 | C F S |  |  |
-| [`abspos/justify-self-htb-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-htb-ltr-vrl.html) | Pass | 20 / 20 | C F |  |  |
-| [`abspos/justify-self-htb-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-htb-rtl-htb.html) | Pass | 20 / 20 | C F S |  |  |
-| [`abspos/justify-self-htb-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-htb-rtl-vlr.html) | Pass | 20 / 20 | C F |  |  |
-| [`abspos/justify-self-htb-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-htb-rtl-vrl.html) | Pass | 20 / 20 | C F S |  |  |
-| [`abspos/justify-self-static-position-htb-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-static-position-htb-ltr-htb.html) | Pass | 14 / 14 | C S |  |  |
+| [`abspos/align-self-default-overflow-htb-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-htb-ltr-htb.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/align-self-default-overflow-htb-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-htb-ltr-vrl.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/align-self-default-overflow-htb-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-htb-rtl-htb.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/align-self-default-overflow-htb-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-htb-rtl-vrl.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/align-self-default-overflow-vrl-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-vrl-ltr-htb.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/align-self-default-overflow-vrl-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-vrl-ltr-vrl.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/align-self-default-overflow-vrl-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-vrl-rtl-htb.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/align-self-default-overflow-vrl-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-vrl-rtl-vrl.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/align-self-htb-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-htb-ltr-htb.html) | Pass | 16 / 16 | CFS |  |  |
+| [`abspos/align-self-htb-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-htb-ltr-vlr.html) | Pass | 16 / 16 | CFS |  |  |
+| [`abspos/align-self-htb-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-htb-ltr-vrl.html) | Pass | 16 / 16 | CFS |  |  |
+| [`abspos/align-self-htb-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-htb-rtl-htb.html) | Pass | 16 / 16 | CFS |  |  |
+| [`abspos/align-self-htb-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-htb-rtl-vlr.html) | Pass | 16 / 16 | CFS |  |  |
+| [`abspos/align-self-htb-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-htb-rtl-vrl.html) | Pass | 16 / 16 | CFS |  |  |
+| [`abspos/align-self-vlr-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vlr-ltr-htb.html) | Pass | 16 / 16 | CFS |  |  |
+| [`abspos/align-self-vlr-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vlr-ltr-vlr.html) | Pass | 16 / 16 | CFS |  |  |
+| [`abspos/align-self-vlr-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vlr-ltr-vrl.html) | Pass | 16 / 16 | CF |  |  |
+| [`abspos/align-self-vlr-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vlr-rtl-htb.html) | Pass | 16 / 16 | CFS |  |  |
+| [`abspos/align-self-vlr-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vlr-rtl-vlr.html) | Pass | 16 / 16 | CFS |  |  |
+| [`abspos/align-self-vlr-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vlr-rtl-vrl.html) | Pass | 16 / 16 | CF |  |  |
+| [`abspos/align-self-vrl-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vrl-ltr-htb.html) | Pass | 16 / 16 | CFS |  |  |
+| [`abspos/align-self-vrl-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vrl-ltr-vlr.html) | Pass | 16 / 16 | CF |  |  |
+| [`abspos/align-self-vrl-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vrl-ltr-vrl.html) | Pass | 16 / 16 | CFS |  |  |
+| [`abspos/align-self-vrl-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vrl-rtl-htb.html) | Pass | 16 / 16 | CFS |  |  |
+| [`abspos/align-self-vrl-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vrl-rtl-vlr.html) | Pass | 16 / 16 | CF |  |  |
+| [`abspos/align-self-vrl-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-vrl-rtl-vrl.html) | Pass | 16 / 16 | CFS |  |  |
+| [`abspos/default-overflow-with-scroll.html`](https://wpt.fyi/results/css/css-align/abspos/default-overflow-with-scroll.html) | Pass | 6 / 6 | CS |  |  |
+| [`abspos/justify-self-default-overflow-htb-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-htb-ltr-htb.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/justify-self-default-overflow-htb-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-htb-ltr-vrl.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/justify-self-default-overflow-htb-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-htb-rtl-htb.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/justify-self-default-overflow-htb-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-htb-rtl-vrl.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/justify-self-default-overflow-vrl-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-vrl-ltr-htb.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/justify-self-default-overflow-vrl-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-vrl-ltr-vrl.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/justify-self-default-overflow-vrl-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-vrl-rtl-htb.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/justify-self-default-overflow-vrl-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-default-overflow-vrl-rtl-vrl.html) | Pass | 14 / 14 | CFS |  |  |
+| [`abspos/justify-self-htb-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-htb-ltr-htb.html) | Pass | 20 / 20 | CFS |  |  |
+| [`abspos/justify-self-htb-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-htb-ltr-vlr.html) | Pass | 20 / 20 | CFS |  |  |
+| [`abspos/justify-self-htb-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-htb-ltr-vrl.html) | Pass | 20 / 20 | CF |  |  |
+| [`abspos/justify-self-htb-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-htb-rtl-htb.html) | Pass | 20 / 20 | CFS |  |  |
+| [`abspos/justify-self-htb-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-htb-rtl-vlr.html) | Pass | 20 / 20 | CF |  |  |
+| [`abspos/justify-self-htb-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-htb-rtl-vrl.html) | Pass | 20 / 20 | CFS |  |  |
+| [`abspos/justify-self-static-position-htb-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-static-position-htb-ltr-htb.html) | Pass | 14 / 14 | CS |  |  |
 | [`abspos/justify-self-static-position-htb-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-static-position-htb-rtl-htb.html) | Pass | 14 / 14 | S |  |  |
-| [`abspos/justify-self-static-position-vlr-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-static-position-vlr-ltr-vlr.html) | Pass | 14 / 14 | C S |  |  |
-| [`abspos/justify-self-static-position-vrl-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-static-position-vrl-ltr-vrl.html) | Pass | 14 / 14 | C S |  |  |
-| [`abspos/justify-self-vlr-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vlr-ltr-htb.html) | Pass | 20 / 20 | C F S |  |  |
-| [`abspos/justify-self-vlr-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vlr-ltr-vlr.html) | Pass | 20 / 20 | C F S |  |  |
-| [`abspos/justify-self-vlr-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vlr-ltr-vrl.html) | Pass | 20 / 20 | C F S |  |  |
-| [`abspos/justify-self-vlr-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vlr-rtl-htb.html) | Pass | 20 / 20 | C F |  |  |
-| [`abspos/justify-self-vlr-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vlr-rtl-vlr.html) | Pass | 20 / 20 | C F S |  |  |
-| [`abspos/justify-self-vlr-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vlr-rtl-vrl.html) | Pass | 20 / 20 | C F S |  |  |
-| [`abspos/justify-self-vrl-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vrl-ltr-htb.html) | Pass | 20 / 20 | C F S |  |  |
-| [`abspos/justify-self-vrl-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vrl-ltr-vlr.html) | Pass | 20 / 20 | C F S |  |  |
-| [`abspos/justify-self-vrl-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vrl-ltr-vrl.html) | Pass | 20 / 20 | C F S |  |  |
-| [`abspos/justify-self-vrl-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vrl-rtl-htb.html) | Pass | 20 / 20 | C F |  |  |
-| [`abspos/justify-self-vrl-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vrl-rtl-vlr.html) | Pass | 20 / 20 | C F S |  |  |
-| [`abspos/justify-self-vrl-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vrl-rtl-vrl.html) | Pass | 20 / 20 | C F S |  |  |
+| [`abspos/justify-self-static-position-vlr-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-static-position-vlr-ltr-vlr.html) | Pass | 14 / 14 | CS |  |  |
+| [`abspos/justify-self-static-position-vrl-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-static-position-vrl-ltr-vrl.html) | Pass | 14 / 14 | CS |  |  |
+| [`abspos/justify-self-vlr-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vlr-ltr-htb.html) | Pass | 20 / 20 | CFS |  |  |
+| [`abspos/justify-self-vlr-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vlr-ltr-vlr.html) | Pass | 20 / 20 | CFS |  |  |
+| [`abspos/justify-self-vlr-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vlr-ltr-vrl.html) | Pass | 20 / 20 | CFS |  |  |
+| [`abspos/justify-self-vlr-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vlr-rtl-htb.html) | Pass | 20 / 20 | CF |  |  |
+| [`abspos/justify-self-vlr-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vlr-rtl-vlr.html) | Pass | 20 / 20 | CFS |  |  |
+| [`abspos/justify-self-vlr-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vlr-rtl-vrl.html) | Pass | 20 / 20 | CFS |  |  |
+| [`abspos/justify-self-vrl-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vrl-ltr-htb.html) | Pass | 20 / 20 | CFS |  |  |
+| [`abspos/justify-self-vrl-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vrl-ltr-vlr.html) | Pass | 20 / 20 | CFS |  |  |
+| [`abspos/justify-self-vrl-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vrl-ltr-vrl.html) | Pass | 20 / 20 | CFS |  |  |
+| [`abspos/justify-self-vrl-rtl-htb.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vrl-rtl-htb.html) | Pass | 20 / 20 | CF |  |  |
+| [`abspos/justify-self-vrl-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vrl-rtl-vlr.html) | Pass | 20 / 20 | CFS |  |  |
+| [`abspos/justify-self-vrl-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-vrl-rtl-vrl.html) | Pass | 20 / 20 | CFS |  |  |
 | [`abspos/safe-align-self-htb.html`](https://wpt.fyi/results/css/css-align/abspos/safe-align-self-htb.html) | Pass | 24 / 24 | S |  |  |
 | [`abspos/safe-align-self-vlr.html`](https://wpt.fyi/results/css/css-align/abspos/safe-align-self-vlr.html) | Pass | 24 / 24 | S |  |  |
 | [`abspos/safe-align-self-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/safe-align-self-vrl.html) | Pass | 24 / 24 | S |  |  |
@@ -96,252 +96,252 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`abspos/stretch-intrinsic-size-vrl-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/stretch-intrinsic-size-vrl-vrl.html) | Pass | 12 / 12 | C |  |  |
 | [`abspos/table-align-self-stretch.html`](https://wpt.fyi/results/css/css-align/abspos/table-align-self-stretch.html) | Pass | 8 / 8 | C |  |  |
 | [`abspos/table-justify-self-stretch.html`](https://wpt.fyi/results/css/css-align/abspos/table-justify-self-stretch.html) | Pass | 8 / 8 | C |  |  |
-| [`animation/align-no-interpolation.html`](https://wpt.fyi/results/css/css-align/animation/align-no-interpolation.html) | Pass | 126 / 126 | C F S |  |  |
-| [`animation/column-gap-composition.html`](https://wpt.fyi/results/css/css-align/animation/column-gap-composition.html) | Pass | 40 / 40 | C F S |  |  |
-| [`animation/column-gap-interpolation.html`](https://wpt.fyi/results/css/css-align/animation/column-gap-interpolation.html) | Pass | 198 / 198 | C F S |  |  |
-| [`animation/justify-no-interpolation.html`](https://wpt.fyi/results/css/css-align/animation/justify-no-interpolation.html) | Pass | 84 / 84 | C F S |  |  |
-| [`animation/row-gap-composition.html`](https://wpt.fyi/results/css/css-align/animation/row-gap-composition.html) | Pass | 40 / 40 | C F S |  |  |
-| [`animation/row-gap-interpolation.html`](https://wpt.fyi/results/css/css-align/animation/row-gap-interpolation.html) | Pass | 198 / 198 | C F S |  |  |
+| [`animation/align-no-interpolation.html`](https://wpt.fyi/results/css/css-align/animation/align-no-interpolation.html) | Pass | 126 / 126 | CFS |  |  |
+| [`animation/column-gap-composition.html`](https://wpt.fyi/results/css/css-align/animation/column-gap-composition.html) | Pass | 40 / 40 | CFS |  |  |
+| [`animation/column-gap-interpolation.html`](https://wpt.fyi/results/css/css-align/animation/column-gap-interpolation.html) | Pass | 198 / 198 | CFS |  |  |
+| [`animation/justify-no-interpolation.html`](https://wpt.fyi/results/css/css-align/animation/justify-no-interpolation.html) | Pass | 84 / 84 | CFS |  |  |
+| [`animation/row-gap-composition.html`](https://wpt.fyi/results/css/css-align/animation/row-gap-composition.html) | Pass | 40 / 40 | CFS |  |  |
+| [`animation/row-gap-interpolation.html`](https://wpt.fyi/results/css/css-align/animation/row-gap-interpolation.html) | Pass | 198 / 198 | CFS |  |  |
 | [`baseline-of-single-axis-scroll-container.html`](https://wpt.fyi/results/css/css-align/baseline-of-single-axis-scroll-container.html) | Pass | 2 / 2 | C |  |  |
-| [`baseline-rules/first-baseline-block-in-inline-001.html`](https://wpt.fyi/results/css/css-align/baseline-rules/first-baseline-block-in-inline-001.html) | Pass | 3 / 3 | C F S |  |  |
-| [`baseline-rules/synthesized-baseline-flexbox-001.html`](https://wpt.fyi/results/css/css-align/baseline-rules/synthesized-baseline-flexbox-001.html) | Pass | 7 / 7 | C F S |  |  |
-| [`baseline-rules/synthesized-baseline-grid-001.html`](https://wpt.fyi/results/css/css-align/baseline-rules/synthesized-baseline-grid-001.html) | Pass | 7 / 7 | C F S |  |  |
-| [`baseline-rules/synthesized-baseline-inline-block-001.html`](https://wpt.fyi/results/css/css-align/baseline-rules/synthesized-baseline-inline-block-001.html) | Pass | 3 / 3 | C F S |  |  |
-| [`blocks/align-content-block-002.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-002.html) | Pass | 17 / 17 | F S |  |  |
-| [`blocks/align-content-block-003.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-003.html) | Pass | 17 / 17 | F S |  |  |
-| [`blocks/align-content-block-004.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-004.html) | Pass | 17 / 17 | F S |  |  |
-| [`blocks/align-content-block-005.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-005.html) | Pass | 17 / 17 | F S |  |  |
-| [`blocks/align-content-block-006.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-006.html) | Pass | 17 / 17 | F S |  |  |
-| [`blocks/align-content-block-007.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-007.html) | Pass | 17 / 17 | F S |  |  |
-| [`blocks/align-content-block-008.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-008.html) | Pass | 17 / 17 | F S |  |  |
-| [`blocks/align-content-block-009.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-009.html) | Pass | 17 / 17 | F S |  |  |
-| [`blocks/align-content-block-010.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-010.html) | Pass | 17 / 17 | F S |  |  |
-| [`blocks/align-content-block-011.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-011.html) | Pass | 17 / 17 | F S |  |  |
-| [`blocks/align-content-block-display-coverage.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-display-coverage.html) | Pass | 8 / 8 | C F |  |  |
-| [`blocks/align-content-block-dynamic-change.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-dynamic-change.html) | Pass | 3 / 3 | C F S |  |  |
-| [`blocks/align-content-block-float-001.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-float-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`blocks/align-content-block-simple-height-change.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-simple-height-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`blocks/align-content-table-cell.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-table-cell.html) | Pass | 8 / 8 | C S |  |  |
-| [`blocks/justify-self-block-in-inline.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-block-in-inline.html) | Pass | 2 / 2 | C S |  |  |
-| [`blocks/justify-self-htb-ltr-htb.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-htb-ltr-htb.html) | Pass | 16 / 16 | C S |  |  |
+| [`baseline-rules/first-baseline-block-in-inline-001.html`](https://wpt.fyi/results/css/css-align/baseline-rules/first-baseline-block-in-inline-001.html) | Pass | 3 / 3 | CFS |  |  |
+| [`baseline-rules/synthesized-baseline-flexbox-001.html`](https://wpt.fyi/results/css/css-align/baseline-rules/synthesized-baseline-flexbox-001.html) | Pass | 7 / 7 | CFS |  |  |
+| [`baseline-rules/synthesized-baseline-grid-001.html`](https://wpt.fyi/results/css/css-align/baseline-rules/synthesized-baseline-grid-001.html) | Pass | 7 / 7 | CFS |  |  |
+| [`baseline-rules/synthesized-baseline-inline-block-001.html`](https://wpt.fyi/results/css/css-align/baseline-rules/synthesized-baseline-inline-block-001.html) | Pass | 3 / 3 | CFS |  |  |
+| [`blocks/align-content-block-002.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-002.html) | Pass | 17 / 17 | FS |  |  |
+| [`blocks/align-content-block-003.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-003.html) | Pass | 17 / 17 | FS |  |  |
+| [`blocks/align-content-block-004.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-004.html) | Pass | 17 / 17 | FS |  |  |
+| [`blocks/align-content-block-005.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-005.html) | Pass | 17 / 17 | FS |  |  |
+| [`blocks/align-content-block-006.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-006.html) | Pass | 17 / 17 | FS |  |  |
+| [`blocks/align-content-block-007.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-007.html) | Pass | 17 / 17 | FS |  |  |
+| [`blocks/align-content-block-008.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-008.html) | Pass | 17 / 17 | FS |  |  |
+| [`blocks/align-content-block-009.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-009.html) | Pass | 17 / 17 | FS |  |  |
+| [`blocks/align-content-block-010.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-010.html) | Pass | 17 / 17 | FS |  |  |
+| [`blocks/align-content-block-011.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-011.html) | Pass | 17 / 17 | FS |  |  |
+| [`blocks/align-content-block-display-coverage.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-display-coverage.html) | Pass | 8 / 8 | CF |  |  |
+| [`blocks/align-content-block-dynamic-change.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-dynamic-change.html) | Pass | 3 / 3 | CFS |  |  |
+| [`blocks/align-content-block-float-001.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-float-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`blocks/align-content-block-simple-height-change.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-simple-height-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`blocks/align-content-table-cell.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-table-cell.html) | Pass | 8 / 8 | CS |  |  |
+| [`blocks/justify-self-block-in-inline.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-block-in-inline.html) | Pass | 2 / 2 | CS |  |  |
+| [`blocks/justify-self-htb-ltr-htb.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-htb-ltr-htb.html) | Pass | 16 / 16 | CS |  |  |
 | [`blocks/justify-self-htb-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-htb-ltr-vlr.html) | Pass | 16 / 16 | C |  |  |
 | [`blocks/justify-self-htb-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-htb-ltr-vrl.html) | Pass | 16 / 16 | C |  |  |
-| [`blocks/justify-self-htb-rtl-htb.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-htb-rtl-htb.html) | Pass | 16 / 16 | C S |  |  |
+| [`blocks/justify-self-htb-rtl-htb.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-htb-rtl-htb.html) | Pass | 16 / 16 | CS |  |  |
 | [`blocks/justify-self-htb-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-htb-rtl-vlr.html) | Pass | 16 / 16 | C |  |  |
 | [`blocks/justify-self-htb-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-htb-rtl-vrl.html) | Pass | 16 / 16 | C |  |  |
-| [`blocks/justify-self-text-align-2.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-text-align-2.html) | Pass | 3 / 3 | C S |  |  |
+| [`blocks/justify-self-text-align-2.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-text-align-2.html) | Pass | 3 / 3 | CS |  |  |
 | [`blocks/justify-self-vlr-ltr-htb.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vlr-ltr-htb.html) | Pass | 16 / 16 | C |  |  |
-| [`blocks/justify-self-vlr-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vlr-ltr-vlr.html) | Pass | 16 / 16 | C S |  |  |
-| [`blocks/justify-self-vlr-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vlr-ltr-vrl.html) | Pass | 16 / 16 | C S |  |  |
+| [`blocks/justify-self-vlr-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vlr-ltr-vlr.html) | Pass | 16 / 16 | CS |  |  |
+| [`blocks/justify-self-vlr-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vlr-ltr-vrl.html) | Pass | 16 / 16 | CS |  |  |
 | [`blocks/justify-self-vlr-rtl-htb.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vlr-rtl-htb.html) | Pass | 16 / 16 | C |  |  |
-| [`blocks/justify-self-vlr-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vlr-rtl-vlr.html) | Pass | 16 / 16 | C S |  |  |
-| [`blocks/justify-self-vlr-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vlr-rtl-vrl.html) | Pass | 16 / 16 | C S |  |  |
+| [`blocks/justify-self-vlr-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vlr-rtl-vlr.html) | Pass | 16 / 16 | CS |  |  |
+| [`blocks/justify-self-vlr-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vlr-rtl-vrl.html) | Pass | 16 / 16 | CS |  |  |
 | [`blocks/justify-self-vrl-ltr-htb.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vrl-ltr-htb.html) | Pass | 16 / 16 | C |  |  |
-| [`blocks/justify-self-vrl-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vrl-ltr-vlr.html) | Pass | 16 / 16 | C S |  |  |
-| [`blocks/justify-self-vrl-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vrl-ltr-vrl.html) | Pass | 16 / 16 | C S |  |  |
+| [`blocks/justify-self-vrl-ltr-vlr.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vrl-ltr-vlr.html) | Pass | 16 / 16 | CS |  |  |
+| [`blocks/justify-self-vrl-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vrl-ltr-vrl.html) | Pass | 16 / 16 | CS |  |  |
 | [`blocks/justify-self-vrl-rtl-htb.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vrl-rtl-htb.html) | Pass | 16 / 16 | C |  |  |
-| [`blocks/justify-self-vrl-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vrl-rtl-vlr.html) | Pass | 16 / 16 | C S |  |  |
-| [`blocks/justify-self-vrl-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vrl-rtl-vrl.html) | Pass | 16 / 16 | C S |  |  |
-| [`blocks/safe-justify-self-htb.html`](https://wpt.fyi/results/css/css-align/blocks/safe-justify-self-htb.html) | Pass | 24 / 24 | C S |  |  |
-| [`blocks/safe-justify-self-vlr.html`](https://wpt.fyi/results/css/css-align/blocks/safe-justify-self-vlr.html) | Pass | 24 / 24 | C S |  |  |
-| [`blocks/safe-justify-self-vrl.html`](https://wpt.fyi/results/css/css-align/blocks/safe-justify-self-vrl.html) | Pass | 24 / 24 | C S |  |  |
-| [`content-distribution/default-overflow-alignment-single-axis-scroll-container.html`](https://wpt.fyi/results/css/css-align/content-distribution/default-overflow-alignment-single-axis-scroll-container.html) | Pass | 4 / 4 | C F S |  |  |
+| [`blocks/justify-self-vrl-rtl-vlr.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vrl-rtl-vlr.html) | Pass | 16 / 16 | CS |  |  |
+| [`blocks/justify-self-vrl-rtl-vrl.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-vrl-rtl-vrl.html) | Pass | 16 / 16 | CS |  |  |
+| [`blocks/safe-justify-self-htb.html`](https://wpt.fyi/results/css/css-align/blocks/safe-justify-self-htb.html) | Pass | 24 / 24 | CS |  |  |
+| [`blocks/safe-justify-self-vlr.html`](https://wpt.fyi/results/css/css-align/blocks/safe-justify-self-vlr.html) | Pass | 24 / 24 | CS |  |  |
+| [`blocks/safe-justify-self-vrl.html`](https://wpt.fyi/results/css/css-align/blocks/safe-justify-self-vrl.html) | Pass | 24 / 24 | CS |  |  |
+| [`content-distribution/default-overflow-alignment-single-axis-scroll-container.html`](https://wpt.fyi/results/css/css-align/content-distribution/default-overflow-alignment-single-axis-scroll-container.html) | Pass | 4 / 4 | CFS |  |  |
 | [`content-distribution/parse-align-content-001.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-align-content-001.html) | Pass | 18 / 18 | none |  |  |
-| [`content-distribution/parse-align-content-002.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-align-content-002.html) | Pass | 7 / 7 | C F S |  |  |
+| [`content-distribution/parse-align-content-002.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-align-content-002.html) | Pass | 7 / 7 | CFS |  |  |
 | [`content-distribution/parse-align-content-003.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-align-content-003.html) | Pass | 18 / 18 | none |  |  |
-| [`content-distribution/parse-align-content-004.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-align-content-004.html) | Pass | 40 / 40 | C F S |  |  |
-| [`content-distribution/parse-align-content-005.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-align-content-005.html) | Pass | 3 / 3 | C F S |  |  |
+| [`content-distribution/parse-align-content-004.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-align-content-004.html) | Pass | 40 / 40 | CFS |  |  |
+| [`content-distribution/parse-align-content-005.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-align-content-005.html) | Pass | 3 / 3 | CFS |  |  |
 | [`content-distribution/parse-justify-content-001.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-justify-content-001.html) | Pass | 17 / 17 | C |  |  |
-| [`content-distribution/parse-justify-content-002.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-justify-content-002.html) | Pass | 7 / 7 | C F S |  |  |
+| [`content-distribution/parse-justify-content-002.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-justify-content-002.html) | Pass | 7 / 7 | CFS |  |  |
 | [`content-distribution/parse-justify-content-003.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-justify-content-003.html) | Pass | 17 / 17 | C |  |  |
-| [`content-distribution/parse-justify-content-004.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-justify-content-004.html) | Pass | 41 / 41 | C F S |  |  |
-| [`content-distribution/parse-justify-content-005.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-justify-content-005.html) | Pass | 3 / 3 | C F S |  |  |
-| [`content-distribution/place-content-shorthand-001.html`](https://wpt.fyi/results/css/css-align/content-distribution/place-content-shorthand-001.html) | Pass | 15 / 15 | C F S |  |  |
-| [`content-distribution/place-content-shorthand-002.html`](https://wpt.fyi/results/css/css-align/content-distribution/place-content-shorthand-002.html) | Pass | 216 / 216 | F S |  |  |
-| [`content-distribution/place-content-shorthand-003.html`](https://wpt.fyi/results/css/css-align/content-distribution/place-content-shorthand-003.html) | Pass | 2 / 2 | C F S |  |  |
-| [`content-distribution/place-content-shorthand-004.html`](https://wpt.fyi/results/css/css-align/content-distribution/place-content-shorthand-004.html) | Pass | 7 / 7 | C F S |  |  |
-| [`content-distribution/place-content-shorthand-005.html`](https://wpt.fyi/results/css/css-align/content-distribution/place-content-shorthand-005.html) | Pass | 2 / 2 | C F S |  |  |
+| [`content-distribution/parse-justify-content-004.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-justify-content-004.html) | Pass | 41 / 41 | CFS |  |  |
+| [`content-distribution/parse-justify-content-005.html`](https://wpt.fyi/results/css/css-align/content-distribution/parse-justify-content-005.html) | Pass | 3 / 3 | CFS |  |  |
+| [`content-distribution/place-content-shorthand-001.html`](https://wpt.fyi/results/css/css-align/content-distribution/place-content-shorthand-001.html) | Pass | 15 / 15 | CFS |  |  |
+| [`content-distribution/place-content-shorthand-002.html`](https://wpt.fyi/results/css/css-align/content-distribution/place-content-shorthand-002.html) | Pass | 216 / 216 | FS |  |  |
+| [`content-distribution/place-content-shorthand-003.html`](https://wpt.fyi/results/css/css-align/content-distribution/place-content-shorthand-003.html) | Pass | 2 / 2 | CFS |  |  |
+| [`content-distribution/place-content-shorthand-004.html`](https://wpt.fyi/results/css/css-align/content-distribution/place-content-shorthand-004.html) | Pass | 7 / 7 | CFS |  |  |
+| [`content-distribution/place-content-shorthand-005.html`](https://wpt.fyi/results/css/css-align/content-distribution/place-content-shorthand-005.html) | Pass | 2 / 2 | CFS |  |  |
 | [`content-distribution/place-content-shorthand-006.html`](https://wpt.fyi/results/css/css-align/content-distribution/place-content-shorthand-006.html) | Pass | 156 / 156 | none |  |  |
-| [`default-alignment/justify-items-legacy-001.html`](https://wpt.fyi/results/css/css-align/default-alignment/justify-items-legacy-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`default-alignment/justify-items-legacy-001.html`](https://wpt.fyi/results/css/css-align/default-alignment/justify-items-legacy-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`default-alignment/parse-align-items-001.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-align-items-001.html) | Pass | 17 / 17 | C |  |  |
-| [`default-alignment/parse-align-items-002.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-align-items-002.html) | Pass | 7 / 7 | C F S |  |  |
+| [`default-alignment/parse-align-items-002.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-align-items-002.html) | Pass | 7 / 7 | CFS |  |  |
 | [`default-alignment/parse-align-items-003.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-align-items-003.html) | Pass | 17 / 17 | C |  |  |
-| [`default-alignment/parse-align-items-004.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-align-items-004.html) | Pass | 29 / 29 | C F S |  |  |
-| [`default-alignment/parse-align-items-005.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-align-items-005.html) | Pass | 3 / 3 | C F S |  |  |
+| [`default-alignment/parse-align-items-004.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-align-items-004.html) | Pass | 29 / 29 | CFS |  |  |
+| [`default-alignment/parse-align-items-005.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-align-items-005.html) | Pass | 3 / 3 | CFS |  |  |
 | [`default-alignment/parse-justify-items-001.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-justify-items-001.html) | Pass | 22 / 22 | C |  |  |
-| [`default-alignment/parse-justify-items-002.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-justify-items-002.html) | Pass | 7 / 7 | C F S |  |  |
+| [`default-alignment/parse-justify-items-002.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-justify-items-002.html) | Pass | 7 / 7 | CFS |  |  |
 | [`default-alignment/parse-justify-items-003.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-justify-items-003.html) | Pass | 22 / 22 | C |  |  |
-| [`default-alignment/parse-justify-items-004.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-justify-items-004.html) | Pass | 32 / 32 | C F S |  |  |
-| [`default-alignment/parse-justify-items-005.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-justify-items-005.html) | Pass | 3 / 3 | C F S |  |  |
-| [`default-alignment/parse-justify-items-006.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-justify-items-006.html) | Pass | 3 / 3 | C F S |  |  |
-| [`default-alignment/place-items-shorthand-001.html`](https://wpt.fyi/results/css/css-align/default-alignment/place-items-shorthand-001.html) | Pass | 17 / 17 | C F S |  |  |
-| [`default-alignment/place-items-shorthand-002.html`](https://wpt.fyi/results/css/css-align/default-alignment/place-items-shorthand-002.html) | Pass | 374 / 374 | C F S |  |  |
-| [`default-alignment/place-items-shorthand-003.html`](https://wpt.fyi/results/css/css-align/default-alignment/place-items-shorthand-003.html) | Pass | 2 / 2 | C F S |  |  |
-| [`default-alignment/place-items-shorthand-004.html`](https://wpt.fyi/results/css/css-align/default-alignment/place-items-shorthand-004.html) | Pass | 4 / 4 | C F S |  |  |
-| [`default-alignment/place-items-shorthand-005.html`](https://wpt.fyi/results/css/css-align/default-alignment/place-items-shorthand-005.html) | Pass | 2 / 2 | C F S |  |  |
+| [`default-alignment/parse-justify-items-004.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-justify-items-004.html) | Pass | 32 / 32 | CFS |  |  |
+| [`default-alignment/parse-justify-items-005.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-justify-items-005.html) | Pass | 3 / 3 | CFS |  |  |
+| [`default-alignment/parse-justify-items-006.html`](https://wpt.fyi/results/css/css-align/default-alignment/parse-justify-items-006.html) | Pass | 3 / 3 | CFS |  |  |
+| [`default-alignment/place-items-shorthand-001.html`](https://wpt.fyi/results/css/css-align/default-alignment/place-items-shorthand-001.html) | Pass | 17 / 17 | CFS |  |  |
+| [`default-alignment/place-items-shorthand-002.html`](https://wpt.fyi/results/css/css-align/default-alignment/place-items-shorthand-002.html) | Pass | 374 / 374 | CFS |  |  |
+| [`default-alignment/place-items-shorthand-003.html`](https://wpt.fyi/results/css/css-align/default-alignment/place-items-shorthand-003.html) | Pass | 2 / 2 | CFS |  |  |
+| [`default-alignment/place-items-shorthand-004.html`](https://wpt.fyi/results/css/css-align/default-alignment/place-items-shorthand-004.html) | Pass | 4 / 4 | CFS |  |  |
+| [`default-alignment/place-items-shorthand-005.html`](https://wpt.fyi/results/css/css-align/default-alignment/place-items-shorthand-005.html) | Pass | 2 / 2 | CFS |  |  |
 | [`default-alignment/place-items-shorthand-006.html`](https://wpt.fyi/results/css/css-align/default-alignment/place-items-shorthand-006.html) | Pass | 168 / 168 | C |  |  |
-| [`default-alignment/shorthand-serialization-001.html`](https://wpt.fyi/results/css/css-align/default-alignment/shorthand-serialization-001.html) | Pass | 17 / 17 | C F S |  |  |
+| [`default-alignment/shorthand-serialization-001.html`](https://wpt.fyi/results/css/css-align/default-alignment/shorthand-serialization-001.html) | Pass | 17 / 17 | CFS |  |  |
 | [`flow-start-and-end-serialization.html`](https://wpt.fyi/results/css/css-align/flow-start-and-end-serialization.html) | Pass | 9 / 9 | C |  |  |
-| [`gaps/column-gap-animation-001.html`](https://wpt.fyi/results/css/css-align/gaps/column-gap-animation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gaps/column-gap-animation-002.html`](https://wpt.fyi/results/css/css-align/gaps/column-gap-animation-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gaps/column-gap-animation-003.html`](https://wpt.fyi/results/css/css-align/gaps/column-gap-animation-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gaps/column-gap-parsing-001.html`](https://wpt.fyi/results/css/css-align/gaps/column-gap-parsing-001.html) | Pass | 18 / 18 | C F S |  |  |
-| [`gaps/gap-animation-001.html`](https://wpt.fyi/results/css/css-align/gaps/gap-animation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gaps/gap-animation-002.html`](https://wpt.fyi/results/css/css-align/gaps/gap-animation-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gaps/gap-animation-003.html`](https://wpt.fyi/results/css/css-align/gaps/gap-animation-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gaps/gap-animation-004.html`](https://wpt.fyi/results/css/css-align/gaps/gap-animation-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gaps/gap-normal-computed-001.html`](https://wpt.fyi/results/css/css-align/gaps/gap-normal-computed-001.html) | Pass | 6 / 6 | C F S |  |  |
-| [`gaps/gap-parsing-001.html`](https://wpt.fyi/results/css/css-align/gaps/gap-parsing-001.html) | Pass | 26 / 26 | C F S |  |  |
-| [`gaps/gap-parsing-002.html`](https://wpt.fyi/results/css/css-align/gaps/gap-parsing-002.html) | Pass | 16 / 16 | C F S |  |  |
-| [`gaps/gap-serialization-cssom.html`](https://wpt.fyi/results/css/css-align/gaps/gap-serialization-cssom.html) | Pass | 3 / 3 | C F S |  |  |
-| [`gaps/grid-column-gap-parsing-001.html`](https://wpt.fyi/results/css/css-align/gaps/grid-column-gap-parsing-001.html) | Pass | 18 / 18 | C F S |  |  |
-| [`gaps/grid-gap-parsing-001.html`](https://wpt.fyi/results/css/css-align/gaps/grid-gap-parsing-001.html) | Pass | 26 / 26 | C F S |  |  |
-| [`gaps/grid-row-gap-parsing-001.html`](https://wpt.fyi/results/css/css-align/gaps/grid-row-gap-parsing-001.html) | Pass | 18 / 18 | C F S |  |  |
-| [`gaps/legacy-gap-aliases-001.html`](https://wpt.fyi/results/css/css-align/gaps/legacy-gap-aliases-001.html) | Pass | 3 / 3 | C F S |  |  |
-| [`gaps/row-gap-animation-001.html`](https://wpt.fyi/results/css/css-align/gaps/row-gap-animation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gaps/row-gap-animation-002.html`](https://wpt.fyi/results/css/css-align/gaps/row-gap-animation-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gaps/row-gap-animation-003.html`](https://wpt.fyi/results/css/css-align/gaps/row-gap-animation-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gaps/row-gap-parsing-001.html`](https://wpt.fyi/results/css/css-align/gaps/row-gap-parsing-001.html) | Pass | 18 / 18 | C F S |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/css-align/inheritance.html) | Pass | 16 / 16 | F S |  |  |
+| [`gaps/column-gap-animation-001.html`](https://wpt.fyi/results/css/css-align/gaps/column-gap-animation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gaps/column-gap-animation-002.html`](https://wpt.fyi/results/css/css-align/gaps/column-gap-animation-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gaps/column-gap-animation-003.html`](https://wpt.fyi/results/css/css-align/gaps/column-gap-animation-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gaps/column-gap-parsing-001.html`](https://wpt.fyi/results/css/css-align/gaps/column-gap-parsing-001.html) | Pass | 18 / 18 | CFS |  |  |
+| [`gaps/gap-animation-001.html`](https://wpt.fyi/results/css/css-align/gaps/gap-animation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gaps/gap-animation-002.html`](https://wpt.fyi/results/css/css-align/gaps/gap-animation-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gaps/gap-animation-003.html`](https://wpt.fyi/results/css/css-align/gaps/gap-animation-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gaps/gap-animation-004.html`](https://wpt.fyi/results/css/css-align/gaps/gap-animation-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gaps/gap-normal-computed-001.html`](https://wpt.fyi/results/css/css-align/gaps/gap-normal-computed-001.html) | Pass | 6 / 6 | CFS |  |  |
+| [`gaps/gap-parsing-001.html`](https://wpt.fyi/results/css/css-align/gaps/gap-parsing-001.html) | Pass | 26 / 26 | CFS |  |  |
+| [`gaps/gap-parsing-002.html`](https://wpt.fyi/results/css/css-align/gaps/gap-parsing-002.html) | Pass | 16 / 16 | CFS |  |  |
+| [`gaps/gap-serialization-cssom.html`](https://wpt.fyi/results/css/css-align/gaps/gap-serialization-cssom.html) | Pass | 3 / 3 | CFS |  |  |
+| [`gaps/grid-column-gap-parsing-001.html`](https://wpt.fyi/results/css/css-align/gaps/grid-column-gap-parsing-001.html) | Pass | 18 / 18 | CFS |  |  |
+| [`gaps/grid-gap-parsing-001.html`](https://wpt.fyi/results/css/css-align/gaps/grid-gap-parsing-001.html) | Pass | 26 / 26 | CFS |  |  |
+| [`gaps/grid-row-gap-parsing-001.html`](https://wpt.fyi/results/css/css-align/gaps/grid-row-gap-parsing-001.html) | Pass | 18 / 18 | CFS |  |  |
+| [`gaps/legacy-gap-aliases-001.html`](https://wpt.fyi/results/css/css-align/gaps/legacy-gap-aliases-001.html) | Pass | 3 / 3 | CFS |  |  |
+| [`gaps/row-gap-animation-001.html`](https://wpt.fyi/results/css/css-align/gaps/row-gap-animation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gaps/row-gap-animation-002.html`](https://wpt.fyi/results/css/css-align/gaps/row-gap-animation-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gaps/row-gap-animation-003.html`](https://wpt.fyi/results/css/css-align/gaps/row-gap-animation-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gaps/row-gap-parsing-001.html`](https://wpt.fyi/results/css/css-align/gaps/row-gap-parsing-001.html) | Pass | 18 / 18 | CFS |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-align/inheritance.html) | Pass | 16 / 16 | FS |  |  |
 | [`multicol/align-content-multicol.html`](https://wpt.fyi/results/css/css-align/multicol/align-content-multicol.html) | Pass | 32 / 32 | C |  |  |
 | [`parsing/align-content-computed.html`](https://wpt.fyi/results/css/css-align/parsing/align-content-computed.html) | Pass | 18 / 18 | none |  |  |
-| [`parsing/align-content-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/align-content-invalid.html) | Pass | 37 / 37 | C F S |  |  |
+| [`parsing/align-content-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/align-content-invalid.html) | Pass | 37 / 37 | CFS |  |  |
 | [`parsing/align-content-valid.html`](https://wpt.fyi/results/css/css-align/parsing/align-content-valid.html) | Pass | 19 / 19 | none |  |  |
 | [`parsing/align-items-computed.html`](https://wpt.fyi/results/css/css-align/parsing/align-items-computed.html) | Pass | 19 / 19 | none |  |  |
-| [`parsing/align-items-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/align-items-invalid.html) | Pass | 30 / 30 | C F |  |  |
+| [`parsing/align-items-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/align-items-invalid.html) | Pass | 30 / 30 | CF |  |  |
 | [`parsing/align-items-valid.html`](https://wpt.fyi/results/css/css-align/parsing/align-items-valid.html) | Pass | 20 / 20 | none |  |  |
 | [`parsing/align-self-computed.html`](https://wpt.fyi/results/css/css-align/parsing/align-self-computed.html) | Pass | 20 / 20 | none |  |  |
-| [`parsing/align-self-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/align-self-invalid.html) | Pass | 28 / 28 | C F S |  |  |
+| [`parsing/align-self-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/align-self-invalid.html) | Pass | 28 / 28 | CFS |  |  |
 | [`parsing/align-self-valid.html`](https://wpt.fyi/results/css/css-align/parsing/align-self-valid.html) | Pass | 21 / 21 | none |  |  |
-| [`parsing/column-gap-computed.html`](https://wpt.fyi/results/css/css-align/parsing/column-gap-computed.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/column-gap-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/column-gap-invalid.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/column-gap-valid.html`](https://wpt.fyi/results/css/css-align/parsing/column-gap-valid.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/gap-computed.html`](https://wpt.fyi/results/css/css-align/parsing/gap-computed.html) | Pass | 11 / 11 | C F S |  |  |
-| [`parsing/gap-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/gap-invalid.html) | Pass | 4 / 4 | C F S |  |  |
-| [`parsing/gap-shorthand.html`](https://wpt.fyi/results/css/css-align/parsing/gap-shorthand.html) | Pass | 12 / 12 | C F S |  |  |
-| [`parsing/gap-valid.html`](https://wpt.fyi/results/css/css-align/parsing/gap-valid.html) | Pass | 9 / 9 | C F S |  |  |
-| [`parsing/grid-column-gap-computed.html`](https://wpt.fyi/results/css/css-align/parsing/grid-column-gap-computed.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/grid-column-gap-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/grid-column-gap-invalid.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/grid-column-gap-valid.html`](https://wpt.fyi/results/css/css-align/parsing/grid-column-gap-valid.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/grid-gap-computed.html`](https://wpt.fyi/results/css/css-align/parsing/grid-gap-computed.html) | Pass | 11 / 11 | C F S |  |  |
-| [`parsing/grid-gap-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/grid-gap-invalid.html) | Pass | 4 / 4 | C F S |  |  |
-| [`parsing/grid-gap-shorthand.html`](https://wpt.fyi/results/css/css-align/parsing/grid-gap-shorthand.html) | Pass | 12 / 12 | C F S |  |  |
-| [`parsing/grid-gap-valid.html`](https://wpt.fyi/results/css/css-align/parsing/grid-gap-valid.html) | Pass | 9 / 9 | C F S |  |  |
-| [`parsing/grid-row-gap-computed.html`](https://wpt.fyi/results/css/css-align/parsing/grid-row-gap-computed.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/grid-row-gap-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/grid-row-gap-invalid.html) | Pass | 4 / 4 | C F S |  |  |
-| [`parsing/grid-row-gap-valid.html`](https://wpt.fyi/results/css/css-align/parsing/grid-row-gap-valid.html) | Pass | 5 / 5 | C F S |  |  |
+| [`parsing/column-gap-computed.html`](https://wpt.fyi/results/css/css-align/parsing/column-gap-computed.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/column-gap-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/column-gap-invalid.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/column-gap-valid.html`](https://wpt.fyi/results/css/css-align/parsing/column-gap-valid.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/gap-computed.html`](https://wpt.fyi/results/css/css-align/parsing/gap-computed.html) | Pass | 11 / 11 | CFS |  |  |
+| [`parsing/gap-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/gap-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/gap-shorthand.html`](https://wpt.fyi/results/css/css-align/parsing/gap-shorthand.html) | Pass | 12 / 12 | CFS |  |  |
+| [`parsing/gap-valid.html`](https://wpt.fyi/results/css/css-align/parsing/gap-valid.html) | Pass | 9 / 9 | CFS |  |  |
+| [`parsing/grid-column-gap-computed.html`](https://wpt.fyi/results/css/css-align/parsing/grid-column-gap-computed.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/grid-column-gap-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/grid-column-gap-invalid.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/grid-column-gap-valid.html`](https://wpt.fyi/results/css/css-align/parsing/grid-column-gap-valid.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/grid-gap-computed.html`](https://wpt.fyi/results/css/css-align/parsing/grid-gap-computed.html) | Pass | 11 / 11 | CFS |  |  |
+| [`parsing/grid-gap-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/grid-gap-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/grid-gap-shorthand.html`](https://wpt.fyi/results/css/css-align/parsing/grid-gap-shorthand.html) | Pass | 12 / 12 | CFS |  |  |
+| [`parsing/grid-gap-valid.html`](https://wpt.fyi/results/css/css-align/parsing/grid-gap-valid.html) | Pass | 9 / 9 | CFS |  |  |
+| [`parsing/grid-row-gap-computed.html`](https://wpt.fyi/results/css/css-align/parsing/grid-row-gap-computed.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/grid-row-gap-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/grid-row-gap-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/grid-row-gap-valid.html`](https://wpt.fyi/results/css/css-align/parsing/grid-row-gap-valid.html) | Pass | 5 / 5 | CFS |  |  |
 | [`parsing/justify-content-computed.html`](https://wpt.fyi/results/css/css-align/parsing/justify-content-computed.html) | Pass | 18 / 18 | C |  |  |
-| [`parsing/justify-content-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/justify-content-invalid.html) | Pass | 36 / 36 | C F S |  |  |
+| [`parsing/justify-content-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/justify-content-invalid.html) | Pass | 36 / 36 | CFS |  |  |
 | [`parsing/justify-content-valid.html`](https://wpt.fyi/results/css/css-align/parsing/justify-content-valid.html) | Pass | 18 / 18 | C |  |  |
 | [`parsing/justify-items-computed.html`](https://wpt.fyi/results/css/css-align/parsing/justify-items-computed.html) | Pass | 26 / 26 | none |  |  |
-| [`parsing/justify-items-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/justify-items-invalid.html) | Pass | 24 / 24 | C F |  |  |
+| [`parsing/justify-items-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/justify-items-invalid.html) | Pass | 24 / 24 | CF |  |  |
 | [`parsing/justify-items-valid.html`](https://wpt.fyi/results/css/css-align/parsing/justify-items-valid.html) | Pass | 26 / 26 | none |  |  |
 | [`parsing/justify-self-computed.html`](https://wpt.fyi/results/css/css-align/parsing/justify-self-computed.html) | Pass | 22 / 22 | none |  |  |
-| [`parsing/justify-self-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/justify-self-invalid.html) | Pass | 23 / 23 | C F S |  |  |
+| [`parsing/justify-self-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/justify-self-invalid.html) | Pass | 23 / 23 | CFS |  |  |
 | [`parsing/justify-self-valid.html`](https://wpt.fyi/results/css/css-align/parsing/justify-self-valid.html) | Pass | 23 / 23 | none |  |  |
 | [`parsing/place-content-computed.html`](https://wpt.fyi/results/css/css-align/parsing/place-content-computed.html) | Pass | 25 / 25 | none |  |  |
-| [`parsing/place-content-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/place-content-invalid.html) | Pass | 10 / 10 | C F S |  |  |
+| [`parsing/place-content-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/place-content-invalid.html) | Pass | 10 / 10 | CFS |  |  |
 | [`parsing/place-content-shorthand.html`](https://wpt.fyi/results/css/css-align/parsing/place-content-shorthand.html) | Pass | 15 / 15 | F |  |  |
 | [`parsing/place-content-valid.html`](https://wpt.fyi/results/css/css-align/parsing/place-content-valid.html) | Pass | 26 / 26 | none |  |  |
 | [`parsing/place-items-computed.html`](https://wpt.fyi/results/css/css-align/parsing/place-items-computed.html) | Pass | 25 / 25 | none |  |  |
-| [`parsing/place-items-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/place-items-invalid.html) | Pass | 17 / 17 | C F S |  |  |
+| [`parsing/place-items-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/place-items-invalid.html) | Pass | 17 / 17 | CFS |  |  |
 | [`parsing/place-items-shorthand.html`](https://wpt.fyi/results/css/css-align/parsing/place-items-shorthand.html) | Pass | 18 / 18 | S |  |  |
 | [`parsing/place-items-valid.html`](https://wpt.fyi/results/css/css-align/parsing/place-items-valid.html) | Pass | 24 / 24 | none |  |  |
 | [`parsing/place-self-computed.html`](https://wpt.fyi/results/css/css-align/parsing/place-self-computed.html) | Pass | 23 / 23 | none |  |  |
-| [`parsing/place-self-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/place-self-invalid.html) | Pass | 11 / 11 | C F S |  |  |
+| [`parsing/place-self-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/place-self-invalid.html) | Pass | 11 / 11 | CFS |  |  |
 | [`parsing/place-self-shorthand.html`](https://wpt.fyi/results/css/css-align/parsing/place-self-shorthand.html) | Pass | 18 / 18 | S |  |  |
 | [`parsing/place-self-valid.html`](https://wpt.fyi/results/css/css-align/parsing/place-self-valid.html) | Pass | 23 / 23 | none |  |  |
-| [`parsing/row-gap-computed.html`](https://wpt.fyi/results/css/css-align/parsing/row-gap-computed.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/row-gap-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/row-gap-invalid.html) | Pass | 4 / 4 | C F S |  |  |
-| [`parsing/row-gap-valid.html`](https://wpt.fyi/results/css/css-align/parsing/row-gap-valid.html) | Pass | 5 / 5 | C F S |  |  |
+| [`parsing/row-gap-computed.html`](https://wpt.fyi/results/css/css-align/parsing/row-gap-computed.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/row-gap-invalid.html`](https://wpt.fyi/results/css/css-align/parsing/row-gap-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/row-gap-valid.html`](https://wpt.fyi/results/css/css-align/parsing/row-gap-valid.html) | Pass | 5 / 5 | CFS |  |  |
 | [`self-alignment/parse-align-self-001.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-align-self-001.html) | Pass | 18 / 18 | C |  |  |
-| [`self-alignment/parse-align-self-002.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-align-self-002.html) | Pass | 7 / 7 | C F S |  |  |
+| [`self-alignment/parse-align-self-002.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-align-self-002.html) | Pass | 7 / 7 | CFS |  |  |
 | [`self-alignment/parse-align-self-003.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-align-self-003.html) | Pass | 18 / 18 | C |  |  |
-| [`self-alignment/parse-align-self-004.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-align-self-004.html) | Pass | 28 / 28 | C F S |  |  |
-| [`self-alignment/parse-align-self-005.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-align-self-005.html) | Pass | 3 / 3 | C F S |  |  |
+| [`self-alignment/parse-align-self-004.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-align-self-004.html) | Pass | 28 / 28 | CFS |  |  |
+| [`self-alignment/parse-align-self-005.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-align-self-005.html) | Pass | 3 / 3 | CFS |  |  |
 | [`self-alignment/parse-justify-self-001.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-justify-self-001.html) | Pass | 20 / 20 | C |  |  |
-| [`self-alignment/parse-justify-self-002.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-justify-self-002.html) | Pass | 7 / 7 | C F S |  |  |
+| [`self-alignment/parse-justify-self-002.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-justify-self-002.html) | Pass | 7 / 7 | CFS |  |  |
 | [`self-alignment/parse-justify-self-003.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-justify-self-003.html) | Pass | 20 / 20 | C |  |  |
-| [`self-alignment/parse-justify-self-004.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-justify-self-004.html) | Pass | 26 / 26 | C F S |  |  |
-| [`self-alignment/parse-justify-self-005.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-justify-self-005.html) | Pass | 3 / 3 | C F S |  |  |
-| [`self-alignment/place-self-shorthand-001.html`](https://wpt.fyi/results/css/css-align/self-alignment/place-self-shorthand-001.html) | Pass | 18 / 18 | C F S |  |  |
-| [`self-alignment/place-self-shorthand-002.html`](https://wpt.fyi/results/css/css-align/self-alignment/place-self-shorthand-002.html) | Pass | 360 / 360 | C F S |  |  |
-| [`self-alignment/place-self-shorthand-003.html`](https://wpt.fyi/results/css/css-align/self-alignment/place-self-shorthand-003.html) | Pass | 2 / 2 | C F S |  |  |
-| [`self-alignment/place-self-shorthand-004.html`](https://wpt.fyi/results/css/css-align/self-alignment/place-self-shorthand-004.html) | Pass | 4 / 4 | C F S |  |  |
-| [`self-alignment/place-self-shorthand-005.html`](https://wpt.fyi/results/css/css-align/self-alignment/place-self-shorthand-005.html) | Pass | 2 / 2 | C F S |  |  |
+| [`self-alignment/parse-justify-self-004.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-justify-self-004.html) | Pass | 26 / 26 | CFS |  |  |
+| [`self-alignment/parse-justify-self-005.html`](https://wpt.fyi/results/css/css-align/self-alignment/parse-justify-self-005.html) | Pass | 3 / 3 | CFS |  |  |
+| [`self-alignment/place-self-shorthand-001.html`](https://wpt.fyi/results/css/css-align/self-alignment/place-self-shorthand-001.html) | Pass | 18 / 18 | CFS |  |  |
+| [`self-alignment/place-self-shorthand-002.html`](https://wpt.fyi/results/css/css-align/self-alignment/place-self-shorthand-002.html) | Pass | 360 / 360 | CFS |  |  |
+| [`self-alignment/place-self-shorthand-003.html`](https://wpt.fyi/results/css/css-align/self-alignment/place-self-shorthand-003.html) | Pass | 2 / 2 | CFS |  |  |
+| [`self-alignment/place-self-shorthand-004.html`](https://wpt.fyi/results/css/css-align/self-alignment/place-self-shorthand-004.html) | Pass | 4 / 4 | CFS |  |  |
+| [`self-alignment/place-self-shorthand-005.html`](https://wpt.fyi/results/css/css-align/self-alignment/place-self-shorthand-005.html) | Pass | 2 / 2 | CFS |  |  |
 | [`self-alignment/place-self-shorthand-006.html`](https://wpt.fyi/results/css/css-align/self-alignment/place-self-shorthand-006.html) | Pass | 195 / 195 | C |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`abspos/align-items-static-position-001.tentative.html`](https://wpt.fyi/results/css/css-align/abspos/align-items-static-position-001.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`abspos/align-items-static-position-002.tentative.html`](https://wpt.fyi/results/css/css-align/abspos/align-items-static-position-002.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`abspos/align-items-static-position.html`](https://wpt.fyi/results/css/css-align/abspos/align-items-static-position.html) | Pass | 1 / 1 | C F |  |  |
-| [`abspos/align-out-of-flow-only-content.html`](https://wpt.fyi/results/css/css-align/abspos/align-out-of-flow-only-content.html) | Pass | 1 / 1 | C F S |  |  |
+| [`abspos/align-items-static-position-001.tentative.html`](https://wpt.fyi/results/css/css-align/abspos/align-items-static-position-001.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos/align-items-static-position-002.tentative.html`](https://wpt.fyi/results/css/css-align/abspos/align-items-static-position-002.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos/align-items-static-position.html`](https://wpt.fyi/results/css/css-align/abspos/align-items-static-position.html) | Pass | 1 / 1 | CF |  |  |
+| [`abspos/align-out-of-flow-only-content.html`](https://wpt.fyi/results/css/css-align/abspos/align-out-of-flow-only-content.html) | Pass | 1 / 1 | CFS |  |  |
 | [`abspos/align-self-static-position-001.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-static-position-001.html) | Pass | 1 / 1 | C |  |  |
 | [`abspos/align-self-static-position-002.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-static-position-002.html) | Pass | 1 / 1 | C |  |  |
 | [`abspos/align-self-static-position-003.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-static-position-003.html) | Pass | 1 / 1 | C |  |  |
 | [`abspos/align-self-static-position-004.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-static-position-004.html) | Pass | 1 / 1 | C |  |  |
-| [`abspos/align-self-static-position-005.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-static-position-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`abspos/align-self-static-position-005.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-static-position-005.html) | Pass | 1 / 1 | CFS |  |  |
 | [`abspos/align-self-static-position-006.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-static-position-006.html) | Pass | 1 / 1 | C |  |  |
 | [`abspos/align-self-static-position-007.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-static-position-007.html) | Fail | 0 / 1 | C | TEST BUG | an absolutely positioned `display: block` box with `direction: ltr` whose parent is an inline box with `direction: rtl`: its static-position rectangle is on the next line (the line after the content that precedes it, as for the other block-level boxes of an inline box), where Blink uses the line of that content (the box is 25px too low with `align-self: self-start` and `self-end`); only Chrome passes. The static position of a block-level box is the one of its hypothetical box with `position: static` (https://drafts.csswg.org/css2/#abs-non-replaced-height), a block-level box that splits the inline box, after the line of the content before it (https://drafts.csswg.org/css2/#anonymous-block-level), as for the other block-level boxes of an inline box: the expected position is a behavior of Blink for an inline parent with `direction: rtl` |
 | [`abspos/align-self-static-position-008.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-static-position-008.html) | Pass | 1 / 1 | C |  |  |
-| [`abspos/align-self-stretch-auto-margins-aspect-ratio.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-stretch-auto-margins-aspect-ratio.html) | Pass | 1 / 1 | C F S |  |  |
-| [`abspos/align-self-stretch-auto-margins.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-stretch-auto-margins.html) | Pass | 1 / 1 | C F S |  |  |
-| [`abspos/align-self-stretch-auto-size.tentative.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-stretch-auto-size.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`abspos/align-self-with-flex-grid-parent.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-with-flex-grid-parent.html) | Pass | 1 / 1 | C F S |  |  |
+| [`abspos/align-self-stretch-auto-margins-aspect-ratio.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-stretch-auto-margins-aspect-ratio.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos/align-self-stretch-auto-margins.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-stretch-auto-margins.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos/align-self-stretch-auto-size.tentative.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-stretch-auto-size.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos/align-self-with-flex-grid-parent.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-with-flex-grid-parent.html) | Pass | 1 / 1 | CFS |  |  |
 | [`abspos/justify-self-static-position-001.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-static-position-001.html) | Pass | 1 / 1 | C |  |  |
 | [`abspos/justify-self-static-position-auto-width.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-static-position-auto-width.html) | Pass | 1 / 1 | C |  |  |
-| [`abspos/justify-self-static-position-dynamic-parent-width.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-static-position-dynamic-parent-width.html) | Pass | 1 / 1 | C S |  |  |
+| [`abspos/justify-self-static-position-dynamic-parent-width.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-static-position-dynamic-parent-width.html) | Pass | 1 / 1 | CS |  |  |
 | [`abspos/justify-self-static-position-parent-direction.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-static-position-parent-direction.html) | Pass | 1 / 1 | C |  |  |
 | [`abspos/justify-self-static-position-parent-not-containing-block.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-static-position-parent-not-containing-block.html) | Pass | 1 / 1 | none |  |  |
 | [`abspos/justify-self-static-position-top-layer.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-static-position-top-layer.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the static position of a box of the top layer is the origin of the initial containing block with start alignment (LayoutEngine adds it with `AddOutOfFlowCandidate(box, LogicalOffset.Zero)`): its `justify-self` is ignored, so the `center` and `end` popovers are painted at the left edge (10000 pixels differ); the test expects the initial containing block to be their static-position rectangle (https://drafts.csswg.org/css-position-3/#staticpos-rect), in which `justify-self` aligns them |
-| [`abspos/justify-self-stretch-auto-margins-aspect-ratio.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-stretch-auto-margins-aspect-ratio.html) | Pass | 1 / 1 | C F S |  |  |
-| [`abspos/justify-self-stretch-auto-margins.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-stretch-auto-margins.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-of-scrollable-1a.html`](https://wpt.fyi/results/css/css-align/baseline-of-scrollable-1a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-of-scrollable-1b.html`](https://wpt.fyi/results/css/css-align/baseline-of-scrollable-1b.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-of-scrollable-2.html`](https://wpt.fyi/results/css/css-align/baseline-of-scrollable-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-rules/grid-item-input-type-number.html`](https://wpt.fyi/results/css/css-align/baseline-rules/grid-item-input-type-number.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-rules/grid-item-input-type-text.html`](https://wpt.fyi/results/css/css-align/baseline-rules/grid-item-input-type-text.html) | Pass | 1 / 1 | C F S |  |  |
+| [`abspos/justify-self-stretch-auto-margins-aspect-ratio.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-stretch-auto-margins-aspect-ratio.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos/justify-self-stretch-auto-margins.html`](https://wpt.fyi/results/css/css-align/abspos/justify-self-stretch-auto-margins.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-of-scrollable-1a.html`](https://wpt.fyi/results/css/css-align/baseline-of-scrollable-1a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-of-scrollable-1b.html`](https://wpt.fyi/results/css/css-align/baseline-of-scrollable-1b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-of-scrollable-2.html`](https://wpt.fyi/results/css/css-align/baseline-of-scrollable-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-rules/grid-item-input-type-number.html`](https://wpt.fyi/results/css/css-align/baseline-rules/grid-item-input-type-number.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-rules/grid-item-input-type-text.html`](https://wpt.fyi/results/css/css-align/baseline-rules/grid-item-input-type-text.html) | Pass | 1 / 1 | CFS |  |  |
 | [`baseline-rules/inline-table-inline-block-baseline-vert-rl-export.tentative.html`](https://wpt.fyi/results/css/css-align/baseline-rules/inline-table-inline-block-baseline-vert-rl-export.tentative.html) | Pass | 1 / 1 | F |  |  |
 | [`baseline-rules/inline-table-inline-block-baseline-vert-rl-synthesis.tentative.html`](https://wpt.fyi/results/css/css-align/baseline-rules/inline-table-inline-block-baseline-vert-rl-synthesis.tentative.html) | Pass | 1 / 1 | F |  |  |
-| [`baseline-rules/inline-table-inline-block-baseline-vert-rl.html`](https://wpt.fyi/results/css/css-align/baseline-rules/inline-table-inline-block-baseline-vert-rl.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-rules/inline-table-inline-block-baseline.html`](https://wpt.fyi/results/css/css-align/baseline-rules/inline-table-inline-block-baseline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-rules/overflow-hidden-block-in-inline-baseline.html`](https://wpt.fyi/results/css/css-align/baseline-rules/overflow-hidden-block-in-inline-baseline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`baseline-rules/synthesized-baseline-table-cell-001.html`](https://wpt.fyi/results/css/css-align/baseline-rules/synthesized-baseline-table-cell-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`blocks/align-content-block-001.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`baseline-rules/inline-table-inline-block-baseline-vert-rl.html`](https://wpt.fyi/results/css/css-align/baseline-rules/inline-table-inline-block-baseline-vert-rl.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-rules/inline-table-inline-block-baseline.html`](https://wpt.fyi/results/css/css-align/baseline-rules/inline-table-inline-block-baseline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-rules/overflow-hidden-block-in-inline-baseline.html`](https://wpt.fyi/results/css/css-align/baseline-rules/overflow-hidden-block-in-inline-baseline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`baseline-rules/synthesized-baseline-table-cell-001.html`](https://wpt.fyi/results/css/css-align/baseline-rules/synthesized-baseline-table-cell-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`blocks/align-content-block-001.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`blocks/align-content-block-012.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-012.html) | Pass | 1 / 1 | S |  |  |
-| [`blocks/align-content-block-and-update-baselines.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-and-update-baselines.html) | Pass | 1 / 1 | C F |  |  |
-| [`blocks/align-content-block-break-content-010.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-break-content-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`blocks/align-content-block-break-content-020.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-break-content-020.html) | Pass | 1 / 1 | C F S |  |  |
-| [`blocks/align-content-block-break-overflow-010.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-break-overflow-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`blocks/align-content-block-break-overflow-020.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-break-overflow-020.html) | Fail | 0 / 1 | C F | BUG | the contents of the broken box are not aligned (an accepted behavior), but the reference breaks before the float that does not fit in the second column (`break-inside: avoid`, in the middle of the inline content, after LINE 1) and leaves LINE 1 alone in that column, after the block with negative margins, where the library pushes the float to the next column and keeps the `orphans: 2` of the anonymous block, so LINE 1 starts the third column with the next lines |
-| [`blocks/align-content-block-dynamic-content.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-dynamic-content.html) | Pass | 1 / 1 | C F S |  |  |
-| [`blocks/align-content-block-in-inline-001.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-in-inline-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`blocks/align-content-block-overflow-000.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-overflow-000.html) | Pass | 1 / 1 | C F |  |  |
-| [`blocks/align-content-table-cell-002.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-table-cell-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`blocks/align-content-table-cell-003.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-table-cell-003.html) | Pass | 1 / 1 | C F |  |  |
+| [`blocks/align-content-block-and-update-baselines.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-and-update-baselines.html) | Pass | 1 / 1 | CF |  |  |
+| [`blocks/align-content-block-break-content-010.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-break-content-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`blocks/align-content-block-break-content-020.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-break-content-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`blocks/align-content-block-break-overflow-010.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-break-overflow-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`blocks/align-content-block-break-overflow-020.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-break-overflow-020.html) | Fail | 0 / 1 | CF | BUG | the contents of the broken box are not aligned (an accepted behavior), but the reference breaks before the float that does not fit in the second column (`break-inside: avoid`, in the middle of the inline content, after LINE 1) and leaves LINE 1 alone in that column, after the block with negative margins, where the library pushes the float to the next column and keeps the `orphans: 2` of the anonymous block, so LINE 1 starts the third column with the next lines |
+| [`blocks/align-content-block-dynamic-content.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-dynamic-content.html) | Pass | 1 / 1 | CFS |  |  |
+| [`blocks/align-content-block-in-inline-001.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-in-inline-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`blocks/align-content-block-overflow-000.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-block-overflow-000.html) | Pass | 1 / 1 | CF |  |  |
+| [`blocks/align-content-table-cell-002.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-table-cell-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`blocks/align-content-table-cell-003.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-table-cell-003.html) | Pass | 1 / 1 | CF |  |  |
 | [`blocks/align-content-table-cell-004.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-table-cell-004.html) | Pass | 1 / 1 | C |  |  |
-| [`blocks/align-content-table-cell-005.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-table-cell-005.html) | Pass | 1 / 1 | C F |  |  |
-| [`blocks/justify-items-anonymous.html`](https://wpt.fyi/results/css/css-align/blocks/justify-items-anonymous.html) | Pass | 1 / 1 | C F S |  |  |
-| [`blocks/justify-self-auto-margins-1.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-auto-margins-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`blocks/justify-self-auto-margins-2.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-auto-margins-2.html) | Pass | 1 / 1 | C S |  |  |
-| [`blocks/justify-self-block-in-inline-002.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-block-in-inline-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`blocks/justify-self-normal-1.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-normal-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`blocks/justify-self-text-align.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-text-align.html) | Pass | 1 / 1 | C S |  |  |
+| [`blocks/align-content-table-cell-005.html`](https://wpt.fyi/results/css/css-align/blocks/align-content-table-cell-005.html) | Pass | 1 / 1 | CF |  |  |
+| [`blocks/justify-items-anonymous.html`](https://wpt.fyi/results/css/css-align/blocks/justify-items-anonymous.html) | Pass | 1 / 1 | CFS |  |  |
+| [`blocks/justify-self-auto-margins-1.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-auto-margins-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`blocks/justify-self-auto-margins-2.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-auto-margins-2.html) | Pass | 1 / 1 | CS |  |  |
+| [`blocks/justify-self-block-in-inline-002.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-block-in-inline-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`blocks/justify-self-normal-1.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-normal-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`blocks/justify-self-text-align.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-text-align.html) | Pass | 1 / 1 | CS |  |  |
 | [`blocks/justify-self-widgets.html`](https://wpt.fyi/results/css/css-align/blocks/justify-self-widgets.html) | Pass | 1 / 1 | C |  |  |
-| [`blocks/safe-justify-self-text-align-1.html`](https://wpt.fyi/results/css/css-align/blocks/safe-justify-self-text-align-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`content-distribution/place-content-shorthand-007.html`](https://wpt.fyi/results/css/css-align/content-distribution/place-content-shorthand-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`distribution-values/space-evenly-001.html`](https://wpt.fyi/results/css/css-align/distribution-values/space-evenly-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gaps/gap-normal-used-001.html`](https://wpt.fyi/results/css/css-align/gaps/gap-normal-used-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gaps/gap-normal-used-002.html`](https://wpt.fyi/results/css/css-align/gaps/gap-normal-used-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`blocks/safe-justify-self-text-align-1.html`](https://wpt.fyi/results/css/css-align/blocks/safe-justify-self-text-align-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-distribution/place-content-shorthand-007.html`](https://wpt.fyi/results/css/css-align/content-distribution/place-content-shorthand-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`distribution-values/space-evenly-001.html`](https://wpt.fyi/results/css/css-align/distribution-values/space-evenly-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gaps/gap-normal-used-001.html`](https://wpt.fyi/results/css/css-align/gaps/gap-normal-used-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gaps/gap-normal-used-002.html`](https://wpt.fyi/results/css/css-align/gaps/gap-normal-used-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`self-alignment/block-justify-self.html`](https://wpt.fyi/results/css/css-align/self-alignment/block-justify-self.html) | Pass | 1 / 1 | C |  |  |
-| [`self-alignment/self-align-normal-flex.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-normal-flex.html) | Pass | 1 / 1 | C F S |  |  |
-| [`self-alignment/self-align-safe-unsafe-flex-001.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-safe-unsafe-flex-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`self-alignment/self-align-safe-unsafe-flex-002.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-safe-unsafe-flex-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`self-alignment/self-align-safe-unsafe-flex-003.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-safe-unsafe-flex-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`self-alignment/self-align-safe-unsafe-grid-001.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-safe-unsafe-grid-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`self-alignment/self-align-safe-unsafe-grid-002.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-safe-unsafe-grid-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`self-alignment/self-align-safe-unsafe-grid-003.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-safe-unsafe-grid-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`self-alignment/self-align-start-end-flex-001.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-start-end-flex-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`self-alignment/self-align-normal-flex.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-normal-flex.html) | Pass | 1 / 1 | CFS |  |  |
+| [`self-alignment/self-align-safe-unsafe-flex-001.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-safe-unsafe-flex-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`self-alignment/self-align-safe-unsafe-flex-002.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-safe-unsafe-flex-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`self-alignment/self-align-safe-unsafe-flex-003.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-safe-unsafe-flex-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`self-alignment/self-align-safe-unsafe-grid-001.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-safe-unsafe-grid-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`self-alignment/self-align-safe-unsafe-grid-002.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-safe-unsafe-grid-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`self-alignment/self-align-safe-unsafe-grid-003.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-safe-unsafe-grid-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`self-alignment/self-align-start-end-flex-001.html`](https://wpt.fyi/results/css/css-align/self-alignment/self-align-start-end-flex-001.html) | Pass | 1 / 1 | CFS |  |  |

@@ -19,76 +19,76 @@ description: "The results of the web-platform-tests of css/css-cascade, and why 
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`all-prop-initial-xml.html`](https://wpt.fyi/results/css/css-cascade/all-prop-initial-xml.html) | Pass | 601 / 601 | C F S |  |  |
-| [`all-prop-revert-layer-noop.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-layer-noop.html) | Pass | 114 / 114 | C F S |  |  |
-| [`all-prop-revert-layer.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-layer.html) | Pass | 378 / 378 | F S |  |  |
-| [`all-prop-revert-noop.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-noop.html) | Pass | 114 / 114 | C F S |  |  |
-| [`at-scope-parsing.html`](https://wpt.fyi/results/css/css-cascade/at-scope-parsing.html) | Pass | 43 / 43 | C F S |  |  |
-| [`at-scope-relative-syntax.html`](https://wpt.fyi/results/css/css-cascade/at-scope-relative-syntax.html) | Pass | 8 / 8 | C F S |  |  |
+| [`all-prop-initial-xml.html`](https://wpt.fyi/results/css/css-cascade/all-prop-initial-xml.html) | Pass | 601 / 601 | CFS |  |  |
+| [`all-prop-revert-layer-noop.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-layer-noop.html) | Pass | 114 / 114 | CFS |  |  |
+| [`all-prop-revert-layer.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-layer.html) | Pass | 378 / 378 | FS |  |  |
+| [`all-prop-revert-noop.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-noop.html) | Pass | 114 / 114 | CFS |  |  |
+| [`at-scope-parsing.html`](https://wpt.fyi/results/css/css-cascade/at-scope-parsing.html) | Pass | 43 / 43 | CFS |  |  |
+| [`at-scope-relative-syntax.html`](https://wpt.fyi/results/css/css-cascade/at-scope-relative-syntax.html) | Pass | 8 / 8 | CFS |  |  |
 | [`declaration-context.html`](https://wpt.fyi/results/css/css-cascade/declaration-context.html) | Pass | 28 / 28 | none |  |  |
-| [`duplicate-stylesheets.html`](https://wpt.fyi/results/css/css-cascade/duplicate-stylesheets.html) | Pass | 17 / 17 | C F S |  |  |
-| [`idlharness.html`](https://wpt.fyi/results/css/css-cascade/idlharness.html) | Pass | 34 / 34 | C F S |  |  |
-| [`import-conditions.html`](https://wpt.fyi/results/css/css-cascade/import-conditions.html) | Pass | 29 / 29 | C F |  |  |
-| [`import-mime-type-quirks.html`](https://wpt.fyi/results/css/css-cascade/import-mime-type-quirks.html) | Pass | 7 / 7 | C F S |  |  |
-| [`important-vs-inline-001.html`](https://wpt.fyi/results/css/css-cascade/important-vs-inline-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`important-vs-inline-002.html`](https://wpt.fyi/results/css/css-cascade/important-vs-inline-002.html) | Pass | 4 / 4 | C F S |  |  |
-| [`important-vs-inline-003.html`](https://wpt.fyi/results/css/css-cascade/important-vs-inline-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inherit-initial.html`](https://wpt.fyi/results/css/css-cascade/inherit-initial.html) | Pass | 4 / 4 | C F S |  |  |
-| [`inline-style-background.html`](https://wpt.fyi/results/css/css-cascade/inline-style-background.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layer-basic.html`](https://wpt.fyi/results/css/css-cascade/layer-basic.html) | Pass | 34 / 34 | C F S |  |  |
-| [`layer-counter-style-override.html`](https://wpt.fyi/results/css/css-cascade/layer-counter-style-override.html) | Pass | 4 / 4 | C F S |  |  |
-| [`layer-cssom-insert-after-style.html`](https://wpt.fyi/results/css/css-cascade/layer-cssom-insert-after-style.html) | Pass | 12 / 12 | C F |  |  |
-| [`layer-cssom-order-reverse-at-property.html`](https://wpt.fyi/results/css/css-cascade/layer-cssom-order-reverse-at-property.html) | Pass | 2 / 2 | C F S |  |  |
-| [`layer-cssom-order-reverse.html`](https://wpt.fyi/results/css/css-cascade/layer-cssom-order-reverse.html) | Pass | 4 / 4 | C F S |  |  |
-| [`layer-font-face-override.html`](https://wpt.fyi/results/css/css-cascade/layer-font-face-override.html) | Pass | 4 / 4 | C F S |  |  |
-| [`layer-import.html`](https://wpt.fyi/results/css/css-cascade/layer-import.html) | Pass | 24 / 24 | C F S |  |  |
-| [`layer-important.html`](https://wpt.fyi/results/css/css-cascade/layer-important.html) | Pass | 9 / 9 | C F S |  |  |
-| [`layer-keyframes-override.html`](https://wpt.fyi/results/css/css-cascade/layer-keyframes-override.html) | Pass | 4 / 4 | C F S |  |  |
-| [`layer-media-query.html`](https://wpt.fyi/results/css/css-cascade/layer-media-query.html) | Pass | 8 / 8 | C F S |  |  |
-| [`layer-order-invalidation-shadow-dom.html`](https://wpt.fyi/results/css/css-cascade/layer-order-invalidation-shadow-dom.html) | Pass | 3 / 3 | C F |  |  |
-| [`layer-property-override.html`](https://wpt.fyi/results/css/css-cascade/layer-property-override.html) | Pass | 4 / 4 | C F S |  |  |
-| [`layer-replaceSync-clears-stale.html`](https://wpt.fyi/results/css/css-cascade/layer-replaceSync-clears-stale.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layer-rule-invalid-name.html`](https://wpt.fyi/results/css/css-cascade/layer-rule-invalid-name.html) | Pass | 4 / 4 | C F S |  |  |
-| [`layer-rules-cssom.html`](https://wpt.fyi/results/css/css-cascade/layer-rules-cssom.html) | Pass | 9 / 9 | C F S |  |  |
-| [`layer-statement-before-import.html`](https://wpt.fyi/results/css/css-cascade/layer-statement-before-import.html) | Pass | 7 / 7 | C F S |  |  |
-| [`layer-stylesheet-multi-adoption.html`](https://wpt.fyi/results/css/css-cascade/layer-stylesheet-multi-adoption.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layer-vs-inline-style.html`](https://wpt.fyi/results/css/css-cascade/layer-vs-inline-style.html) | Pass | 4 / 4 | C F S |  |  |
-| [`layers-basic.html`](https://wpt.fyi/results/css/css-cascade/layers-basic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`parsing/all-invalid.html`](https://wpt.fyi/results/css/css-cascade/parsing/all-invalid.html) | Pass | 7 / 7 | C F S |  |  |
-| [`parsing/all-valid.html`](https://wpt.fyi/results/css/css-cascade/parsing/all-valid.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/layer-import-parsing.html`](https://wpt.fyi/results/css/css-cascade/parsing/layer-import-parsing.html) | Pass | 13 / 13 | C F S |  |  |
-| [`parsing/layer.html`](https://wpt.fyi/results/css/css-cascade/parsing/layer.html) | Pass | 11 / 11 | C F S |  |  |
-| [`parsing/supports-import-parsing.html`](https://wpt.fyi/results/css/css-cascade/parsing/supports-import-parsing.html) | Pass | 24 / 24 | C F S |  |  |
-| [`presentational-hints-cascade.html`](https://wpt.fyi/results/css/css-cascade/presentational-hints-cascade.html) | Pass | 3 / 3 | C F S |  |  |
-| [`presentational-hints-rollback.html`](https://wpt.fyi/results/css/css-cascade/presentational-hints-rollback.html) | Pass | 16 / 16 | C S |  |  |
-| [`revert-layer-008.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-rule-basic.html`](https://wpt.fyi/results/css/css-cascade/revert-rule-basic.html) | Pass | 4 / 4 | C F S |  |  |
-| [`revert-rule-custom-property.html`](https://wpt.fyi/results/css/css-cascade/revert-rule-custom-property.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-rule-important.html`](https://wpt.fyi/results/css/css-cascade/revert-rule-important.html) | Pass | 3 / 3 | C F S |  |  |
-| [`revert-rule-layer.html`](https://wpt.fyi/results/css/css-cascade/revert-rule-layer.html) | Pass | 2 / 2 | C F S |  |  |
-| [`revert-rule-revert-layer.html`](https://wpt.fyi/results/css/css-cascade/revert-rule-revert-layer.html) | Pass | 5 / 5 | C F S |  |  |
-| [`revert-rule-shadow.html`](https://wpt.fyi/results/css/css-cascade/revert-rule-shadow.html) | Pass | 12 / 12 | C F S |  |  |
-| [`revert-val-003.html`](https://wpt.fyi/results/css/css-cascade/revert-val-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-val-004.html`](https://wpt.fyi/results/css/css-cascade/revert-val-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-val-005.html`](https://wpt.fyi/results/css/css-cascade/revert-val-005.html) | Pass | 2 / 2 | C F S |  |  |
-| [`revert-val-006.html`](https://wpt.fyi/results/css/css-cascade/revert-val-006.html) | Pass | 1 / 1 | C S |  |  |
-| [`revert-val-007.html`](https://wpt.fyi/results/css/css-cascade/revert-val-007.html) | Pass | 1 / 1 | C S |  |  |
-| [`revert-val-008.html`](https://wpt.fyi/results/css/css-cascade/revert-val-008.html) | Pass | 1 / 1 | C S |  |  |
-| [`revert-val-009.html`](https://wpt.fyi/results/css/css-cascade/revert-val-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-val-010.html`](https://wpt.fyi/results/css/css-cascade/revert-val-010.html) | Pass | 1 / 1 | C S |  |  |
-| [`revert-val-011.html`](https://wpt.fyi/results/css/css-cascade/revert-val-011.html) | Pass | 3 / 3 | C F S |  |  |
-| [`scope-container.html`](https://wpt.fyi/results/css/css-cascade/scope-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-cssom.html`](https://wpt.fyi/results/css/css-cascade/scope-cssom.html) | Pass | 13 / 13 | C F S |  |  |
-| [`scope-declarations.html`](https://wpt.fyi/results/css/css-cascade/scope-declarations.html) | Pass | 5 / 5 | C F S |  |  |
-| [`scope-deep.html`](https://wpt.fyi/results/css/css-cascade/scope-deep.html) | Pass | 1 / 1 | C S |  |  |
-| [`scope-evaluation.html`](https://wpt.fyi/results/css/css-cascade/scope-evaluation.html) | Pass | 26 / 26 | C F S |  |  |
-| [`scope-focus.html`](https://wpt.fyi/results/css/css-cascade/scope-focus.html) | Pass | 4 / 4 | C F S |  |  |
-| [`scope-hover.html`](https://wpt.fyi/results/css/css-cascade/scope-hover.html) | Pass | 4 / 4 | C F S |  |  |
+| [`duplicate-stylesheets.html`](https://wpt.fyi/results/css/css-cascade/duplicate-stylesheets.html) | Pass | 17 / 17 | CFS |  |  |
+| [`idlharness.html`](https://wpt.fyi/results/css/css-cascade/idlharness.html) | Pass | 34 / 34 | CFS |  |  |
+| [`import-conditions.html`](https://wpt.fyi/results/css/css-cascade/import-conditions.html) | Pass | 29 / 29 | CF |  |  |
+| [`import-mime-type-quirks.html`](https://wpt.fyi/results/css/css-cascade/import-mime-type-quirks.html) | Pass | 7 / 7 | CFS |  |  |
+| [`important-vs-inline-001.html`](https://wpt.fyi/results/css/css-cascade/important-vs-inline-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`important-vs-inline-002.html`](https://wpt.fyi/results/css/css-cascade/important-vs-inline-002.html) | Pass | 4 / 4 | CFS |  |  |
+| [`important-vs-inline-003.html`](https://wpt.fyi/results/css/css-cascade/important-vs-inline-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inherit-initial.html`](https://wpt.fyi/results/css/css-cascade/inherit-initial.html) | Pass | 4 / 4 | CFS |  |  |
+| [`inline-style-background.html`](https://wpt.fyi/results/css/css-cascade/inline-style-background.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layer-basic.html`](https://wpt.fyi/results/css/css-cascade/layer-basic.html) | Pass | 34 / 34 | CFS |  |  |
+| [`layer-counter-style-override.html`](https://wpt.fyi/results/css/css-cascade/layer-counter-style-override.html) | Pass | 4 / 4 | CFS |  |  |
+| [`layer-cssom-insert-after-style.html`](https://wpt.fyi/results/css/css-cascade/layer-cssom-insert-after-style.html) | Pass | 12 / 12 | CF |  |  |
+| [`layer-cssom-order-reverse-at-property.html`](https://wpt.fyi/results/css/css-cascade/layer-cssom-order-reverse-at-property.html) | Pass | 2 / 2 | CFS |  |  |
+| [`layer-cssom-order-reverse.html`](https://wpt.fyi/results/css/css-cascade/layer-cssom-order-reverse.html) | Pass | 4 / 4 | CFS |  |  |
+| [`layer-font-face-override.html`](https://wpt.fyi/results/css/css-cascade/layer-font-face-override.html) | Pass | 4 / 4 | CFS |  |  |
+| [`layer-import.html`](https://wpt.fyi/results/css/css-cascade/layer-import.html) | Pass | 24 / 24 | CFS |  |  |
+| [`layer-important.html`](https://wpt.fyi/results/css/css-cascade/layer-important.html) | Pass | 9 / 9 | CFS |  |  |
+| [`layer-keyframes-override.html`](https://wpt.fyi/results/css/css-cascade/layer-keyframes-override.html) | Pass | 4 / 4 | CFS |  |  |
+| [`layer-media-query.html`](https://wpt.fyi/results/css/css-cascade/layer-media-query.html) | Pass | 8 / 8 | CFS |  |  |
+| [`layer-order-invalidation-shadow-dom.html`](https://wpt.fyi/results/css/css-cascade/layer-order-invalidation-shadow-dom.html) | Pass | 3 / 3 | CF |  |  |
+| [`layer-property-override.html`](https://wpt.fyi/results/css/css-cascade/layer-property-override.html) | Pass | 4 / 4 | CFS |  |  |
+| [`layer-replaceSync-clears-stale.html`](https://wpt.fyi/results/css/css-cascade/layer-replaceSync-clears-stale.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layer-rule-invalid-name.html`](https://wpt.fyi/results/css/css-cascade/layer-rule-invalid-name.html) | Pass | 4 / 4 | CFS |  |  |
+| [`layer-rules-cssom.html`](https://wpt.fyi/results/css/css-cascade/layer-rules-cssom.html) | Pass | 9 / 9 | CFS |  |  |
+| [`layer-statement-before-import.html`](https://wpt.fyi/results/css/css-cascade/layer-statement-before-import.html) | Pass | 7 / 7 | CFS |  |  |
+| [`layer-stylesheet-multi-adoption.html`](https://wpt.fyi/results/css/css-cascade/layer-stylesheet-multi-adoption.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layer-vs-inline-style.html`](https://wpt.fyi/results/css/css-cascade/layer-vs-inline-style.html) | Pass | 4 / 4 | CFS |  |  |
+| [`layers-basic.html`](https://wpt.fyi/results/css/css-cascade/layers-basic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`parsing/all-invalid.html`](https://wpt.fyi/results/css/css-cascade/parsing/all-invalid.html) | Pass | 7 / 7 | CFS |  |  |
+| [`parsing/all-valid.html`](https://wpt.fyi/results/css/css-cascade/parsing/all-valid.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/layer-import-parsing.html`](https://wpt.fyi/results/css/css-cascade/parsing/layer-import-parsing.html) | Pass | 13 / 13 | CFS |  |  |
+| [`parsing/layer.html`](https://wpt.fyi/results/css/css-cascade/parsing/layer.html) | Pass | 11 / 11 | CFS |  |  |
+| [`parsing/supports-import-parsing.html`](https://wpt.fyi/results/css/css-cascade/parsing/supports-import-parsing.html) | Pass | 24 / 24 | CFS |  |  |
+| [`presentational-hints-cascade.html`](https://wpt.fyi/results/css/css-cascade/presentational-hints-cascade.html) | Pass | 3 / 3 | CFS |  |  |
+| [`presentational-hints-rollback.html`](https://wpt.fyi/results/css/css-cascade/presentational-hints-rollback.html) | Pass | 16 / 16 | CS |  |  |
+| [`revert-layer-008.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-rule-basic.html`](https://wpt.fyi/results/css/css-cascade/revert-rule-basic.html) | Pass | 4 / 4 | CFS |  |  |
+| [`revert-rule-custom-property.html`](https://wpt.fyi/results/css/css-cascade/revert-rule-custom-property.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-rule-important.html`](https://wpt.fyi/results/css/css-cascade/revert-rule-important.html) | Pass | 3 / 3 | CFS |  |  |
+| [`revert-rule-layer.html`](https://wpt.fyi/results/css/css-cascade/revert-rule-layer.html) | Pass | 2 / 2 | CFS |  |  |
+| [`revert-rule-revert-layer.html`](https://wpt.fyi/results/css/css-cascade/revert-rule-revert-layer.html) | Pass | 5 / 5 | CFS |  |  |
+| [`revert-rule-shadow.html`](https://wpt.fyi/results/css/css-cascade/revert-rule-shadow.html) | Pass | 12 / 12 | CFS |  |  |
+| [`revert-val-003.html`](https://wpt.fyi/results/css/css-cascade/revert-val-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-val-004.html`](https://wpt.fyi/results/css/css-cascade/revert-val-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-val-005.html`](https://wpt.fyi/results/css/css-cascade/revert-val-005.html) | Pass | 2 / 2 | CFS |  |  |
+| [`revert-val-006.html`](https://wpt.fyi/results/css/css-cascade/revert-val-006.html) | Pass | 1 / 1 | CS |  |  |
+| [`revert-val-007.html`](https://wpt.fyi/results/css/css-cascade/revert-val-007.html) | Pass | 1 / 1 | CS |  |  |
+| [`revert-val-008.html`](https://wpt.fyi/results/css/css-cascade/revert-val-008.html) | Pass | 1 / 1 | CS |  |  |
+| [`revert-val-009.html`](https://wpt.fyi/results/css/css-cascade/revert-val-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-val-010.html`](https://wpt.fyi/results/css/css-cascade/revert-val-010.html) | Pass | 1 / 1 | CS |  |  |
+| [`revert-val-011.html`](https://wpt.fyi/results/css/css-cascade/revert-val-011.html) | Pass | 3 / 3 | CFS |  |  |
+| [`scope-container.html`](https://wpt.fyi/results/css/css-cascade/scope-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-cssom.html`](https://wpt.fyi/results/css/css-cascade/scope-cssom.html) | Pass | 13 / 13 | CFS |  |  |
+| [`scope-declarations.html`](https://wpt.fyi/results/css/css-cascade/scope-declarations.html) | Pass | 5 / 5 | CFS |  |  |
+| [`scope-deep.html`](https://wpt.fyi/results/css/css-cascade/scope-deep.html) | Pass | 1 / 1 | CS |  |  |
+| [`scope-evaluation.html`](https://wpt.fyi/results/css/css-cascade/scope-evaluation.html) | Pass | 26 / 26 | CFS |  |  |
+| [`scope-focus.html`](https://wpt.fyi/results/css/css-cascade/scope-focus.html) | Pass | 4 / 4 | CFS |  |  |
+| [`scope-hover.html`](https://wpt.fyi/results/css/css-cascade/scope-hover.html) | Pass | 4 / 4 | CFS |  |  |
 | [`scope-implicit-constructed-document.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-constructed-document.html) | Pass | 14 / 14 | S |  |  |
-| [`scope-implicit-external.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-external.html) | Pass | 2 / 2 | C F S |  |  |
-| [`scope-implicit-remove-sheet.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-remove-sheet.html) | Pass | 2 / 2 | C F S |  |  |
-| [`scope-implicit-sibling-mutations.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-sibling-mutations.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-implicit.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit.html) | Pass | 11 / 11 | C F S |  |  |
+| [`scope-implicit-external.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-external.html) | Pass | 2 / 2 | CFS |  |  |
+| [`scope-implicit-remove-sheet.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-remove-sheet.html) | Pass | 2 / 2 | CFS |  |  |
+| [`scope-implicit-sibling-mutations.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-sibling-mutations.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-implicit.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit.html) | Pass | 11 / 11 | CFS |  |  |
 | [`scope-import-implicit.html`](https://wpt.fyi/results/css/css-cascade/scope-import-implicit.html) | Pass | 2 / 2 | none |  |  |
 | [`scope-import-inner-scope.html`](https://wpt.fyi/results/css/css-cascade/scope-import-inner-scope.html) | Pass | 2 / 2 | C |  |  |
 | [`scope-import-multiple.html`](https://wpt.fyi/results/css/css-cascade/scope-import-multiple.html) | Pass | 2 / 2 | C |  |  |
@@ -96,23 +96,23 @@ description: "The results of the web-platform-tests of css/css-cascade, and why 
 | [`scope-import-scope-end.html`](https://wpt.fyi/results/css/css-cascade/scope-import-scope-end.html) | Pass | 2 / 2 | C |  |  |
 | [`scope-import-scope-pseudo.html`](https://wpt.fyi/results/css/css-cascade/scope-import-scope-pseudo.html) | Pass | 1 / 1 | C |  |  |
 | [`scope-import-scope-start.html`](https://wpt.fyi/results/css/css-cascade/scope-import-scope-start.html) | Pass | 2 / 2 | C |  |  |
-| [`scope-insert-rule.html`](https://wpt.fyi/results/css/css-cascade/scope-insert-rule.html) | Pass | 5 / 5 | C F S |  |  |
-| [`scope-invalidation.html`](https://wpt.fyi/results/css/css-cascade/scope-invalidation.html) | Pass | 31 / 31 | C F S |  |  |
-| [`scope-layer.html`](https://wpt.fyi/results/css/css-cascade/scope-layer.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-media.html`](https://wpt.fyi/results/css/css-cascade/scope-media.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-name-defining-rules.html`](https://wpt.fyi/results/css/css-cascade/scope-name-defining-rules.html) | Pass | 4 / 4 | C F S |  |  |
-| [`scope-nesting.html`](https://wpt.fyi/results/css/css-cascade/scope-nesting.html) | Pass | 24 / 24 | C F S |  |  |
-| [`scope-overlapping-has.html`](https://wpt.fyi/results/css/css-cascade/scope-overlapping-has.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-proximity.html`](https://wpt.fyi/results/css/css-cascade/scope-proximity.html) | Pass | 5 / 5 | C F S |  |  |
-| [`scope-rule-attr-with-colons.html`](https://wpt.fyi/results/css/css-cascade/scope-rule-attr-with-colons.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-shadow.html`](https://wpt.fyi/results/css/css-cascade/scope-shadow.html) | Pass | 9 / 9 | C F S |  |  |
-| [`scope-specificity.html`](https://wpt.fyi/results/css/css-cascade/scope-specificity.html) | Pass | 11 / 11 | C F S |  |  |
-| [`scope-starting-style.html`](https://wpt.fyi/results/css/css-cascade/scope-starting-style.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-style-sharing-001.html`](https://wpt.fyi/results/css/css-cascade/scope-style-sharing-001.html) | Pass | 13 / 13 | C F S |  |  |
-| [`scope-style-sharing-002.html`](https://wpt.fyi/results/css/css-cascade/scope-style-sharing-002.html) | Pass | 17 / 17 | C F S |  |  |
-| [`scope-supports.html`](https://wpt.fyi/results/css/css-cascade/scope-supports.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-visited-cssom.html`](https://wpt.fyi/results/css/css-cascade/scope-visited-cssom.html) | Pass | 16 / 16 | C F |  |  |
-| [`unset-value-storage.html`](https://wpt.fyi/results/css/css-cascade/unset-value-storage.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scope-insert-rule.html`](https://wpt.fyi/results/css/css-cascade/scope-insert-rule.html) | Pass | 5 / 5 | CFS |  |  |
+| [`scope-invalidation.html`](https://wpt.fyi/results/css/css-cascade/scope-invalidation.html) | Pass | 31 / 31 | CFS |  |  |
+| [`scope-layer.html`](https://wpt.fyi/results/css/css-cascade/scope-layer.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-media.html`](https://wpt.fyi/results/css/css-cascade/scope-media.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-name-defining-rules.html`](https://wpt.fyi/results/css/css-cascade/scope-name-defining-rules.html) | Pass | 4 / 4 | CFS |  |  |
+| [`scope-nesting.html`](https://wpt.fyi/results/css/css-cascade/scope-nesting.html) | Pass | 24 / 24 | CFS |  |  |
+| [`scope-overlapping-has.html`](https://wpt.fyi/results/css/css-cascade/scope-overlapping-has.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-proximity.html`](https://wpt.fyi/results/css/css-cascade/scope-proximity.html) | Pass | 5 / 5 | CFS |  |  |
+| [`scope-rule-attr-with-colons.html`](https://wpt.fyi/results/css/css-cascade/scope-rule-attr-with-colons.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-shadow.html`](https://wpt.fyi/results/css/css-cascade/scope-shadow.html) | Pass | 9 / 9 | CFS |  |  |
+| [`scope-specificity.html`](https://wpt.fyi/results/css/css-cascade/scope-specificity.html) | Pass | 11 / 11 | CFS |  |  |
+| [`scope-starting-style.html`](https://wpt.fyi/results/css/css-cascade/scope-starting-style.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-style-sharing-001.html`](https://wpt.fyi/results/css/css-cascade/scope-style-sharing-001.html) | Pass | 13 / 13 | CFS |  |  |
+| [`scope-style-sharing-002.html`](https://wpt.fyi/results/css/css-cascade/scope-style-sharing-002.html) | Pass | 17 / 17 | CFS |  |  |
+| [`scope-supports.html`](https://wpt.fyi/results/css/css-cascade/scope-supports.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-visited-cssom.html`](https://wpt.fyi/results/css/css-cascade/scope-visited-cssom.html) | Pass | 16 / 16 | CF |  |  |
+| [`unset-value-storage.html`](https://wpt.fyi/results/css/css-cascade/unset-value-storage.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
@@ -124,68 +124,68 @@ description: "The results of the web-platform-tests of css/css-cascade, and why 
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`all-prop-001.html`](https://wpt.fyi/results/css/css-cascade/all-prop-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`all-prop-002.html`](https://wpt.fyi/results/css/css-cascade/all-prop-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`all-prop-inherit-color.html`](https://wpt.fyi/results/css/css-cascade/all-prop-inherit-color.html) | Pass | 1 / 1 | C F S |  |  |
-| [`all-prop-initial-color.html`](https://wpt.fyi/results/css/css-cascade/all-prop-initial-color.html) | Pass | 1 / 1 | C F S |  |  |
-| [`all-prop-initial-visited.html`](https://wpt.fyi/results/css/css-cascade/all-prop-initial-visited.html) | Pass | 1 / 1 | C S |  |  |
-| [`all-prop-revert-color.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-color.html) | Pass | 1 / 1 | C F S |  |  |
-| [`all-prop-revert-visited.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-visited.html) | Pass | 1 / 1 | C F S |  |  |
-| [`all-prop-unset-color.html`](https://wpt.fyi/results/css/css-cascade/all-prop-unset-color.html) | Pass | 1 / 1 | C F S |  |  |
-| [`all-prop-unset-visited.html`](https://wpt.fyi/results/css/css-cascade/all-prop-unset-visited.html) | Pass | 1 / 1 | C F S |  |  |
-| [`import-conditional-001.html`](https://wpt.fyi/results/css/css-cascade/import-conditional-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`import-conditional-002.html`](https://wpt.fyi/results/css/css-cascade/import-conditional-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`import-removal.html`](https://wpt.fyi/results/css/css-cascade/import-removal.html) | Pass | 1 / 1 | C F S |  |  |
-| [`important-prop.html`](https://wpt.fyi/results/css/css-cascade/important-prop.html) | Pass | 1 / 1 | C F S |  |  |
-| [`initial-background-color.html`](https://wpt.fyi/results/css/css-cascade/initial-background-color.html) | Pass | 1 / 1 | C F S |  |  |
-| [`initial-color-background-001.html`](https://wpt.fyi/results/css/css-cascade/initial-color-background-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layer-media-toggle.html`](https://wpt.fyi/results/css/css-cascade/layer-media-toggle.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layer-slotted-rule.html`](https://wpt.fyi/results/css/css-cascade/layer-slotted-rule.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layer-stylesheet-sharing-important.html`](https://wpt.fyi/results/css/css-cascade/layer-stylesheet-sharing-important.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layer-stylesheet-sharing.html`](https://wpt.fyi/results/css/css-cascade/layer-stylesheet-sharing.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-layer-001.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-layer-002.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-layer-003.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-layer-004.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-layer-005.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-layer-006.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-layer-007.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-layer-009.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-layer-010.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-010.html) | Pass | 1 / 1 | C S |  |  |
-| [`revert-layer-011.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-layer-012.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-layer-013.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-layer-014.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-layer-015.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-val-001.html`](https://wpt.fyi/results/css/css-cascade/revert-val-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`revert-val-002.html`](https://wpt.fyi/results/css/css-cascade/revert-val-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-featureless.html`](https://wpt.fyi/results/css/css-cascade/scope-featureless.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-implicit-001-print.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-001-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`scope-implicit-002-print.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-002-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`scope-implicit-003-print.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-003-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`scope-implicit-004-print.xhtml`](https://wpt.fyi/results/css/css-cascade/scope-implicit-004-print.xhtml) | Pass | 1 / 1 | C F S? |  |  |
-| [`scope-implicit-005-print.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-005-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`scope-implicit-006-print.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-006-print.html) | Pass | 1 / 1 | C F S? |  |  |
-| [`scope-implicit-crash-print.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-crash-print.html) | Pass | 1 / 1 | F S? |  |  |
-| [`scope-part.html`](https://wpt.fyi/results/css/css-cascade/scope-part.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-placeholder.html`](https://wpt.fyi/results/css/css-cascade/scope-placeholder.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-pseudo-element.html`](https://wpt.fyi/results/css/css-cascade/scope-pseudo-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-shadow-sharing.html`](https://wpt.fyi/results/css/css-cascade/scope-shadow-sharing.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-slotted.html`](https://wpt.fyi/results/css/css-cascade/scope-slotted.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-ua-shadow-host.html`](https://wpt.fyi/results/css/css-cascade/scope-ua-shadow-host.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-visited.html`](https://wpt.fyi/results/css/css-cascade/scope-visited.html) | Pass | 1 / 1 | C S |  |  |
-| [`unset-val-001.html`](https://wpt.fyi/results/css/css-cascade/unset-val-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`unset-val-002.html`](https://wpt.fyi/results/css/css-cascade/unset-val-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`all-prop-001.html`](https://wpt.fyi/results/css/css-cascade/all-prop-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`all-prop-002.html`](https://wpt.fyi/results/css/css-cascade/all-prop-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`all-prop-inherit-color.html`](https://wpt.fyi/results/css/css-cascade/all-prop-inherit-color.html) | Pass | 1 / 1 | CFS |  |  |
+| [`all-prop-initial-color.html`](https://wpt.fyi/results/css/css-cascade/all-prop-initial-color.html) | Pass | 1 / 1 | CFS |  |  |
+| [`all-prop-initial-visited.html`](https://wpt.fyi/results/css/css-cascade/all-prop-initial-visited.html) | Pass | 1 / 1 | CS |  |  |
+| [`all-prop-revert-color.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-color.html) | Pass | 1 / 1 | CFS |  |  |
+| [`all-prop-revert-visited.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-visited.html) | Pass | 1 / 1 | CFS |  |  |
+| [`all-prop-unset-color.html`](https://wpt.fyi/results/css/css-cascade/all-prop-unset-color.html) | Pass | 1 / 1 | CFS |  |  |
+| [`all-prop-unset-visited.html`](https://wpt.fyi/results/css/css-cascade/all-prop-unset-visited.html) | Pass | 1 / 1 | CFS |  |  |
+| [`import-conditional-001.html`](https://wpt.fyi/results/css/css-cascade/import-conditional-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`import-conditional-002.html`](https://wpt.fyi/results/css/css-cascade/import-conditional-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`import-removal.html`](https://wpt.fyi/results/css/css-cascade/import-removal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`important-prop.html`](https://wpt.fyi/results/css/css-cascade/important-prop.html) | Pass | 1 / 1 | CFS |  |  |
+| [`initial-background-color.html`](https://wpt.fyi/results/css/css-cascade/initial-background-color.html) | Pass | 1 / 1 | CFS |  |  |
+| [`initial-color-background-001.html`](https://wpt.fyi/results/css/css-cascade/initial-color-background-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layer-media-toggle.html`](https://wpt.fyi/results/css/css-cascade/layer-media-toggle.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layer-slotted-rule.html`](https://wpt.fyi/results/css/css-cascade/layer-slotted-rule.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layer-stylesheet-sharing-important.html`](https://wpt.fyi/results/css/css-cascade/layer-stylesheet-sharing-important.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layer-stylesheet-sharing.html`](https://wpt.fyi/results/css/css-cascade/layer-stylesheet-sharing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-layer-001.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-layer-002.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-layer-003.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-layer-004.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-layer-005.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-layer-006.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-layer-007.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-layer-009.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-layer-010.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-010.html) | Pass | 1 / 1 | CS |  |  |
+| [`revert-layer-011.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-layer-012.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-layer-013.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-layer-014.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-layer-015.html`](https://wpt.fyi/results/css/css-cascade/revert-layer-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-val-001.html`](https://wpt.fyi/results/css/css-cascade/revert-val-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`revert-val-002.html`](https://wpt.fyi/results/css/css-cascade/revert-val-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-featureless.html`](https://wpt.fyi/results/css/css-cascade/scope-featureless.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-implicit-001-print.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`scope-implicit-002-print.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`scope-implicit-003-print.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-003-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`scope-implicit-004-print.xhtml`](https://wpt.fyi/results/css/css-cascade/scope-implicit-004-print.xhtml) | Pass | 1 / 1 | CFS? |  |  |
+| [`scope-implicit-005-print.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-005-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`scope-implicit-006-print.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-006-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`scope-implicit-crash-print.html`](https://wpt.fyi/results/css/css-cascade/scope-implicit-crash-print.html) | Pass | 1 / 1 | FS? |  |  |
+| [`scope-part.html`](https://wpt.fyi/results/css/css-cascade/scope-part.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-placeholder.html`](https://wpt.fyi/results/css/css-cascade/scope-placeholder.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-pseudo-element.html`](https://wpt.fyi/results/css/css-cascade/scope-pseudo-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-shadow-sharing.html`](https://wpt.fyi/results/css/css-cascade/scope-shadow-sharing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-slotted.html`](https://wpt.fyi/results/css/css-cascade/scope-slotted.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-ua-shadow-host.html`](https://wpt.fyi/results/css/css-cascade/scope-ua-shadow-host.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-visited.html`](https://wpt.fyi/results/css/css-cascade/scope-visited.html) | Pass | 1 / 1 | CS |  |  |
+| [`unset-val-001.html`](https://wpt.fyi/results/css/css-cascade/unset-val-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`unset-val-002.html`](https://wpt.fyi/results/css/css-cascade/unset-val-002.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`inline-style-revert-layer-crash.html`](https://wpt.fyi/results/css/css-cascade/inline-style-revert-layer-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layer-namespace-sandwich-crash.html`](https://wpt.fyi/results/css/css-cascade/layer-namespace-sandwich-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`layer-statement-copy-crash.html`](https://wpt.fyi/results/css/css-cascade/layer-statement-copy-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-declaration-list-crash.html`](https://wpt.fyi/results/css/css-cascade/scope-declaration-list-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-has-crash.html`](https://wpt.fyi/results/css/css-cascade/scope-has-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-has-inner-crash.html`](https://wpt.fyi/results/css/css-cascade/scope-has-inner-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scope-inner-pseudo-scope-crash.html`](https://wpt.fyi/results/css/css-cascade/scope-inner-pseudo-scope-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`tons-of-declarations-crash.html`](https://wpt.fyi/results/css/css-cascade/tons-of-declarations-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`inline-style-revert-layer-crash.html`](https://wpt.fyi/results/css/css-cascade/inline-style-revert-layer-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layer-namespace-sandwich-crash.html`](https://wpt.fyi/results/css/css-cascade/layer-namespace-sandwich-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layer-statement-copy-crash.html`](https://wpt.fyi/results/css/css-cascade/layer-statement-copy-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-declaration-list-crash.html`](https://wpt.fyi/results/css/css-cascade/scope-declaration-list-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-has-crash.html`](https://wpt.fyi/results/css/css-cascade/scope-has-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-has-inner-crash.html`](https://wpt.fyi/results/css/css-cascade/scope-has-inner-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scope-inner-pseudo-scope-crash.html`](https://wpt.fyi/results/css/css-cascade/scope-inner-pseudo-scope-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`tons-of-declarations-crash.html`](https://wpt.fyi/results/css/css-cascade/tons-of-declarations-crash.html) | Pass | 1 / 1 | CFS |  |  |

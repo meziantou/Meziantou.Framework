@@ -29,121 +29,121 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`auto-name-get-animations.html`](https://wpt.fyi/results/css/css-view-transitions/auto-name-get-animations.html) | Pass | 1 / 1 | S |  |  |
 | [`caret-position-from-point-pseudo-element.html`](https://wpt.fyi/results/css/css-view-transitions/caret-position-from-point-pseudo-element.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the non-standard `document.caretRangeFromPoint()` (the `caretPositionFromPoint()` assertions that precede it pass) |
-| [`clear-pseudo-elements-nested-style-update.html`](https://wpt.fyi/results/css/css-view-transitions/clear-pseudo-elements-nested-style-update.html) | Pass | 1 / 1 | C F S |  |  |
-| [`composite-accumulate.html`](https://wpt.fyi/results/css/css-view-transitions/composite-accumulate.html) | Pass | 1 / 1 | C F S |  |  |
+| [`clear-pseudo-elements-nested-style-update.html`](https://wpt.fyi/results/css/css-view-transitions/clear-pseudo-elements-nested-style-update.html) | Pass | 1 / 1 | CFS |  |  |
+| [`composite-accumulate.html`](https://wpt.fyi/results/css/css-view-transitions/composite-accumulate.html) | Pass | 1 / 1 | CFS |  |  |
 | [`computed-style-no-active-transition.html`](https://wpt.fyi/results/css/css-view-transitions/computed-style-no-active-transition.html) | Pass | 3 / 3 | C |  |  |
-| [`content-visibility-auto-ancestor-skipped-after-finish.html`](https://wpt.fyi/results/css/css-view-transitions/content-visibility-auto-ancestor-skipped-after-finish.html) | Pass | 1 / 1 | C F S |  |  |
-| [`content-visibility-hidden-name.html`](https://wpt.fyi/results/css/css-view-transitions/content-visibility-hidden-name.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-active-view-transition.html`](https://wpt.fyi/results/css/css-view-transitions/document-active-view-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`duplicate-tag-rejects-capture.html`](https://wpt.fyi/results/css/css-view-transitions/duplicate-tag-rejects-capture.html) | Pass | 1 / 1 | C F S |  |  |
-| [`duplicate-tag-rejects-start.html`](https://wpt.fyi/results/css/css-view-transitions/duplicate-tag-rejects-start.html) | Pass | 1 / 1 | C F S |  |  |
-| [`dynamic-stylesheet-animations-timing-function.html`](https://wpt.fyi/results/css/css-view-transitions/dynamic-stylesheet-animations-timing-function.html) | Pass | 3 / 3 | C F S |  |  |
-| [`dynamic-stylesheet-animations.html`](https://wpt.fyi/results/css/css-view-transitions/dynamic-stylesheet-animations.html) | Pass | 3 / 3 | C F S |  |  |
-| [`elements-at-point.html`](https://wpt.fyi/results/css/css-view-transitions/elements-at-point.html) | Pass | 1 / 1 | C F S |  |  |
-| [`event-pseudo-name.html`](https://wpt.fyi/results/css/css-view-transitions/event-pseudo-name.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group-animation-for-root-transition.html`](https://wpt.fyi/results/css/css-view-transitions/group-animation-for-root-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`group-transform-preserves-subpixel.html`](https://wpt.fyi/results/css/css-view-transitions/group-transform-preserves-subpixel.html) | Pass | 1 / 1 | C F S |  |  |
-| [`hit-test-pseudo-element-element-from-point.html`](https://wpt.fyi/results/css/css-view-transitions/hit-test-pseudo-element-element-from-point.html) | Pass | 1 / 1 | C F S |  |  |
-| [`hit-test-unpainted-element-from-point.html`](https://wpt.fyi/results/css/css-view-transitions/hit-test-unpainted-element-from-point.html) | Pass | 1 / 1 | C F S |  |  |
+| [`content-visibility-auto-ancestor-skipped-after-finish.html`](https://wpt.fyi/results/css/css-view-transitions/content-visibility-auto-ancestor-skipped-after-finish.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-visibility-hidden-name.html`](https://wpt.fyi/results/css/css-view-transitions/content-visibility-hidden-name.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-active-view-transition.html`](https://wpt.fyi/results/css/css-view-transitions/document-active-view-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`duplicate-tag-rejects-capture.html`](https://wpt.fyi/results/css/css-view-transitions/duplicate-tag-rejects-capture.html) | Pass | 1 / 1 | CFS |  |  |
+| [`duplicate-tag-rejects-start.html`](https://wpt.fyi/results/css/css-view-transitions/duplicate-tag-rejects-start.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-stylesheet-animations-timing-function.html`](https://wpt.fyi/results/css/css-view-transitions/dynamic-stylesheet-animations-timing-function.html) | Pass | 3 / 3 | CFS |  |  |
+| [`dynamic-stylesheet-animations.html`](https://wpt.fyi/results/css/css-view-transitions/dynamic-stylesheet-animations.html) | Pass | 3 / 3 | CFS |  |  |
+| [`elements-at-point.html`](https://wpt.fyi/results/css/css-view-transitions/elements-at-point.html) | Pass | 1 / 1 | CFS |  |  |
+| [`event-pseudo-name.html`](https://wpt.fyi/results/css/css-view-transitions/event-pseudo-name.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group-animation-for-root-transition.html`](https://wpt.fyi/results/css/css-view-transitions/group-animation-for-root-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`group-transform-preserves-subpixel.html`](https://wpt.fyi/results/css/css-view-transitions/group-transform-preserves-subpixel.html) | Pass | 1 / 1 | CFS |  |  |
+| [`hit-test-pseudo-element-element-from-point.html`](https://wpt.fyi/results/css/css-view-transitions/hit-test-pseudo-element-element-from-point.html) | Pass | 1 / 1 | CFS |  |  |
+| [`hit-test-unpainted-element-from-point.html`](https://wpt.fyi/results/css/css-view-transitions/hit-test-unpainted-element-from-point.html) | Pass | 1 / 1 | CFS |  |  |
 | [`idlharness.html`](https://wpt.fyi/results/css/css-view-transitions/idlharness.html) | Pass | 66 / 66 | C |  |  |
-| [`iframe-transition-with-compositor-animation.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-transition-with-compositor-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`input-pointer-capture-while-render-blocked.html`](https://wpt.fyi/results/css/css-view-transitions/input-pointer-capture-while-render-blocked.html) | Pass | 1 / 1 | C F S |  |  |
-| [`input-targets-root-while-render-blocked.html`](https://wpt.fyi/results/css/css-view-transitions/input-targets-root-while-render-blocked.html) | Pass | 2 / 2 | C F S |  |  |
+| [`iframe-transition-with-compositor-animation.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-transition-with-compositor-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`input-pointer-capture-while-render-blocked.html`](https://wpt.fyi/results/css/css-view-transitions/input-pointer-capture-while-render-blocked.html) | Pass | 1 / 1 | CFS |  |  |
+| [`input-targets-root-while-render-blocked.html`](https://wpt.fyi/results/css/css-view-transitions/input-targets-root-while-render-blocked.html) | Pass | 2 / 2 | CFS |  |  |
 | [`input-touch-while-render-blocked.html`](https://wpt.fyi/results/css/css-view-transitions/input-touch-while-render-blocked.html) | Pass | 2 / 2 | F |  |  |
-| [`mix-blend-mode-only-on-transition.html`](https://wpt.fyi/results/css/css-view-transitions/mix-blend-mode-only-on-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`move-element-on-skip-during-start.html`](https://wpt.fyi/results/css/css-view-transitions/move-element-on-skip-during-start.html) | Pass | 3 / 3 | C F |  |  |
-| [`navigation/aborted-navigation-no-stale-state-cross-origin.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/aborted-navigation-no-stale-state-cross-origin.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/aborted-navigation-no-stale-state.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/aborted-navigation-no-stale-state.html) | Pass | 1 / 1 | C F |  |  |
-| [`navigation/at-rule-cssom.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-cssom.html) | Pass | 9 / 9 | C F S |  |  |
-| [`navigation/at-rule-in-layer-cascade-external-stylesheet.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-in-layer-cascade-external-stylesheet.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/at-rule-in-layer-cascade.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-in-layer-cascade.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/at-rule-in-layer.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-in-layer.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/at-rule-in-matching-media.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-in-matching-media.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/at-rule-in-non-matching-media.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-in-non-matching-media.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/at-rule-in-shadow-dom.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-in-shadow-dom.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/at-rule-multiple-rules.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-multiple-rules.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/at-rule-opt-in-auto.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-opt-in-auto.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/at-rule-opt-in-change-with-script.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-opt-in-change-with-script.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/at-rule-opt-in-none-in-new.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-opt-in-none-in-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/at-rule-opt-in-none-in-old.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-opt-in-none-in-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/hide-before-reveal.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/hide-before-reveal.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/mismatched-snapshot-containing-block-size-skips.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/mismatched-snapshot-containing-block-size-skips.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/navigation-auto-excludes-reload.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/navigation-auto-excludes-reload.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/no-view-transition-with-cross-origin-redirect.sub.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/no-view-transition-with-cross-origin-redirect.sub.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the cross-origin redirects of a navigation are not tracked ("was created via cross-origin redirects"): a same-origin navigation through a cross-origin redirect has a view transition |
-| [`navigation/no-view-transition-with-csp-sandbox.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/no-view-transition-with-csp-sandbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/old_vt_promises_bfcache.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/old_vt_promises_bfcache.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/opt-in-removed-during-transition.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/opt-in-removed-during-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/outbound-transition-ready-after-pagehide.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/outbound-transition-ready-after-pagehide.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pagereveal-ctor.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-ctor.html) | Pass | 5 / 5 | C F S |  |  |
-| [`navigation/pagereveal-finished-promise.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-finished-promise.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pagereveal-microtask-sequence.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-microtask-sequence.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pagereveal-no-view-transition-new-opt-out.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-no-view-transition-new-opt-out.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pagereveal-no-view-transition.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-no-view-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pagereveal-ready-promise.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-ready-promise.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pagereveal-setup-transition.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-setup-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pagereveal-updatecallbackdone-promise.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-updatecallbackdone-promise.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pagereveal-with-view-transition.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-with-view-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pageswap-after-media-change.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-after-media-change.html) | Pass | 2 / 2 | C F S |  |  |
-| [`navigation/pageswap-ctor.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-ctor.html) | Pass | 6 / 6 | C F S |  |  |
-| [`navigation/pageswap-fired-before-old-state-capture.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-fired-before-old-state-capture.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pageswap-history-change-during-traverse.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-history-change-during-traverse.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pageswap-long-delay.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-long-delay.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pageswap-opt-in-added-before-navigation.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-opt-in-added-before-navigation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pageswap-push-from-click.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-push-from-click.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pageswap-push-navigation.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-push-navigation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pageswap-push-with-redirect.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-push-with-redirect.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pageswap-replace-navigation.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-replace-navigation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pageswap-skip-transition.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-skip-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/pageswap-traverse-navigation-no-bfcache.https.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-traverse-navigation-no-bfcache.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`mix-blend-mode-only-on-transition.html`](https://wpt.fyi/results/css/css-view-transitions/mix-blend-mode-only-on-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`move-element-on-skip-during-start.html`](https://wpt.fyi/results/css/css-view-transitions/move-element-on-skip-during-start.html) | Pass | 3 / 3 | CF |  |  |
+| [`navigation/aborted-navigation-no-stale-state-cross-origin.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/aborted-navigation-no-stale-state-cross-origin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/aborted-navigation-no-stale-state.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/aborted-navigation-no-stale-state.html) | Pass | 1 / 1 | CF |  |  |
+| [`navigation/at-rule-cssom.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-cssom.html) | Pass | 9 / 9 | CFS |  |  |
+| [`navigation/at-rule-in-layer-cascade-external-stylesheet.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-in-layer-cascade-external-stylesheet.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/at-rule-in-layer-cascade.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-in-layer-cascade.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/at-rule-in-layer.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-in-layer.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/at-rule-in-matching-media.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-in-matching-media.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/at-rule-in-non-matching-media.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-in-non-matching-media.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/at-rule-in-shadow-dom.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-in-shadow-dom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/at-rule-multiple-rules.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-multiple-rules.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/at-rule-opt-in-auto.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-opt-in-auto.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/at-rule-opt-in-change-with-script.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-opt-in-change-with-script.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/at-rule-opt-in-none-in-new.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-opt-in-none-in-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/at-rule-opt-in-none-in-old.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/at-rule-opt-in-none-in-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/hide-before-reveal.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/hide-before-reveal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/mismatched-snapshot-containing-block-size-skips.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/mismatched-snapshot-containing-block-size-skips.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/navigation-auto-excludes-reload.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/navigation-auto-excludes-reload.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/no-view-transition-with-cross-origin-redirect.sub.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/no-view-transition-with-cross-origin-redirect.sub.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the cross-origin redirects of a navigation are not tracked ("was created via cross-origin redirects"): a same-origin navigation through a cross-origin redirect has a view transition |
+| [`navigation/no-view-transition-with-csp-sandbox.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/no-view-transition-with-csp-sandbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/old_vt_promises_bfcache.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/old_vt_promises_bfcache.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/opt-in-removed-during-transition.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/opt-in-removed-during-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/outbound-transition-ready-after-pagehide.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/outbound-transition-ready-after-pagehide.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pagereveal-ctor.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-ctor.html) | Pass | 5 / 5 | CFS |  |  |
+| [`navigation/pagereveal-finished-promise.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-finished-promise.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pagereveal-microtask-sequence.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-microtask-sequence.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pagereveal-no-view-transition-new-opt-out.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-no-view-transition-new-opt-out.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pagereveal-no-view-transition.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-no-view-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pagereveal-ready-promise.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-ready-promise.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pagereveal-setup-transition.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-setup-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pagereveal-updatecallbackdone-promise.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-updatecallbackdone-promise.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pagereveal-with-view-transition.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pagereveal-with-view-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pageswap-after-media-change.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-after-media-change.html) | Pass | 2 / 2 | CFS |  |  |
+| [`navigation/pageswap-ctor.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-ctor.html) | Pass | 6 / 6 | CFS |  |  |
+| [`navigation/pageswap-fired-before-old-state-capture.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-fired-before-old-state-capture.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pageswap-history-change-during-traverse.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-history-change-during-traverse.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pageswap-long-delay.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-long-delay.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pageswap-opt-in-added-before-navigation.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-opt-in-added-before-navigation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pageswap-push-from-click.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-push-from-click.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pageswap-push-navigation.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-push-navigation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pageswap-push-with-redirect.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-push-with-redirect.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pageswap-replace-navigation.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-replace-navigation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pageswap-skip-transition.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-skip-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/pageswap-traverse-navigation-no-bfcache.https.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/pageswap-traverse-navigation-no-bfcache.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/prerender-coop.https.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/prerender-coop.https.html) | Pass | 1 / 1 | C |  |  |
 | [`navigation/prerender-removed-during-navigation.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/prerender-removed-during-navigation.html) | Pass | 1 / 1 | C |  |  |
-| [`navigation/raf-before-outbound-capture-subframe.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/raf-before-outbound-capture-subframe.html) | Pass | 1 / 1 | C F |  |  |
-| [`navigation/raf-before-outbound-capture.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/raf-before-outbound-capture.html) | Pass | 1 / 1 | C F |  |  |
-| [`navigation/reveal-after-aborted-navigation.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/reveal-after-aborted-navigation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/root-element-transition-no-opt-in-on-new.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/root-element-transition-no-opt-in-on-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/root-element-transition-opt-in-removed-on-new.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/root-element-transition-opt-in-removed-on-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/root-element-transition-opt-in-removed-on-old.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/root-element-transition-opt-in-removed-on-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/skip-outbound-vt-before-reveal.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/skip-outbound-vt-before-reveal.html) | Pass | 1 / 1 | C F S |  |  |
+| [`navigation/raf-before-outbound-capture-subframe.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/raf-before-outbound-capture-subframe.html) | Pass | 1 / 1 | CF |  |  |
+| [`navigation/raf-before-outbound-capture.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/raf-before-outbound-capture.html) | Pass | 1 / 1 | CF |  |  |
+| [`navigation/reveal-after-aborted-navigation.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/reveal-after-aborted-navigation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/root-element-transition-no-opt-in-on-new.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/root-element-transition-no-opt-in-on-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/root-element-transition-opt-in-removed-on-new.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/root-element-transition-opt-in-removed-on-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/root-element-transition-opt-in-removed-on-old.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/root-element-transition-opt-in-removed-on-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/skip-outbound-vt-before-reveal.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/skip-outbound-vt-before-reveal.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/transition-to-prerender.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/transition-to-prerender.html) | Pass | 1 / 1 | C |  |  |
-| [`navigation/with-types/at-rule-last-rule-wins.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/with-types/at-rule-last-rule-wins.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/with-types/at-rule-opt-in-auto-with-types-no-cascade.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/with-types/at-rule-opt-in-auto-with-types-no-cascade.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/with-types/at-rule-opt-in-auto-with-types.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/with-types/at-rule-opt-in-auto-with-types.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/with-types/at-rule-with-types-parsing.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/with-types/at-rule-with-types-parsing.html) | Pass | 16 / 16 | C F S |  |  |
-| [`navigation/with-types/navigation-supersedes-types-same-rule.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/with-types/navigation-supersedes-types-same-rule.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/with-types/navigation-supersedes-types-when-after.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/with-types/navigation-supersedes-types-when-after.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/with-types/types-in-pagereveal-and-pageswap.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/with-types/types-in-pagereveal-and-pageswap.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/zero-named-elements.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/zero-named-elements.html) | Pass | 1 / 1 | C F S |  |  |
+| [`navigation/with-types/at-rule-last-rule-wins.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/with-types/at-rule-last-rule-wins.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/with-types/at-rule-opt-in-auto-with-types-no-cascade.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/with-types/at-rule-opt-in-auto-with-types-no-cascade.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/with-types/at-rule-opt-in-auto-with-types.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/with-types/at-rule-opt-in-auto-with-types.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/with-types/at-rule-with-types-parsing.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/with-types/at-rule-with-types-parsing.html) | Pass | 16 / 16 | CFS |  |  |
+| [`navigation/with-types/navigation-supersedes-types-same-rule.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/with-types/navigation-supersedes-types-same-rule.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/with-types/navigation-supersedes-types-when-after.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/with-types/navigation-supersedes-types-when-after.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/with-types/types-in-pagereveal-and-pageswap.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/with-types/types-in-pagereveal-and-pageswap.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/zero-named-elements.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/zero-named-elements.html) | Pass | 1 / 1 | CFS |  |  |
 | [`nested/group-children-animations.html`](https://wpt.fyi/results/css/css-view-transitions/nested/group-children-animations.html) | Pass | 1 / 1 | C |  |  |
-| [`new-element-hidden-during-animation-skips-transition.html`](https://wpt.fyi/results/css/css-view-transitions/new-element-hidden-during-animation-skips-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`no-crash-set-exception.html`](https://wpt.fyi/results/css/css-view-transitions/no-crash-set-exception.html) | Pass | 1 / 1 | C F S |  |  |
-| [`no-crash-view-transition-in-massive-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/no-crash-view-transition-in-massive-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`no-css-animation-while-render-blocked.html`](https://wpt.fyi/results/css/css-view-transitions/no-css-animation-while-render-blocked.html) | Pass | 1 / 1 | C F S |  |  |
-| [`no-raf-while-render-blocked.html`](https://wpt.fyi/results/css/css-view-transitions/no-raf-while-render-blocked.html) | Pass | 1 / 1 | C F S |  |  |
-| [`only-child-group.html`](https://wpt.fyi/results/css/css-view-transitions/only-child-group.html) | Pass | 4 / 4 | C F S |  |  |
-| [`only-child-image-pair.html`](https://wpt.fyi/results/css/css-view-transitions/only-child-image-pair.html) | Pass | 1 / 1 | C F S |  |  |
-| [`only-child-new.html`](https://wpt.fyi/results/css/css-view-transitions/only-child-new.html) | Pass | 6 / 6 | C F S |  |  |
-| [`only-child-no-transition.html`](https://wpt.fyi/results/css/css-view-transitions/only-child-no-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`only-child-old.html`](https://wpt.fyi/results/css/css-view-transitions/only-child-old.html) | Pass | 6 / 6 | C F S |  |  |
-| [`only-child-on-root-element-with-view-transition.html`](https://wpt.fyi/results/css/css-view-transitions/only-child-on-root-element-with-view-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`only-child-view-transition.html`](https://wpt.fyi/results/css/css-view-transitions/only-child-view-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`parsing/pseudo-elements-invalid-with-classes.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/pseudo-elements-invalid-with-classes.html) | Pass | 20 / 20 | C F S |  |  |
-| [`parsing/pseudo-elements-invalid.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/pseudo-elements-invalid.html) | Pass | 675 / 675 | C F S |  |  |
-| [`parsing/pseudo-elements-valid-with-classes.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/pseudo-elements-valid-with-classes.html) | Pass | 228 / 228 | C F S |  |  |
-| [`parsing/pseudo-elements-valid.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/pseudo-elements-valid.html) | Pass | 132 / 132 | C F S |  |  |
-| [`parsing/view-transition-class-computed.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-class-computed.html) | Pass | 11 / 11 | C F S |  |  |
-| [`parsing/view-transition-class-invalid.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-class-invalid.html) | Pass | 7 / 7 | C F S |  |  |
-| [`parsing/view-transition-class-valid.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-class-valid.html) | Pass | 6 / 6 | C F S |  |  |
-| [`parsing/view-transition-name-computed.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-name-computed.html) | Pass | 11 / 11 | C F S |  |  |
-| [`parsing/view-transition-name-invalid.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-name-invalid.html) | Pass | 11 / 11 | C F S |  |  |
-| [`parsing/view-transition-name-valid.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-name-valid.html) | Pass | 5 / 5 | C F S |  |  |
-| [`paused-animation-at-end.html`](https://wpt.fyi/results/css/css-view-transitions/paused-animation-at-end.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-computed-style-stays-in-sync-with-new-element.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-computed-style-stays-in-sync-with-new-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-element-animations-rerun.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-element-animations-rerun.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-element-animations.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-element-animations.html) | Pass | 4 / 4 | C F S |  |  |
-| [`pseudo-get-computed-style-clean-style.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-get-computed-style-clean-style.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-get-computed-style-escaped-star.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-get-computed-style-escaped-star.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-get-computed-style.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-get-computed-style.html) | Pass | 2 / 2 | C F S |  |  |
-| [`ready_resolves_after_dom_before_raf.html`](https://wpt.fyi/results/css/css-view-transitions/ready_resolves_after_dom_before_raf.html) | Pass | 1 / 1 | C F S |  |  |
+| [`new-element-hidden-during-animation-skips-transition.html`](https://wpt.fyi/results/css/css-view-transitions/new-element-hidden-during-animation-skips-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`no-crash-set-exception.html`](https://wpt.fyi/results/css/css-view-transitions/no-crash-set-exception.html) | Pass | 1 / 1 | CFS |  |  |
+| [`no-crash-view-transition-in-massive-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/no-crash-view-transition-in-massive-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`no-css-animation-while-render-blocked.html`](https://wpt.fyi/results/css/css-view-transitions/no-css-animation-while-render-blocked.html) | Pass | 1 / 1 | CFS |  |  |
+| [`no-raf-while-render-blocked.html`](https://wpt.fyi/results/css/css-view-transitions/no-raf-while-render-blocked.html) | Pass | 1 / 1 | CFS |  |  |
+| [`only-child-group.html`](https://wpt.fyi/results/css/css-view-transitions/only-child-group.html) | Pass | 4 / 4 | CFS |  |  |
+| [`only-child-image-pair.html`](https://wpt.fyi/results/css/css-view-transitions/only-child-image-pair.html) | Pass | 1 / 1 | CFS |  |  |
+| [`only-child-new.html`](https://wpt.fyi/results/css/css-view-transitions/only-child-new.html) | Pass | 6 / 6 | CFS |  |  |
+| [`only-child-no-transition.html`](https://wpt.fyi/results/css/css-view-transitions/only-child-no-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`only-child-old.html`](https://wpt.fyi/results/css/css-view-transitions/only-child-old.html) | Pass | 6 / 6 | CFS |  |  |
+| [`only-child-on-root-element-with-view-transition.html`](https://wpt.fyi/results/css/css-view-transitions/only-child-on-root-element-with-view-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`only-child-view-transition.html`](https://wpt.fyi/results/css/css-view-transitions/only-child-view-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`parsing/pseudo-elements-invalid-with-classes.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/pseudo-elements-invalid-with-classes.html) | Pass | 20 / 20 | CFS |  |  |
+| [`parsing/pseudo-elements-invalid.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/pseudo-elements-invalid.html) | Pass | 675 / 675 | CFS |  |  |
+| [`parsing/pseudo-elements-valid-with-classes.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/pseudo-elements-valid-with-classes.html) | Pass | 228 / 228 | CFS |  |  |
+| [`parsing/pseudo-elements-valid.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/pseudo-elements-valid.html) | Pass | 132 / 132 | CFS |  |  |
+| [`parsing/view-transition-class-computed.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-class-computed.html) | Pass | 11 / 11 | CFS |  |  |
+| [`parsing/view-transition-class-invalid.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-class-invalid.html) | Pass | 7 / 7 | CFS |  |  |
+| [`parsing/view-transition-class-valid.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-class-valid.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/view-transition-name-computed.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-name-computed.html) | Pass | 11 / 11 | CFS |  |  |
+| [`parsing/view-transition-name-invalid.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-name-invalid.html) | Pass | 11 / 11 | CFS |  |  |
+| [`parsing/view-transition-name-valid.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-name-valid.html) | Pass | 5 / 5 | CFS |  |  |
+| [`paused-animation-at-end.html`](https://wpt.fyi/results/css/css-view-transitions/paused-animation-at-end.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-computed-style-stays-in-sync-with-new-element.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-computed-style-stays-in-sync-with-new-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-element-animations-rerun.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-element-animations-rerun.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-element-animations.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-element-animations.html) | Pass | 4 / 4 | CFS |  |  |
+| [`pseudo-get-computed-style-clean-style.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-get-computed-style-clean-style.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-get-computed-style-escaped-star.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-get-computed-style-escaped-star.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-get-computed-style.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-get-computed-style.html) | Pass | 2 / 2 | CFS |  |  |
+| [`ready_resolves_after_dom_before_raf.html`](https://wpt.fyi/results/css/css-view-transitions/ready_resolves_after_dom_before_raf.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scoped/auto-name-on-descendant.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/auto-name-on-descendant.html) | Fail | 0 / 1 | C | TEST BUG | the test expects the pseudo-elements of the names generated by `view-transition-name: auto` to be named `match-element` (`::view-transition-group(match-element)`): the specification generates a unique name starting with `-ua-` for each element (here `-ua-id-item1`...), and no browser returns `match-element` (Chrome fails the test too) |
 | [`scoped/auto-name.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/auto-name.html) | Fail | 0 / 1 | C | TEST BUG | the test expects the pseudo-elements of the name generated by `view-transition-name: auto` on the root element of the scoped view transition to be named `match-element` (`::view-transition-group(match-element)`): the specification generates a unique name starting with `-ua-` (here `-ua-id-container`), and no browser returns `match-element` (Chrome names the group `root` and fails the test too) |
 | [`scoped/capture.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/capture.html) | Pass | 2 / 2 | C |  |  |
@@ -176,37 +176,37 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scoped/view-transition-scope-added-during-callback.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/view-transition-scope-added-during-callback.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/view-transition-scope-display-contents.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/view-transition-scope-display-contents.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/view-transition-scope-name-discovery.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/view-transition-scope-name-discovery.html) | Pass | 1 / 1 | C |  |  |
-| [`skip-after-update-callback-done.html`](https://wpt.fyi/results/css/css-view-transitions/skip-after-update-callback-done.html) | Pass | 3 / 3 | C F S |  |  |
-| [`start-skip-start.html`](https://wpt.fyi/results/css/css-view-transitions/start-skip-start.html) | Pass | 1 / 1 | C F S |  |  |
-| [`start-view-transtion-skips-active.html`](https://wpt.fyi/results/css/css-view-transitions/start-view-transtion-skips-active.html) | Pass | 1 / 1 | C F S |  |  |
-| [`style-inheritance.html`](https://wpt.fyi/results/css/css-view-transitions/style-inheritance.html) | Pass | 1 / 1 | C F S |  |  |
-| [`synchronous-callback-skipped-before-run.html`](https://wpt.fyi/results/css/css-view-transitions/synchronous-callback-skipped-before-run.html) | Pass | 1 / 1 | C F S |  |  |
-| [`to-keyframe-values.html`](https://wpt.fyi/results/css/css-view-transitions/to-keyframe-values.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-in-hidden-page.html`](https://wpt.fyi/results/css/css-view-transitions/transition-in-hidden-page.html) | Pass | 3 / 3 | C F S |  |  |
+| [`skip-after-update-callback-done.html`](https://wpt.fyi/results/css/css-view-transitions/skip-after-update-callback-done.html) | Pass | 3 / 3 | CFS |  |  |
+| [`start-skip-start.html`](https://wpt.fyi/results/css/css-view-transitions/start-skip-start.html) | Pass | 1 / 1 | CFS |  |  |
+| [`start-view-transtion-skips-active.html`](https://wpt.fyi/results/css/css-view-transitions/start-view-transtion-skips-active.html) | Pass | 1 / 1 | CFS |  |  |
+| [`style-inheritance.html`](https://wpt.fyi/results/css/css-view-transitions/style-inheritance.html) | Pass | 1 / 1 | CFS |  |  |
+| [`synchronous-callback-skipped-before-run.html`](https://wpt.fyi/results/css/css-view-transitions/synchronous-callback-skipped-before-run.html) | Pass | 1 / 1 | CFS |  |  |
+| [`to-keyframe-values.html`](https://wpt.fyi/results/css/css-view-transitions/to-keyframe-values.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-in-hidden-page.html`](https://wpt.fyi/results/css/css-view-transitions/transition-in-hidden-page.html) | Pass | 3 / 3 | CFS |  |  |
 | [`transition-in-removed-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/transition-in-removed-iframe.html) | Pass | 2 / 2 | C |  |  |
-| [`transition-skipped-after-animation-started.html`](https://wpt.fyi/results/css/css-view-transitions/transition-skipped-after-animation-started.html) | Pass | 1 / 1 | C F S |  |  |
+| [`transition-skipped-after-animation-started.html`](https://wpt.fyi/results/css/css-view-transitions/transition-skipped-after-animation-started.html) | Pass | 1 / 1 | CFS |  |  |
 | [`transition-skipped-callback-from-detached-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/transition-skipped-callback-from-detached-iframe.html) | Pass | 1 / 1 | C |  |  |
-| [`transition-skipped-from-invalid-callback.html`](https://wpt.fyi/results/css/css-view-transitions/transition-skipped-from-invalid-callback.html) | Pass | 1 / 1 | C F S |  |  |
+| [`transition-skipped-from-invalid-callback.html`](https://wpt.fyi/results/css/css-view-transitions/transition-skipped-from-invalid-callback.html) | Pass | 1 / 1 | CFS |  |  |
 | [`unhandled-rejection.html`](https://wpt.fyi/results/css/css-view-transitions/unhandled-rejection.html) | Timeout | 2 / 4 | C | TEST BUG | the test expects an `unhandledrejection` event for the `ready` and `finished` promises when the update callback rejects (Chrome only): the specification marks them as handled ("Mark as handled transition's ready promise", the finished promise is "marked as handled"), as Firefox and Safari do, so the third subtest times out |
-| [`unset-and-initial-view-transition-name.html`](https://wpt.fyi/results/css/css-view-transitions/unset-and-initial-view-transition-name.html) | Pass | 1 / 1 | C F S |  |  |
-| [`update-callback-timeout.html`](https://wpt.fyi/results/css/css-view-transitions/update-callback-timeout.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-name-on-removed-element.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-on-removed-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-types-mutable-no-document-element-crashtest.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-mutable-no-document-element-crashtest.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-types-mutable.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-mutable.html) | Pass | 3 / 3 | C F S |  |  |
+| [`unset-and-initial-view-transition-name.html`](https://wpt.fyi/results/css/css-view-transitions/unset-and-initial-view-transition-name.html) | Pass | 1 / 1 | CFS |  |  |
+| [`update-callback-timeout.html`](https://wpt.fyi/results/css/css-view-transitions/update-callback-timeout.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-name-on-removed-element.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-on-removed-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-types-mutable-no-document-element-crashtest.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-mutable-no-document-element-crashtest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-types-mutable.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-mutable.html) | Pass | 3 / 3 | CFS |  |  |
 | [`view-transition-waituntil-finished-promise.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-waituntil-finished-promise.html) | Pass | 3 / 3 | C |  |  |
-| [`web-animation-pseudo-incorrect-name.html`](https://wpt.fyi/results/css/css-view-transitions/web-animation-pseudo-incorrect-name.html) | Pass | 1 / 1 | C F S |  |  |
-| [`window-resize-aborts-transition-before-ready.html`](https://wpt.fyi/results/css/css-view-transitions/window-resize-aborts-transition-before-ready.html) | Pass | 1 / 1 | C F S |  |  |
-| [`window-resize-aborts-transition.html`](https://wpt.fyi/results/css/css-view-transitions/window-resize-aborts-transition.html) | Pass | 1 / 1 | C F S |  |  |
+| [`web-animation-pseudo-incorrect-name.html`](https://wpt.fyi/results/css/css-view-transitions/web-animation-pseudo-incorrect-name.html) | Pass | 1 / 1 | CFS |  |  |
+| [`window-resize-aborts-transition-before-ready.html`](https://wpt.fyi/results/css/css-view-transitions/window-resize-aborts-transition-before-ready.html) | Pass | 1 / 1 | CFS |  |  |
+| [`window-resize-aborts-transition.html`](https://wpt.fyi/results/css/css-view-transitions/window-resize-aborts-transition.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`finished-promise-defers-cleanup.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/finished-promise-defers-cleanup.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`finished-promise-defers-cleanup.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/finished-promise-defers-cleanup.tentative.html) | Pass | 1 / 1 | CF |  |  |
 | [`navigation/two-phase/preview-finished-before-swap.tentative.https.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/two-phase/preview-finished-before-swap.tentative.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the two-phase view transitions (a preview transition started by the `navigate` event, tentative) and `NavigateEvent.deferPageSwap()` |
 | [`navigation/two-phase/preview-navigation-query.tentative.https.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/two-phase/preview-navigation-query.tentative.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the two-phase view transitions (a preview transition started by the `navigate` event, tentative) and `NavigateEvent.deferPageSwap()` |
 | [`navigation/two-phase/swap-continues-when-skipping-preview.tentative.https.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/two-phase/swap-continues-when-skipping-preview.tentative.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the two-phase view transitions (a preview transition started by the `navigate` event, tentative) and `NavigateEvent.deferPageSwap()` |
-| [`parsing/view-transition-group-invalid.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-group-invalid.tentative.html) | Pass | 7 / 7 | C F S |  |  |
+| [`parsing/view-transition-group-invalid.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-group-invalid.tentative.html) | Pass | 7 / 7 | CFS |  |  |
 | [`parsing/view-transition-group-valid.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-group-valid.tentative.html) | Pass | 7 / 7 | C |  |  |
 | [`scoped/callback-order.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/callback-order.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/shadow-roots-auto-and-match-element.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/shadow-roots-auto-and-match-element.tentative.html) | Fail | 0 / 4 | C | NOT IMPLEMENTED | the `shadowRoots` option of `startViewTransition()` (the CSSWG resolution of https://github.com/w3c/csswg-drafts/issues/12953, tentative): the names, classes and groups of a view transition are only discovered in the tree scope of its root, and the option is ignored |
@@ -220,127 +220,127 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`3d-transform-incoming.html`](https://wpt.fyi/results/css/css-view-transitions/3d-transform-incoming.html) | Pass | 1 / 1 | C F S |  |  |
-| [`3d-transform-outgoing.html`](https://wpt.fyi/results/css/css-view-transitions/3d-transform-outgoing.html) | Pass | 1 / 1 | C F S |  |  |
-| [`active-view-transition-on-non-root.html`](https://wpt.fyi/results/css/css-view-transitions/active-view-transition-on-non-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`active-view-transition-pseudo-class-match.html`](https://wpt.fyi/results/css/css-view-transitions/active-view-transition-pseudo-class-match.html) | Pass | 1 / 1 | C F S |  |  |
-| [`active-view-transition-type-on-non-root.html`](https://wpt.fyi/results/css/css-view-transitions/active-view-transition-type-on-non-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animating-new-content-subset.html`](https://wpt.fyi/results/css/css-view-transitions/animating-new-content-subset.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animating-new-content.html`](https://wpt.fyi/results/css/css-view-transitions/animating-new-content.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animation-name-ua-prefix.html`](https://wpt.fyi/results/css/css-view-transitions/animation-name-ua-prefix.html) | Pass | 1 / 1 | C F S |  |  |
-| [`auto-name-from-id-shadow.html`](https://wpt.fyi/results/css/css-view-transitions/auto-name-from-id-shadow.html) | Pass | 1 / 1 | C S |  |  |
-| [`auto-name-from-id.html`](https://wpt.fyi/results/css/css-view-transitions/auto-name-from-id.html) | Pass | 1 / 1 | C S |  |  |
-| [`auto-name.html`](https://wpt.fyi/results/css/css-view-transitions/auto-name.html) | Pass | 1 / 1 | C S |  |  |
-| [`backdrop-filter-animated.html`](https://wpt.fyi/results/css/css-view-transitions/backdrop-filter-animated.html) | Pass | 1 / 1 | C F S |  |  |
-| [`backdrop-filter-captured.html`](https://wpt.fyi/results/css/css-view-transitions/backdrop-filter-captured.html) | Pass | 1 / 1 | C F S |  |  |
-| [`backdrop-filter-in-root-old-snapshot.html`](https://wpt.fyi/results/css/css-view-transitions/backdrop-filter-in-root-old-snapshot.html) | Pass | 1 / 1 | C F |  |  |
-| [`backdrop-filter-while-promise-pending.html`](https://wpt.fyi/results/css/css-view-transitions/backdrop-filter-while-promise-pending.html) | Pass | 1 / 1 | C F S |  |  |
-| [`block-with-overflowing-text.html`](https://wpt.fyi/results/css/css-view-transitions/block-with-overflowing-text.html) | Pass | 1 / 1 | C F S |  |  |
-| [`break-inside-avoid-child.html`](https://wpt.fyi/results/css/css-view-transitions/break-inside-avoid-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`capture-old-state-error-flag-cleanup.html`](https://wpt.fyi/results/css/css-view-transitions/capture-old-state-error-flag-cleanup.html) | Pass | 1 / 1 | C F S |  |  |
-| [`capture-with-offscreen-child-translated.html`](https://wpt.fyi/results/css/css-view-transitions/capture-with-offscreen-child-translated.html) | Pass | 1 / 1 | C S |  |  |
-| [`capture-with-offscreen-child.html`](https://wpt.fyi/results/css/css-view-transitions/capture-with-offscreen-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`capture-with-opacity-zero-child.html`](https://wpt.fyi/results/css/css-view-transitions/capture-with-opacity-zero-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`capture-with-visibility-hidden-child.html`](https://wpt.fyi/results/css/css-view-transitions/capture-with-visibility-hidden-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`capture-with-visibility-mixed-descendants.html`](https://wpt.fyi/results/css/css-view-transitions/capture-with-visibility-mixed-descendants.html) | Pass | 1 / 1 | C F S |  |  |
-| [`class-specificity.html`](https://wpt.fyi/results/css/css-view-transitions/class-specificity.html) | Pass | 1 / 1 | C F S |  |  |
-| [`clip-path-larger-than-border-box-on-child-of-named-element.html`](https://wpt.fyi/results/css/css-view-transitions/clip-path-larger-than-border-box-on-child-of-named-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`column-span-during-transition-doesnt-skip.html`](https://wpt.fyi/results/css/css-view-transitions/column-span-during-transition-doesnt-skip.html) | Pass | 1 / 1 | C F S |  |  |
-| [`content-smaller-than-box-size.html`](https://wpt.fyi/results/css/css-view-transitions/content-smaller-than-box-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`content-visibility-auto-shared-element.html`](https://wpt.fyi/results/css/css-view-transitions/content-visibility-auto-shared-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`content-with-child-with-transparent-background.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-child-with-transparent-background.html) | Pass | 1 / 1 | C F S |  |  |
-| [`content-with-clip-root.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-clip-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`content-with-clip.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-clip.html) | Pass | 1 / 1 | C F S |  |  |
-| [`content-with-inline-child.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-inline-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`content-with-transform-new-image.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-transform-new-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`content-with-transform-old-image.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-transform-old-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`content-with-transformed-child-old-image.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-transformed-child-old-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`content-with-transparent-background.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-transparent-background.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-tags-paint-order-with-entry.html`](https://wpt.fyi/results/css/css-view-transitions/css-tags-paint-order-with-entry.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-tags-paint-order.html`](https://wpt.fyi/results/css/css-view-transitions/css-tags-paint-order.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-tags-shared-element.html`](https://wpt.fyi/results/css/css-view-transitions/css-tags-shared-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`dialog-in-rtl-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/dialog-in-rtl-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`dialog-in-top-layer-during-transition-new.html`](https://wpt.fyi/results/css/css-view-transitions/dialog-in-top-layer-during-transition-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`dialog-in-top-layer-during-transition-old.html`](https://wpt.fyi/results/css/css-view-transitions/dialog-in-top-layer-during-transition-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`element-is-grouping-during-animation.html`](https://wpt.fyi/results/css/css-view-transitions/element-is-grouping-during-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`element-stops-grouping-after-animation.html`](https://wpt.fyi/results/css/css-view-transitions/element-stops-grouping-after-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`element-with-overflow.html`](https://wpt.fyi/results/css/css-view-transitions/element-with-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`empty-render-target-capture.html`](https://wpt.fyi/results/css/css-view-transitions/empty-render-target-capture.html) | Pass | 1 / 1 | C F S |  |  |
-| [`escaped-name.html`](https://wpt.fyi/results/css/css-view-transitions/escaped-name.html) | Pass | 1 / 1 | C F S |  |  |
-| [`exit-transition-with-anonymous-layout-object.html`](https://wpt.fyi/results/css/css-view-transitions/exit-transition-with-anonymous-layout-object.html) | Pass | 1 / 1 | C F S |  |  |
-| [`far-away-capture.html`](https://wpt.fyi/results/css/css-view-transitions/far-away-capture.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fractional-box-new.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-box-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fractional-box-old.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-box-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fractional-box-with-overflow-children-new.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-box-with-overflow-children-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fractional-box-with-overflow-children-old.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-box-with-overflow-children-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fractional-box-with-shadow-new.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-box-with-shadow-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fractional-box-with-shadow-old.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-box-with-shadow-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fractional-translation-from-position.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-translation-from-position.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fractional-translation-from-transform-old.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-translation-from-transform-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fractional-translation-from-transform.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-translation-from-transform.html) | Pass | 1 / 1 | C S |  |  |
-| [`fragmented-at-start-ignored.html`](https://wpt.fyi/results/css/css-view-transitions/fragmented-at-start-ignored.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fragmented-during-transition-skips.html`](https://wpt.fyi/results/css/css-view-transitions/fragmented-during-transition-skips.html) | Pass | 1 / 1 | C F S |  |  |
-| [`hit-test-unpainted-element.html`](https://wpt.fyi/results/css/css-view-transitions/hit-test-unpainted-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`hit-test-unrelated-element.html`](https://wpt.fyi/results/css/css-view-transitions/hit-test-unrelated-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`html-becomes-fixed.html`](https://wpt.fyi/results/css/css-view-transitions/html-becomes-fixed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframe-and-main-frame-transition-new-main-new-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-and-main-frame-transition-new-main-new-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframe-and-main-frame-transition-new-main-old-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-and-main-frame-transition-new-main-old-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframe-and-main-frame-transition-old-main-new-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-and-main-frame-transition-old-main-new-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframe-and-main-frame-transition-old-main-old-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-and-main-frame-transition-old-main-old-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframe-and-main-frame-transition-old-main.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-and-main-frame-transition-old-main.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframe-and-main-frame-transition-with-name-on-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-and-main-frame-transition-with-name-on-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframe-cross-origin-svg-filter-dynamic.tentative.sub.https.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-cross-origin-svg-filter-dynamic.tentative.sub.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframe-cross-origin-svg-filter.tentative.sub.https.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-cross-origin-svg-filter.tentative.sub.https.html) | Pass | 1 / 1 | C F |  |  |
-| [`iframe-new-has-scrollbar.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-new-has-scrollbar.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframe-old-has-scrollbar.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-old-has-scrollbar.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframe-transition.sub.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-transition.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-child-with-composited-filter.html`](https://wpt.fyi/results/css/css-view-transitions/inline-child-with-composited-filter.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-child-with-filter.html`](https://wpt.fyi/results/css/css-view-transitions/inline-child-with-filter.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-child-with-overflow-shadow.html`](https://wpt.fyi/results/css/css-view-transitions/inline-child-with-overflow-shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-element-size.html`](https://wpt.fyi/results/css/css-view-transitions/inline-element-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-with-block-child-new.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-block-child-new.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the capture of an inline box split by a block child (its fragments before the block, the block and after it): only its first fragment is painted in the image, whose size is the bounding box of the fragments |
-| [`inline-with-block-child-old.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-block-child-old.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the capture of an inline box split by a block child (its fragments before the block, the block and after it): only its first fragment is painted in the image, whose size is the bounding box of the fragments |
-| [`inline-with-offset-from-containing-block.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-offset-from-containing-block.html) | Pass | 1 / 1 | C F S |  |  |
-| [`japanese-tag.html`](https://wpt.fyi/results/css/css-view-transitions/japanese-tag.html) | Fail | 0 / 1 | C F S | TEST BUG | the test has no encoding declaration and its view transition names are Japanese: decoded as windows-1252 (UTF-8 is not detected for a document of the network, as in the browsers: `encoding-detection/utf-8.html`), the names contain code points that are not identifier code points (U+00A0, U+0081…), so the declarations and the selectors are invalid; the browsers pass with the same decoding because they accept every non-ASCII code point in an identifier |
-| [`massive-element-below-and-on-top-of-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-and-on-top-of-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-below-and-on-top-of-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-and-on-top-of-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-below-viewport-offscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-viewport-offscreen-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-below-viewport-offscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-viewport-offscreen-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-below-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-below-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-left-of-viewport-offscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-left-of-viewport-offscreen-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-left-of-viewport-offscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-left-of-viewport-offscreen-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-left-of-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-left-of-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-left-of-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-left-of-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-on-top-of-viewport-offscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-on-top-of-viewport-offscreen-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-on-top-of-viewport-offscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-on-top-of-viewport-offscreen-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-on-top-of-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-on-top-of-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-on-top-of-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-on-top-of-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-right-and-left-of-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-right-and-left-of-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-right-and-left-of-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-right-and-left-of-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-right-of-viewport-offscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-right-of-viewport-offscreen-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-right-of-viewport-offscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-right-of-viewport-offscreen-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-right-of-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-right-of-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | C F S |  |  |
-| [`massive-element-right-of-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-right-of-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | C F S |  |  |
-| [`match-element-name.html`](https://wpt.fyi/results/css/css-view-transitions/match-element-name.html) | Pass | 1 / 1 | C F S |  |  |
-| [`modify-style-via-cssom.html`](https://wpt.fyi/results/css/css-view-transitions/modify-style-via-cssom.html) | Pass | 1 / 1 | C F S |  |  |
-| [`multiline-span-with-overflowing-text-and-box-decorations.html`](https://wpt.fyi/results/css/css-view-transitions/multiline-span-with-overflowing-text-and-box-decorations.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the capture of an inline box fragmented on several lines: only its first fragment is painted in the image, whose size is the bounding box of the fragments |
-| [`named-element-with-fix-pos-child-new.html`](https://wpt.fyi/results/css/css-view-transitions/named-element-with-fix-pos-child-new.html) | Pass | 1 / 1 | C S |  |  |
-| [`named-element-with-fix-pos-child-old.html`](https://wpt.fyi/results/css/css-view-transitions/named-element-with-fix-pos-child-old.html) | Pass | 1 / 1 | C S |  |  |
-| [`names-are-tree-scoped.html`](https://wpt.fyi/results/css/css-view-transitions/names-are-tree-scoped.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the view transition names are not tree-scoped: the name declared by the style sheet of a shadow tree is captured as a name of the document |
+| [`3d-transform-incoming.html`](https://wpt.fyi/results/css/css-view-transitions/3d-transform-incoming.html) | Pass | 1 / 1 | CFS |  |  |
+| [`3d-transform-outgoing.html`](https://wpt.fyi/results/css/css-view-transitions/3d-transform-outgoing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`active-view-transition-on-non-root.html`](https://wpt.fyi/results/css/css-view-transitions/active-view-transition-on-non-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`active-view-transition-pseudo-class-match.html`](https://wpt.fyi/results/css/css-view-transitions/active-view-transition-pseudo-class-match.html) | Pass | 1 / 1 | CFS |  |  |
+| [`active-view-transition-type-on-non-root.html`](https://wpt.fyi/results/css/css-view-transitions/active-view-transition-type-on-non-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animating-new-content-subset.html`](https://wpt.fyi/results/css/css-view-transitions/animating-new-content-subset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animating-new-content.html`](https://wpt.fyi/results/css/css-view-transitions/animating-new-content.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation-name-ua-prefix.html`](https://wpt.fyi/results/css/css-view-transitions/animation-name-ua-prefix.html) | Pass | 1 / 1 | CFS |  |  |
+| [`auto-name-from-id-shadow.html`](https://wpt.fyi/results/css/css-view-transitions/auto-name-from-id-shadow.html) | Pass | 1 / 1 | CS |  |  |
+| [`auto-name-from-id.html`](https://wpt.fyi/results/css/css-view-transitions/auto-name-from-id.html) | Pass | 1 / 1 | CS |  |  |
+| [`auto-name.html`](https://wpt.fyi/results/css/css-view-transitions/auto-name.html) | Pass | 1 / 1 | CS |  |  |
+| [`backdrop-filter-animated.html`](https://wpt.fyi/results/css/css-view-transitions/backdrop-filter-animated.html) | Pass | 1 / 1 | CFS |  |  |
+| [`backdrop-filter-captured.html`](https://wpt.fyi/results/css/css-view-transitions/backdrop-filter-captured.html) | Pass | 1 / 1 | CFS |  |  |
+| [`backdrop-filter-in-root-old-snapshot.html`](https://wpt.fyi/results/css/css-view-transitions/backdrop-filter-in-root-old-snapshot.html) | Pass | 1 / 1 | CF |  |  |
+| [`backdrop-filter-while-promise-pending.html`](https://wpt.fyi/results/css/css-view-transitions/backdrop-filter-while-promise-pending.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-with-overflowing-text.html`](https://wpt.fyi/results/css/css-view-transitions/block-with-overflowing-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`break-inside-avoid-child.html`](https://wpt.fyi/results/css/css-view-transitions/break-inside-avoid-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`capture-old-state-error-flag-cleanup.html`](https://wpt.fyi/results/css/css-view-transitions/capture-old-state-error-flag-cleanup.html) | Pass | 1 / 1 | CFS |  |  |
+| [`capture-with-offscreen-child-translated.html`](https://wpt.fyi/results/css/css-view-transitions/capture-with-offscreen-child-translated.html) | Pass | 1 / 1 | CS |  |  |
+| [`capture-with-offscreen-child.html`](https://wpt.fyi/results/css/css-view-transitions/capture-with-offscreen-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`capture-with-opacity-zero-child.html`](https://wpt.fyi/results/css/css-view-transitions/capture-with-opacity-zero-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`capture-with-visibility-hidden-child.html`](https://wpt.fyi/results/css/css-view-transitions/capture-with-visibility-hidden-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`capture-with-visibility-mixed-descendants.html`](https://wpt.fyi/results/css/css-view-transitions/capture-with-visibility-mixed-descendants.html) | Pass | 1 / 1 | CFS |  |  |
+| [`class-specificity.html`](https://wpt.fyi/results/css/css-view-transitions/class-specificity.html) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-path-larger-than-border-box-on-child-of-named-element.html`](https://wpt.fyi/results/css/css-view-transitions/clip-path-larger-than-border-box-on-child-of-named-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`column-span-during-transition-doesnt-skip.html`](https://wpt.fyi/results/css/css-view-transitions/column-span-during-transition-doesnt-skip.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-smaller-than-box-size.html`](https://wpt.fyi/results/css/css-view-transitions/content-smaller-than-box-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-visibility-auto-shared-element.html`](https://wpt.fyi/results/css/css-view-transitions/content-visibility-auto-shared-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-with-child-with-transparent-background.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-child-with-transparent-background.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-with-clip-root.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-clip-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-with-clip.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-clip.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-with-inline-child.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-inline-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-with-transform-new-image.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-transform-new-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-with-transform-old-image.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-transform-old-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-with-transformed-child-old-image.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-transformed-child-old-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-with-transparent-background.html`](https://wpt.fyi/results/css/css-view-transitions/content-with-transparent-background.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-tags-paint-order-with-entry.html`](https://wpt.fyi/results/css/css-view-transitions/css-tags-paint-order-with-entry.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-tags-paint-order.html`](https://wpt.fyi/results/css/css-view-transitions/css-tags-paint-order.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-tags-shared-element.html`](https://wpt.fyi/results/css/css-view-transitions/css-tags-shared-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dialog-in-rtl-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/dialog-in-rtl-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dialog-in-top-layer-during-transition-new.html`](https://wpt.fyi/results/css/css-view-transitions/dialog-in-top-layer-during-transition-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dialog-in-top-layer-during-transition-old.html`](https://wpt.fyi/results/css/css-view-transitions/dialog-in-top-layer-during-transition-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-is-grouping-during-animation.html`](https://wpt.fyi/results/css/css-view-transitions/element-is-grouping-during-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-stops-grouping-after-animation.html`](https://wpt.fyi/results/css/css-view-transitions/element-stops-grouping-after-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-with-overflow.html`](https://wpt.fyi/results/css/css-view-transitions/element-with-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`empty-render-target-capture.html`](https://wpt.fyi/results/css/css-view-transitions/empty-render-target-capture.html) | Pass | 1 / 1 | CFS |  |  |
+| [`escaped-name.html`](https://wpt.fyi/results/css/css-view-transitions/escaped-name.html) | Pass | 1 / 1 | CFS |  |  |
+| [`exit-transition-with-anonymous-layout-object.html`](https://wpt.fyi/results/css/css-view-transitions/exit-transition-with-anonymous-layout-object.html) | Pass | 1 / 1 | CFS |  |  |
+| [`far-away-capture.html`](https://wpt.fyi/results/css/css-view-transitions/far-away-capture.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fractional-box-new.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-box-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fractional-box-old.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-box-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fractional-box-with-overflow-children-new.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-box-with-overflow-children-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fractional-box-with-overflow-children-old.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-box-with-overflow-children-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fractional-box-with-shadow-new.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-box-with-shadow-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fractional-box-with-shadow-old.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-box-with-shadow-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fractional-translation-from-position.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-translation-from-position.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fractional-translation-from-transform-old.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-translation-from-transform-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fractional-translation-from-transform.html`](https://wpt.fyi/results/css/css-view-transitions/fractional-translation-from-transform.html) | Pass | 1 / 1 | CS |  |  |
+| [`fragmented-at-start-ignored.html`](https://wpt.fyi/results/css/css-view-transitions/fragmented-at-start-ignored.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fragmented-during-transition-skips.html`](https://wpt.fyi/results/css/css-view-transitions/fragmented-during-transition-skips.html) | Pass | 1 / 1 | CFS |  |  |
+| [`hit-test-unpainted-element.html`](https://wpt.fyi/results/css/css-view-transitions/hit-test-unpainted-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`hit-test-unrelated-element.html`](https://wpt.fyi/results/css/css-view-transitions/hit-test-unrelated-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-becomes-fixed.html`](https://wpt.fyi/results/css/css-view-transitions/html-becomes-fixed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-and-main-frame-transition-new-main-new-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-and-main-frame-transition-new-main-new-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-and-main-frame-transition-new-main-old-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-and-main-frame-transition-new-main-old-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-and-main-frame-transition-old-main-new-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-and-main-frame-transition-old-main-new-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-and-main-frame-transition-old-main-old-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-and-main-frame-transition-old-main-old-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-and-main-frame-transition-old-main.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-and-main-frame-transition-old-main.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-and-main-frame-transition-with-name-on-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-and-main-frame-transition-with-name-on-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-cross-origin-svg-filter-dynamic.tentative.sub.https.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-cross-origin-svg-filter-dynamic.tentative.sub.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-cross-origin-svg-filter.tentative.sub.https.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-cross-origin-svg-filter.tentative.sub.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`iframe-new-has-scrollbar.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-new-has-scrollbar.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-old-has-scrollbar.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-old-has-scrollbar.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-transition.sub.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-transition.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-child-with-composited-filter.html`](https://wpt.fyi/results/css/css-view-transitions/inline-child-with-composited-filter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-child-with-filter.html`](https://wpt.fyi/results/css/css-view-transitions/inline-child-with-filter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-child-with-overflow-shadow.html`](https://wpt.fyi/results/css/css-view-transitions/inline-child-with-overflow-shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-element-size.html`](https://wpt.fyi/results/css/css-view-transitions/inline-element-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-with-block-child-new.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-block-child-new.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the capture of an inline box split by a block child (its fragments before the block, the block and after it): only its first fragment is painted in the image, whose size is the bounding box of the fragments |
+| [`inline-with-block-child-old.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-block-child-old.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the capture of an inline box split by a block child (its fragments before the block, the block and after it): only its first fragment is painted in the image, whose size is the bounding box of the fragments |
+| [`inline-with-offset-from-containing-block.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-offset-from-containing-block.html) | Pass | 1 / 1 | CFS |  |  |
+| [`japanese-tag.html`](https://wpt.fyi/results/css/css-view-transitions/japanese-tag.html) | Fail | 0 / 1 | CFS | TEST BUG | the test has no encoding declaration and its view transition names are Japanese: decoded as windows-1252 (UTF-8 is not detected for a document of the network, as in the browsers: `encoding-detection/utf-8.html`), the names contain code points that are not identifier code points (U+00A0, U+0081…), so the declarations and the selectors are invalid; the browsers pass with the same decoding because they accept every non-ASCII code point in an identifier |
+| [`massive-element-below-and-on-top-of-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-and-on-top-of-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-below-and-on-top-of-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-and-on-top-of-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-below-viewport-offscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-viewport-offscreen-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-below-viewport-offscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-viewport-offscreen-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-below-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-below-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-left-of-viewport-offscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-left-of-viewport-offscreen-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-left-of-viewport-offscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-left-of-viewport-offscreen-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-left-of-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-left-of-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-left-of-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-left-of-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-on-top-of-viewport-offscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-on-top-of-viewport-offscreen-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-on-top-of-viewport-offscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-on-top-of-viewport-offscreen-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-on-top-of-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-on-top-of-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-on-top-of-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-on-top-of-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-right-and-left-of-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-right-and-left-of-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-right-and-left-of-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-right-and-left-of-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-right-of-viewport-offscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-right-of-viewport-offscreen-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-right-of-viewport-offscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-right-of-viewport-offscreen-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-right-of-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-right-of-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`massive-element-right-of-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-right-of-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | CFS |  |  |
+| [`match-element-name.html`](https://wpt.fyi/results/css/css-view-transitions/match-element-name.html) | Pass | 1 / 1 | CFS |  |  |
+| [`modify-style-via-cssom.html`](https://wpt.fyi/results/css/css-view-transitions/modify-style-via-cssom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`multiline-span-with-overflowing-text-and-box-decorations.html`](https://wpt.fyi/results/css/css-view-transitions/multiline-span-with-overflowing-text-and-box-decorations.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the capture of an inline box fragmented on several lines: only its first fragment is painted in the image, whose size is the bounding box of the fragments |
+| [`named-element-with-fix-pos-child-new.html`](https://wpt.fyi/results/css/css-view-transitions/named-element-with-fix-pos-child-new.html) | Pass | 1 / 1 | CS |  |  |
+| [`named-element-with-fix-pos-child-old.html`](https://wpt.fyi/results/css/css-view-transitions/named-element-with-fix-pos-child-old.html) | Pass | 1 / 1 | CS |  |  |
+| [`names-are-tree-scoped.html`](https://wpt.fyi/results/css/css-view-transitions/names-are-tree-scoped.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the view transition names are not tree-scoped: the name declared by the style sheet of a shadow tree is captured as a name of the document |
 | [`navigation/chromium-paint-holding-timeout.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/chromium-paint-holding-timeout.html) | Fail | 0 / 1 | C | OUT OF SCOPE | a Chromium-only test of the paint holding timeout of a navigation whose new page is render-blocked |
-| [`navigation/root-element-transition-iframe-cross-origin.sub.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/root-element-transition-iframe-cross-origin.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/root-element-transition-iframe-with-startVT-on-main.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/root-element-transition-iframe-with-startVT-on-main.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/root-element-transition-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/root-element-transition-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested-elements-in-overflow.html`](https://wpt.fyi/results/css/css-view-transitions/nested-elements-in-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested/adjust-transform-with-scale.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/adjust-transform-with-scale.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested/adjust-transform.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/adjust-transform.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`navigation/root-element-transition-iframe-cross-origin.sub.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/root-element-transition-iframe-cross-origin.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/root-element-transition-iframe-with-startVT-on-main.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/root-element-transition-iframe-with-startVT-on-main.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/root-element-transition-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/root-element-transition-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested-elements-in-overflow.html`](https://wpt.fyi/results/css/css-view-transitions/nested-elements-in-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested/adjust-transform-with-scale.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/adjust-transform-with-scale.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested/adjust-transform.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/adjust-transform.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`nested/compute-explicit-name-direct.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/compute-explicit-name-direct.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`nested/compute-explicit-name-nested-vt-names.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/compute-explicit-name-nested-vt-names.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`nested/compute-explicit-name-nested.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/compute-explicit-name-nested.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`nested/compute-explicit-name-non-ancestor.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/compute-explicit-name-non-ancestor.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested/compute-explicit-name-non-existent.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/compute-explicit-name-non-existent.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested/compute-explicit-name-self.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/compute-explicit-name-self.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nested/compute-explicit-name-non-ancestor.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/compute-explicit-name-non-ancestor.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested/compute-explicit-name-non-existent.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/compute-explicit-name-non-existent.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested/compute-explicit-name-self.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/compute-explicit-name-self.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`nested/contain-direct.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/contain-direct.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`nested/contain-nested.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/contain-nested.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`nested/contain-on-self.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/contain-on-self.tentative.html) | Pass | 1 / 1 | C |  |  |
@@ -353,126 +353,126 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`nested/nearest-implies-contain.html`](https://wpt.fyi/results/css/css-view-transitions/nested/nearest-implies-contain.html) | Pass | 1 / 1 | C |  |  |
 | [`nested/nearest-nested.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/nearest-nested.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`nested/nested-exit.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/nested-exit.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`nested/nested-group-display-none.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/nested-group-display-none.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nested/nested-group-display-none.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/nested-group-display-none.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`nested/nested-group-in-pseudo-basic.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/nested-group-in-pseudo-basic.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`nested/nested-parent-changes-transform-twice.html`](https://wpt.fyi/results/css/css-view-transitions/nested/nested-parent-changes-transform-twice.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested/nested-parent-changes-transform.html`](https://wpt.fyi/results/css/css-view-transitions/nested/nested-parent-changes-transform.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nested/nested-parent-changes-transform-twice.html`](https://wpt.fyi/results/css/css-view-transitions/nested/nested-parent-changes-transform-twice.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested/nested-parent-changes-transform.html`](https://wpt.fyi/results/css/css-view-transitions/nested/nested-parent-changes-transform.html) | Pass | 1 / 1 | CFS |  |  |
 | [`nested/nested-position-with-border.html`](https://wpt.fyi/results/css/css-view-transitions/nested/nested-position-with-border.html) | Pass | 1 / 1 | C |  |  |
-| [`nested/nested-root-capture-with-clip.html`](https://wpt.fyi/results/css/css-view-transitions/nested/nested-root-capture-with-clip.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested/normal-goes-up.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/normal-goes-up.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested/render-element.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/render-element.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested/rotated-container.html`](https://wpt.fyi/results/css/css-view-transitions/nested/rotated-container.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested/rounded-border-clipper.html`](https://wpt.fyi/results/css/css-view-transitions/nested/rounded-border-clipper.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-and-old-sizes-match.html`](https://wpt.fyi/results/css/css-view-transitions/new-and-old-sizes-match.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-ancestor-clipped-2.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-ancestor-clipped-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-ancestor-clipped.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-ancestor-clipped.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-captures-clip-path.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-captures-clip-path.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-captures-different-size.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-captures-different-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-captures-opacity.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-captures-opacity.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-captures-positioned-spans.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-captures-positioned-spans.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-captures-root.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-captures-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-captures-spans.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-captures-spans.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-changes-overflow-left.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-changes-overflow-left.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-changes-overflow.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-changes-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-container-writing-modes.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-container-writing-modes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-element-writing-modes.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-element-writing-modes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-escapes-clip-with-abspos-child.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-escapes-clip-with-abspos-child.html) | Pass | 1 / 1 | C S |  |  |
-| [`new-content-flat-transform-ancestor.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-flat-transform-ancestor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-from-root-display-none.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-from-root-display-none.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-has-scrollbars.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-has-scrollbars.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-inline-with-offset-from-containing-block-clipped.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-inline-with-offset-from-containing-block-clipped.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-intrinsic-aspect-ratio.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-intrinsic-aspect-ratio.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-is-empty-div.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-is-empty-div.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-is-inline.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-is-inline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-object-fit-fill.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-object-fit-fill.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-object-fit-none.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-object-fit-none.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-object-view-box-clip-path-reference.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-object-view-box-clip-path-reference.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-object-view-box-clip-path.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-object-view-box-clip-path.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-object-view-box-overflow-clipped.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-object-view-box-overflow-clipped.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-object-view-box-overflow.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-object-view-box-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-preserve-3d-ancestor.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-preserve-3d-ancestor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-root-scrollbar-with-fixed-background.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-root-scrollbar-with-fixed-background.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-scaling.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-scaling.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-subpixel-last-frame.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-subpixel-last-frame.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-transform-change-001.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-transform-change-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-transform-position-fixed.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-transform-position-fixed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-with-object-view-box.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-with-object-view-box.html) | Pass | 1 / 1 | C S |  |  |
-| [`new-content-with-overflow-zoomed.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-with-overflow-zoomed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-content-with-overflow.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-with-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-element-on-start.html`](https://wpt.fyi/results/css/css-view-transitions/new-element-on-start.html) | Pass | 1 / 1 | C F S |  |  |
-| [`new-root-vertical-writing-mode.html`](https://wpt.fyi/results/css/css-view-transitions/new-root-vertical-writing-mode.html) | Pass | 1 / 1 | C F S |  |  |
-| [`no-named-elements.html`](https://wpt.fyi/results/css/css-view-transitions/no-named-elements.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nested/nested-root-capture-with-clip.html`](https://wpt.fyi/results/css/css-view-transitions/nested/nested-root-capture-with-clip.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested/normal-goes-up.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/normal-goes-up.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested/render-element.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/nested/render-element.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested/rotated-container.html`](https://wpt.fyi/results/css/css-view-transitions/nested/rotated-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested/rounded-border-clipper.html`](https://wpt.fyi/results/css/css-view-transitions/nested/rounded-border-clipper.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-and-old-sizes-match.html`](https://wpt.fyi/results/css/css-view-transitions/new-and-old-sizes-match.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-ancestor-clipped-2.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-ancestor-clipped-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-ancestor-clipped.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-ancestor-clipped.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-captures-clip-path.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-captures-clip-path.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-captures-different-size.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-captures-different-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-captures-opacity.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-captures-opacity.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-captures-positioned-spans.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-captures-positioned-spans.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-captures-root.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-captures-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-captures-spans.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-captures-spans.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-changes-overflow-left.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-changes-overflow-left.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-changes-overflow.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-changes-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-container-writing-modes.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-container-writing-modes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-element-writing-modes.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-element-writing-modes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-escapes-clip-with-abspos-child.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-escapes-clip-with-abspos-child.html) | Pass | 1 / 1 | CS |  |  |
+| [`new-content-flat-transform-ancestor.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-flat-transform-ancestor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-from-root-display-none.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-from-root-display-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-has-scrollbars.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-has-scrollbars.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-inline-with-offset-from-containing-block-clipped.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-inline-with-offset-from-containing-block-clipped.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-intrinsic-aspect-ratio.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-intrinsic-aspect-ratio.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-is-empty-div.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-is-empty-div.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-is-inline.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-is-inline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-object-fit-fill.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-object-fit-fill.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-object-fit-none.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-object-fit-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-object-view-box-clip-path-reference.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-object-view-box-clip-path-reference.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-object-view-box-clip-path.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-object-view-box-clip-path.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-object-view-box-overflow-clipped.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-object-view-box-overflow-clipped.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-object-view-box-overflow.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-object-view-box-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-preserve-3d-ancestor.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-preserve-3d-ancestor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-root-scrollbar-with-fixed-background.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-root-scrollbar-with-fixed-background.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-scaling.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-scaling.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-subpixel-last-frame.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-subpixel-last-frame.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-transform-change-001.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-transform-change-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-transform-position-fixed.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-transform-position-fixed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-with-object-view-box.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-with-object-view-box.html) | Pass | 1 / 1 | CS |  |  |
+| [`new-content-with-overflow-zoomed.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-with-overflow-zoomed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-content-with-overflow.html`](https://wpt.fyi/results/css/css-view-transitions/new-content-with-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-element-on-start.html`](https://wpt.fyi/results/css/css-view-transitions/new-element-on-start.html) | Pass | 1 / 1 | CFS |  |  |
+| [`new-root-vertical-writing-mode.html`](https://wpt.fyi/results/css/css-view-transitions/new-root-vertical-writing-mode.html) | Pass | 1 / 1 | CFS |  |  |
+| [`no-named-elements.html`](https://wpt.fyi/results/css/css-view-transitions/no-named-elements.html) | Pass | 1 / 1 | CFS |  |  |
 | [`no-painting-while-render-blocked.html`](https://wpt.fyi/results/css/css-view-transitions/no-painting-while-render-blocked.html) | Pass | 1 / 1 | none |  |  |
-| [`no-root-capture.html`](https://wpt.fyi/results/css/css-view-transitions/no-root-capture.html) | Pass | 1 / 1 | C F S |  |  |
-| [`no-white-flash-before-activation.html`](https://wpt.fyi/results/css/css-view-transitions/no-white-flash-before-activation.html) | Pass | 1 / 1 | F S |  |  |
-| [`nothing-captured.html`](https://wpt.fyi/results/css/css-view-transitions/nothing-captured.html) | Pass | 1 / 1 | C F S |  |  |
+| [`no-root-capture.html`](https://wpt.fyi/results/css/css-view-transitions/no-root-capture.html) | Pass | 1 / 1 | CFS |  |  |
+| [`no-white-flash-before-activation.html`](https://wpt.fyi/results/css/css-view-transitions/no-white-flash-before-activation.html) | Pass | 1 / 1 | FS |  |  |
+| [`nothing-captured.html`](https://wpt.fyi/results/css/css-view-transitions/nothing-captured.html) | Pass | 1 / 1 | CFS |  |  |
 | [`object-view-box-new-image.html`](https://wpt.fyi/results/css/css-view-transitions/object-view-box-new-image.html) | Pass | 1 / 1 | C |  |  |
 | [`object-view-box-old-image.html`](https://wpt.fyi/results/css/css-view-transitions/object-view-box-old-image.html) | Pass | 1 / 1 | C |  |  |
-| [`offscreen-element-modified-before-coming-onscreen.html`](https://wpt.fyi/results/css/css-view-transitions/offscreen-element-modified-before-coming-onscreen.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-captures-clip-path.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-captures-clip-path.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-captures-different-size.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-captures-different-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-captures-opacity.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-captures-opacity.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-captures-root.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-captures-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-container-writing-modes.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-container-writing-modes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-element-writing-modes.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-element-writing-modes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-escapes-clip-with-abspos-child.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-escapes-clip-with-abspos-child.html) | Pass | 1 / 1 | C S |  |  |
-| [`old-content-has-scrollbars.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-has-scrollbars.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-inline-with-offset-from-containing-block-clipped.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-inline-with-offset-from-containing-block-clipped.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-intrinsic-aspect-ratio.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-intrinsic-aspect-ratio.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-is-empty-div.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-is-empty-div.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-is-inline.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-is-inline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-object-fit-fill.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-object-fit-fill.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-object-fit-none.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-object-fit-none.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-object-view-box-clip-path-reference.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-object-view-box-clip-path-reference.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-object-view-box-clip-path.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-object-view-box-clip-path.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-object-view-box-overflow.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-object-view-box-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-root-scrollbar-with-fixed-background.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-root-scrollbar-with-fixed-background.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-with-object-view-box.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-with-object-view-box.html) | Pass | 1 / 1 | C S |  |  |
-| [`old-content-with-overflow-zoomed.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-with-overflow-zoomed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-content-with-overflow.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-with-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`old-root-vertical-writing-mode.html`](https://wpt.fyi/results/css/css-view-transitions/old-root-vertical-writing-mode.html) | Pass | 1 / 1 | C F S |  |  |
-| [`outer-padding-inner-background.html`](https://wpt.fyi/results/css/css-view-transitions/outer-padding-inner-background.html) | Pass | 1 / 1 | C F S |  |  |
-| [`paint-holding-in-iframe-ancestor-opacity.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-ancestor-opacity.html) | Pass | 1 / 1 | C F |  |  |
-| [`paint-holding-in-iframe-named-element.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-named-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`paint-holding-in-iframe-no-captured-elements.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-no-captured-elements.html) | Pass | 1 / 1 | C F S |  |  |
-| [`paint-holding-in-iframe-overlap.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-overlap.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offscreen-element-modified-before-coming-onscreen.html`](https://wpt.fyi/results/css/css-view-transitions/offscreen-element-modified-before-coming-onscreen.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-captures-clip-path.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-captures-clip-path.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-captures-different-size.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-captures-different-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-captures-opacity.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-captures-opacity.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-captures-root.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-captures-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-container-writing-modes.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-container-writing-modes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-element-writing-modes.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-element-writing-modes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-escapes-clip-with-abspos-child.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-escapes-clip-with-abspos-child.html) | Pass | 1 / 1 | CS |  |  |
+| [`old-content-has-scrollbars.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-has-scrollbars.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-inline-with-offset-from-containing-block-clipped.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-inline-with-offset-from-containing-block-clipped.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-intrinsic-aspect-ratio.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-intrinsic-aspect-ratio.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-is-empty-div.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-is-empty-div.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-is-inline.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-is-inline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-object-fit-fill.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-object-fit-fill.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-object-fit-none.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-object-fit-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-object-view-box-clip-path-reference.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-object-view-box-clip-path-reference.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-object-view-box-clip-path.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-object-view-box-clip-path.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-object-view-box-overflow.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-object-view-box-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-root-scrollbar-with-fixed-background.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-root-scrollbar-with-fixed-background.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-with-object-view-box.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-with-object-view-box.html) | Pass | 1 / 1 | CS |  |  |
+| [`old-content-with-overflow-zoomed.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-with-overflow-zoomed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-content-with-overflow.html`](https://wpt.fyi/results/css/css-view-transitions/old-content-with-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`old-root-vertical-writing-mode.html`](https://wpt.fyi/results/css/css-view-transitions/old-root-vertical-writing-mode.html) | Pass | 1 / 1 | CFS |  |  |
+| [`outer-padding-inner-background.html`](https://wpt.fyi/results/css/css-view-transitions/outer-padding-inner-background.html) | Pass | 1 / 1 | CFS |  |  |
+| [`paint-holding-in-iframe-ancestor-opacity.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-ancestor-opacity.html) | Pass | 1 / 1 | CF |  |  |
+| [`paint-holding-in-iframe-named-element.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-named-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`paint-holding-in-iframe-no-captured-elements.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-no-captured-elements.html) | Pass | 1 / 1 | CFS |  |  |
+| [`paint-holding-in-iframe-overlap.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-overlap.html) | Pass | 1 / 1 | CFS |  |  |
 | [`paint-holding-in-iframe-scrolled-into-view.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-scrolled-into-view.html) | Pass | 1 / 1 | C |  |  |
-| [`paint-holding-in-iframe-skipped.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-skipped.html) | Pass | 1 / 1 | C F S |  |  |
-| [`paint-holding-in-iframe-transformed.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-transformed.html) | Pass | 1 / 1 | C F |  |  |
-| [`paint-holding-in-iframe-transparent.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-transparent.html) | Pass | 1 / 1 | C F |  |  |
-| [`paint-holding-in-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-element-overflow-clip-with-border-radius.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-element-overflow-clip-with-border-radius.html) | Pass | 1 / 1 | C F |  |  |
-| [`pseudo-element-overflow-hidden.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-element-overflow-hidden.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-element-preserve-3d.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-element-preserve-3d.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-escaped-star-specificity.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-escaped-star-specificity.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-escaped-star-view-transition-group.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-escaped-star-view-transition-group.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-match-escaped-star.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-match-escaped-star.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-mismatch-escaped-star.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-mismatch-escaped-star.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-rendering-invalidation.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-rendering-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-entry.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-entry.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-exit.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-exit.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-match-ident.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-match-ident.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-match-multiple-wildcard.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-match-multiple-wildcard.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-match-multiple.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-match-multiple.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-match-wildcard-no-star.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-match-wildcard-no-star.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-match-wildcard.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-match-wildcard.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-mismatch-ident.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-mismatch-ident.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-mismatch-partial.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-mismatch-partial.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-mismatch-wildcard.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-mismatch-wildcard.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-multiple-vt-classes.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-multiple-vt-classes.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-new-with-class-old-without.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-new-with-class-old-without.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-old-with-class-new-without.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-old-with-class-new-without.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-view-transition-group.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-view-transition-group.html) | Pass | 1 / 1 | C F S |  |  |
-| [`pseudo-with-classes-view-transition-image-pair.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-view-transition-image-pair.html) | Pass | 1 / 1 | C F S |  |  |
-| [`render-pass-backing-logical-bounds.html`](https://wpt.fyi/results/css/css-view-transitions/render-pass-backing-logical-bounds.html) | Pass | 1 / 1 | C F S |  |  |
-| [`reset-state-after-scrolled-view-transition.html`](https://wpt.fyi/results/css/css-view-transitions/reset-state-after-scrolled-view-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`root-captured-as-different-tag.html`](https://wpt.fyi/results/css/css-view-transitions/root-captured-as-different-tag.html) | Pass | 1 / 1 | C F S |  |  |
-| [`root-style-change-during-animation.html`](https://wpt.fyi/results/css/css-view-transitions/root-style-change-during-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`root-to-shared-animation-end.html`](https://wpt.fyi/results/css/css-view-transitions/root-to-shared-animation-end.html) | Pass | 1 / 1 | C F S |  |  |
-| [`root-to-shared-animation-incoming.html`](https://wpt.fyi/results/css/css-view-transitions/root-to-shared-animation-incoming.html) | Pass | 1 / 1 | C F S |  |  |
-| [`root-to-shared-animation-start.html`](https://wpt.fyi/results/css/css-view-transitions/root-to-shared-animation-start.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rotated-cat-off-top-edge.html`](https://wpt.fyi/results/css/css-view-transitions/rotated-cat-off-top-edge.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rtl-with-scrollbar.html`](https://wpt.fyi/results/css/css-view-transitions/rtl-with-scrollbar.html) | Pass | 1 / 1 | C F S |  |  |
+| [`paint-holding-in-iframe-skipped.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-skipped.html) | Pass | 1 / 1 | CFS |  |  |
+| [`paint-holding-in-iframe-transformed.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-transformed.html) | Pass | 1 / 1 | CF |  |  |
+| [`paint-holding-in-iframe-transparent.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe-transparent.html) | Pass | 1 / 1 | CF |  |  |
+| [`paint-holding-in-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/paint-holding-in-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-element-overflow-clip-with-border-radius.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-element-overflow-clip-with-border-radius.html) | Pass | 1 / 1 | CF |  |  |
+| [`pseudo-element-overflow-hidden.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-element-overflow-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-element-preserve-3d.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-element-preserve-3d.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-escaped-star-specificity.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-escaped-star-specificity.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-escaped-star-view-transition-group.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-escaped-star-view-transition-group.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-match-escaped-star.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-match-escaped-star.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-mismatch-escaped-star.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-mismatch-escaped-star.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-rendering-invalidation.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-rendering-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-entry.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-entry.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-exit.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-exit.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-match-ident.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-match-ident.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-match-multiple-wildcard.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-match-multiple-wildcard.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-match-multiple.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-match-multiple.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-match-wildcard-no-star.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-match-wildcard-no-star.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-match-wildcard.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-match-wildcard.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-mismatch-ident.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-mismatch-ident.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-mismatch-partial.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-mismatch-partial.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-mismatch-wildcard.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-mismatch-wildcard.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-multiple-vt-classes.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-multiple-vt-classes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-new-with-class-old-without.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-new-with-class-old-without.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-old-with-class-new-without.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-old-with-class-new-without.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-view-transition-group.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-view-transition-group.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-with-classes-view-transition-image-pair.html`](https://wpt.fyi/results/css/css-view-transitions/pseudo-with-classes-view-transition-image-pair.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-pass-backing-logical-bounds.html`](https://wpt.fyi/results/css/css-view-transitions/render-pass-backing-logical-bounds.html) | Pass | 1 / 1 | CFS |  |  |
+| [`reset-state-after-scrolled-view-transition.html`](https://wpt.fyi/results/css/css-view-transitions/reset-state-after-scrolled-view-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`root-captured-as-different-tag.html`](https://wpt.fyi/results/css/css-view-transitions/root-captured-as-different-tag.html) | Pass | 1 / 1 | CFS |  |  |
+| [`root-style-change-during-animation.html`](https://wpt.fyi/results/css/css-view-transitions/root-style-change-during-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`root-to-shared-animation-end.html`](https://wpt.fyi/results/css/css-view-transitions/root-to-shared-animation-end.html) | Pass | 1 / 1 | CFS |  |  |
+| [`root-to-shared-animation-incoming.html`](https://wpt.fyi/results/css/css-view-transitions/root-to-shared-animation-incoming.html) | Pass | 1 / 1 | CFS |  |  |
+| [`root-to-shared-animation-start.html`](https://wpt.fyi/results/css/css-view-transitions/root-to-shared-animation-start.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rotated-cat-off-top-edge.html`](https://wpt.fyi/results/css/css-view-transitions/rotated-cat-off-top-edge.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rtl-with-scrollbar.html`](https://wpt.fyi/results/css/css-view-transitions/rtl-with-scrollbar.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scoped/active-pseudo.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/active-pseudo.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/ancestor-display-change.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/ancestor-display-change.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/auto-nesting.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/auto-nesting.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the automatic nesting of the groups of a scoped view transition in the group of its root element, which clips them as the root element does (`overflow: clip`): a tentative behavior of Chrome pending csswg-drafts#13420, not in the specification (the `::view-transition` pseudo-element "is exempted from that clip", and the groups are only nested by `view-transition-group`) |
@@ -512,89 +512,89 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scoped/target-in-scrolled-container.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/target-in-scrolled-container.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/to-scale-zero.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/to-scale-zero.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/transform-clip.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/transform-clip.html) | Pass | 1 / 1 | C |  |  |
-| [`scroller-child-abspos.html`](https://wpt.fyi/results/css/css-view-transitions/scroller-child-abspos.html) | Pass | 1 / 1 | C S |  |  |
-| [`scroller-child.html`](https://wpt.fyi/results/css/css-view-transitions/scroller-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scroller.html`](https://wpt.fyi/results/css/css-view-transitions/scroller.html) | Pass | 1 / 1 | C F S |  |  |
-| [`set-current-time-transform.html`](https://wpt.fyi/results/css/css-view-transitions/set-current-time-transform.html) | Pass | 1 / 1 | C F S |  |  |
-| [`set-current-time.html`](https://wpt.fyi/results/css/css-view-transitions/set-current-time.html) | Pass | 1 / 1 | C F S |  |  |
-| [`set-universal-specificity.html`](https://wpt.fyi/results/css/css-view-transitions/set-universal-specificity.html) | Pass | 1 / 1 | C F S |  |  |
-| [`shadow-part-with-class-inside-shadow-important.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-class-inside-shadow-important.html) | Pass | 1 / 1 | C F S |  |  |
-| [`shadow-part-with-class-inside-shadow.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-class-inside-shadow.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the `view-transition-class` values are not tree-scoped: a class declared in a shadow tree is matched by the selectors of the document |
-| [`shadow-part-with-class.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-class.html) | Pass | 1 / 1 | C F S |  |  |
-| [`shadow-part-with-name-nested.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-name-nested.html) | Pass | 1 / 1 | C F S |  |  |
-| [`shadow-part-with-name-overridden-by-important.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-name-overridden-by-important.html) | Pass | 1 / 1 | C F S |  |  |
-| [`shadow-part-with-name.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-name.html) | Pass | 1 / 1 | C F S |  |  |
-| [`sibling-frames-transition.html`](https://wpt.fyi/results/css/css-view-transitions/sibling-frames-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`small-scale.html`](https://wpt.fyi/results/css/css-view-transitions/small-scale.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snapshot-containing-block-absolute.html`](https://wpt.fyi/results/css/css-view-transitions/snapshot-containing-block-absolute.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snapshot-containing-block-includes-scrollbar-gutter.html`](https://wpt.fyi/results/css/css-view-transitions/snapshot-containing-block-includes-scrollbar-gutter.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snapshot-containing-block-static-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/snapshot-containing-block-static-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`snapshot-containing-block-static.html`](https://wpt.fyi/results/css/css-view-transitions/snapshot-containing-block-static.html) | Pass | 1 / 1 | C F S |  |  |
-| [`span-with-overflowing-text-and-box-decorations.html`](https://wpt.fyi/results/css/css-view-transitions/span-with-overflowing-text-and-box-decorations.html) | Pass | 1 / 1 | C F S |  |  |
-| [`span-with-overflowing-text-hidden.html`](https://wpt.fyi/results/css/css-view-transitions/span-with-overflowing-text-hidden.html) | Pass | 1 / 1 | C F S |  |  |
-| [`span-with-overflowing-text.html`](https://wpt.fyi/results/css/css-view-transitions/span-with-overflowing-text.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-caption.html`](https://wpt.fyi/results/css/css-view-transitions/table-caption.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transform-origin-view-transition-group.html`](https://wpt.fyi/results/css/css-view-transitions/transform-origin-view-transition-group.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transformed-element-scroll-transform.html`](https://wpt.fyi/results/css/css-view-transitions/transformed-element-scroll-transform.html) | Pass | 1 / 1 | C F S |  |  |
-| [`transition-in-empty-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/transition-in-empty-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`update-callback-called-once.html`](https://wpt.fyi/results/css/css-view-transitions/update-callback-called-once.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-name-is-backdrop-filter-root.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-is-backdrop-filter-root.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the backdrop root (https://drafts.fxtf.org/filter-effects-2/#BackdropRoot) of `view-transition-name`: the `backdrop-filter` of a descendant of the named element filters the content painted behind the named element |
-| [`view-transition-name-is-grouping.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-is-grouping.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-name-on-document-root.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-on-document-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-name-removed-mid-transition.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-removed-mid-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-name-stacking-context-dynamic.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-stacking-context-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-types-match-early-mutation.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-match-early-mutation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-types-match-early.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-match-early.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-types-match-late-mutation.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-match-late-mutation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-types-matches-case-sensitive.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-matches-case-sensitive.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-types-matches.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-matches.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-types-removed.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-removed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-types-reserved-mutation.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-reserved-mutation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-types-reserved.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-reserved.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-types-stay.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-stay.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroller-child-abspos.html`](https://wpt.fyi/results/css/css-view-transitions/scroller-child-abspos.html) | Pass | 1 / 1 | CS |  |  |
+| [`scroller-child.html`](https://wpt.fyi/results/css/css-view-transitions/scroller-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroller.html`](https://wpt.fyi/results/css/css-view-transitions/scroller.html) | Pass | 1 / 1 | CFS |  |  |
+| [`set-current-time-transform.html`](https://wpt.fyi/results/css/css-view-transitions/set-current-time-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`set-current-time.html`](https://wpt.fyi/results/css/css-view-transitions/set-current-time.html) | Pass | 1 / 1 | CFS |  |  |
+| [`set-universal-specificity.html`](https://wpt.fyi/results/css/css-view-transitions/set-universal-specificity.html) | Pass | 1 / 1 | CFS |  |  |
+| [`shadow-part-with-class-inside-shadow-important.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-class-inside-shadow-important.html) | Pass | 1 / 1 | CFS |  |  |
+| [`shadow-part-with-class-inside-shadow.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-class-inside-shadow.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the `view-transition-class` values are not tree-scoped: a class declared in a shadow tree is matched by the selectors of the document |
+| [`shadow-part-with-class.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-class.html) | Pass | 1 / 1 | CFS |  |  |
+| [`shadow-part-with-name-nested.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-name-nested.html) | Pass | 1 / 1 | CFS |  |  |
+| [`shadow-part-with-name-overridden-by-important.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-name-overridden-by-important.html) | Pass | 1 / 1 | CFS |  |  |
+| [`shadow-part-with-name.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-name.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sibling-frames-transition.html`](https://wpt.fyi/results/css/css-view-transitions/sibling-frames-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`small-scale.html`](https://wpt.fyi/results/css/css-view-transitions/small-scale.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snapshot-containing-block-absolute.html`](https://wpt.fyi/results/css/css-view-transitions/snapshot-containing-block-absolute.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snapshot-containing-block-includes-scrollbar-gutter.html`](https://wpt.fyi/results/css/css-view-transitions/snapshot-containing-block-includes-scrollbar-gutter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snapshot-containing-block-static-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/snapshot-containing-block-static-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`snapshot-containing-block-static.html`](https://wpt.fyi/results/css/css-view-transitions/snapshot-containing-block-static.html) | Pass | 1 / 1 | CFS |  |  |
+| [`span-with-overflowing-text-and-box-decorations.html`](https://wpt.fyi/results/css/css-view-transitions/span-with-overflowing-text-and-box-decorations.html) | Pass | 1 / 1 | CFS |  |  |
+| [`span-with-overflowing-text-hidden.html`](https://wpt.fyi/results/css/css-view-transitions/span-with-overflowing-text-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`span-with-overflowing-text.html`](https://wpt.fyi/results/css/css-view-transitions/span-with-overflowing-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-caption.html`](https://wpt.fyi/results/css/css-view-transitions/table-caption.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transform-origin-view-transition-group.html`](https://wpt.fyi/results/css/css-view-transitions/transform-origin-view-transition-group.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transformed-element-scroll-transform.html`](https://wpt.fyi/results/css/css-view-transitions/transformed-element-scroll-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transition-in-empty-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/transition-in-empty-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`update-callback-called-once.html`](https://wpt.fyi/results/css/css-view-transitions/update-callback-called-once.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-name-is-backdrop-filter-root.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-is-backdrop-filter-root.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the backdrop root (https://drafts.fxtf.org/filter-effects-2/#BackdropRoot) of `view-transition-name`: the `backdrop-filter` of a descendant of the named element filters the content painted behind the named element |
+| [`view-transition-name-is-grouping.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-is-grouping.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-name-on-document-root.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-on-document-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-name-removed-mid-transition.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-removed-mid-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-name-stacking-context-dynamic.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-stacking-context-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-types-match-early-mutation.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-match-early-mutation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-types-match-early.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-match-early.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-types-match-late-mutation.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-match-late-mutation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-types-matches-case-sensitive.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-matches-case-sensitive.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-types-matches.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-matches.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-types-removed.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-removed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-types-reserved-mutation.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-reserved-mutation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-types-reserved.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-reserved.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-types-stay.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-types-stay.html) | Pass | 1 / 1 | CFS |  |  |
 | [`view-transition-waituntil-animation-manipulation.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-waituntil-animation-manipulation.html) | Pass | 1 / 1 | C |  |  |
-| [`web-animations-api-parse-pseudo-argument.html`](https://wpt.fyi/results/css/css-view-transitions/web-animations-api-parse-pseudo-argument.html) | Pass | 6 / 6 | C F S |  |  |
-| [`web-animations-api.html`](https://wpt.fyi/results/css/css-view-transitions/web-animations-api.html) | Pass | 1 / 1 | C F S |  |  |
-| [`writing-mode-container-resize.html`](https://wpt.fyi/results/css/css-view-transitions/writing-mode-container-resize.html) | Pass | 1 / 1 | C F S |  |  |
+| [`web-animations-api-parse-pseudo-argument.html`](https://wpt.fyi/results/css/css-view-transitions/web-animations-api-parse-pseudo-argument.html) | Pass | 6 / 6 | CFS |  |  |
+| [`web-animations-api.html`](https://wpt.fyi/results/css/css-view-transitions/web-animations-api.html) | Pass | 1 / 1 | CFS |  |  |
+| [`writing-mode-container-resize.html`](https://wpt.fyi/results/css/css-view-transitions/writing-mode-container-resize.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`content-visibility-auto-relock-crash.html`](https://wpt.fyi/results/css/css-view-transitions/content-visibility-auto-relock-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-element-detached-crash.html`](https://wpt.fyi/results/css/css-view-transitions/document-element-detached-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`empty-render-target-crash.html`](https://wpt.fyi/results/css/css-view-transitions/empty-render-target-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`first-line-reparent-crash.html`](https://wpt.fyi/results/css/css-view-transitions/first-line-reparent-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`get-computed-style-crash.html`](https://wpt.fyi/results/css/css-view-transitions/get-computed-style-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframe-and-main-frame-transition-with-scrollbar-crash.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-and-main-frame-transition-with-scrollbar-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframe-overflow-scroll-no-overflow-crash.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-overflow-scroll-no-overflow-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`iframe-transition-destroyed-document-crash.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-transition-destroyed-document-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-fragmented-in-stacking-context-crash.html`](https://wpt.fyi/results/css/css-view-transitions/inline-fragmented-in-stacking-context-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`list-style-position-style-change-crash.html`](https://wpt.fyi/results/css/css-view-transitions/list-style-position-style-change-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`navigation/opt-in-without-frame-crash.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/opt-in-without-frame-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`remove-document-element-crash.html`](https://wpt.fyi/results/css/css-view-transitions/remove-document-element-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`remove-root-element-firefox-bug-1982469-crash.html`](https://wpt.fyi/results/css/css-view-transitions/remove-root-element-firefox-bug-1982469-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`root-element-cv-hidden-crash.html`](https://wpt.fyi/results/css/css-view-transitions/root-element-cv-hidden-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`root-element-display-none-crash.html`](https://wpt.fyi/results/css/css-view-transitions/root-element-display-none-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`root-element-display-none-during-transition-crash.html`](https://wpt.fyi/results/css/css-view-transitions/root-element-display-none-during-transition-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`root-preserve3d-crash.html`](https://wpt.fyi/results/css/css-view-transitions/root-preserve3d-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`root-reconstruct-frame-tree-crash.html`](https://wpt.fyi/results/css/css-view-transitions/root-reconstruct-frame-tree-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`root-replace-crash.html`](https://wpt.fyi/results/css/css-view-transitions/root-replace-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`content-visibility-auto-relock-crash.html`](https://wpt.fyi/results/css/css-view-transitions/content-visibility-auto-relock-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-element-detached-crash.html`](https://wpt.fyi/results/css/css-view-transitions/document-element-detached-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`empty-render-target-crash.html`](https://wpt.fyi/results/css/css-view-transitions/empty-render-target-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`first-line-reparent-crash.html`](https://wpt.fyi/results/css/css-view-transitions/first-line-reparent-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`get-computed-style-crash.html`](https://wpt.fyi/results/css/css-view-transitions/get-computed-style-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-and-main-frame-transition-with-scrollbar-crash.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-and-main-frame-transition-with-scrollbar-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-overflow-scroll-no-overflow-crash.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-overflow-scroll-no-overflow-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-transition-destroyed-document-crash.html`](https://wpt.fyi/results/css/css-view-transitions/iframe-transition-destroyed-document-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-fragmented-in-stacking-context-crash.html`](https://wpt.fyi/results/css/css-view-transitions/inline-fragmented-in-stacking-context-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`list-style-position-style-change-crash.html`](https://wpt.fyi/results/css/css-view-transitions/list-style-position-style-change-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation/opt-in-without-frame-crash.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/opt-in-without-frame-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`remove-document-element-crash.html`](https://wpt.fyi/results/css/css-view-transitions/remove-document-element-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`remove-root-element-firefox-bug-1982469-crash.html`](https://wpt.fyi/results/css/css-view-transitions/remove-root-element-firefox-bug-1982469-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`root-element-cv-hidden-crash.html`](https://wpt.fyi/results/css/css-view-transitions/root-element-cv-hidden-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`root-element-display-none-crash.html`](https://wpt.fyi/results/css/css-view-transitions/root-element-display-none-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`root-element-display-none-during-transition-crash.html`](https://wpt.fyi/results/css/css-view-transitions/root-element-display-none-during-transition-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`root-preserve3d-crash.html`](https://wpt.fyi/results/css/css-view-transitions/root-preserve3d-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`root-reconstruct-frame-tree-crash.html`](https://wpt.fyi/results/css/css-view-transitions/root-reconstruct-frame-tree-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`root-replace-crash.html`](https://wpt.fyi/results/css/css-view-transitions/root-replace-crash.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scoped/crashtests/container-query.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/container-query.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/crashtests/display-change-after-capture.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/display-change-after-capture.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/crashtests/display-change-contents-after-capture.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/display-change-contents-after-capture.html) | Pass | 1 / 1 | C |  |  |
-| [`scoped/crashtests/display-inline.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/display-inline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scoped/crashtests/display-none-animation-on-group.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/display-none-animation-on-group.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scoped/crashtests/display-inline.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/display-inline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scoped/crashtests/display-none-animation-on-group.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/display-none-animation-on-group.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scoped/crashtests/element-moved-to-new-document.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/element-moved-to-new-document.html) | Pass | 1 / 1 | C |  |  |
-| [`scoped/crashtests/element-scoped-multicol-crash.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/element-scoped-multicol-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scoped/crashtests/element-scoped-multicol-crash.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/element-scoped-multicol-crash.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scoped/crashtests/first-letter-pseudo.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/first-letter-pseudo.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/crashtests/implicit-stacking-context.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/implicit-stacking-context.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/crashtests/mask-image.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/mask-image.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/crashtests/participating-scope.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/participating-scope.html) | Pass | 1 / 1 | C |  |  |
-| [`scoped/crashtests/replace-html.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/replace-html.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scoped/crashtests/scroll-marker.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/scroll-marker.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scoped/crashtests/replace-html.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/replace-html.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scoped/crashtests/scroll-marker.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/scroll-marker.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scoped/crashtests/shadow-dom.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/shadow-dom.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/crashtests/shuffle.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/shuffle.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/crashtests/zindex-part.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/crashtests/zindex-part.html) | Pass | 1 / 1 | C |  |  |
-| [`table-root-transition-crash.html`](https://wpt.fyi/results/css/css-view-transitions/table-root-transition-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`view-transition-class-non-existing-crash.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-class-non-existing-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`table-root-transition-crash.html`](https://wpt.fyi/results/css/css-view-transitions/table-root-transition-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-transition-class-non-existing-crash.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-class-non-existing-crash.html) | Pass | 1 / 1 | CFS |  |  |

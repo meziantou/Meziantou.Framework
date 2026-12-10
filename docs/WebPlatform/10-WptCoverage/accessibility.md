@@ -19,68 +19,68 @@ description: "The results of the web-platform-tests of accessibility, and why th
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`svg-mouse-listener.html`](https://wpt.fyi/results/accessibility/svg-mouse-listener.html) | Pass | 1 / 1 | C F S |  |  |
+| [`svg-mouse-listener.html`](https://wpt.fyi/results/accessibility/svg-mouse-listener.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/activedescendant-crash.html`](https://wpt.fyi/results/accessibility/crashtests/activedescendant-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/add-detached-node.html`](https://wpt.fyi/results/accessibility/crashtests/add-detached-node.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/animated-textarea.html`](https://wpt.fyi/results/accessibility/crashtests/animated-textarea.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/append-image-using-illegal-map.html`](https://wpt.fyi/results/accessibility/crashtests/append-image-using-illegal-map.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-hidden-with-select.html`](https://wpt.fyi/results/accessibility/crashtests/aria-hidden-with-select.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-modal-aria-hidden.html`](https://wpt.fyi/results/accessibility/crashtests/aria-modal-aria-hidden.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owned-with-role-change.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owned-with-role-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-deferred-parent-cycle.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-deferred-parent-cycle.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-deferred-parent-restoration.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-deferred-parent-restoration.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-destroyed-by-content-replacement.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-destroyed-by-content-replacement.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-fallback-content.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-fallback-content.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-from-aria-hidden-subtree.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-from-aria-hidden-subtree.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-inside-map.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-inside-map.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-new-cycle.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-new-cycle.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-overlapping.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-overlapping.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-owned-becomes-aria-hidden.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-owned-becomes-aria-hidden.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-owner-becomes-aria-hidden.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-owner-becomes-aria-hidden.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-presentation.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-presentation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-remove-subtree-cycle.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-remove-subtree-cycle.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-reparent.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-reparent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-select.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-select.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-owns-with-role-change.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-with-role-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/aria-role-case-sensitive-fallback.html`](https://wpt.fyi/results/accessibility/crashtests/aria-role-case-sensitive-fallback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/bdo-table-cell.html`](https://wpt.fyi/results/accessibility/crashtests/bdo-table-cell.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/br-in-changed-subtree.html`](https://wpt.fyi/results/accessibility/crashtests/br-in-changed-subtree.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/content-visibility-focusable-scroller-descendant.html`](https://wpt.fyi/results/accessibility/crashtests/content-visibility-focusable-scroller-descendant.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/content-visibility-generated-content-removal.html`](https://wpt.fyi/results/accessibility/crashtests/content-visibility-generated-content-removal.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/delayed-ignored-change.html`](https://wpt.fyi/results/accessibility/crashtests/delayed-ignored-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/detached-line.html`](https://wpt.fyi/results/accessibility/crashtests/detached-line.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/display-table-column.html`](https://wpt.fyi/results/accessibility/crashtests/display-table-column.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/first-letter-inside-before-pseudo.html`](https://wpt.fyi/results/accessibility/crashtests/first-letter-inside-before-pseudo.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/hidden-textfield-with-combobox.html`](https://wpt.fyi/results/accessibility/crashtests/hidden-textfield-with-combobox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/iframe-owns-child.html`](https://wpt.fyi/results/accessibility/crashtests/iframe-owns-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/iframe-srcdoc.html`](https://wpt.fyi/results/accessibility/crashtests/iframe-srcdoc.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/illegal-aria-owns-from-br.html`](https://wpt.fyi/results/accessibility/crashtests/illegal-aria-owns-from-br.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/illegal-optgroup-structure.html`](https://wpt.fyi/results/accessibility/crashtests/illegal-optgroup-structure.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/image-with-detached-text-child.html`](https://wpt.fyi/results/accessibility/crashtests/image-with-detached-text-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/img-map-pseudo.html`](https://wpt.fyi/results/accessibility/crashtests/img-map-pseudo.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/in-page-link-with-aria-hidden.html`](https://wpt.fyi/results/accessibility/crashtests/in-page-link-with-aria-hidden.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/included-descendant-dom-removal.html`](https://wpt.fyi/results/accessibility/crashtests/included-descendant-dom-removal.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/included-descendant-layout-removal.html`](https://wpt.fyi/results/accessibility/crashtests/included-descendant-layout-removal.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/inert-br-child.html`](https://wpt.fyi/results/accessibility/crashtests/inert-br-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/input-time-datalist.html`](https://wpt.fyi/results/accessibility/crashtests/input-time-datalist.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/map-inside-map-2.html`](https://wpt.fyi/results/accessibility/crashtests/map-inside-map-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/map-inside-map.html`](https://wpt.fyi/results/accessibility/crashtests/map-inside-map.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/map-update-crash.html`](https://wpt.fyi/results/accessibility/crashtests/map-update-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/missing-parent-map.html`](https://wpt.fyi/results/accessibility/crashtests/missing-parent-map.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/missing-parent-multi-col.html`](https://wpt.fyi/results/accessibility/crashtests/missing-parent-multi-col.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/missing-parent.html`](https://wpt.fyi/results/accessibility/crashtests/missing-parent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/move-owned-inside-another-owned.html`](https://wpt.fyi/results/accessibility/crashtests/move-owned-inside-another-owned.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/multicol-with-text-change-role-relayout-crash.html`](https://wpt.fyi/results/accessibility/crashtests/multicol-with-text-change-role-relayout-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/null-node.html`](https://wpt.fyi/results/accessibility/crashtests/null-node.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/object-with-unrendered-text-fallback.html`](https://wpt.fyi/results/accessibility/crashtests/object-with-unrendered-text-fallback.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/remaining-invalid-objects.html`](https://wpt.fyi/results/accessibility/crashtests/remaining-invalid-objects.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/removed-from-flat-tree.html`](https://wpt.fyi/results/accessibility/crashtests/removed-from-flat-tree.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/select-in-display-none.html`](https://wpt.fyi/results/accessibility/crashtests/select-in-display-none.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/slot-assignment-lockup.html`](https://wpt.fyi/results/accessibility/crashtests/slot-assignment-lockup.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/table-ignored-child.html`](https://wpt.fyi/results/accessibility/crashtests/table-ignored-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/validation-message.html`](https://wpt.fyi/results/accessibility/crashtests/validation-message.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/activedescendant-crash.html`](https://wpt.fyi/results/accessibility/crashtests/activedescendant-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/add-detached-node.html`](https://wpt.fyi/results/accessibility/crashtests/add-detached-node.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/animated-textarea.html`](https://wpt.fyi/results/accessibility/crashtests/animated-textarea.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/append-image-using-illegal-map.html`](https://wpt.fyi/results/accessibility/crashtests/append-image-using-illegal-map.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-hidden-with-select.html`](https://wpt.fyi/results/accessibility/crashtests/aria-hidden-with-select.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-modal-aria-hidden.html`](https://wpt.fyi/results/accessibility/crashtests/aria-modal-aria-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owned-with-role-change.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owned-with-role-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-deferred-parent-cycle.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-deferred-parent-cycle.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-deferred-parent-restoration.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-deferred-parent-restoration.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-destroyed-by-content-replacement.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-destroyed-by-content-replacement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-fallback-content.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-fallback-content.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-from-aria-hidden-subtree.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-from-aria-hidden-subtree.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-inside-map.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-inside-map.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-new-cycle.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-new-cycle.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-overlapping.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-overlapping.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-owned-becomes-aria-hidden.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-owned-becomes-aria-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-owner-becomes-aria-hidden.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-owner-becomes-aria-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-presentation.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-presentation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-remove-subtree-cycle.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-remove-subtree-cycle.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-reparent.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-reparent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-select.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-select.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-owns-with-role-change.html`](https://wpt.fyi/results/accessibility/crashtests/aria-owns-with-role-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/aria-role-case-sensitive-fallback.html`](https://wpt.fyi/results/accessibility/crashtests/aria-role-case-sensitive-fallback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/bdo-table-cell.html`](https://wpt.fyi/results/accessibility/crashtests/bdo-table-cell.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/br-in-changed-subtree.html`](https://wpt.fyi/results/accessibility/crashtests/br-in-changed-subtree.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/content-visibility-focusable-scroller-descendant.html`](https://wpt.fyi/results/accessibility/crashtests/content-visibility-focusable-scroller-descendant.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/content-visibility-generated-content-removal.html`](https://wpt.fyi/results/accessibility/crashtests/content-visibility-generated-content-removal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/delayed-ignored-change.html`](https://wpt.fyi/results/accessibility/crashtests/delayed-ignored-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/detached-line.html`](https://wpt.fyi/results/accessibility/crashtests/detached-line.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/display-table-column.html`](https://wpt.fyi/results/accessibility/crashtests/display-table-column.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/first-letter-inside-before-pseudo.html`](https://wpt.fyi/results/accessibility/crashtests/first-letter-inside-before-pseudo.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/hidden-textfield-with-combobox.html`](https://wpt.fyi/results/accessibility/crashtests/hidden-textfield-with-combobox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/iframe-owns-child.html`](https://wpt.fyi/results/accessibility/crashtests/iframe-owns-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/iframe-srcdoc.html`](https://wpt.fyi/results/accessibility/crashtests/iframe-srcdoc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/illegal-aria-owns-from-br.html`](https://wpt.fyi/results/accessibility/crashtests/illegal-aria-owns-from-br.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/illegal-optgroup-structure.html`](https://wpt.fyi/results/accessibility/crashtests/illegal-optgroup-structure.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/image-with-detached-text-child.html`](https://wpt.fyi/results/accessibility/crashtests/image-with-detached-text-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/img-map-pseudo.html`](https://wpt.fyi/results/accessibility/crashtests/img-map-pseudo.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/in-page-link-with-aria-hidden.html`](https://wpt.fyi/results/accessibility/crashtests/in-page-link-with-aria-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/included-descendant-dom-removal.html`](https://wpt.fyi/results/accessibility/crashtests/included-descendant-dom-removal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/included-descendant-layout-removal.html`](https://wpt.fyi/results/accessibility/crashtests/included-descendant-layout-removal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/inert-br-child.html`](https://wpt.fyi/results/accessibility/crashtests/inert-br-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/input-time-datalist.html`](https://wpt.fyi/results/accessibility/crashtests/input-time-datalist.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/map-inside-map-2.html`](https://wpt.fyi/results/accessibility/crashtests/map-inside-map-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/map-inside-map.html`](https://wpt.fyi/results/accessibility/crashtests/map-inside-map.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/map-update-crash.html`](https://wpt.fyi/results/accessibility/crashtests/map-update-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/missing-parent-map.html`](https://wpt.fyi/results/accessibility/crashtests/missing-parent-map.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/missing-parent-multi-col.html`](https://wpt.fyi/results/accessibility/crashtests/missing-parent-multi-col.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/missing-parent.html`](https://wpt.fyi/results/accessibility/crashtests/missing-parent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/move-owned-inside-another-owned.html`](https://wpt.fyi/results/accessibility/crashtests/move-owned-inside-another-owned.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/multicol-with-text-change-role-relayout-crash.html`](https://wpt.fyi/results/accessibility/crashtests/multicol-with-text-change-role-relayout-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/null-node.html`](https://wpt.fyi/results/accessibility/crashtests/null-node.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/object-with-unrendered-text-fallback.html`](https://wpt.fyi/results/accessibility/crashtests/object-with-unrendered-text-fallback.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/remaining-invalid-objects.html`](https://wpt.fyi/results/accessibility/crashtests/remaining-invalid-objects.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/removed-from-flat-tree.html`](https://wpt.fyi/results/accessibility/crashtests/removed-from-flat-tree.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/select-in-display-none.html`](https://wpt.fyi/results/accessibility/crashtests/select-in-display-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/slot-assignment-lockup.html`](https://wpt.fyi/results/accessibility/crashtests/slot-assignment-lockup.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/table-ignored-child.html`](https://wpt.fyi/results/accessibility/crashtests/table-ignored-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/validation-message.html`](https://wpt.fyi/results/accessibility/crashtests/validation-message.html) | Pass | 1 / 1 | CFS |  |  |

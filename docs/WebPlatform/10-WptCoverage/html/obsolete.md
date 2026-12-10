@@ -19,33 +19,33 @@ description: "The results of the web-platform-tests of html/obsolete, and why th
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`requirements-for-implementations/other-elements-attributes-and-apis/document-all.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/document-all.html) | Pass | 2 / 2 | C F S |  |  |
-| [`requirements-for-implementations/other-elements-attributes-and-apis/document-applets.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/document-applets.html) | Pass | 1 / 1 | C F S |  |  |
-| [`requirements-for-implementations/other-elements-attributes-and-apis/document-color-01.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/document-color-01.html) | Pass | 6 / 6 | C F S |  |  |
-| [`requirements-for-implementations/other-elements-attributes-and-apis/document-color-02.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/document-color-02.html) | Pass | 7 / 7 | C F S |  |  |
-| [`requirements-for-implementations/other-elements-attributes-and-apis/document-color-03.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/document-color-03.html) | Pass | 7 / 7 | C F S |  |  |
-| [`requirements-for-implementations/other-elements-attributes-and-apis/document-color-04.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/document-color-04.html) | Pass | 6 / 6 | C F S |  |  |
-| [`requirements-for-implementations/other-elements-attributes-and-apis/heading-obsolete-attributes-01.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/heading-obsolete-attributes-01.html) | Pass | 1 / 1 | C F S |  |  |
-| [`requirements-for-implementations/other-elements-attributes-and-apis/nothing.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/nothing.html) | Pass | 5 / 5 | C F S |  |  |
-| [`requirements-for-implementations/other-elements-attributes-and-apis/script-IDL-event-htmlfor.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/script-IDL-event-htmlfor.html) | Pass | 5 / 5 | C F S |  |  |
-| [`requirements-for-implementations/other-elements-attributes-and-apis/window-external.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/window-external.html) | Pass | 2 / 2 | C F |  |  |
-| [`requirements-for-implementations/the-marquee-element-0/marquee-events-historical.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-events-historical.html) | Pass | 2 / 2 | C F S |  |  |
-| [`requirements-for-implementations/the-marquee-element-0/marquee-loop.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-loop.html) | Pass | 3 / 3 | C F S |  |  |
-| [`requirements-for-implementations/the-marquee-element-0/marquee-overflow.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-overflow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`requirements-for-implementations/the-marquee-element-0/marquee-scrollamount.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-scrollamount.html) | Pass | 3 / 3 | C F S |  |  |
-| [`requirements-for-implementations/the-marquee-element-0/marquee-scrolldelay.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-scrolldelay.html) | Pass | 4 / 4 | C F S |  |  |
+| [`requirements-for-implementations/other-elements-attributes-and-apis/document-all.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/document-all.html) | Pass | 2 / 2 | CFS |  |  |
+| [`requirements-for-implementations/other-elements-attributes-and-apis/document-applets.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/document-applets.html) | Pass | 1 / 1 | CFS |  |  |
+| [`requirements-for-implementations/other-elements-attributes-and-apis/document-color-01.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/document-color-01.html) | Pass | 6 / 6 | CFS |  |  |
+| [`requirements-for-implementations/other-elements-attributes-and-apis/document-color-02.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/document-color-02.html) | Pass | 7 / 7 | CFS |  |  |
+| [`requirements-for-implementations/other-elements-attributes-and-apis/document-color-03.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/document-color-03.html) | Pass | 7 / 7 | CFS |  |  |
+| [`requirements-for-implementations/other-elements-attributes-and-apis/document-color-04.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/document-color-04.html) | Pass | 6 / 6 | CFS |  |  |
+| [`requirements-for-implementations/other-elements-attributes-and-apis/heading-obsolete-attributes-01.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/heading-obsolete-attributes-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`requirements-for-implementations/other-elements-attributes-and-apis/nothing.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/nothing.html) | Pass | 5 / 5 | CFS |  |  |
+| [`requirements-for-implementations/other-elements-attributes-and-apis/script-IDL-event-htmlfor.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/script-IDL-event-htmlfor.html) | Pass | 5 / 5 | CFS |  |  |
+| [`requirements-for-implementations/other-elements-attributes-and-apis/window-external.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/window-external.html) | Pass | 2 / 2 | CF |  |  |
+| [`requirements-for-implementations/the-marquee-element-0/marquee-events-historical.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-events-historical.html) | Pass | 2 / 2 | CFS |  |  |
+| [`requirements-for-implementations/the-marquee-element-0/marquee-loop.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-loop.html) | Pass | 3 / 3 | CFS |  |  |
+| [`requirements-for-implementations/the-marquee-element-0/marquee-overflow.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-overflow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`requirements-for-implementations/the-marquee-element-0/marquee-scrollamount.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-scrollamount.html) | Pass | 3 / 3 | CFS |  |  |
+| [`requirements-for-implementations/the-marquee-element-0/marquee-scrolldelay.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-scrolldelay.html) | Pass | 4 / 4 | CFS |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`requirements-for-implementations/the-marquee-element-0/marquee-min-intrinsic-size.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-min-intrinsic-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`requirements-for-implementations/the-marquee-element-0/marquee-with-trusted-types.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-with-trusted-types.html) | Pass | 1 / 1 | C F S |  |  |
+| [`requirements-for-implementations/the-marquee-element-0/marquee-min-intrinsic-size.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-min-intrinsic-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`requirements-for-implementations/the-marquee-element-0/marquee-with-trusted-types.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-with-trusted-types.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`requirements-for-implementations/the-marquee-element-0/crashtests/marquee-with-calc.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/crashtests/marquee-with-calc.html) | Pass | 1 / 1 | C F S |  |  |
-| [`requirements-for-implementations/the-marquee-element-0/crashtests/marquee-with-table.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/crashtests/marquee-with-table.html) | Pass | 1 / 1 | C F S |  |  |
-| [`requirements-for-implementations/the-marquee-element-0/marquee-adopt-to-inactive-document-crash.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-adopt-to-inactive-document-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`requirements-for-implementations/the-marquee-element-0/crashtests/marquee-with-calc.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/crashtests/marquee-with-calc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`requirements-for-implementations/the-marquee-element-0/crashtests/marquee-with-table.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/crashtests/marquee-with-table.html) | Pass | 1 / 1 | CFS |  |  |
+| [`requirements-for-implementations/the-marquee-element-0/marquee-adopt-to-inactive-document-crash.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-adopt-to-inactive-document-crash.html) | Pass | 1 / 1 | CFS |  |  |

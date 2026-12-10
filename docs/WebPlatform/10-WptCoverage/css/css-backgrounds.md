@@ -26,671 +26,671 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animations/background-color-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-interpolation.html) | Pass | 172 / 172 | C S |  |  |
-| [`animations/background-color-transition-colormix.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-transition-colormix.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/background-color-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-interpolation.html) | Pass | 172 / 172 | CS |  |  |
+| [`animations/background-color-transition-colormix.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-transition-colormix.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/background-image-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-image-interpolation.html) | Pass | 492 / 492 | S |  |  |
-| [`animations/background-position-composition.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-position-composition.html) | Pass | 70 / 70 | C F S |  |  |
-| [`animations/background-position-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-position-interpolation.html) | Pass | 196 / 196 | C F S |  |  |
-| [`animations/background-position-origin-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-position-origin-interpolation.html) | Pass | 280 / 280 | C F S |  |  |
-| [`animations/background-position-x-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-position-x-interpolation.html) | Pass | 112 / 112 | C F S |  |  |
-| [`animations/background-position-y-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-position-y-interpolation.html) | Pass | 112 / 112 | C F S |  |  |
-| [`animations/background-size-composition.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-size-composition.html) | Pass | 84 / 84 | C S |  |  |
-| [`animations/background-size-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-size-interpolation.html) | Pass | 364 / 364 | C S |  |  |
-| [`animations/box-shadow-composition.html`](https://wpt.fyi/results/css/css-backgrounds/animations/box-shadow-composition.html) | Pass | 80 / 80 | C F S |  |  |
-| [`animations/box-shadow-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/box-shadow-interpolation.html) | Pass | 402 / 402 | C S |  |  |
-| [`animations/discrete-no-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/discrete-no-interpolation.html) | Pass | 252 / 252 | C F S |  |  |
-| [`background-331.html`](https://wpt.fyi/results/css/css-backgrounds/background-331.html) | Pass | 8 / 8 | C F S |  |  |
-| [`background-332.html`](https://wpt.fyi/results/css/css-backgrounds/background-332.html) | Pass | 8 / 8 | C F S |  |  |
-| [`background-333.html`](https://wpt.fyi/results/css/css-backgrounds/background-333.html) | Pass | 8 / 8 | C F S |  |  |
-| [`background-335.html`](https://wpt.fyi/results/css/css-backgrounds/background-335.html) | Pass | 2 / 2 | C F S |  |  |
-| [`background-336.html`](https://wpt.fyi/results/css/css-backgrounds/background-336.html) | Pass | 2 / 2 | C F S |  |  |
-| [`background-border-cssText.html`](https://wpt.fyi/results/css/css-backgrounds/background-border-cssText.html) | Pass | 5 / 5 | C F S |  |  |
-| [`background-clip-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`background-image-cors-no-reload.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-cors-no-reload.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-origin-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-001.html) | Pass | 4 / 4 | C F S |  |  |
-| [`background-shorthand-clip.html`](https://wpt.fyi/results/css/css-backgrounds/background-shorthand-clip.html) | Pass | 4 / 4 | C F S |  |  |
-| [`background-shorthand-keyword.html`](https://wpt.fyi/results/css/css-backgrounds/background-shorthand-keyword.html) | Pass | 2 / 2 | C F S |  |  |
-| [`background-size-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-001.html) | Pass | 20 / 20 | C F S |  |  |
-| [`inheritance.sub.html`](https://wpt.fyi/results/css/css-backgrounds/inheritance.sub.html) | Pass | 64 / 64 | C F S |  |  |
-| [`multiple-background-images.html`](https://wpt.fyi/results/css/css-backgrounds/multiple-background-images.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/background-attachment-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-attachment-computed.html) | Pass | 5 / 5 | C F S |  |  |
-| [`parsing/background-attachment-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-attachment-invalid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/background-attachment-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-attachment-valid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/background-clip-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-clip-computed.html) | Pass | 11 / 11 | C F |  |  |
-| [`parsing/background-clip-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-clip-invalid.html) | Pass | 10 / 10 | C F S |  |  |
-| [`parsing/background-clip-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-clip-valid.html) | Pass | 9 / 9 | C F |  |  |
-| [`parsing/background-color-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-color-computed.html) | Pass | 7 / 7 | C F S |  |  |
-| [`parsing/background-color-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-color-invalid.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/background-color-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-color-valid.html) | Pass | 9 / 9 | C F S |  |  |
+| [`animations/background-position-composition.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-position-composition.html) | Pass | 70 / 70 | CFS |  |  |
+| [`animations/background-position-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-position-interpolation.html) | Pass | 196 / 196 | CFS |  |  |
+| [`animations/background-position-origin-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-position-origin-interpolation.html) | Pass | 280 / 280 | CFS |  |  |
+| [`animations/background-position-x-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-position-x-interpolation.html) | Pass | 112 / 112 | CFS |  |  |
+| [`animations/background-position-y-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-position-y-interpolation.html) | Pass | 112 / 112 | CFS |  |  |
+| [`animations/background-size-composition.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-size-composition.html) | Pass | 84 / 84 | CS |  |  |
+| [`animations/background-size-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-size-interpolation.html) | Pass | 364 / 364 | CS |  |  |
+| [`animations/box-shadow-composition.html`](https://wpt.fyi/results/css/css-backgrounds/animations/box-shadow-composition.html) | Pass | 80 / 80 | CFS |  |  |
+| [`animations/box-shadow-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/box-shadow-interpolation.html) | Pass | 402 / 402 | CS |  |  |
+| [`animations/discrete-no-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/discrete-no-interpolation.html) | Pass | 252 / 252 | CFS |  |  |
+| [`background-331.html`](https://wpt.fyi/results/css/css-backgrounds/background-331.html) | Pass | 8 / 8 | CFS |  |  |
+| [`background-332.html`](https://wpt.fyi/results/css/css-backgrounds/background-332.html) | Pass | 8 / 8 | CFS |  |  |
+| [`background-333.html`](https://wpt.fyi/results/css/css-backgrounds/background-333.html) | Pass | 8 / 8 | CFS |  |  |
+| [`background-335.html`](https://wpt.fyi/results/css/css-backgrounds/background-335.html) | Pass | 2 / 2 | CFS |  |  |
+| [`background-336.html`](https://wpt.fyi/results/css/css-backgrounds/background-336.html) | Pass | 2 / 2 | CFS |  |  |
+| [`background-border-cssText.html`](https://wpt.fyi/results/css/css-backgrounds/background-border-cssText.html) | Pass | 5 / 5 | CFS |  |  |
+| [`background-clip-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`background-image-cors-no-reload.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-cors-no-reload.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-origin-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`background-shorthand-clip.html`](https://wpt.fyi/results/css/css-backgrounds/background-shorthand-clip.html) | Pass | 4 / 4 | CFS |  |  |
+| [`background-shorthand-keyword.html`](https://wpt.fyi/results/css/css-backgrounds/background-shorthand-keyword.html) | Pass | 2 / 2 | CFS |  |  |
+| [`background-size-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-001.html) | Pass | 20 / 20 | CFS |  |  |
+| [`inheritance.sub.html`](https://wpt.fyi/results/css/css-backgrounds/inheritance.sub.html) | Pass | 64 / 64 | CFS |  |  |
+| [`multiple-background-images.html`](https://wpt.fyi/results/css/css-backgrounds/multiple-background-images.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/background-attachment-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-attachment-computed.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/background-attachment-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-attachment-invalid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/background-attachment-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-attachment-valid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/background-clip-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-clip-computed.html) | Pass | 11 / 11 | CF |  |  |
+| [`parsing/background-clip-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-clip-invalid.html) | Pass | 10 / 10 | CFS |  |  |
+| [`parsing/background-clip-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-clip-valid.html) | Pass | 9 / 9 | CF |  |  |
+| [`parsing/background-color-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-color-computed.html) | Pass | 7 / 7 | CFS |  |  |
+| [`parsing/background-color-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-color-invalid.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/background-color-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-color-valid.html) | Pass | 9 / 9 | CFS |  |  |
 | [`parsing/background-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-computed.html) | Pass | 39 / 39 | C |  |  |
-| [`parsing/background-image-computed.sub.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-image-computed.sub.html) | Pass | 64 / 64 | C F S |  |  |
-| [`parsing/background-image-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-image-invalid.html) | Pass | 30 / 30 | C F S |  |  |
+| [`parsing/background-image-computed.sub.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-image-computed.sub.html) | Pass | 64 / 64 | CFS |  |  |
+| [`parsing/background-image-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-image-invalid.html) | Pass | 30 / 30 | CFS |  |  |
 | [`parsing/background-image-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-image-valid.html) | Pass | 35 / 35 | C |  |  |
-| [`parsing/background-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-invalid.html) | Pass | 2 / 2 | C F S |  |  |
-| [`parsing/background-origin-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-origin-computed.html) | Pass | 7 / 7 | C F S |  |  |
-| [`parsing/background-origin-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-origin-invalid.html) | Pass | 4 / 4 | C F S |  |  |
-| [`parsing/background-origin-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-origin-valid.html) | Pass | 4 / 4 | C F S |  |  |
-| [`parsing/background-position-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-position-computed.html) | Pass | 32 / 32 | C F S |  |  |
-| [`parsing/background-position-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-position-invalid.html) | Pass | 11 / 11 | C F S |  |  |
-| [`parsing/background-position-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-position-valid.html) | Pass | 31 / 31 | C F S |  |  |
+| [`parsing/background-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-invalid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/background-origin-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-origin-computed.html) | Pass | 7 / 7 | CFS |  |  |
+| [`parsing/background-origin-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-origin-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/background-origin-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-origin-valid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/background-position-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-position-computed.html) | Pass | 32 / 32 | CFS |  |  |
+| [`parsing/background-position-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-position-invalid.html) | Pass | 11 / 11 | CFS |  |  |
+| [`parsing/background-position-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-position-valid.html) | Pass | 31 / 31 | CFS |  |  |
 | [`parsing/background-position-x-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-position-x-computed.html) | Fail | 17 / 19 | none | TEST BUG | contradictory expectations, `x-start` alone computes to `x-start` but `0.5em, x-start, x-end` expects `20px, 0%, 100%` (fails in every browser) |
-| [`parsing/background-position-x-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-position-x-invalid.html) | Pass | 9 / 9 | C F S |  |  |
+| [`parsing/background-position-x-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-position-x-invalid.html) | Pass | 9 / 9 | CFS |  |  |
 | [`parsing/background-position-x-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-position-x-valid.html) | Pass | 15 / 15 | S |  |  |
 | [`parsing/background-position-y-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-position-y-computed.html) | Fail | 17 / 19 | none | TEST BUG | contradictory expectations, `y-start` alone computes to `y-start` but `0.5em, y-start, y-end` expects `20px, 0%, 100%` (fails in every browser) |
-| [`parsing/background-position-y-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-position-y-invalid.html) | Pass | 9 / 9 | C F S |  |  |
+| [`parsing/background-position-y-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-position-y-invalid.html) | Pass | 9 / 9 | CFS |  |  |
 | [`parsing/background-position-y-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-position-y-valid.html) | Pass | 15 / 15 | S |  |  |
-| [`parsing/background-repeat-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-repeat-computed.html) | Pass | 13 / 13 | C F S |  |  |
-| [`parsing/background-repeat-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-repeat-invalid.html) | Pass | 4 / 4 | C F S |  |  |
-| [`parsing/background-repeat-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-repeat-valid.html) | Pass | 8 / 8 | C F S |  |  |
+| [`parsing/background-repeat-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-repeat-computed.html) | Pass | 13 / 13 | CFS |  |  |
+| [`parsing/background-repeat-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-repeat-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/background-repeat-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-repeat-valid.html) | Pass | 8 / 8 | CFS |  |  |
 | [`parsing/background-shorthand-serialization.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-shorthand-serialization.html) | Pass | 24 / 24 | C |  |  |
-| [`parsing/background-shorthand.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-shorthand.html) | Pass | 54 / 54 | C F S |  |  |
-| [`parsing/background-size-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-size-computed.html) | Pass | 16 / 16 | C S |  |  |
-| [`parsing/background-size-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-size-invalid.html) | Pass | 3 / 3 | C F S |  |  |
-| [`parsing/background-size-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-size-valid.html) | Pass | 9 / 9 | C F S |  |  |
+| [`parsing/background-shorthand.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-shorthand.html) | Pass | 54 / 54 | CFS |  |  |
+| [`parsing/background-size-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-size-computed.html) | Pass | 16 / 16 | CS |  |  |
+| [`parsing/background-size-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-size-invalid.html) | Pass | 3 / 3 | CFS |  |  |
+| [`parsing/background-size-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-size-valid.html) | Pass | 9 / 9 | CFS |  |  |
 | [`parsing/background-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/background-valid.html) | Pass | 46 / 46 | C |  |  |
-| [`parsing/box-shadow-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/box-shadow-computed.html) | Pass | 4 / 4 | C F S |  |  |
-| [`parsing/box-shadow-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/box-shadow-invalid.html) | Pass | 61 / 61 | C F S |  |  |
-| [`parsing/box-shadow-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/box-shadow-valid.html) | Pass | 38 / 38 | C F S |  |  |
+| [`parsing/box-shadow-computed.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/box-shadow-computed.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/box-shadow-invalid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/box-shadow-invalid.html) | Pass | 61 / 61 | CFS |  |  |
+| [`parsing/box-shadow-valid.html`](https://wpt.fyi/results/css/css-backgrounds/parsing/box-shadow-valid.html) | Pass | 38 / 38 | CFS |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animations/background-color-animation-custom-property.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-custom-property.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-custom-timing-function-reverse.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-custom-timing-function-reverse.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-custom-timing-function.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-custom-timing-function.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-element-not-visible-at-current-viewport.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-element-not-visible-at-current-viewport.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-fallback-additive-keyframe.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-fallback-additive-keyframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-fallback-missing-0-percent.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-fallback-missing-0-percent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-fallback-missing-100-percent.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-fallback-missing-100-percent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-fallback-replace.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-fallback-replace.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-fragmented.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-fragmented.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-half-opaque.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-half-opaque.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-in-body.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-in-body.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-non-zero-size-element-change-to-zero.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-non-zero-size-element-change-to-zero.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-offset-position-not-stuck.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-offset-position-not-stuck.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-pseudo-element.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-pseudo-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-set-currenttime-negative.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-set-currenttime-negative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-single-keyframe.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-single-keyframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-three-keyframes1.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-three-keyframes1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-three-keyframes2.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-three-keyframes2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-three-keyframes3.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-three-keyframes3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-update-delay-to-before-phase.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-update-delay-to-before-phase.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-will-change-contents.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-will-change-contents.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-with-blur.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-blur.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-with-images.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-images.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-with-mask.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-mask.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-with-opacity-set-currenttime-negative.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-opacity-set-currenttime-negative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-with-table1.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-table1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-with-table2.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-table2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-with-table3.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-table3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-with-table4.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-table4.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-with-zero-playbackRate.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-zero-playbackRate.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-zero-size-element-change-to-non-zero.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-zero-size-element-change-to-non-zero.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-zero-size-element.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-zero-size-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-scroll-into-viewport.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-scroll-into-viewport.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-transition-currentcolor.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-transition-currentcolor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-transition.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-transparent-animation-in-body.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-transparent-animation-in-body.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/invalidation/background-color-animation-with-zero-alpha.html`](https://wpt.fyi/results/css/css-backgrounds/animations/invalidation/background-color-animation-with-zero-alpha.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/invalidation/background-color-transition-obscured.html`](https://wpt.fyi/results/css/css-backgrounds/animations/invalidation/background-color-transition-obscured.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/invalidation/background-color-transition-with-delay.html`](https://wpt.fyi/results/css/css-backgrounds/animations/invalidation/background-color-transition-with-delay.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/invalidation/background-color-transition-with-initially-transparent.html`](https://wpt.fyi/results/css/css-backgrounds/animations/invalidation/background-color-transition-with-initially-transparent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/two-background-color-animation-diff-length1.html`](https://wpt.fyi/results/css/css-backgrounds/animations/two-background-color-animation-diff-length1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/two-background-color-animation-diff-length2.html`](https://wpt.fyi/results/css/css-backgrounds/animations/two-background-color-animation-diff-length2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/two-background-color-animation-diff-length3.html`](https://wpt.fyi/results/css/css-backgrounds/animations/two-background-color-animation-diff-length3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-334.html`](https://wpt.fyi/results/css/css-backgrounds/background-334.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-attachment-350.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-350.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-attachment-353.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-353.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-attachment-fixed-block-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-fixed-block-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-attachment-fixed-border-radius-offset.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-fixed-border-radius-offset.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-attachment-fixed-inline-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-fixed-inline-002.html) | Pass | 1 / 1 | C F |  |  |
+| [`animations/background-color-animation-custom-property.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-custom-property.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-custom-timing-function-reverse.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-custom-timing-function-reverse.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-custom-timing-function.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-custom-timing-function.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-element-not-visible-at-current-viewport.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-element-not-visible-at-current-viewport.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-fallback-additive-keyframe.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-fallback-additive-keyframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-fallback-missing-0-percent.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-fallback-missing-0-percent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-fallback-missing-100-percent.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-fallback-missing-100-percent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-fallback-replace.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-fallback-replace.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-fragmented.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-fragmented.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-half-opaque.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-half-opaque.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-in-body.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-in-body.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-non-zero-size-element-change-to-zero.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-non-zero-size-element-change-to-zero.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-offset-position-not-stuck.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-offset-position-not-stuck.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-pseudo-element.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-pseudo-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-set-currenttime-negative.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-set-currenttime-negative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-single-keyframe.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-single-keyframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-three-keyframes1.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-three-keyframes1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-three-keyframes2.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-three-keyframes2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-three-keyframes3.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-three-keyframes3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-update-delay-to-before-phase.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-update-delay-to-before-phase.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-will-change-contents.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-will-change-contents.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-with-blur.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-blur.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-with-images.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-images.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-with-mask.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-mask.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-with-opacity-set-currenttime-negative.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-opacity-set-currenttime-negative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-with-table1.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-table1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-with-table2.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-table2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-with-table3.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-table3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-with-table4.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-table4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-with-zero-playbackRate.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-with-zero-playbackRate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-zero-size-element-change-to-non-zero.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-zero-size-element-change-to-non-zero.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-zero-size-element.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-zero-size-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-scroll-into-viewport.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-scroll-into-viewport.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-transition-currentcolor.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-transition-currentcolor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-transition.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-transparent-animation-in-body.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-transparent-animation-in-body.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/invalidation/background-color-animation-with-zero-alpha.html`](https://wpt.fyi/results/css/css-backgrounds/animations/invalidation/background-color-animation-with-zero-alpha.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/invalidation/background-color-transition-obscured.html`](https://wpt.fyi/results/css/css-backgrounds/animations/invalidation/background-color-transition-obscured.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/invalidation/background-color-transition-with-delay.html`](https://wpt.fyi/results/css/css-backgrounds/animations/invalidation/background-color-transition-with-delay.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/invalidation/background-color-transition-with-initially-transparent.html`](https://wpt.fyi/results/css/css-backgrounds/animations/invalidation/background-color-transition-with-initially-transparent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/two-background-color-animation-diff-length1.html`](https://wpt.fyi/results/css/css-backgrounds/animations/two-background-color-animation-diff-length1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/two-background-color-animation-diff-length2.html`](https://wpt.fyi/results/css/css-backgrounds/animations/two-background-color-animation-diff-length2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/two-background-color-animation-diff-length3.html`](https://wpt.fyi/results/css/css-backgrounds/animations/two-background-color-animation-diff-length3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-334.html`](https://wpt.fyi/results/css/css-backgrounds/background-334.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-attachment-350.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-350.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-attachment-353.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-353.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-attachment-fixed-block-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-fixed-block-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-attachment-fixed-border-radius-offset.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-fixed-border-radius-offset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-attachment-fixed-inline-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-fixed-inline-002.html) | Pass | 1 / 1 | CF |  |  |
 | [`background-attachment-fixed-inline-scrolled.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-fixed-inline-scrolled.html) | Pass | 1 / 1 | C |  |  |
-| [`background-attachment-fixed-inside-transform-1.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-fixed-inside-transform-1.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-attachment-local-block-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local-block-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-attachment-local-hidden.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local-hidden.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-attachment-local-inline-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local-inline-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-attachment-local/attachment-local-clipping-color-1.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-color-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-attachment-local/attachment-local-clipping-color-2.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-color-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-attachment-local/attachment-local-clipping-color-3.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-color-3.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-attachment-fixed-inside-transform-1.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-fixed-inside-transform-1.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-attachment-local-block-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local-block-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-attachment-local-hidden.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local-hidden.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-attachment-local-inline-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local-inline-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-attachment-local/attachment-local-clipping-color-1.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-color-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-attachment-local/attachment-local-clipping-color-2.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-color-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-attachment-local/attachment-local-clipping-color-3.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-color-3.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-attachment-local/attachment-local-clipping-color-4.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-color-4.html) | Pass | 1 / 1 | F |  |  |
-| [`background-attachment-local/attachment-local-clipping-color-5.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-color-5.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-attachment-local/attachment-local-clipping-color-5.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-color-5.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-attachment-local/attachment-local-clipping-color-6.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-color-6.html) | Fail | 0 / 1 | none | TEST BUG | the `content-box` painting area of the `background-attachment: local` background is now the expected one, but the edges are antialiased differently on the curve of the `border-radius: 50%` padding box: the background of the test is clipped to the rounded padding box below the `double` border, while the green block of the reference is clipped by the overflow clip above the border (329 pixels, up to 36 levels, no fuzziness allowed); fails in every browser |
-| [`background-attachment-local/attachment-local-clipping-image-1.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-image-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-attachment-local/attachment-local-clipping-image-2.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-image-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-attachment-local/attachment-local-clipping-image-3.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-image-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-attachment-local/attachment-local-clipping-image-4.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-image-4.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-attachment-local/attachment-local-clipping-image-5.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-image-5.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-attachment-local/attachment-local-clipping-image-1.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-image-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-attachment-local/attachment-local-clipping-image-2.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-image-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-attachment-local/attachment-local-clipping-image-3.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-image-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-attachment-local/attachment-local-clipping-image-4.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-image-4.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-attachment-local/attachment-local-clipping-image-5.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-image-5.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-attachment-local/attachment-local-clipping-image-6.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-clipping-image-6.html) | Fail | 0 / 1 | none | TEST BUG | the `content-box` painting area of the `background-attachment: local` background is now the expected one, but the edges are antialiased differently on the curve of the `border-radius: 50%` padding box: the background of the test is clipped to the rounded padding box below the `double` border, while the green block of the reference is clipped by the overflow clip above the border (322 pixels, up to 71 levels, no fuzziness allowed); fails in every browser |
-| [`background-attachment-local/attachment-local-positioning-2.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-positioning-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-attachment-local/attachment-local-positioning-3.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-positioning-3.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-attachment-local/attachment-local-positioning-4.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-positioning-4.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-attachment-local/attachment-local-positioning-5.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-positioning-5.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-attachment-local/attachment-scroll-positioning-1.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-scroll-positioning-1.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-attachment-margin-root-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-margin-root-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-attachment-margin-root-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-margin-root-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-clip-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-004.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-005.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-006.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-007.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-008.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-009.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-010.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-border-area-and-blend-mode.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-border-area-and-blend-mode.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-color-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-color-repaint.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-color.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-color.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-content-box-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-content-box-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-content-box-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-content-box-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-content-box-with-border-radius-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-content-box-with-border-radius-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-content-box-with-border-radius-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-content-box-with-border-radius-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-padding-box-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-padding-box-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-padding-box-with-border-radius-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-padding-box-with-border-radius-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-padding-box-with-border-radius-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-padding-box-with-border-radius-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip-padding-box-with-border-radius.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-padding-box-with-border-radius.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-attachment-local/attachment-local-positioning-2.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-positioning-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-attachment-local/attachment-local-positioning-3.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-positioning-3.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-attachment-local/attachment-local-positioning-4.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-positioning-4.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-attachment-local/attachment-local-positioning-5.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-local-positioning-5.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-attachment-local/attachment-scroll-positioning-1.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-local/attachment-scroll-positioning-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-attachment-margin-root-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-margin-root-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-attachment-margin-root-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-attachment-margin-root-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-clip-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-004.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-005.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-006.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-007.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-008.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-009.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-010.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-border-area-and-blend-mode.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-border-area-and-blend-mode.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-color-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-color-repaint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-color.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-color.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-content-box-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-content-box-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-content-box-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-content-box-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-content-box-with-border-radius-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-content-box-with-border-radius-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-content-box-with-border-radius-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-content-box-with-border-radius-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-padding-box-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-padding-box-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-padding-box-with-border-radius-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-padding-box-with-border-radius-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-padding-box-with-border-radius-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-padding-box-with-border-radius-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip-padding-box-with-border-radius.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-padding-box-with-border-radius.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-clip-text-and-blend-mode.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip-text-and-blend-mode.html) | Pass | 1 / 1 | S |  |  |
-| [`background-clip/clip-border-area-background-geometry.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-background-geometry.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-border-area-border-image.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-border-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-border-area-border-on-top.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-border-on-top.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-border-area-border-shape-background-position.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-border-shape-background-position.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-border-area-border-shape-overflow.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-border-shape-overflow.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-clip/clip-border-area-border-shape.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-border-shape.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-clip/clip-border-area-box-decoration-break.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-box-decoration-break.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-clip/clip-border-area-background-geometry.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-background-geometry.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-border-area-border-image.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-border-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-border-area-border-on-top.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-border-on-top.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-border-area-border-shape-background-position.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-border-shape-background-position.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-border-area-border-shape-overflow.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-border-shape-overflow.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-clip/clip-border-area-border-shape.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-border-shape.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-clip/clip-border-area-box-decoration-break.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-box-decoration-break.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-clip/clip-border-area-complex-color.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-complex-color.html) | Pass | 1 / 1 | F |  |  |
-| [`background-clip/clip-border-area-complex.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-complex.html) | Pass | 1 / 1 | F S |  |  |
-| [`background-clip/clip-border-area-corner-shape.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-corner-shape.html) | Pass | 1 / 1 | C S |  |  |
-| [`background-clip/clip-border-area-double.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-double.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-border-area-inset.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-inset.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-border-area-missing-border.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-missing-border.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-border-area-multiple-backgrounds.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-multiple-backgrounds.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-border-area-on-body-not-propagated-to-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-on-body-not-propagated-to-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-border-area-on-body-propagated-to-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-on-body-propagated-to-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-border-area-on-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-on-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-border-area-rounded.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-rounded.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-border-area-solid.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-solid.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-border-area-text-non-solid.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-text-non-solid.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-clip/clip-border-area-text.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-text.html) | Pass | 1 / 1 | C F |  |  |
+| [`background-clip/clip-border-area-complex.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-complex.html) | Pass | 1 / 1 | FS |  |  |
+| [`background-clip/clip-border-area-corner-shape.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-corner-shape.html) | Pass | 1 / 1 | CS |  |  |
+| [`background-clip/clip-border-area-double.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-double.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-border-area-inset.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-inset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-border-area-missing-border.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-missing-border.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-border-area-multiple-backgrounds.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-multiple-backgrounds.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-border-area-on-body-not-propagated-to-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-on-body-not-propagated-to-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-border-area-on-body-propagated-to-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-on-body-propagated-to-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-border-area-on-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-on-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-border-area-rounded.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-rounded.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-border-area-solid.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-solid.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-border-area-text-non-solid.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-text-non-solid.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-clip/clip-border-area-text.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-text.html) | Pass | 1 / 1 | CF |  |  |
 | [`background-clip/clip-border-shape-table-part-background.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-shape-table-part-background.html) | Pass | 1 / 1 | none |  |  |
-| [`background-clip/clip-rounded-corner.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-rounded-corner.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-text-animated-text.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-animated-text.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-clip/clip-text-background-table-cell.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-background-table-cell.html) | Fail | 0 / 1 | C S | BUG | 3 pixels of the hook of the `t` of `Text` (x=82, y=41..43) differ by up to 30, the test allows 6: the background clipped to the text of the inline-block of the reference is painted in its border box snapped to the pixels (73.36px wide, snapped to 73px: x=82), which cuts the ink of the `t` between x=82 and 82.36; the background of the row of the test ends at x=83 (the cell has a 1px padding) and shows it. The 658 other different pixels differ by up to 5 (the gradient of the row spans 42px, the one of the reference 40px), which the test allows; fails in every browser (wpt.fyi) |
+| [`background-clip/clip-rounded-corner.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-rounded-corner.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-text-animated-text.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-animated-text.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-clip/clip-text-background-table-cell.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-background-table-cell.html) | Fail | 0 / 1 | CS | BUG | 3 pixels of the hook of the `t` of `Text` (x=82, y=41..43) differ by up to 30, the test allows 6: the background clipped to the text of the inline-block of the reference is painted in its border box snapped to the pixels (73.36px wide, snapped to 73px: x=82), which cuts the ink of the `t` between x=82 and 82.36; the background of the row of the test ends at x=83 (the cell has a 1px padding) and shows it. The 658 other different pixels differ by up to 5 (the gradient of the row spans 42px, the one of the reference 40px), which the test allows; fails in every browser (wpt.fyi) |
 | [`background-clip/clip-text-blend-mode.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-blend-mode.html) | Pass | 1 / 1 | C |  |  |
-| [`background-clip/clip-text-composited-descendant-with-bg-color.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-composited-descendant-with-bg-color.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-clip/clip-text-composited-descendant-with-bg-color.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-composited-descendant-with-bg-color.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-clip/clip-text-constrain-geometry.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-constrain-geometry.html) | Fail | 0 / 1 | C | BUG | the red background clipped to the text is under the green glyphs: on the antialiased edges of the glyphs, the red masked with the coverage c of the glyphs stays under the green glyphs painted with the same coverage (two coverages of the same edge): 1754 pixels of the edges of the `X` differ by up to 64 in the green component (e.g. (129,128,65) where the reference, without the background, is (129,192,129)); no fuzziness is allowed |
-| [`background-clip/clip-text-descendants.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-descendants.html) | Pass | 1 / 1 | C S |  |  |
-| [`background-clip/clip-text-dynamic-2.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-dynamic-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-text-dynamic-text-change.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-dynamic-text-change.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-text-ellipsis.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-ellipsis.html) | Pass | 1 / 1 | C S |  |  |
-| [`background-clip/clip-text-flex.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-flex.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-text-fragmentation.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-fragmentation.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-clip/clip-text-inline-block-child.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-inline-block-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-text-inline.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-inline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-text-multi-line.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-multi-line.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-text-multiline-background-image.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-multiline-background-image.html) | Fail | 0 / 1 | C S | TEST BUG | the top right serif of the `W` alone on the fourth line overhangs the advance of the glyph in Tinos (the bundled serif font), so it is outside of the border box of the fragment of the inline box (x=102): `background-clip: text` paints the background in "the intersection of the border box and the geometry of the text" (https://drafts.csswg.org/css-backgrounds-4/#valdef-background-clip-text), so the 4 pixels of the serif at x=102, y=325..328 are blue (the container), where the reference paints the whole glyph in green (a difference of up to 78; the 8 other different pixels differ by 1, which the test allows). The `W` of Times New Roman, the font of the browsers, does not overhang |
-| [`background-clip/clip-text-multiline-linebreak.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-multiline-linebreak.html) | Fail | 0 / 1 | C S | TEST BUG | the top right serif of the second `Y` of the second line overhangs the advance of the glyph in Tinos (the bundled serif font: the fragment of the inline box on that line is 140.72px wide, its border box ends at x=149 once snapped, the ink at x=150): `background-clip: text` paints the background in "the intersection of the border box and the geometry of the text" (https://drafts.csswg.org/css-backgrounds-4/#valdef-background-clip-text), so the 4 pixels of the serif at x=149, y=125..128 are white where the reference paints the whole glyph in lime (a difference of up to 252). The `Y` of Times New Roman, the font of the browsers, does not overhang |
-| [`background-clip/clip-text-on-body-not-propagated-to-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-on-body-not-propagated-to-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-text-on-body-propagated-to-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-on-body-propagated-to-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-text-on-body-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-on-body-scroll.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-clip/clip-text-on-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-on-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-text-out-of-flow-child.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-out-of-flow-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip/clip-text-relative-child.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-relative-child.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-clip/clip-text-scaled.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-scaled.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-clip/clip-text-descendants.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-descendants.html) | Pass | 1 / 1 | CS |  |  |
+| [`background-clip/clip-text-dynamic-2.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-dynamic-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-text-dynamic-text-change.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-dynamic-text-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-text-ellipsis.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-ellipsis.html) | Pass | 1 / 1 | CS |  |  |
+| [`background-clip/clip-text-flex.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-flex.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-text-fragmentation.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-fragmentation.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-clip/clip-text-inline-block-child.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-inline-block-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-text-inline.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-inline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-text-multi-line.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-multi-line.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-text-multiline-background-image.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-multiline-background-image.html) | Fail | 0 / 1 | CS | TEST BUG | the top right serif of the `W` alone on the fourth line overhangs the advance of the glyph in Tinos (the bundled serif font), so it is outside of the border box of the fragment of the inline box (x=102): `background-clip: text` paints the background in "the intersection of the border box and the geometry of the text" (https://drafts.csswg.org/css-backgrounds-4/#valdef-background-clip-text), so the 4 pixels of the serif at x=102, y=325..328 are blue (the container), where the reference paints the whole glyph in green (a difference of up to 78; the 8 other different pixels differ by 1, which the test allows). The `W` of Times New Roman, the font of the browsers, does not overhang |
+| [`background-clip/clip-text-multiline-linebreak.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-multiline-linebreak.html) | Fail | 0 / 1 | CS | TEST BUG | the top right serif of the second `Y` of the second line overhangs the advance of the glyph in Tinos (the bundled serif font: the fragment of the inline box on that line is 140.72px wide, its border box ends at x=149 once snapped, the ink at x=150): `background-clip: text` paints the background in "the intersection of the border box and the geometry of the text" (https://drafts.csswg.org/css-backgrounds-4/#valdef-background-clip-text), so the 4 pixels of the serif at x=149, y=125..128 are white where the reference paints the whole glyph in lime (a difference of up to 252). The `Y` of Times New Roman, the font of the browsers, does not overhang |
+| [`background-clip/clip-text-on-body-not-propagated-to-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-on-body-not-propagated-to-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-text-on-body-propagated-to-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-on-body-propagated-to-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-text-on-body-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-on-body-scroll.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-clip/clip-text-on-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-on-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-text-out-of-flow-child.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-out-of-flow-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip/clip-text-relative-child.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-relative-child.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-clip/clip-text-scaled.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-scaled.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-clip/clip-text-stacking-context-child-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-stacking-context-child-002.html) | Pass | 1 / 1 | C |  |  |
-| [`background-clip/clip-text-stacking-context-child.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-stacking-context-child.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-clip/clip-text-text-align.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-text-align.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-clip/clip-text-stacking-context-child.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-stacking-context-child.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-clip/clip-text-text-align.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-text-align.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-clip/clip-text-text-decorations.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-text-decorations.html) | Pass | 1 / 1 | C |  |  |
 | [`background-clip/clip-text-text-emphasis.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-text-emphasis.html) | Pass | 1 / 1 | C |  |  |
-| [`background-clip/clip-text-transform.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-transform.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-clip_padding-box.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip_padding-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-color-body-propagation-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-color-body-propagation-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-color-body-propagation-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-color-body-propagation-004.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-color-body-propagation-005.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-color-body-propagation-006.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-006.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-color-body-propagation-007.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-color-body-propagation-008.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-color-body-propagation-009.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-color-body-propagation-010.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-color-clip.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-clip.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-color-root-propagation-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-root-propagation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-color-root-propagation-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-root-propagation-002.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-color-root-propagation-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-root-propagation-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-gradient-interpolation-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-gradient-interpolation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-gradient-interpolation-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-gradient-interpolation-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-clip/clip-text-transform.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-clip_padding-box.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip_padding-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-color-body-propagation-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-color-body-propagation-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-color-body-propagation-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-color-body-propagation-004.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-color-body-propagation-005.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-color-body-propagation-006.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-006.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-color-body-propagation-007.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-color-body-propagation-008.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-color-body-propagation-009.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-color-body-propagation-010.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-body-propagation-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-color-clip.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-clip.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-color-root-propagation-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-root-propagation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-color-root-propagation-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-root-propagation-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-color-root-propagation-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-color-root-propagation-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-gradient-interpolation-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-gradient-interpolation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-gradient-interpolation-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-gradient-interpolation-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-gradient-interpolation-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-gradient-interpolation-003.html) | Pass | 1 / 1 | none |  |  |
-| [`background-gradient-subpixel-fills-area.html`](https://wpt.fyi/results/css/css-backgrounds/background-gradient-subpixel-fills-area.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-004.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-005.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-006.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-007.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-centered-with-border-radius.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-centered-with-border-radius.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-centered.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-centered.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-cover-zoomed-1.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-cover-zoomed-1.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-image-first-letter.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-first-letter.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-first-line.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-first-line.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-gradient-currentcolor-conic-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-gradient-currentcolor-conic-repaint.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-gradient-currentcolor-linear-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-gradient-currentcolor-linear-repaint.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-gradient-currentcolor-radial-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-gradient-currentcolor-radial-repaint.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-gradient-currentcolor-self-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-gradient-currentcolor-self-repaint.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-gradient-subpixel-fills-area.html`](https://wpt.fyi/results/css/css-backgrounds/background-gradient-subpixel-fills-area.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-004.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-005.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-006.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-007.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-centered-with-border-radius.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-centered-with-border-radius.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-centered.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-centered.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-cover-zoomed-1.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-cover-zoomed-1.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-image-first-letter.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-first-letter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-first-line.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-first-line.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-gradient-currentcolor-conic-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-gradient-currentcolor-conic-repaint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-gradient-currentcolor-linear-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-gradient-currentcolor-linear-repaint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-gradient-currentcolor-radial-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-gradient-currentcolor-radial-repaint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-gradient-currentcolor-self-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-gradient-currentcolor-self-repaint.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-image-gradient-currentcolor-visited.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-gradient-currentcolor-visited.html) | Pass | 1 / 1 | C |  |  |
-| [`background-image-gradient-interpolation-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-gradient-interpolation-repaint.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-large-with-auto.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-large-with-auto.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-no-repeat-does-not-wrap.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-no-repeat-does-not-wrap.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-none-gradient-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-none-gradient-repaint.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-shared-stylesheet.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-shared-stylesheet.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-table-cells-straddling-no-repeat.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-table-cells-straddling-no-repeat.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-table-cells-zoomed.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-table-cells-zoomed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-image-with-border-radius-fidelity.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-with-border-radius-fidelity.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-margin-iframe-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-margin-iframe-root.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-margin-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-margin-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-margin-transformed-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-margin-transformed-root.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-margin-will-change-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-margin-will-change-root.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-multiple-layers-table-cell.html`](https://wpt.fyi/results/css/css-backgrounds/background-multiple-layers-table-cell.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-none-none-and-color.html`](https://wpt.fyi/results/css/css-backgrounds/background-none-none-and-color.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-origin-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-origin-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-origin-004.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-origin-005.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-origin-006.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-origin-007.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-origin-008.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-origin/origin-border-box.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-border-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-origin/origin-border-box_with_position.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-border-box_with_position.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-image-gradient-interpolation-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-gradient-interpolation-repaint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-large-with-auto.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-large-with-auto.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-no-repeat-does-not-wrap.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-no-repeat-does-not-wrap.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-none-gradient-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-none-gradient-repaint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-shared-stylesheet.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-shared-stylesheet.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-table-cells-straddling-no-repeat.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-table-cells-straddling-no-repeat.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-table-cells-zoomed.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-table-cells-zoomed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-image-with-border-radius-fidelity.html`](https://wpt.fyi/results/css/css-backgrounds/background-image-with-border-radius-fidelity.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-margin-iframe-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-margin-iframe-root.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-margin-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-margin-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-margin-transformed-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-margin-transformed-root.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-margin-will-change-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-margin-will-change-root.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-multiple-layers-table-cell.html`](https://wpt.fyi/results/css/css-backgrounds/background-multiple-layers-table-cell.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-none-none-and-color.html`](https://wpt.fyi/results/css/css-backgrounds/background-none-none-and-color.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-origin-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-origin-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-origin-004.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-origin-005.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-origin-006.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-origin-007.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-origin-008.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-origin/origin-border-box.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-border-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-origin/origin-border-box_with_position.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-border-box_with_position.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-origin/origin-border-box_with_radius.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-border-box_with_radius.html) | Pass | 1 / 1 | F |  |  |
-| [`background-origin/origin-border-box_with_size.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-border-box_with_size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-origin/origin-content-box.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-content-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-origin/origin-content-box_with_position.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-content-box_with_position.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-origin/origin-border-box_with_size.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-border-box_with_size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-origin/origin-content-box.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-content-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-origin/origin-content-box_with_position.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-content-box_with_position.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-origin/origin-content-box_with_radius.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-content-box_with_radius.html) | Pass | 1 / 1 | F |  |  |
-| [`background-origin/origin-content-box_with_size.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-content-box_with_size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-origin/origin-padding-box.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-padding-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-origin/origin-padding-box_with_position.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-padding-box_with_position.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-origin/origin-content-box_with_size.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-content-box_with_size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-origin/origin-padding-box.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-padding-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-origin/origin-padding-box_with_position.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-padding-box_with_position.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-origin/origin-padding-box_with_radius.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-padding-box_with_radius.html) | Fail | 0 / 1 | none | TEST BUG | the reference paints the image as an `img` (with `z-index: -1`) that is not clipped by the 60px rounded border box, while the background image of the test is clipped to the curve of the border box: the 9 pixels of the top left corner of the image that are outside of the curve differ; fails in every browser |
-| [`background-origin/origin-padding-box_with_size.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-padding-box_with_size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-paint-order-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-paint-order-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-position-calc-minmax-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-position-calc-minmax-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-position-negative-percentage-comparison-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-position-negative-percentage-comparison-002.html) | Pass | 1 / 1 | F S |  |  |
-| [`background-position-negative-percentage-comparison.html`](https://wpt.fyi/results/css/css-backgrounds/background-position-negative-percentage-comparison.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-position-subpixel-at-border.tentative.html`](https://wpt.fyi/results/css/css-backgrounds/background-position-subpixel-at-border.tentative.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-position-three-four-values.html`](https://wpt.fyi/results/css/css-backgrounds/background-position-three-four-values.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-position-xy-three-four-values-passthru.html`](https://wpt.fyi/results/css/css-backgrounds/background-position-xy-three-four-values-passthru.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-position/background-position-bottom-right-repeat-round.html`](https://wpt.fyi/results/css/css-backgrounds/background-position/background-position-bottom-right-repeat-round.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-position/background-position-right-in-body.html`](https://wpt.fyi/results/css/css-backgrounds/background-position/background-position-right-in-body.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-position/subpixel-position-center.tentative.html`](https://wpt.fyi/results/css/css-backgrounds/background-position/subpixel-position-center.tentative.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-round-1a.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-1a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-round-1b.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-1b.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-round-1c.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-1c.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-round-1d.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-1d.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-round-1e.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-1e.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-round-2.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-round-3.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-round-4.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-4.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-space-10.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-10.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-space-1a.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-1a.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-space-1b.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-1b.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-space-1c.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-1c.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-space-2.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-2.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-space-3.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-3.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-space-4.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-4.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-space-5.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-5.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-space-6.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-6.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-space-7.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-7.html) | Pass | 1 / 1 | F S |  |  |
-| [`background-repeat-space-8.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-8.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-space-9.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-9.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat/background-repeat-no-repeat.xht`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/background-repeat-no-repeat.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat/background-repeat-repeat-x.xht`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/background-repeat-repeat-x.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat/background-repeat-repeat-y.xht`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/background-repeat-repeat-y.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat/background-repeat-round-roundup.xht`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/background-repeat-round-roundup.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat/background-repeat-round.xht`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/background-repeat-round.xht) | Pass | 1 / 1 | F S |  |  |
-| [`background-repeat/background-repeat-space.xht`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/background-repeat-space.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat/gradient-repeat-spaced-with-borders.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/gradient-repeat-spaced-with-borders.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-rounded-image-clip-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-rounded-image-clip-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-rounded-image-clip-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-rounded-image-clip-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-005.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-006.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-007.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-008.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-009.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-010.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-011.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-012.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-013.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-014.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-015.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-016.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-017.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-017.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-018.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-018.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-019.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-019.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-020.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-020.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-021.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-021.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-025.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-025.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-026.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-026.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-027.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-027.html) | Pass | 1 / 1 | F S |  |  |
-| [`background-size-028.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-028.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-029.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-029.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-030.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-030.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-031.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-031.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-034.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-034.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-041.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-041.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-042.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-042.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-043.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-043.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-044.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-044.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-contain-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-contain-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-contain-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-contain-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-cover-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-cover-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-cover-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-cover-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-cover-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-cover-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-one-value-1x1-image.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-one-value-1x1-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-percentage-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-percentage-root.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size-with-negative-value.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-with-negative-value.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/background-size-contain-svg-view.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-contain-svg-view.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/background-size-contain.xht`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-contain.xht) | Pass | 1 / 1 | F S |  |  |
-| [`background-size/background-size-cover-contain-001.xht`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-cover-contain-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/background-size-cover-contain-002.xht`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-cover-contain-002.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/background-size-cover-svg-view.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-cover-svg-view.html) | Pass | 1 / 1 | C F |  |  |
-| [`background-size/background-size-cover-svg.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-cover-svg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/background-size-cover.xht`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-cover.xht) | Pass | 1 / 1 | F S |  |  |
-| [`background-size/background-size-near-zero-color.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-near-zero-color.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/background-size-near-zero-gradient.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-near-zero-gradient.html) | Pass | 1 / 1 | C S |  |  |
-| [`background-size/background-size-near-zero-png.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-near-zero-png.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-origin/origin-padding-box_with_size.html`](https://wpt.fyi/results/css/css-backgrounds/background-origin/origin-padding-box_with_size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-paint-order-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-paint-order-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-position-calc-minmax-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-position-calc-minmax-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-position-negative-percentage-comparison-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-position-negative-percentage-comparison-002.html) | Pass | 1 / 1 | FS |  |  |
+| [`background-position-negative-percentage-comparison.html`](https://wpt.fyi/results/css/css-backgrounds/background-position-negative-percentage-comparison.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-position-subpixel-at-border.tentative.html`](https://wpt.fyi/results/css/css-backgrounds/background-position-subpixel-at-border.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-position-three-four-values.html`](https://wpt.fyi/results/css/css-backgrounds/background-position-three-four-values.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-position-xy-three-four-values-passthru.html`](https://wpt.fyi/results/css/css-backgrounds/background-position-xy-three-four-values-passthru.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-position/background-position-bottom-right-repeat-round.html`](https://wpt.fyi/results/css/css-backgrounds/background-position/background-position-bottom-right-repeat-round.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-position/background-position-right-in-body.html`](https://wpt.fyi/results/css/css-backgrounds/background-position/background-position-right-in-body.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-position/subpixel-position-center.tentative.html`](https://wpt.fyi/results/css/css-backgrounds/background-position/subpixel-position-center.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-round-1a.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-1a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-round-1b.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-1b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-round-1c.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-1c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-round-1d.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-1d.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-round-1e.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-1e.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-round-2.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-round-3.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-round-4.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-space-10.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-10.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-space-1a.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-1a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-space-1b.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-1b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-space-1c.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-1c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-space-2.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-space-3.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-space-4.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-space-5.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-5.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-space-6.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-6.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-space-7.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-7.html) | Pass | 1 / 1 | FS |  |  |
+| [`background-repeat-space-8.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-8.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-space-9.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-space-9.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat/background-repeat-no-repeat.xht`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/background-repeat-no-repeat.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat/background-repeat-repeat-x.xht`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/background-repeat-repeat-x.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat/background-repeat-repeat-y.xht`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/background-repeat-repeat-y.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat/background-repeat-round-roundup.xht`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/background-repeat-round-roundup.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat/background-repeat-round.xht`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/background-repeat-round.xht) | Pass | 1 / 1 | FS |  |  |
+| [`background-repeat/background-repeat-space.xht`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/background-repeat-space.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat/gradient-repeat-spaced-with-borders.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/gradient-repeat-spaced-with-borders.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-rounded-image-clip-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-rounded-image-clip-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-rounded-image-clip-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-rounded-image-clip-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-005.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-006.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-007.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-008.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-009.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-010.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-011.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-012.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-013.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-014.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-015.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-016.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-017.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-018.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-019.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-020.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-021.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-025.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-026.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-027.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-027.html) | Pass | 1 / 1 | FS |  |  |
+| [`background-size-028.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-028.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-029.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-029.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-030.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-030.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-031.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-031.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-034.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-034.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-041.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-041.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-042.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-042.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-043.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-043.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-044.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-044.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-contain-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-contain-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-contain-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-contain-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-cover-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-cover-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-cover-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-cover-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-cover-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-cover-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-one-value-1x1-image.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-one-value-1x1-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-percentage-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-percentage-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size-with-negative-value.html`](https://wpt.fyi/results/css/css-backgrounds/background-size-with-negative-value.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/background-size-contain-svg-view.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-contain-svg-view.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/background-size-contain.xht`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-contain.xht) | Pass | 1 / 1 | FS |  |  |
+| [`background-size/background-size-cover-contain-001.xht`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-cover-contain-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/background-size-cover-contain-002.xht`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-cover-contain-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/background-size-cover-svg-view.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-cover-svg-view.html) | Pass | 1 / 1 | CF |  |  |
+| [`background-size/background-size-cover-svg.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-cover-svg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/background-size-cover.xht`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-cover.xht) | Pass | 1 / 1 | FS |  |  |
+| [`background-size/background-size-near-zero-color.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-near-zero-color.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/background-size-near-zero-gradient.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-near-zero-gradient.html) | Pass | 1 / 1 | CS |  |  |
+| [`background-size/background-size-near-zero-png.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-near-zero-png.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-size/background-size-near-zero-svg.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/background-size-near-zero-svg.html) | Pass | 1 / 1 | S |  |  |
-| [`background-size/vector/background-size-vector-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-004.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-005.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-006.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-007.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-008.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-009.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-009.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-010.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-010.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-011.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-011.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-012.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-012.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-013.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-013.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-014.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-014.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-015.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-015.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-016.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-016.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-017.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-017.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-018.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-018.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-019.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-019.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-020.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-020.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-021.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-021.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-022.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-022.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-023.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-023.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-024.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-024.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-025.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-025.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-026.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-026.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-027.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-027.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-028.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-028.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/background-size-vector-029.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-029.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/diagonal-percentage-vector-background.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/diagonal-percentage-vector-background.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto--omitted-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto--percent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto--percent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto--percent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--nonpercent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--omitted-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--omitted-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--percent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--percent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--auto-32px--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--percent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--height.html) | Pass | 1 / 1 | F S |  |  |
-| [`background-size/vector/tall--contain--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--nonpercent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--omitted-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--omitted-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--percent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--percent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--percent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--contain--width.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--width.html) | Pass | 1 / 1 | F S |  |  |
-| [`background-size/vector/tall--cover--height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--height.html) | Pass | 1 / 1 | C S |  |  |
-| [`background-size/vector/tall--cover--nonpercent-width-nonpercent-height--crisp.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-nonpercent-height--crisp.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--nonpercent-width-nonpercent-height-viewbox--crisp.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-nonpercent-height-viewbox--crisp.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--omitted-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--omitted-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--percent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--percent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--percent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/tall--cover--width.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--width.html) | Pass | 1 / 1 | C S |  |  |
-| [`background-size/vector/wide--12px-auto--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--nonpercent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--omitted-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--omitted-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--percent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--percent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--12px-auto--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--percent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--nonpercent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--omitted-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--omitted-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--percent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--percent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--percent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--nonpercent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--omitted-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--omitted-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--percent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--percent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--auto-32px--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--percent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--height.html) | Pass | 1 / 1 | F S |  |  |
-| [`background-size/vector/wide--contain--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--nonpercent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--omitted-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--omitted-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--percent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--percent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--percent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--contain--width.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--width.html) | Pass | 1 / 1 | F S |  |  |
-| [`background-size/vector/wide--cover--height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--height.html) | Pass | 1 / 1 | C S |  |  |
-| [`background-size/vector/wide--cover--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--nonpercent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--omitted-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--omitted-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--percent-width-nonpercent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--percent-width-omitted-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--percent-width-percent-height.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/wide--cover--width.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--width.html) | Pass | 1 / 1 | C S |  |  |
-| [`background-size/vector/zero-height-ratio-5px-auto.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-height-ratio-5px-auto.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/zero-height-ratio-auto-5px.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-height-ratio-auto-5px.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/zero-height-ratio-auto-auto.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-height-ratio-auto-auto.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/zero-height-ratio-contain.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-height-ratio-contain.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/zero-height-ratio-cover.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-height-ratio-cover.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/zero-ratio-no-dimensions-5px-auto.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-ratio-no-dimensions-5px-auto.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/zero-ratio-no-dimensions-auto-5px.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-ratio-no-dimensions-auto-5px.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/zero-ratio-no-dimensions-auto-auto.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-ratio-no-dimensions-auto-auto.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/zero-ratio-no-dimensions-contain.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-ratio-no-dimensions-contain.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/zero-ratio-no-dimensions-cover.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-ratio-no-dimensions-cover.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/zero-width-ratio-5px-auto.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-width-ratio-5px-auto.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/zero-width-ratio-auto-5px.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-width-ratio-auto-5px.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/zero-width-ratio-auto-auto.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-width-ratio-auto-auto.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/zero-width-ratio-contain.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-width-ratio-contain.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-size/vector/zero-width-ratio-cover.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-width-ratio-cover.html) | Pass | 1 / 1 | C F S |  |  |
-| [`bg-color-with-gradient.html`](https://wpt.fyi/results/css/css-backgrounds/bg-color-with-gradient.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-005.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-029.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-029.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-039.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-039.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-040.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-040.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-041.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-041.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-042.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-042.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-body.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-body.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-border-radius-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-border-radius-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-calc.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-calc.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-currentcolor.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-currentcolor.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-inset-without-border-radius.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-inset-without-border-radius.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-invalid-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-invalid-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-multiple-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-multiple-001.html) | Fail | 0 / 1 | C F S | BUG | the reference gives the colors of the translucent shadows that overlap as the browsers compute them with 8 bits per component (e.g. `#7F7FBF`); the components that are exactly between two levels (127.5) are rounded up by the 16-bit compositing of the page: 10000 pixels differ by 1 (no fuzziness is allowed) |
-| [`box-shadow-outset-without-border-radius-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-outset-without-border-radius-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-overlapping-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-overlapping-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-overlapping-002.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-overlapping-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-overlapping-003.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-overlapping-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-overlapping-004.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-overlapping-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-size/vector/background-size-vector-001.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-002.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-003.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-004.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-005.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-006.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-007.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-008.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-009.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-010.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-011.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-012.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-013.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-014.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-015.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-016.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-017.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-018.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-019.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-020.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-021.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-022.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-023.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-023.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-024.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-025.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-026.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-027.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-028.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-028.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/background-size-vector-029.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/background-size-vector-029.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/diagonal-percentage-vector-background.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/diagonal-percentage-vector-background.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto--omitted-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto--percent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto--percent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto--percent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--nonpercent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--omitted-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--omitted-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--percent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--percent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--auto-32px--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--auto-32px--percent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--height.html) | Pass | 1 / 1 | FS |  |  |
+| [`background-size/vector/tall--contain--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--nonpercent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--omitted-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--omitted-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--percent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--percent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--percent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--contain--width.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--contain--width.html) | Pass | 1 / 1 | FS |  |  |
+| [`background-size/vector/tall--cover--height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--height.html) | Pass | 1 / 1 | CS |  |  |
+| [`background-size/vector/tall--cover--nonpercent-width-nonpercent-height--crisp.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-nonpercent-height--crisp.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--nonpercent-width-nonpercent-height-viewbox--crisp.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-nonpercent-height-viewbox--crisp.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--nonpercent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--omitted-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--omitted-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--percent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--percent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--percent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/tall--cover--width.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/tall--cover--width.html) | Pass | 1 / 1 | CS |  |  |
+| [`background-size/vector/wide--12px-auto--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--nonpercent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--omitted-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--omitted-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--percent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--percent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--12px-auto--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--12px-auto--percent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--nonpercent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--omitted-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--omitted-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--percent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--percent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto--percent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--nonpercent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--omitted-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--omitted-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--percent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--percent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--auto-32px--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--auto-32px--percent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--height.html) | Pass | 1 / 1 | FS |  |  |
+| [`background-size/vector/wide--contain--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--nonpercent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--omitted-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--omitted-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--percent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--percent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--percent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--contain--width.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--contain--width.html) | Pass | 1 / 1 | FS |  |  |
+| [`background-size/vector/wide--cover--height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--height.html) | Pass | 1 / 1 | CS |  |  |
+| [`background-size/vector/wide--cover--nonpercent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--nonpercent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--nonpercent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--nonpercent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--nonpercent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--nonpercent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--nonpercent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--nonpercent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--nonpercent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--nonpercent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--nonpercent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--nonpercent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--omitted-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--omitted-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--omitted-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--omitted-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--omitted-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--omitted-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--omitted-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--omitted-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--omitted-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--omitted-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--omitted-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--omitted-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--percent-width-nonpercent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--percent-width-nonpercent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--percent-width-nonpercent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--percent-width-nonpercent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--percent-width-omitted-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--percent-width-omitted-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--percent-width-omitted-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--percent-width-omitted-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--percent-width-percent-height-viewbox.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--percent-width-percent-height-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--percent-width-percent-height.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--percent-width-percent-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/wide--cover--width.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/wide--cover--width.html) | Pass | 1 / 1 | CS |  |  |
+| [`background-size/vector/zero-height-ratio-5px-auto.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-height-ratio-5px-auto.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/zero-height-ratio-auto-5px.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-height-ratio-auto-5px.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/zero-height-ratio-auto-auto.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-height-ratio-auto-auto.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/zero-height-ratio-contain.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-height-ratio-contain.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/zero-height-ratio-cover.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-height-ratio-cover.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/zero-ratio-no-dimensions-5px-auto.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-ratio-no-dimensions-5px-auto.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/zero-ratio-no-dimensions-auto-5px.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-ratio-no-dimensions-auto-5px.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/zero-ratio-no-dimensions-auto-auto.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-ratio-no-dimensions-auto-auto.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/zero-ratio-no-dimensions-contain.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-ratio-no-dimensions-contain.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/zero-ratio-no-dimensions-cover.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-ratio-no-dimensions-cover.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/zero-width-ratio-5px-auto.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-width-ratio-5px-auto.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/zero-width-ratio-auto-5px.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-width-ratio-auto-5px.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/zero-width-ratio-auto-auto.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-width-ratio-auto-auto.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/zero-width-ratio-contain.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-width-ratio-contain.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-size/vector/zero-width-ratio-cover.html`](https://wpt.fyi/results/css/css-backgrounds/background-size/vector/zero-width-ratio-cover.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bg-color-with-gradient.html`](https://wpt.fyi/results/css/css-backgrounds/bg-color-with-gradient.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-005.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-029.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-029.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-039.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-039.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-040.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-040.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-041.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-041.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-042.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-042.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-body.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-body.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-border-radius-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-border-radius-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-calc.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-calc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-currentcolor.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-currentcolor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-inset-without-border-radius.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-inset-without-border-radius.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-invalid-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-invalid-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-multiple-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-multiple-001.html) | Fail | 0 / 1 | CFS | BUG | the reference gives the colors of the translucent shadows that overlap as the browsers compute them with 8 bits per component (e.g. `#7F7FBF`); the components that are exactly between two levels (127.5) are rounded up by the 16-bit compositing of the page: 10000 pixels differ by 1 (no fuzziness is allowed) |
+| [`box-shadow-outset-without-border-radius-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-outset-without-border-radius-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-overlapping-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-overlapping-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-overlapping-002.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-overlapping-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-overlapping-003.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-overlapping-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-overlapping-004.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-overlapping-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`box-shadow-radius-000.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-radius-000.html) | Pass | 1 / 1 | C |  |  |
 | [`box-shadow-radius-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-radius-001.html) | Pass | 1 / 1 | C |  |  |
-| [`box-shadow-radius-002.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-radius-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`box-shadow-radius-002.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-radius-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`box-shadow-radius-generated.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-radius-generated.html) | Pass | 15 / 15 | C |  |  |
-| [`box-shadow-svg-root-fixed-position.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-svg-root-fixed-position.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-table-border-collapse-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-table-border-collapse-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow-table-row-display.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-table-row-display.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow/block-in-inline-fragmentation-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/block-in-inline-fragmentation-001.html) | Pass | 1 / 1 | C F |  |  |
-| [`box-shadow/box-shadow-table-row-display.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/box-shadow-table-row-display.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow/inset-shadow-large-spread-clipped-to-padding-box.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/inset-shadow-large-spread-clipped-to-padding-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow/inset-shadow-large-spread-cloned-inline.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/inset-shadow-large-spread-cloned-inline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow/inset-shadow-large-spread-fragmented-inline.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/inset-shadow-large-spread-fragmented-inline.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow/slice-block-fragmentation-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/slice-block-fragmentation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow/slice-block-fragmentation-002.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/slice-block-fragmentation-002.html) | Pass | 1 / 1 | C S |  |  |
-| [`box-shadow/slice-block-fragmentation-003.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/slice-block-fragmentation-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`box-shadow/slice-inline-fragmentation-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/slice-inline-fragmentation-001.html) | Pass | 1 / 1 | C F |  |  |
+| [`box-shadow-svg-root-fixed-position.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-svg-root-fixed-position.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-table-border-collapse-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-table-border-collapse-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow-table-row-display.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow-table-row-display.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow/block-in-inline-fragmentation-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/block-in-inline-fragmentation-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`box-shadow/box-shadow-table-row-display.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/box-shadow-table-row-display.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow/inset-shadow-large-spread-clipped-to-padding-box.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/inset-shadow-large-spread-clipped-to-padding-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow/inset-shadow-large-spread-cloned-inline.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/inset-shadow-large-spread-cloned-inline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow/inset-shadow-large-spread-fragmented-inline.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/inset-shadow-large-spread-fragmented-inline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow/slice-block-fragmentation-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/slice-block-fragmentation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow/slice-block-fragmentation-002.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/slice-block-fragmentation-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`box-shadow/slice-block-fragmentation-003.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/slice-block-fragmentation-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-shadow/slice-inline-fragmentation-001.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/slice-inline-fragmentation-001.html) | Pass | 1 / 1 | CF |  |  |
 | [`box-shadow/slice-inline-fragmentation-002.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/slice-inline-fragmentation-002.html) | Pass | 1 / 1 | C |  |  |
-| [`box-shadow/slice-inline-fragmentation-003.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/slice-inline-fragmentation-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`child-move-reveals-parent-background.html`](https://wpt.fyi/results/css/css-backgrounds/child-move-reveals-parent-background.html) | Pass | 1 / 1 | C F S |  |  |
-| [`color-mix-currentcolor-background-repaint-parent.html`](https://wpt.fyi/results/css/css-backgrounds/color-mix-currentcolor-background-repaint-parent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`color-mix-currentcolor-background-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/color-mix-currentcolor-background-repaint.html) | Pass | 1 / 1 | C F S |  |  |
-| [`color-mix-currentcolor-outline-repaint-parent.html`](https://wpt.fyi/results/css/css-backgrounds/color-mix-currentcolor-outline-repaint-parent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`color-mix-currentcolor-outline-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/color-mix-currentcolor-outline-repaint.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css-box-shadow-001.html`](https://wpt.fyi/results/css/css-backgrounds/css-box-shadow-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-background-clip-border-box.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-clip-border-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-background-clip-content-box.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-clip-content-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-background-clip-padding-box.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-clip-padding-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-background-clip.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-clip.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-background-origin-border-box.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-origin-border-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-background-origin-content-box.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-origin-content-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-background-origin-padding-box.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-origin-padding-box.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-background-size-001.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-size-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-background-size-contain.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-size-contain.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-background-size.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`css3-box-shadow.html`](https://wpt.fyi/results/css/css-backgrounds/css3-box-shadow.html) | Pass | 1 / 1 | C F S |  |  |
-| [`document-canvas-remove-body.html`](https://wpt.fyi/results/css/css-backgrounds/document-canvas-remove-body.html) | Pass | 1 / 1 | C F S |  |  |
-| [`fieldset-inset-shadow.html`](https://wpt.fyi/results/css/css-backgrounds/fieldset-inset-shadow.html) | Pass | 1 / 1 | C F S |  |  |
+| [`box-shadow/slice-inline-fragmentation-003.html`](https://wpt.fyi/results/css/css-backgrounds/box-shadow/slice-inline-fragmentation-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`child-move-reveals-parent-background.html`](https://wpt.fyi/results/css/css-backgrounds/child-move-reveals-parent-background.html) | Pass | 1 / 1 | CFS |  |  |
+| [`color-mix-currentcolor-background-repaint-parent.html`](https://wpt.fyi/results/css/css-backgrounds/color-mix-currentcolor-background-repaint-parent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`color-mix-currentcolor-background-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/color-mix-currentcolor-background-repaint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`color-mix-currentcolor-outline-repaint-parent.html`](https://wpt.fyi/results/css/css-backgrounds/color-mix-currentcolor-outline-repaint-parent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`color-mix-currentcolor-outline-repaint.html`](https://wpt.fyi/results/css/css-backgrounds/color-mix-currentcolor-outline-repaint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css-box-shadow-001.html`](https://wpt.fyi/results/css/css-backgrounds/css-box-shadow-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-background-clip-border-box.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-clip-border-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-background-clip-content-box.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-clip-content-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-background-clip-padding-box.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-clip-padding-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-background-clip.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-clip.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-background-origin-border-box.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-origin-border-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-background-origin-content-box.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-origin-content-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-background-origin-padding-box.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-origin-padding-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-background-size-001.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-size-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-background-size-contain.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-size-contain.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-background-size.html`](https://wpt.fyi/results/css/css-backgrounds/css3-background-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css3-box-shadow.html`](https://wpt.fyi/results/css/css-backgrounds/css3-box-shadow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-canvas-remove-body.html`](https://wpt.fyi/results/css/css-backgrounds/document-canvas-remove-body.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fieldset-inset-shadow.html`](https://wpt.fyi/results/css/css-backgrounds/fieldset-inset-shadow.html) | Pass | 1 / 1 | CFS |  |  |
 | [`first-letter-space-not-selected.html`](https://wpt.fyi/results/css/css-backgrounds/first-letter-space-not-selected.html) | Fail | 0 / 1 | none | TEST BUG | expects no `::first-letter` when the letter is preceded by a space (no-break space, en space, em space, thin space), as in CSS 2.1; css-pseudo-4 includes the typographic spaces that precede the letter in the first-letter text (https://drafts.csswg.org/css-pseudo-4/#first-letter-pattern), so the red background of `::first-letter` is painted; Chromium 152 paints it too |
-| [`hidpi/simple-bg-color.html`](https://wpt.fyi/results/css/css-backgrounds/hidpi/simple-bg-color.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inline-background-rtl-001.html`](https://wpt.fyi/results/css/css-backgrounds/inline-background-rtl-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`inset-box-shadow-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/inset-box-shadow-scroll.html) | Pass | 1 / 1 | C F |  |  |
-| [`inset-box-shadow-stacking-context-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/inset-box-shadow-stacking-context-scroll.html) | Pass | 1 / 1 | C F |  |  |
-| [`linear-gradient-currentcolor-first-line.html`](https://wpt.fyi/results/css/css-backgrounds/linear-gradient-currentcolor-first-line.html) | Pass | 1 / 1 | C F S |  |  |
-| [`local-attachment-content-box-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/local-attachment-content-box-scroll.html) | Pass | 1 / 1 | C S |  |  |
-| [`local-attachment-flex-column-reverse-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/local-attachment-flex-column-reverse-scroll.html) | Pass | 1 / 1 | C F |  |  |
-| [`local-attachment-flex-row-reverse-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/local-attachment-flex-row-reverse-scroll.html) | Pass | 1 / 1 | C F |  |  |
-| [`local-attachment-rtl-and-flex-row-reverse-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/local-attachment-rtl-and-flex-row-reverse-scroll.html) | Pass | 1 / 1 | C F |  |  |
-| [`local-attachment-rtl-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/local-attachment-rtl-scroll.html) | Pass | 1 / 1 | C F |  |  |
-| [`order-of-images.htm`](https://wpt.fyi/results/css/css-backgrounds/order-of-images.htm) | Pass | 1 / 1 | C F S |  |  |
-| [`scroll-positioned-multiple-background-images.html`](https://wpt.fyi/results/css/css-backgrounds/scroll-positioned-multiple-background-images.html) | Pass | 1 / 1 | C F S |  |  |
-| [`subpixel-repeat-no-repeat-mix.html`](https://wpt.fyi/results/css/css-backgrounds/subpixel-repeat-no-repeat-mix.html) | Pass | 1 / 1 | C F S |  |  |
-| [`table-cell-background-local-002.html`](https://wpt.fyi/results/css/css-backgrounds/table-cell-background-local-002.html) | Pass | 1 / 1 | C S |  |  |
-| [`table-cell-background-local-003.html`](https://wpt.fyi/results/css/css-backgrounds/table-cell-background-local-003.html) | Pass | 1 / 1 | C S |  |  |
-| [`table-cell-background-local.html`](https://wpt.fyi/results/css/css-backgrounds/table-cell-background-local.html) | Pass | 1 / 1 | C S |  |  |
+| [`hidpi/simple-bg-color.html`](https://wpt.fyi/results/css/css-backgrounds/hidpi/simple-bg-color.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-background-rtl-001.html`](https://wpt.fyi/results/css/css-backgrounds/inline-background-rtl-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inset-box-shadow-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/inset-box-shadow-scroll.html) | Pass | 1 / 1 | CF |  |  |
+| [`inset-box-shadow-stacking-context-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/inset-box-shadow-stacking-context-scroll.html) | Pass | 1 / 1 | CF |  |  |
+| [`linear-gradient-currentcolor-first-line.html`](https://wpt.fyi/results/css/css-backgrounds/linear-gradient-currentcolor-first-line.html) | Pass | 1 / 1 | CFS |  |  |
+| [`local-attachment-content-box-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/local-attachment-content-box-scroll.html) | Pass | 1 / 1 | CS |  |  |
+| [`local-attachment-flex-column-reverse-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/local-attachment-flex-column-reverse-scroll.html) | Pass | 1 / 1 | CF |  |  |
+| [`local-attachment-flex-row-reverse-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/local-attachment-flex-row-reverse-scroll.html) | Pass | 1 / 1 | CF |  |  |
+| [`local-attachment-rtl-and-flex-row-reverse-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/local-attachment-rtl-and-flex-row-reverse-scroll.html) | Pass | 1 / 1 | CF |  |  |
+| [`local-attachment-rtl-scroll.html`](https://wpt.fyi/results/css/css-backgrounds/local-attachment-rtl-scroll.html) | Pass | 1 / 1 | CF |  |  |
+| [`order-of-images.htm`](https://wpt.fyi/results/css/css-backgrounds/order-of-images.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-positioned-multiple-background-images.html`](https://wpt.fyi/results/css/css-backgrounds/scroll-positioned-multiple-background-images.html) | Pass | 1 / 1 | CFS |  |  |
+| [`subpixel-repeat-no-repeat-mix.html`](https://wpt.fyi/results/css/css-backgrounds/subpixel-repeat-no-repeat-mix.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-cell-background-local-002.html`](https://wpt.fyi/results/css/css-backgrounds/table-cell-background-local-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`table-cell-background-local-003.html`](https://wpt.fyi/results/css/css-backgrounds/table-cell-background-local-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`table-cell-background-local.html`](https://wpt.fyi/results/css/css-backgrounds/table-cell-background-local.html) | Pass | 1 / 1 | CS |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animations/background-color-animation-backdrop-infinite-duration-crash.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-backdrop-infinite-duration-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-field-crash.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-field-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-non-empty-no-draw-crash.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-non-empty-no-draw-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`animations/background-color-animation-removed-element-crash.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-removed-element-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat-round-empty-crash.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-empty-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`background-repeat/background-repeat-image-larger-than-positioning-area-crash.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/background-repeat-image-larger-than-positioning-area-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/background-norepeat.html`](https://wpt.fyi/results/css/css-backgrounds/crashtests/background-norepeat.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/background-parser.html`](https://wpt.fyi/results/css/css-backgrounds/crashtests/background-parser.html) | Pass | 1 / 1 | C F S |  |  |
-| [`gradient-wrong-interpolation-crash.html`](https://wpt.fyi/results/css/css-backgrounds/gradient-wrong-interpolation-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`linear-gradient-calc-crash.html`](https://wpt.fyi/results/css/css-backgrounds/linear-gradient-calc-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animations/background-color-animation-backdrop-infinite-duration-crash.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-backdrop-infinite-duration-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-field-crash.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-field-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-non-empty-no-draw-crash.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-non-empty-no-draw-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animations/background-color-animation-removed-element-crash.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-removed-element-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat-round-empty-crash.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat-round-empty-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`background-repeat/background-repeat-image-larger-than-positioning-area-crash.html`](https://wpt.fyi/results/css/css-backgrounds/background-repeat/background-repeat-image-larger-than-positioning-area-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/background-norepeat.html`](https://wpt.fyi/results/css/css-backgrounds/crashtests/background-norepeat.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/background-parser.html`](https://wpt.fyi/results/css/css-backgrounds/crashtests/background-parser.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gradient-wrong-interpolation-crash.html`](https://wpt.fyi/results/css/css-backgrounds/gradient-wrong-interpolation-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`linear-gradient-calc-crash.html`](https://wpt.fyi/results/css/css-backgrounds/linear-gradient-calc-crash.html) | Pass | 1 / 1 | CFS |  |  |

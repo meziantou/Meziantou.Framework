@@ -21,15 +21,15 @@ description: "The results of the web-platform-tests of console, and why the test
 |---|---|--:|---|---|---|
 | [`console-count-logging.html`](https://wpt.fyi/results/console/console-count-logging.html) | Pass | 1 / 1 | C |  |  |
 | [`console-countReset-logging.html`](https://wpt.fyi/results/console/console-countReset-logging.html) | Pass | 1 / 1 | C |  |  |
-| [`console-is-a-namespace.any.js`](https://wpt.fyi/results/console/console-is-a-namespace.any.js) | Pass | 8 / 8 | C F S |  |  |
-| [`console-label-conversion.any.js`](https://wpt.fyi/results/console/console-label-conversion.any.js) | Pass | 20 / 20 | C F S |  |  |
-| [`console-log-large-array.any.js`](https://wpt.fyi/results/console/console-log-large-array.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`console-log-symbol.any.js`](https://wpt.fyi/results/console/console-log-symbol.any.js) | Pass | 2 / 2 | C F S |  |  |
-| [`console-namespace-object-class-string.any.js`](https://wpt.fyi/results/console/console-namespace-object-class-string.any.js) | Pass | 8 / 8 | C F S |  |  |
+| [`console-is-a-namespace.any.js`](https://wpt.fyi/results/console/console-is-a-namespace.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`console-label-conversion.any.js`](https://wpt.fyi/results/console/console-label-conversion.any.js) | Pass | 20 / 20 | CFS |  |  |
+| [`console-log-large-array.any.js`](https://wpt.fyi/results/console/console-log-large-array.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`console-log-symbol.any.js`](https://wpt.fyi/results/console/console-log-symbol.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`console-namespace-object-class-string.any.js`](https://wpt.fyi/results/console/console-namespace-object-class-string.any.js) | Pass | 8 / 8 | CFS |  |  |
 | [`console-number-format-specifiers-symbol.html`](https://wpt.fyi/results/console/console-number-format-specifiers-symbol.html) | Pass | 1 / 1 | C |  |  |
-| [`console-tests-historical.any.js`](https://wpt.fyi/results/console/console-tests-historical.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`console-tests-historical.any.js`](https://wpt.fyi/results/console/console-tests-historical.any.js) | Pass | 6 / 6 | CFS |  |  |
 | [`console-timing-logging.html`](https://wpt.fyi/results/console/console-timing-logging.html) | Pass | 1 / 1 | C |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/console/idlharness.any.js) | Pass | 56 / 56 | C F S |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/console/idlharness.any.js) | Pass | 56 / 56 | CFS |  |  |
 
 ## Tentative tests
 

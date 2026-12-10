@@ -28,11 +28,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`integrity-policy/blocked-url-redirect.https.html`](https://wpt.fyi/results/subresource-integrity/integrity-policy/blocked-url-redirect.https.html) | Timeout | 0 / 1 | C | TEST BUG | the `Integrity-Policy-Report-Only` header of `resources/report-only-frame.html` has no `endpoints`, and "report violation" only generates a report for each endpoint of the policy (https://w3c.github.io/webappsec-subresource-integrity/#report-violation), so the `ReportingObserver` of the frame never gets an `integrity-violation` report and the test waits for it until it times out (same issue as `blocked-url-service-worker.https.html`). With an endpoint, the `blockedURL` of the reports is the URL of the request, not the target of its cross-origin redirect, as the test expects |
 | [`integrity-policy/blocked-url-service-worker.https.html`](https://wpt.fyi/results/subresource-integrity/integrity-policy/blocked-url-service-worker.https.html) | Timeout | 0 / 1 | C | TEST BUG | the `Integrity-Policy-Report-Only` header of `resources/report-only-frame.html` has no `endpoints`, and "report violation" only generates a report for each endpoint of the policy (https://w3c.github.io/webappsec-subresource-integrity/#report-violation), so the `ReportingObserver` of the frame never gets an `integrity-violation` report and the test waits for it until it times out |
-| [`integrity-policy/parsing.html`](https://wpt.fyi/results/subresource-integrity/integrity-policy/parsing.html) | Pass | 22 / 22 | C F S |  |  |
-| [`integrity-policy/preload-script-with-integrity.https.html`](https://wpt.fyi/results/subresource-integrity/integrity-policy/preload-script-with-integrity.https.html) | Pass | 1 / 1 | C F S |  |  |
-| [`integrity-policy/script.https.html`](https://wpt.fyi/results/subresource-integrity/integrity-policy/script.https.html) | Pass | 24 / 24 | C F S |  |  |
+| [`integrity-policy/parsing.html`](https://wpt.fyi/results/subresource-integrity/integrity-policy/parsing.html) | Pass | 22 / 22 | CFS |  |  |
+| [`integrity-policy/preload-script-with-integrity.https.html`](https://wpt.fyi/results/subresource-integrity/integrity-policy/preload-script-with-integrity.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`integrity-policy/script.https.html`](https://wpt.fyi/results/subresource-integrity/integrity-policy/script.https.html) | Pass | 24 / 24 | CFS |  |  |
 | [`integrity-policy/style.https.html`](https://wpt.fyi/results/subresource-integrity/integrity-policy/style.https.html) | Pass | 24 / 24 | none |  |  |
-| [`subresource-integrity-after-load-without-integrity.html`](https://wpt.fyi/results/subresource-integrity/subresource-integrity-after-load-without-integrity.html) | Pass | 2 / 2 | C F S |  |  |
+| [`subresource-integrity-after-load-without-integrity.html`](https://wpt.fyi/results/subresource-integrity/subresource-integrity-after-load-without-integrity.html) | Pass | 2 / 2 | CFS |  |  |
 | [`subresource-integrity.html`](https://wpt.fyi/results/subresource-integrity/subresource-integrity.html) | Pass | 62 / 62 | C |  |  |
 
 ## Tentative tests

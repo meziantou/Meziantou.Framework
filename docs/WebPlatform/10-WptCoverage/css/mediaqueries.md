@@ -26,33 +26,33 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`aspect-ratio-calc-negative.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-calc-negative.html) | Pass | 18 / 18 | F |  |  |
-| [`aspect-ratio-serialization.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-serialization.html) | Pass | 1 / 1 | C F S |  |  |
+| [`aspect-ratio-serialization.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-serialization.html) | Pass | 1 / 1 | CFS |  |  |
 | [`at-custom-media-cssom.html`](https://wpt.fyi/results/css/mediaqueries/at-custom-media-cssom.html) | Pass | 10 / 10 | none |  |  |
 | [`at-custom-media-parsing.html`](https://wpt.fyi/results/css/mediaqueries/at-custom-media-parsing.html) | Pass | 14 / 14 | none |  |  |
-| [`display-mode.html`](https://wpt.fyi/results/css/mediaqueries/display-mode.html) | Pass | 17 / 17 | C F |  |  |
+| [`display-mode.html`](https://wpt.fyi/results/css/mediaqueries/display-mode.html) | Pass | 17 / 17 | CF |  |  |
 | [`dynamic-range.html`](https://wpt.fyi/results/css/mediaqueries/dynamic-range.html) | Pass | 23 / 23 | C |  |  |
-| [`forced-colors.html`](https://wpt.fyi/results/css/mediaqueries/forced-colors.html) | Pass | 16 / 16 | C F S |  |  |
-| [`inverted-colors.html`](https://wpt.fyi/results/css/mediaqueries/inverted-colors.html) | Pass | 15 / 15 | C S |  |  |
-| [`match-media-parsing.html`](https://wpt.fyi/results/css/mediaqueries/match-media-parsing.html) | Pass | 34 / 34 | C F S |  |  |
-| [`media-query-matches-in-iframe.html`](https://wpt.fyi/results/css/mediaqueries/media-query-matches-in-iframe.html) | Pass | 22 / 22 | C F S |  |  |
-| [`mq-dynamic-empty-children.html`](https://wpt.fyi/results/css/mediaqueries/mq-dynamic-empty-children.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-escaped-serialization.html`](https://wpt.fyi/results/css/mediaqueries/mq-escaped-serialization.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-invalid-media-type-005.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-invalid-media-type-layer-002.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-layer-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-unknown-feature-custom-property.html`](https://wpt.fyi/results/css/mediaqueries/mq-unknown-feature-custom-property.html) | Pass | 1 / 1 | C F S |  |  |
-| [`nested-media-queries.html`](https://wpt.fyi/results/css/mediaqueries/nested-media-queries.html) | Pass | 1 / 1 | C F S |  |  |
-| [`overflow-media-features.html`](https://wpt.fyi/results/css/mediaqueries/overflow-media-features.html) | Pass | 28 / 28 | C F S |  |  |
+| [`forced-colors.html`](https://wpt.fyi/results/css/mediaqueries/forced-colors.html) | Pass | 16 / 16 | CFS |  |  |
+| [`inverted-colors.html`](https://wpt.fyi/results/css/mediaqueries/inverted-colors.html) | Pass | 15 / 15 | CS |  |  |
+| [`match-media-parsing.html`](https://wpt.fyi/results/css/mediaqueries/match-media-parsing.html) | Pass | 34 / 34 | CFS |  |  |
+| [`media-query-matches-in-iframe.html`](https://wpt.fyi/results/css/mediaqueries/media-query-matches-in-iframe.html) | Pass | 22 / 22 | CFS |  |  |
+| [`mq-dynamic-empty-children.html`](https://wpt.fyi/results/css/mediaqueries/mq-dynamic-empty-children.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-escaped-serialization.html`](https://wpt.fyi/results/css/mediaqueries/mq-escaped-serialization.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-invalid-media-type-005.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-invalid-media-type-layer-002.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-layer-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-unknown-feature-custom-property.html`](https://wpt.fyi/results/css/mediaqueries/mq-unknown-feature-custom-property.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested-media-queries.html`](https://wpt.fyi/results/css/mediaqueries/nested-media-queries.html) | Pass | 1 / 1 | CFS |  |  |
+| [`overflow-media-features.html`](https://wpt.fyi/results/css/mediaqueries/overflow-media-features.html) | Pass | 28 / 28 | CFS |  |  |
 | [`prefers-bold-text.html`](https://wpt.fyi/results/css/mediaqueries/prefers-bold-text.html) | Fail | 17 / 22 | C | NOT IMPLEMENTED | 5 of 22 subtests: the `prefers-bold-text` media feature (https://drafts.csswg.org/mediaqueries-5/#prefers-bold-text) |
-| [`prefers-color-scheme.html`](https://wpt.fyi/results/css/mediaqueries/prefers-color-scheme.html) | Pass | 18 / 18 | C F S |  |  |
-| [`prefers-contrast.html`](https://wpt.fyi/results/css/mediaqueries/prefers-contrast.html) | Pass | 26 / 26 | C F S |  |  |
+| [`prefers-color-scheme.html`](https://wpt.fyi/results/css/mediaqueries/prefers-color-scheme.html) | Pass | 18 / 18 | CFS |  |  |
+| [`prefers-contrast.html`](https://wpt.fyi/results/css/mediaqueries/prefers-contrast.html) | Pass | 26 / 26 | CFS |  |  |
 | [`prefers-reduced-data.html`](https://wpt.fyi/results/css/mediaqueries/prefers-reduced-data.html) | Pass | 17 / 17 | C |  |  |
-| [`prefers-reduced-motion.html`](https://wpt.fyi/results/css/mediaqueries/prefers-reduced-motion.html) | Pass | 16 / 16 | C F S |  |  |
+| [`prefers-reduced-motion.html`](https://wpt.fyi/results/css/mediaqueries/prefers-reduced-motion.html) | Pass | 16 / 16 | CFS |  |  |
 | [`prefers-reduced-transparency.html`](https://wpt.fyi/results/css/mediaqueries/prefers-reduced-transparency.html) | Pass | 17 / 17 | C |  |  |
-| [`relative-units-005.html`](https://wpt.fyi/results/css/mediaqueries/relative-units-005.html) | Pass | 3 / 3 | C F S |  |  |
-| [`scripting.html`](https://wpt.fyi/results/css/mediaqueries/scripting.html) | Pass | 12 / 12 | C F S |  |  |
-| [`style-media-attribute-change-in-iframe.html`](https://wpt.fyi/results/css/mediaqueries/style-media-attribute-change-in-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`test_media_queries.html`](https://wpt.fyi/results/css/mediaqueries/test_media_queries.html) | Pass | 1,349 / 1,349 | C F S |  |  |
-| [`update-media-feature.html`](https://wpt.fyi/results/css/mediaqueries/update-media-feature.html) | Pass | 14 / 14 | C F S |  |  |
+| [`relative-units-005.html`](https://wpt.fyi/results/css/mediaqueries/relative-units-005.html) | Pass | 3 / 3 | CFS |  |  |
+| [`scripting.html`](https://wpt.fyi/results/css/mediaqueries/scripting.html) | Pass | 12 / 12 | CFS |  |  |
+| [`style-media-attribute-change-in-iframe.html`](https://wpt.fyi/results/css/mediaqueries/style-media-attribute-change-in-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`test_media_queries.html`](https://wpt.fyi/results/css/mediaqueries/test_media_queries.html) | Pass | 1,349 / 1,349 | CFS |  |  |
+| [`update-media-feature.html`](https://wpt.fyi/results/css/mediaqueries/update-media-feature.html) | Pass | 14 / 14 | CFS |  |  |
 
 ## Tentative tests
 
@@ -73,67 +73,67 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`aspect-ratio-001.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`aspect-ratio-002.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`aspect-ratio-003.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`aspect-ratio-004.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`aspect-ratio-005.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`aspect-ratio-006.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`aspect-ratio-001.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio-002.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio-003.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio-004.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio-005.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio-006.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-006.html) | Pass | 1 / 1 | CFS |  |  |
 | [`at-custom-media-basic.html`](https://wpt.fyi/results/css/mediaqueries/at-custom-media-basic.html) | Pass | 1 / 1 | none |  |  |
-| [`device-aspect-ratio-002.html`](https://wpt.fyi/results/css/mediaqueries/device-aspect-ratio-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`device-aspect-ratio-003.html`](https://wpt.fyi/results/css/mediaqueries/device-aspect-ratio-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`device-aspect-ratio-004.html`](https://wpt.fyi/results/css/mediaqueries/device-aspect-ratio-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`device-aspect-ratio-006.html`](https://wpt.fyi/results/css/mediaqueries/device-aspect-ratio-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`min-width-001.xht`](https://wpt.fyi/results/css/mediaqueries/min-width-001.xht) | Pass | 1 / 1 | C F S |  |  |
-| [`min-width-tables-001.html`](https://wpt.fyi/results/css/mediaqueries/min-width-tables-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-002.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-003.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-004.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-005.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-006.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-007.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-007.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-008.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-008.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-resolution.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-resolution.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-sign-function-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-sign-function-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-sign-function-002.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-sign-function-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-sign-function-003.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-sign-function-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-sign-function-004.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-sign-function-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-sign-function-005.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-sign-function-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-calc-sign-function-006.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-sign-function-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-case-insensitive-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-case-insensitive-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-deprecated-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-deprecated-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-gamut-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-gamut-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-gamut-002.html`](https://wpt.fyi/results/css/mediaqueries/mq-gamut-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-gamut-003.html`](https://wpt.fyi/results/css/mediaqueries/mq-gamut-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-gamut-004.html`](https://wpt.fyi/results/css/mediaqueries/mq-gamut-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-gamut-005.html`](https://wpt.fyi/results/css/mediaqueries/mq-gamut-005.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-invalid-media-type-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-invalid-media-type-002.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-invalid-media-type-003.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-invalid-media-type-004.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-invalid-media-type-006.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-006.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-invalid-media-type-layer-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-layer-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-negative-range-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-negative-range-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-negative-range-002.html`](https://wpt.fyi/results/css/mediaqueries/mq-negative-range-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`mq-range-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-range-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`negation-001.html`](https://wpt.fyi/results/css/mediaqueries/negation-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`negation-002.html`](https://wpt.fyi/results/css/mediaqueries/negation-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`prefers-color-scheme-svg-as-image.html`](https://wpt.fyi/results/css/mediaqueries/prefers-color-scheme-svg-as-image.html) | Pass | 1 / 1 | C F S |  |  |
-| [`prefers-color-scheme-svg-image-normal-with-meta-dark.html`](https://wpt.fyi/results/css/mediaqueries/prefers-color-scheme-svg-image-normal-with-meta-dark.html) | Pass | 1 / 1 | C F |  |  |
-| [`prefers-color-scheme-svg-image-normal-with-meta-light.html`](https://wpt.fyi/results/css/mediaqueries/prefers-color-scheme-svg-image-normal-with-meta-light.html) | Pass | 1 / 1 | C F S |  |  |
-| [`prefers-color-scheme-svg-image-normal.html`](https://wpt.fyi/results/css/mediaqueries/prefers-color-scheme-svg-image-normal.html) | Pass | 1 / 1 | C F S |  |  |
-| [`prefers-color-scheme-svg-image.html`](https://wpt.fyi/results/css/mediaqueries/prefers-color-scheme-svg-image.html) | Pass | 1 / 1 | C F |  |  |
-| [`relative-units-001.html`](https://wpt.fyi/results/css/mediaqueries/relative-units-001.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relative-units-002.html`](https://wpt.fyi/results/css/mediaqueries/relative-units-002.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relative-units-003.html`](https://wpt.fyi/results/css/mediaqueries/relative-units-003.html) | Pass | 1 / 1 | C F S |  |  |
-| [`relative-units-004.html`](https://wpt.fyi/results/css/mediaqueries/relative-units-004.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scripting-print-noscript.html`](https://wpt.fyi/results/css/mediaqueries/scripting-print-noscript.html) | Pass | 1 / 1 | C F S |  |  |
-| [`scripting-print-script.html`](https://wpt.fyi/results/css/mediaqueries/scripting-print-script.html) | Pass | 1 / 1 | C F S |  |  |
+| [`device-aspect-ratio-002.html`](https://wpt.fyi/results/css/mediaqueries/device-aspect-ratio-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`device-aspect-ratio-003.html`](https://wpt.fyi/results/css/mediaqueries/device-aspect-ratio-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`device-aspect-ratio-004.html`](https://wpt.fyi/results/css/mediaqueries/device-aspect-ratio-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`device-aspect-ratio-006.html`](https://wpt.fyi/results/css/mediaqueries/device-aspect-ratio-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`min-width-001.xht`](https://wpt.fyi/results/css/mediaqueries/min-width-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`min-width-tables-001.html`](https://wpt.fyi/results/css/mediaqueries/min-width-tables-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-002.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-003.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-004.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-005.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-006.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-007.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-008.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-resolution.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-resolution.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-sign-function-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-sign-function-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-sign-function-002.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-sign-function-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-sign-function-003.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-sign-function-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-sign-function-004.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-sign-function-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-sign-function-005.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-sign-function-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-calc-sign-function-006.html`](https://wpt.fyi/results/css/mediaqueries/mq-calc-sign-function-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-case-insensitive-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-case-insensitive-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-deprecated-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-deprecated-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-gamut-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-gamut-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-gamut-002.html`](https://wpt.fyi/results/css/mediaqueries/mq-gamut-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-gamut-003.html`](https://wpt.fyi/results/css/mediaqueries/mq-gamut-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-gamut-004.html`](https://wpt.fyi/results/css/mediaqueries/mq-gamut-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-gamut-005.html`](https://wpt.fyi/results/css/mediaqueries/mq-gamut-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-invalid-media-type-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-invalid-media-type-002.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-invalid-media-type-003.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-invalid-media-type-004.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-invalid-media-type-006.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-invalid-media-type-layer-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-invalid-media-type-layer-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-negative-range-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-negative-range-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-negative-range-002.html`](https://wpt.fyi/results/css/mediaqueries/mq-negative-range-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mq-range-001.html`](https://wpt.fyi/results/css/mediaqueries/mq-range-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`negation-001.html`](https://wpt.fyi/results/css/mediaqueries/negation-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`negation-002.html`](https://wpt.fyi/results/css/mediaqueries/negation-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`prefers-color-scheme-svg-as-image.html`](https://wpt.fyi/results/css/mediaqueries/prefers-color-scheme-svg-as-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`prefers-color-scheme-svg-image-normal-with-meta-dark.html`](https://wpt.fyi/results/css/mediaqueries/prefers-color-scheme-svg-image-normal-with-meta-dark.html) | Pass | 1 / 1 | CF |  |  |
+| [`prefers-color-scheme-svg-image-normal-with-meta-light.html`](https://wpt.fyi/results/css/mediaqueries/prefers-color-scheme-svg-image-normal-with-meta-light.html) | Pass | 1 / 1 | CFS |  |  |
+| [`prefers-color-scheme-svg-image-normal.html`](https://wpt.fyi/results/css/mediaqueries/prefers-color-scheme-svg-image-normal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`prefers-color-scheme-svg-image.html`](https://wpt.fyi/results/css/mediaqueries/prefers-color-scheme-svg-image.html) | Pass | 1 / 1 | CF |  |  |
+| [`relative-units-001.html`](https://wpt.fyi/results/css/mediaqueries/relative-units-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relative-units-002.html`](https://wpt.fyi/results/css/mediaqueries/relative-units-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relative-units-003.html`](https://wpt.fyi/results/css/mediaqueries/relative-units-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relative-units-004.html`](https://wpt.fyi/results/css/mediaqueries/relative-units-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scripting-print-noscript.html`](https://wpt.fyi/results/css/mediaqueries/scripting-print-noscript.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scripting-print-script.html`](https://wpt.fyi/results/css/mediaqueries/scripting-print-script.html) | Pass | 1 / 1 | CFS |  |  |
 | [`viewport-script-dynamic.html`](https://wpt.fyi/results/css/mediaqueries/viewport-script-dynamic.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | `<meta name=viewport>` does not change the layout viewport (as in the desktop browsers: the test fails in every browser of wpt.fyi): the `(min-width: 310px)` query keeps matching the 800px viewport |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`duplicate-media-stylesheet-crash.html`](https://wpt.fyi/results/css/mediaqueries/duplicate-media-stylesheet-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`duplicate-media-stylesheet-crash.html`](https://wpt.fyi/results/css/mediaqueries/duplicate-media-stylesheet-crash.html) | Pass | 1 / 1 | CFS |  |  |

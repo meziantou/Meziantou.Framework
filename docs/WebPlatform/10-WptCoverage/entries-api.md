@@ -23,5 +23,5 @@ description: "The results of the web-platform-tests of entries-api, and why the 
 | [`filesystemdirectoryentry-getFile.html`](https://wpt.fyi/results/entries-api/filesystemdirectoryentry-getFile.html) | Pass | 12 / 12 | none |  |  |
 | [`filesystemdirectoryreader.html`](https://wpt.fyi/results/entries-api/filesystemdirectoryreader.html) | Pass | 4 / 4 | none |  |  |
 | [`filesystementry-getParent.html`](https://wpt.fyi/results/entries-api/filesystementry-getParent.html) | Pass | 2 / 2 | none |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/entries-api/idlharness.window.js) | Pass | 68 / 68 | F S |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/entries-api/idlharness.window.js) | Pass | 68 / 68 | FS |  |  |
 | [`webkitGetAsEntry.html`](https://wpt.fyi/results/entries-api/webkitGetAsEntry.html) | Pass | 4 / 4 | none |  |  |

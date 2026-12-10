@@ -28,7 +28,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`anonymous-iframe-popup.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/anonymous-iframe-popup.tentative.https.window.js) | Pass | 2 / 2 | none |  |  |
 | [`anonymous-window.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/anonymous-window.tentative.https.window.js) | Pass | 3 / 3 | C |  |  |
 | [`cache-storage.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/cache-storage.tentative.https.window.js) | Pass | 1 / 1 | C |  |  |
-| [`cookie-store.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/cookie-store.tentative.https.window.js) | Pass | 4 / 4 | C F S |  |  |
+| [`cookie-store.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/cookie-store.tentative.https.window.js) | Pass | 4 / 4 | CFS |  |  |
 | [`cookie.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/cookie.tentative.https.window.js) | Pass | 11 / 11 | C |  |  |
 | [`embedding.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/embedding.tentative.https.window.js) | Pass | 13 / 13 | C |  |  |
 | [`hasStorageAccess.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/hasStorageAccess.tentative.https.window.js) | Pass | 2 / 2 | C |  |  |

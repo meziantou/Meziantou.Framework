@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of css/css-painting, and why
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`outline-huge-offset-not-clipped.html`](https://wpt.fyi/results/css/css-painting/outline-huge-offset-not-clipped.html) | Pass | 1 / 1 | C F S |  |  |
+| [`outline-huge-offset-not-clipped.html`](https://wpt.fyi/results/css/css-painting/outline-huge-offset-not-clipped.html) | Pass | 1 / 1 | CFS |  |  |

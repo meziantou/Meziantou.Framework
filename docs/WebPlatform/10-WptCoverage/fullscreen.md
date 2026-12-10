@@ -26,93 +26,93 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`api/document-exit-fullscreen-active-document.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-active-document.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/document-exit-fullscreen-nested-in-direct-fullscreen-iframe.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-nested-in-direct-fullscreen-iframe.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/document-exit-fullscreen-nested-in-iframe.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-nested-in-iframe.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/document-exit-fullscreen-nested-shadow-dom.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-nested-shadow-dom.html) | Pass | 1 / 1 | C F |  |  |
+| [`api/document-exit-fullscreen-active-document.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-active-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/document-exit-fullscreen-nested-in-direct-fullscreen-iframe.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-nested-in-direct-fullscreen-iframe.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/document-exit-fullscreen-nested-in-iframe.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-nested-in-iframe.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/document-exit-fullscreen-nested-shadow-dom.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-nested-shadow-dom.html) | Pass | 1 / 1 | CF |  |  |
 | [`api/document-exit-fullscreen-nested.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-nested.html) | Pass | 1 / 1 | C |  |  |
-| [`api/document-exit-fullscreen-timing.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-timing.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/document-exit-fullscreen-twice.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-twice.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/document-exit-fullscreen.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/document-fullscreen-element.html`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/document-fullscreen-enabled-active-document.html`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-enabled-active-document.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/document-fullscreen-enabled-cross-origin.sub.html`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-enabled-cross-origin.sub.html) | Pass | 4 / 4 | C F S |  |  |
+| [`api/document-exit-fullscreen-timing.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-timing.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/document-exit-fullscreen-twice.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-twice.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/document-exit-fullscreen.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/document-fullscreen-element.html`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/document-fullscreen-enabled-active-document.html`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-enabled-active-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/document-fullscreen-enabled-cross-origin.sub.html`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-enabled-cross-origin.sub.html) | Pass | 4 / 4 | CFS |  |  |
 | [`api/document-fullscreen-enabled-removing-allowfullscreen.sub.html`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-enabled-removing-allowfullscreen.sub.html) | Fail | 0 / 1 | none | TEST BUG | the test expects `document.fullscreenEnabled` to be false in a same-origin iframe without `allowfullscreen`, but the default allowlist of the `fullscreen` feature is `'self'` (fails in every browser) |
 | [`api/document-fullscreen-enabled-setting-allowfullscreen-timing.sub.html`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-enabled-setting-allowfullscreen-timing.sub.html) | Fail | 0 / 1 | none | TEST BUG | the test expects `document.fullscreenEnabled` to be false in a same-origin iframe without `allowfullscreen`, but the default allowlist of the `fullscreen` feature is `'self'` (fails in every browser) |
 | [`api/document-fullscreen-enabled-setting-allowfullscreen.sub.html`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-enabled-setting-allowfullscreen.sub.html) | Fail | 0 / 1 | none | TEST BUG | the test expects `document.fullscreenEnabled` to be false in a same-origin iframe without `allowfullscreen`, but the default allowlist of the `fullscreen` feature is `'self'` (fails in every browser) |
-| [`api/document-fullscreen-enabled.html`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-enabled.html) | Pass | 1 / 1 | C F S |  |  |
+| [`api/document-fullscreen-enabled.html`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-enabled.html) | Pass | 1 / 1 | CFS |  |  |
 | [`api/document-fullscreen-keyboard-lock-change.window.js`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-keyboard-lock-change.window.js) | Pass | 1 / 1 | F |  |  |
 | [`api/document-fullscreen-keyboard-lock-escape.window.js`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-keyboard-lock-escape.window.js) | Pass | 4 / 4 | F |  |  |
-| [`api/document-fullscreen-keyboard-lock-multiple-elements.window.js`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-keyboard-lock-multiple-elements.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`api/document-fullscreen-keyboard-lock-multiple-elements.window.js`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-keyboard-lock-multiple-elements.window.js) | Pass | 1 / 1 | CF |  |  |
 | [`api/document-fullscreen-keyboard-lock-shadowdom.window.js`](https://wpt.fyi/results/fullscreen/api/document-fullscreen-keyboard-lock-shadowdom.window.js) | Pass | 1 / 1 | F |  |  |
-| [`api/document-onfullscreenchange.html`](https://wpt.fyi/results/fullscreen/api/document-onfullscreenchange.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/document-onfullscreenerror.html`](https://wpt.fyi/results/fullscreen/api/document-onfullscreenerror.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/element-ready-allowed.html`](https://wpt.fyi/results/fullscreen/api/element-ready-allowed.html) | Pass | 1 / 1 | C S |  |  |
-| [`api/element-ready-check-allowed-cross-origin.sub.html`](https://wpt.fyi/results/fullscreen/api/element-ready-check-allowed-cross-origin.sub.html) | Pass | 1 / 1 | C S |  |  |
+| [`api/document-onfullscreenchange.html`](https://wpt.fyi/results/fullscreen/api/document-onfullscreenchange.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/document-onfullscreenerror.html`](https://wpt.fyi/results/fullscreen/api/document-onfullscreenerror.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/element-ready-allowed.html`](https://wpt.fyi/results/fullscreen/api/element-ready-allowed.html) | Pass | 1 / 1 | CS |  |  |
+| [`api/element-ready-check-allowed-cross-origin.sub.html`](https://wpt.fyi/results/fullscreen/api/element-ready-check-allowed-cross-origin.sub.html) | Pass | 1 / 1 | CS |  |  |
 | [`api/element-ready-check-containing-iframe.html`](https://wpt.fyi/results/fullscreen/api/element-ready-check-containing-iframe.html) | Fail | 0 / 1 | C | TEST BUG | the test requests fullscreen in an iframe after a click in a sibling iframe: the activation notification of the HTML Standard only activates the windows of the ancestors and of the same-origin descendants of the clicked document, so `requestFullscreen()` fails without transient activation (it also fails in Firefox and Safari; Chrome shares the activation between the same-origin frames of a page) |
-| [`api/element-ready-check-fullscreen-element-sibling.html`](https://wpt.fyi/results/fullscreen/api/element-ready-check-fullscreen-element-sibling.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/element-ready-check-fullscreen-iframe-child.html`](https://wpt.fyi/results/fullscreen/api/element-ready-check-fullscreen-iframe-child.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/element-ready-check-iframe-child.html`](https://wpt.fyi/results/fullscreen/api/element-ready-check-iframe-child.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/element-ready-check-not-allowed-cross-origin.sub.html`](https://wpt.fyi/results/fullscreen/api/element-ready-check-not-allowed-cross-origin.sub.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/element-ready-check-not-in-document.html`](https://wpt.fyi/results/fullscreen/api/element-ready-check-not-in-document.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/element-request-fullscreen-active-document.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-active-document.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/element-request-fullscreen-after-error.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-after-error.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/element-request-fullscreen-and-exit-iframe.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-and-exit-iframe.html) | Pass | 2 / 2 | C F |  |  |
-| [`api/element-request-fullscreen-and-move-to-iframe.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-and-move-to-iframe.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/element-request-fullscreen-and-move.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-and-move.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/element-request-fullscreen-and-remove-iframe.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-and-remove-iframe.html) | Pass | 1 / 1 | F S |  |  |
-| [`api/element-request-fullscreen-and-remove.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-and-remove.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/element-request-fullscreen-consume-user-activation.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-consume-user-activation.html) | Pass | 1 / 1 | C F S |  |  |
+| [`api/element-ready-check-fullscreen-element-sibling.html`](https://wpt.fyi/results/fullscreen/api/element-ready-check-fullscreen-element-sibling.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/element-ready-check-fullscreen-iframe-child.html`](https://wpt.fyi/results/fullscreen/api/element-ready-check-fullscreen-iframe-child.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/element-ready-check-iframe-child.html`](https://wpt.fyi/results/fullscreen/api/element-ready-check-iframe-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/element-ready-check-not-allowed-cross-origin.sub.html`](https://wpt.fyi/results/fullscreen/api/element-ready-check-not-allowed-cross-origin.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/element-ready-check-not-in-document.html`](https://wpt.fyi/results/fullscreen/api/element-ready-check-not-in-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/element-request-fullscreen-active-document.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-active-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/element-request-fullscreen-after-error.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-after-error.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/element-request-fullscreen-and-exit-iframe.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-and-exit-iframe.html) | Pass | 2 / 2 | CF |  |  |
+| [`api/element-request-fullscreen-and-move-to-iframe.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-and-move-to-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/element-request-fullscreen-and-move.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-and-move.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/element-request-fullscreen-and-remove-iframe.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-and-remove-iframe.html) | Pass | 1 / 1 | FS |  |  |
+| [`api/element-request-fullscreen-and-remove.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-and-remove.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/element-request-fullscreen-consume-user-activation.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-consume-user-activation.html) | Pass | 1 / 1 | CFS |  |  |
 | [`api/element-request-fullscreen-cross-origin.sub.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-cross-origin.sub.html) | Pass | 1 / 1 | F |  |  |
-| [`api/element-request-fullscreen-dialog.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-dialog.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/element-request-fullscreen-namespaces.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-namespaces.html) | Pass | 6 / 6 | F S |  |  |
-| [`api/element-request-fullscreen-non-top.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-non-top.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/element-request-fullscreen-not-allowed.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-not-allowed.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/element-request-fullscreen-options.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-options.html) | Pass | 2 / 2 | C S |  |  |
-| [`api/element-request-fullscreen-same-element.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-same-element.html) | Pass | 1 / 1 | C F |  |  |
+| [`api/element-request-fullscreen-dialog.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-dialog.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/element-request-fullscreen-namespaces.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-namespaces.html) | Pass | 6 / 6 | FS |  |  |
+| [`api/element-request-fullscreen-non-top.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-non-top.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/element-request-fullscreen-not-allowed.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-not-allowed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/element-request-fullscreen-options.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-options.html) | Pass | 2 / 2 | CS |  |  |
+| [`api/element-request-fullscreen-same-element.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-same-element.html) | Pass | 1 / 1 | CF |  |  |
 | [`api/element-request-fullscreen-screen-size.https.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-screen-size.https.html) | Pass | 2 / 2 | C |  |  |
-| [`api/element-request-fullscreen-svg-rect.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-svg-rect.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/element-request-fullscreen-svg-svg.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-svg-svg.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/element-request-fullscreen-svg-text.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-svg-text.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/element-request-fullscreen-timing.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-timing.html) | Pass | 2 / 2 | F S |  |  |
-| [`api/element-request-fullscreen-top.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-top.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/element-request-fullscreen-twice.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-twice.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/element-request-fullscreen-two-elements.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-two-elements.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/element-request-fullscreen.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/fullscreen-change-event-shape.html`](https://wpt.fyi/results/fullscreen/api/fullscreen-change-event-shape.html) | Pass | 3 / 3 | C F |  |  |
-| [`api/fullscreen-display-contents.html`](https://wpt.fyi/results/fullscreen/api/fullscreen-display-contents.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/fullscreen-exit-errors-and-async.html`](https://wpt.fyi/results/fullscreen/api/fullscreen-exit-errors-and-async.html) | Pass | 2 / 2 | C F S |  |  |
-| [`api/fullscreen-hides-popovers.html`](https://wpt.fyi/results/fullscreen/api/fullscreen-hides-popovers.html) | Pass | 2 / 2 | C F S |  |  |
-| [`api/fullscreen-idl-getters.html`](https://wpt.fyi/results/fullscreen/api/fullscreen-idl-getters.html) | Pass | 3 / 3 | C F |  |  |
-| [`api/fullscreen-reordering.html`](https://wpt.fyi/results/fullscreen/api/fullscreen-reordering.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/fullscreen-request-preconditions.html`](https://wpt.fyi/results/fullscreen/api/fullscreen-request-preconditions.html) | Pass | 3 / 3 | C F S |  |  |
+| [`api/element-request-fullscreen-svg-rect.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-svg-rect.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/element-request-fullscreen-svg-svg.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-svg-svg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/element-request-fullscreen-svg-text.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-svg-text.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/element-request-fullscreen-timing.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-timing.html) | Pass | 2 / 2 | FS |  |  |
+| [`api/element-request-fullscreen-top.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-top.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/element-request-fullscreen-twice.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-twice.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/element-request-fullscreen-two-elements.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-two-elements.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/element-request-fullscreen.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/fullscreen-change-event-shape.html`](https://wpt.fyi/results/fullscreen/api/fullscreen-change-event-shape.html) | Pass | 3 / 3 | CF |  |  |
+| [`api/fullscreen-display-contents.html`](https://wpt.fyi/results/fullscreen/api/fullscreen-display-contents.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/fullscreen-exit-errors-and-async.html`](https://wpt.fyi/results/fullscreen/api/fullscreen-exit-errors-and-async.html) | Pass | 2 / 2 | CFS |  |  |
+| [`api/fullscreen-hides-popovers.html`](https://wpt.fyi/results/fullscreen/api/fullscreen-hides-popovers.html) | Pass | 2 / 2 | CFS |  |  |
+| [`api/fullscreen-idl-getters.html`](https://wpt.fyi/results/fullscreen/api/fullscreen-idl-getters.html) | Pass | 3 / 3 | CF |  |  |
+| [`api/fullscreen-reordering.html`](https://wpt.fyi/results/fullscreen/api/fullscreen-reordering.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/fullscreen-request-preconditions.html`](https://wpt.fyi/results/fullscreen/api/fullscreen-request-preconditions.html) | Pass | 3 / 3 | CFS |  |  |
 | [`api/historical.html`](https://wpt.fyi/results/fullscreen/api/historical.html) | Pass | 85 / 85 | none |  |  |
 | [`api/keyboard-lock-cross-origin-iframe.sub.html`](https://wpt.fyi/results/fullscreen/api/keyboard-lock-cross-origin-iframe.sub.html) | Pass | 2 / 2 | F |  |  |
 | [`api/navigate-iframe.sub.html`](https://wpt.fyi/results/fullscreen/api/navigate-iframe.sub.html) | Fail | 4 / 5 | F | TEST BUG | 1 subtest (`cross_to_same`) expects the default allowlist `'self'` to compare the declared origin of the iframe (its `src`), as Firefox does; the "define an inherited policy for feature in container" algorithm compares the origin of the new document, which is same origin with its parent (it also fails in Chrome and Safari) |
-| [`api/promises-reject.html`](https://wpt.fyi/results/fullscreen/api/promises-reject.html) | Pass | 1 / 1 | C F S |  |  |
-| [`api/promises-resolve.html`](https://wpt.fyi/results/fullscreen/api/promises-resolve.html) | Pass | 1 / 1 | C F |  |  |
-| [`api/shadowroot-fullscreen-element.html`](https://wpt.fyi/results/fullscreen/api/shadowroot-fullscreen-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/fullscreen/idlharness.window.js) | Pass | 42 / 42 | C F S |  |  |
-| [`model/fullscreen-exit-edges.html`](https://wpt.fyi/results/fullscreen/model/fullscreen-exit-edges.html) | Pass | 1 / 1 | C F S |  |  |
-| [`model/move-fullscreen-element.html`](https://wpt.fyi/results/fullscreen/model/move-fullscreen-element.html) | Pass | 1 / 1 | C F S |  |  |
-| [`model/move-to-fullscreen-iframe.html`](https://wpt.fyi/results/fullscreen/model/move-to-fullscreen-iframe.html) | Pass | 1 / 1 | C S |  |  |
-| [`model/move-to-iframe.html`](https://wpt.fyi/results/fullscreen/model/move-to-iframe.html) | Pass | 1 / 1 | C F |  |  |
-| [`model/move-to-inactive-document.html`](https://wpt.fyi/results/fullscreen/model/move-to-inactive-document.html) | Pass | 1 / 1 | C F |  |  |
-| [`model/remove-child.html`](https://wpt.fyi/results/fullscreen/model/remove-child.html) | Pass | 1 / 1 | C F S |  |  |
+| [`api/promises-reject.html`](https://wpt.fyi/results/fullscreen/api/promises-reject.html) | Pass | 1 / 1 | CFS |  |  |
+| [`api/promises-resolve.html`](https://wpt.fyi/results/fullscreen/api/promises-resolve.html) | Pass | 1 / 1 | CF |  |  |
+| [`api/shadowroot-fullscreen-element.html`](https://wpt.fyi/results/fullscreen/api/shadowroot-fullscreen-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/fullscreen/idlharness.window.js) | Pass | 42 / 42 | CFS |  |  |
+| [`model/fullscreen-exit-edges.html`](https://wpt.fyi/results/fullscreen/model/fullscreen-exit-edges.html) | Pass | 1 / 1 | CFS |  |  |
+| [`model/move-fullscreen-element.html`](https://wpt.fyi/results/fullscreen/model/move-fullscreen-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`model/move-to-fullscreen-iframe.html`](https://wpt.fyi/results/fullscreen/model/move-to-fullscreen-iframe.html) | Pass | 1 / 1 | CS |  |  |
+| [`model/move-to-iframe.html`](https://wpt.fyi/results/fullscreen/model/move-to-iframe.html) | Pass | 1 / 1 | CF |  |  |
+| [`model/move-to-inactive-document.html`](https://wpt.fyi/results/fullscreen/model/move-to-inactive-document.html) | Pass | 1 / 1 | CF |  |  |
+| [`model/remove-child.html`](https://wpt.fyi/results/fullscreen/model/remove-child.html) | Pass | 1 / 1 | CFS |  |  |
 | [`model/remove-first-sibling.html`](https://wpt.fyi/results/fullscreen/model/remove-first-sibling.html) | Pass | 1 / 1 | C |  |  |
-| [`model/remove-first.html`](https://wpt.fyi/results/fullscreen/model/remove-first.html) | Pass | 1 / 1 | C F |  |  |
+| [`model/remove-first.html`](https://wpt.fyi/results/fullscreen/model/remove-first.html) | Pass | 1 / 1 | CF |  |  |
 | [`model/remove-last-sibling.html`](https://wpt.fyi/results/fullscreen/model/remove-last-sibling.html) | Pass | 1 / 1 | C |  |  |
 | [`model/remove-last.html`](https://wpt.fyi/results/fullscreen/model/remove-last.html) | Pass | 1 / 1 | C |  |  |
-| [`model/remove-parent.html`](https://wpt.fyi/results/fullscreen/model/remove-parent.html) | Pass | 1 / 1 | C F S |  |  |
-| [`model/remove-single.html`](https://wpt.fyi/results/fullscreen/model/remove-single.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rendering/fullscreen-css-invalidation.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-css-invalidation.html) | Pass | 1 / 1 | C F |  |  |
-| [`rendering/fullscreen-css-transition.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-css-transition.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rendering/fullscreen-pseudo-class-support.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-pseudo-class-support.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rendering/fullscreen-pseudo-class.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-pseudo-class.html) | Pass | 1 / 1 | C F |  |  |
-| [`rendering/fullscreen-root-block-scroll.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-root-block-scroll.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rendering/fullscreen-root-block-size.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-root-block-size.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rendering/fullscreen-ua-stylesheet.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-ua-stylesheet.html) | Pass | 3 / 3 | C F S |  |  |
-| [`rendering/ua-style-iframe.html`](https://wpt.fyi/results/fullscreen/rendering/ua-style-iframe.html) | Pass | 1 / 1 | C F |  |  |
+| [`model/remove-parent.html`](https://wpt.fyi/results/fullscreen/model/remove-parent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`model/remove-single.html`](https://wpt.fyi/results/fullscreen/model/remove-single.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rendering/fullscreen-css-invalidation.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-css-invalidation.html) | Pass | 1 / 1 | CF |  |  |
+| [`rendering/fullscreen-css-transition.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-css-transition.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rendering/fullscreen-pseudo-class-support.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-pseudo-class-support.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rendering/fullscreen-pseudo-class.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-pseudo-class.html) | Pass | 1 / 1 | CF |  |  |
+| [`rendering/fullscreen-root-block-scroll.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-root-block-scroll.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rendering/fullscreen-root-block-size.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-root-block-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rendering/fullscreen-ua-stylesheet.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-ua-stylesheet.html) | Pass | 3 / 3 | CFS |  |  |
+| [`rendering/ua-style-iframe.html`](https://wpt.fyi/results/fullscreen/rendering/ua-style-iframe.html) | Pass | 1 / 1 | CF |  |  |
 
 ## Tentative tests
 
@@ -127,20 +127,20 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`rendering/backdrop-iframe.html`](https://wpt.fyi/results/fullscreen/rendering/backdrop-iframe.html) | Pass | 1 / 1 | C F |  |  |
-| [`rendering/backdrop-inherit.html`](https://wpt.fyi/results/fullscreen/rendering/backdrop-inherit.html) | Pass | 1 / 1 | C F |  |  |
-| [`rendering/backdrop-object.html`](https://wpt.fyi/results/fullscreen/rendering/backdrop-object.html) | Pass | 1 / 1 | C F |  |  |
-| [`rendering/exit-fullscreen-scroll-to-unscrollable-area-overflow-hidden.html`](https://wpt.fyi/results/fullscreen/rendering/exit-fullscreen-scroll-to-unscrollable-area-overflow-hidden.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rendering/exit-fullscreen-scroll-to-unscrollable-area-overflow-x-hidden.html`](https://wpt.fyi/results/fullscreen/rendering/exit-fullscreen-scroll-to-unscrollable-area-overflow-x-hidden.html) | Pass | 1 / 1 | C F S |  |  |
-| [`rendering/fullscreen-root-fills-page.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-root-fills-page.html) | Pass | 1 / 1 | C F |  |  |
+| [`rendering/backdrop-iframe.html`](https://wpt.fyi/results/fullscreen/rendering/backdrop-iframe.html) | Pass | 1 / 1 | CF |  |  |
+| [`rendering/backdrop-inherit.html`](https://wpt.fyi/results/fullscreen/rendering/backdrop-inherit.html) | Pass | 1 / 1 | CF |  |  |
+| [`rendering/backdrop-object.html`](https://wpt.fyi/results/fullscreen/rendering/backdrop-object.html) | Pass | 1 / 1 | CF |  |  |
+| [`rendering/exit-fullscreen-scroll-to-unscrollable-area-overflow-hidden.html`](https://wpt.fyi/results/fullscreen/rendering/exit-fullscreen-scroll-to-unscrollable-area-overflow-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rendering/exit-fullscreen-scroll-to-unscrollable-area-overflow-x-hidden.html`](https://wpt.fyi/results/fullscreen/rendering/exit-fullscreen-scroll-to-unscrollable-area-overflow-x-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`rendering/fullscreen-root-fills-page.html`](https://wpt.fyi/results/fullscreen/rendering/fullscreen-root-fills-page.html) | Pass | 1 / 1 | CF |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/backdrop-list-item.html`](https://wpt.fyi/results/fullscreen/crashtests/backdrop-list-item.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/chrome-1312699.html`](https://wpt.fyi/results/fullscreen/crashtests/chrome-1312699.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/content-visibility-2-crash.html`](https://wpt.fyi/results/fullscreen/crashtests/content-visibility-2-crash.html) | Pass | 1 / 1 | C F |  |  |
-| [`crashtests/content-visibility-crash.html`](https://wpt.fyi/results/fullscreen/crashtests/content-visibility-crash.html) | Pass | 1 / 1 | C F S |  |  |
-| [`crashtests/frameset-crash.html`](https://wpt.fyi/results/fullscreen/crashtests/frameset-crash.html) | Pass | 1 / 1 | C F |  |  |
-| [`crashtests/slotted-element-host-removal.html`](https://wpt.fyi/results/fullscreen/crashtests/slotted-element-host-removal.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/backdrop-list-item.html`](https://wpt.fyi/results/fullscreen/crashtests/backdrop-list-item.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/chrome-1312699.html`](https://wpt.fyi/results/fullscreen/crashtests/chrome-1312699.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/content-visibility-2-crash.html`](https://wpt.fyi/results/fullscreen/crashtests/content-visibility-2-crash.html) | Pass | 1 / 1 | CF |  |  |
+| [`crashtests/content-visibility-crash.html`](https://wpt.fyi/results/fullscreen/crashtests/content-visibility-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/frameset-crash.html`](https://wpt.fyi/results/fullscreen/crashtests/frameset-crash.html) | Pass | 1 / 1 | CF |  |  |
+| [`crashtests/slotted-element-host-removal.html`](https://wpt.fyi/results/fullscreen/crashtests/slotted-element-host-removal.html) | Pass | 1 / 1 | CFS |  |  |

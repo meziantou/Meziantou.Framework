@@ -19,8 +19,9 @@ description: "The results of the web-platform-tests of navigation-api, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 7 (2 passed by two browsers or more)
+- **TEST BUG**: 6 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 10 (0 passed by two browsers or more)
+- **TEST RUNNER**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
 
@@ -529,6 +530,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`navigate-event/navigate-form-onformdata-navigate-crash.html`](https://wpt.fyi/results/navigation-api/navigate-event/navigate-form-onformdata-navigate-crash.html) | Timeout | 0 / 1 | CFS | TEST BUG | the page submits its form to its own URL from its load event handler, so it reloads itself in an endless loop: the navigation of `navigation.navigate('.')` started by the `formdata` event is aborted by the navigation of the form, which is planned after the event (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#plan-to-navigate), as the specification requires, and the POST response is the test page again. Each document is replaced about 7 ms (virtual clock) after its load event, before the two animation frames that the runner waits for, as wptrunner's test-wait.js, so the page is never ready for the screenshot |
+| [`navigate-event/navigate-form-onformdata-navigate-crash.html`](https://wpt.fyi/results/navigation-api/navigate-event/navigate-form-onformdata-navigate-crash.html) | Timeout | 0 / 1 | CFS | TEST RUNNER | the page submits its form to its own URL from its load event handler, so it reloads itself in an endless loop: the navigation of `navigation.navigate('.')` started by the `formdata` event is aborted by the navigation of the form, which is planned after the event (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#plan-to-navigate), as the specification requires, and the POST response is the test page again. Each document is replaced about 7 ms (virtual clock) after its load event, before the two animation frames that the runner waits for, as wptrunner's test-wait.js, so the page is never ready for the screenshot: the runner waits again for each new document of a page that navigates itself |
 | [`navigate-event/potentially-reset-focus-no-document-element-crash.html`](https://wpt.fyi/results/navigation-api/navigate-event/potentially-reset-focus-no-document-element-crash.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigate-event/signal-abort-replaceState-crash.html`](https://wpt.fyi/results/navigation-api/navigate-event/signal-abort-replaceState-crash.html) | Pass | 1 / 1 | CFS |  |  |

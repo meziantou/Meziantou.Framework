@@ -83,12 +83,26 @@ public sealed class PdfTextExtractionTests
         {
             var page = PdfDocument.Open(data).Pages[index];
             Assert.Equal(page.ExtractText(), shared.Pages[index].ExtractText());
-            Assert.Equal(page.ExtractTextLayout().Text, shared.Pages[index].ExtractTextLayout().Text);
+
+            var expected = page.ExtractTextLayout();
+            var actual = shared.Pages[index].ExtractTextLayout();
+            Assert.Equal(expected.Text, actual.Text);
+            Assert.Equal(expected.Lines.Count, actual.Lines.Count);
+            for (var line = 0; line < expected.Lines.Count; line++)
+            {
+                Assert.Equal(expected.Lines[line].Text, actual.Lines[line].Text);
+                Assert.Equal(expected.Lines[line].Bounds, actual.Lines[line].Bounds);
+                Assert.Equal(
+                    expected.Lines[line].Glyphs.Select(glyph => (glyph.Text, glyph.Origin, glyph.End, glyph.Bounds)),
+                    actual.Lines[line].Glyphs.Select(glyph => (glyph.Text, glyph.Origin, glyph.End, glyph.Bounds)));
+            }
         }
 
         Assert.StartsWith("Line 0 of a page of 60 lines", shared.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.Equal(60, shared.Pages[0].ExtractTextLayout().Lines.Count);
         Assert.Equal("Line 0 of a page of 1 lines with some words", shared.Pages[1].ExtractText());
         Assert.Equal("", shared.Pages[2].ExtractText());
+        Assert.Empty(shared.Pages[2].ExtractTextLayout().Lines);
     }
 
     [Fact]

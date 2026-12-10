@@ -75,6 +75,10 @@ internal sealed partial class LayoutApplier
     private GlyphDigest _glyphs;
     private bool _tracksGlyphs;
 
+    // The pass writes the glyphs it changes the number of to the output of the buffer (GlyphBuffer.BeginOutput): the
+    // glyphs before the one the pass is at are no longer in GlyphBuffer.Info.
+    private bool _isOutputting;
+
     public LayoutApplier(GlyphBuffer buffer, FontFace face)
     {
         _buffer = buffer;
@@ -213,6 +217,31 @@ internal sealed partial class LayoutApplier
             return;
         }
 
+        // A substitution without context reads no glyph before the one it is at: the glyphs it changes the number of are
+        // written to an output, so that a pass does not move the rest of the glyphs at each ligature or sequence.
+        if (!_isPositioning && _digests is not null && _digests.IsSimpleSubstitution(index) && _buffer.CanOutput)
+        {
+            _buffer.BeginOutput();
+            _isOutputting = true;
+            try
+            {
+                ApplyForward(lookup, mask, digest, subtableDigests, isPerSyllable);
+            }
+            finally
+            {
+                _isOutputting = false;
+                _buffer.EndOutput();
+            }
+
+            return;
+        }
+
+        ApplyForward(lookup, mask, digest, subtableDigests, isPerSyllable);
+    }
+
+    /// <summary>Applies a lookup from the start of the glyphs to their end.</summary>
+    private void ApplyForward(in LayoutLookup lookup, uint mask, GlyphDigest digest, SubtableDigests? subtableDigests, bool isPerSyllable)
+    {
         // The glyphs are read again after each subtable that applies: it may have replaced, inserted or removed some.
         var glyphs = _buffer.Info;
         var current = 0;

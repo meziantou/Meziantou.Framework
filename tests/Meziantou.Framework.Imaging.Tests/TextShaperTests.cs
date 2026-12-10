@@ -1555,6 +1555,305 @@ public sealed class TextShaperTests
             => string.Create(CultureInfo.InvariantCulture, $"{glyph.Info.Glyph}={glyph.Cluster}@{glyph.Position.XOffset},{glyph.Position.YOffset}+{glyph.Position.XAdvance},{glyph.Position.YAdvance}");
     }
 
+    [Theory]
+    [InlineData("noto-sans/NotoSans-Regular.subset.ttf", UnicodeScript.Latin, false, "fffiflffiffl AVTo.,ae 1234\u2044\u0301\u0308\u0327\u200B\u200C\u200D", true)]
+    [InlineData("noto-naskh-arabic/NotoNaskhArabic-Regular.subset.ttf", UnicodeScript.Arabic, true, "\u0627\u0628\u062A\u062D\u0644\u0644\u0645\u0646\u0647\u0648\u064A\u0640\u064E\u0650\u0651 \u200C\u200D", true)]
+    [InlineData("noto-nastaliq-urdu/NotoNastaliqUrdu-Regular.subset.ttf", UnicodeScript.Arabic, true, "\u0627\u0628\u062A\u062D\u0644\u0645\u0646\u0647\u0648\u06CC\u06D2\u0640\u064E\u0650\u0651 \u200C", true)]
+    [InlineData("noto-sans-devanagari/NotoSansDevanagari-Regular.ttf", UnicodeScript.Devanagari, false, "\u0915\u0917\u0930\u0937\u0924\u092A\u094D\u094D\u093F\u0940\u0947\u094B\u0902\u093C \u200C\u200D", true)]
+    [InlineData("noto-sans-khmer/NotoSansKhmer-Regular.ttf", UnicodeScript.Khmer, false, "\u1780\u1781\u1784\u1793\u179A\u179F\u17A2\u17D2\u17D2\u17B6\u17C1\u17C4\u17BB\u17C6\u17CB \u200C\u200D", true)]
+    [InlineData("noto-sans-myanmar/NotoSansMyanmar-Regular.ttf", UnicodeScript.Myanmar, false, "\u1000\u1001\u1004\u1010\u101B\u101E\u1039\u103A\u102B\u102D\u102F\u1031\u1036\u103B\u103C\u103E \u200C\u200D", true)]
+    [InlineData("noto-sans-hebrew/NotoSansHebrew-Regular.ttf", UnicodeScript.Hebrew, true, "\u05D0\u05D1\u05D2\u05D3\u05DC\u05E9\u05EA\u05B0\u05B4\u05B8\u05BC\u05BD\u05C1\u05C2\u034F \u200C", false)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void APassThatWritesItsGlyphsToAnOutputGivesTheGlyphsOfAPassInPlace(string file, UnicodeScript script, bool isRightToLeft, string alphabet, bool changesLength)
+    {
+        // The substitutions without context write the glyphs of their pass to a second array; the glyphs, their
+        // clusters, their ligature components and every other field are those the substitutions give in place.
+        var face = Font.Load(FixtureRoot.GetDirectory() / "fonts" / file).Face;
+        var random = new Random(file.Length);
+        var inPlace = new GlyphBuffer(FontResourceLimits.Default) { DisablesOutput = true };
+        var output = new GlyphBuffer(FontResourceLimits.Default);
+        var hasChangedLength = false;
+        for (var iteration = 0; iteration < 12; iteration++)
+        {
+            var text = new string(Enumerable.Range(0, random.Next(500, 3000)).Select(_ => alphabet[random.Next(alphabet.Length)]).ToArray());
+            Shape(inPlace, text);
+            Shape(output, text);
+            hasChangedLength |= output.Length != text.Length;
+            Assert.Equal(inPlace.Length, output.Length);
+            for (var i = 0; i < output.Length; i++)
+            {
+                Assert.Equal(Format(inPlace.Info[i], inPlace.Positions[i]), Format(output.Info[i], output.Positions[i]));
+            }
+        }
+
+        Assert.Equal(changesLength, hasChangedLength);
+
+        void Shape(GlyphBuffer buffer, string text)
+        {
+            buffer.Clear();
+            TextShaper.AddText(buffer, text, 0);
+            TextShaper.Shape(buffer, face, script, languages: [], isRightToLeft, features: []);
+        }
+
+        static string Format(in GlyphInfo info, in GlyphPosition position) => string.Create(
+            CultureInfo.InvariantCulture,
+            $"{info.Glyph} {info.Cluster} {info.CodePoint} {info.Mask} {info.Props} {info.MarkAttachmentClass} {info.Category} {info.CombiningClass} {info.Flags} {info.LigatureId} {info.LigatureComponent} {info.ShaperData} {info.Syllable} {info.SyllablePosition} {info.SyllableCategory} @{position.XOffset},{position.YOffset}+{position.XAdvance},{position.YAdvance}>{position.AttachmentChain}");
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void APassThatRemovesAndInsertsGlyphsInAnOutputGivesTheGlyphsOfAPassInPlace()
+    {
+        // A is removed (an empty sequence), C becomes C B, and B C becomes D over the marks: the clusters of the glyphs
+        // removed join their neighbors, through the glyphs the pass already wrote.
+        var builder = FontSamples.Boxes();
+        builder.RawTables["GSUB"] = CreateSequencesAndLigature();
+        var face = FontTestSupport.Load(builder).Face;
+        var random = new Random(42);
+        var inPlace = new GlyphBuffer(FontResourceLimits.Default) { DisablesOutput = true };
+        var output = new GlyphBuffer(FontResourceLimits.Default);
+        const string Alphabet = "AAABBCCDa \u0301";
+        Shape(output, "AB\u0301C", isRightToLeft: false);
+        Assert.Equal([FontSamples.TriangleD, FontSamples.AcuteMark, FontSamples.BoxB], output.Info.ToArray().Select(info => info.Glyph));
+        for (var iteration = 0; iteration < 200; iteration++)
+        {
+            var text = new string(Enumerable.Range(0, random.Next(1, iteration < 100 ? 8 : 400)).Select(_ => Alphabet[random.Next(Alphabet.Length)]).ToArray());
+            Shape(inPlace, text, isRightToLeft: iteration % 2 != 0);
+            Shape(output, text, isRightToLeft: iteration % 2 != 0);
+            Assert.Equal(Format(inPlace), Format(output));
+        }
+
+        void Shape(GlyphBuffer buffer, string text, bool isRightToLeft)
+        {
+            buffer.Clear();
+            TextShaper.AddText(buffer, text, 0);
+            TextShaper.Shape(buffer, face, UnicodeScript.Latin, languages: [], isRightToLeft, features: []);
+        }
+
+        static string Format(GlyphBuffer buffer) => string.Join(' ', buffer.Info.ToArray().Select(info => string.Create(
+            CultureInfo.InvariantCulture,
+            $"{info.Glyph}={info.Cluster}:{info.Props},{info.Flags},{info.LigatureId},{info.LigatureComponent},{info.Mask}")));
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheOutputOfAPassChangesTheGlyphsAsTheyAreChangedInPlace()
+    {
+        // The changes a pass makes, at a cursor that moves forward, on clusters in any order (a model of a script
+        // reorders glyphs) and with limits that a sequence can exceed: the glyphs, their clusters and the errors are
+        // those of the same changes made in place.
+        var random = new Random(7);
+        for (var iteration = 0; iteration < 3000; iteration++)
+        {
+            var limits = new FontResourceLimits { MaxTextGlyphs = random.Next(4, 48) };
+            var inPlace = new GlyphBuffer(limits);
+            var output = new GlyphBuffer(limits);
+            var length = random.Next(1, (int)Math.Min(limits.MaxTextGlyphs, 24) + 1);
+            for (var i = 0; i < length; i++)
+            {
+                var cluster = random.Next(0, 6);
+                inPlace.Add(i, cluster);
+                output.Add(i, cluster);
+            }
+
+            output.BeginOutput();
+            var current = 0;
+            var cursor = 0;
+            string? inPlaceError = null;
+            string? outputError = null;
+            while (cursor < length && inPlaceError is null && outputError is null)
+            {
+                switch (random.Next(5))
+                {
+                    case 0:
+                        current++;
+                        cursor++;
+                        break;
+
+                    case 1:
+                        inPlace.Delete(current);
+                        output.OutputDelete(cursor);
+                        cursor++;
+                        break;
+
+                    case 2:
+                        {
+                            var count = random.Next(2, 5);
+                            Span<GlyphInfo> copies = default;
+                            try
+                            {
+                                inPlace.Resize(current, 1, count);
+                            }
+                            catch (FontResourceLimitException exception)
+                            {
+                                inPlaceError = Describe(exception);
+                            }
+
+                            try
+                            {
+                                copies = output.OutputSequence(cursor, count);
+                            }
+                            catch (FontResourceLimitException exception)
+                            {
+                                outputError = Describe(exception);
+                            }
+
+                            if (inPlaceError is not null || outputError is not null)
+                                break;
+
+                            for (var i = 0; i < count; i++)
+                            {
+                                inPlace.Info[current + i].Glyph = 100 + i;
+                                copies[i].Glyph = 100 + i;
+                            }
+
+                            current += count;
+                            cursor++;
+                            break;
+                        }
+
+                    case 3:
+                        {
+                            // A ligature of the glyph at the cursor and some of the glyphs after it, with others between them.
+                            var positions = new List<int> { cursor };
+                            for (var i = cursor + 1; i < length && positions.Count < 4; i++)
+                            {
+                                if (random.Next(3) != 0)
+                                {
+                                    positions.Add(i);
+                                }
+                            }
+
+                            var last = positions[^1];
+                            var inPlacePositions = positions.Select(position => current + position - cursor).ToArray();
+                            inPlace.MergeClusters(current, inPlacePositions[^1] + 1);
+                            output.MergeOutputClusters(cursor, last + 1);
+                            inPlace.Info[current].Glyph = 200;
+                            output.Info[cursor].Glyph = 200;
+                            if (positions.Count == 1)
+                            {
+                                current++;
+                                cursor++;
+                                break;
+                            }
+
+                            inPlace.Remove(inPlacePositions.AsSpan(1));
+                            output.OutputLigature(positions.ToArray());
+                            current = inPlacePositions[^1] - (positions.Count - 1) + 1;
+                            cursor = last + 1;
+                            break;
+                        }
+
+                    default:
+                        {
+                            var end = random.Next(cursor + 1, length + 1);
+                            inPlace.MergeClusters(current, current + end - cursor);
+                            output.MergeOutputClusters(cursor, end);
+                            current++;
+                            cursor++;
+                            break;
+                        }
+                }
+            }
+
+            output.EndOutput();
+            Assert.Equal(inPlaceError, outputError);
+            Assert.Equal(Format(inPlace), Format(output));
+        }
+
+        static string Describe(FontResourceLimitException exception) => string.Create(CultureInfo.InvariantCulture, $"{exception.Limit} {exception.Requested}");
+
+        static string Format(GlyphBuffer buffer) => string.Join(' ', buffer.Info.ToArray().Select(info => string.Create(CultureInfo.InvariantCulture, $"{info.Glyph}={info.Cluster}")));
+    }
+
+    /// <summary>
+    /// Creates a GSUB table whose <c>ccmp</c> feature has two lookups: a multiple substitution that removes the box A,
+    /// replaces the box B by itself and C by C B, then a ligature that ignores the marks and replaces B C by the
+    /// triangle D.
+    /// </summary>
+    private static byte[] CreateSequencesAndLigature()
+    {
+        var table = new List<byte>();
+        void UInt16(int value)
+        {
+            table.Add((byte)(value >> 8));
+            table.Add((byte)value);
+        }
+
+        // The header, the script list (the default script, whose default language system has the feature 0) at 10,
+        // the feature list at 30, the lookup list at 46.
+        UInt16(1);
+        UInt16(0);
+        UInt16(10);
+        UInt16(30);
+        UInt16(46);
+        UInt16(1);
+        table.AddRange("DFLT"u8.ToArray());
+        UInt16(8);
+        UInt16(4);
+        UInt16(0);
+        UInt16(0);
+        UInt16(0xFFFF);
+        UInt16(1);
+        UInt16(0);
+
+        // The feature list: ccmp, with the lookups 0 and 1.
+        UInt16(1);
+        table.AddRange("ccmp"u8.ToArray());
+        UInt16(8);
+        UInt16(0);
+        UInt16(2);
+        UInt16(0);
+        UInt16(1);
+
+        // The lookup list: the lookup 0 is 6 bytes after it, the lookup 1 48 bytes after it.
+        UInt16(2);
+        UInt16(6);
+        UInt16(48);
+
+        // The multiple substitution: its sequences at 12, 14 and 18, its coverage table at 24.
+        UInt16(2);
+        UInt16(0);
+        UInt16(1);
+        UInt16(8);
+        UInt16(1);
+        UInt16(24);
+        UInt16(3);
+        UInt16(12);
+        UInt16(14);
+        UInt16(18);
+        UInt16(0);
+        UInt16(1);
+        UInt16(FontSamples.BoxB);
+        UInt16(2);
+        UInt16(FontSamples.BoxC);
+        UInt16(FontSamples.BoxB);
+        UInt16(1);
+        UInt16(3);
+        UInt16(FontSamples.BoxA);
+        UInt16(FontSamples.BoxB);
+        UInt16(FontSamples.BoxC);
+
+        // The ligature substitution, which ignores the marks: its ligature set at 8, its coverage table at 18.
+        UInt16(4);
+        UInt16(LayoutLookup.IgnoreMarks);
+        UInt16(1);
+        UInt16(8);
+        UInt16(1);
+        UInt16(18);
+        UInt16(1);
+        UInt16(8);
+        UInt16(1);
+        UInt16(4);
+        UInt16(FontSamples.TriangleD);
+        UInt16(2);
+        UInt16(FontSamples.BoxC);
+        UInt16(1);
+        UInt16(1);
+        UInt16(FontSamples.BoxB);
+        return [.. table];
+    }
+
     [Fact]
     public void ALookupAppliesAtTheGlyphsALookupBeforeItInItsStageMade()
     {

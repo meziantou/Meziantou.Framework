@@ -33,6 +33,8 @@ public class TextBenchmarks : IDisposable
 
     private static readonly string LongLatinText = string.Join(' ', Enumerable.Repeat(LatinText, 30));
 
+    private static readonly string LongArabicText = string.Join(' ', Enumerable.Repeat(ArabicText, 10));
+
     private byte[] _tibetanData = null!;
     private Font _latinFont = null!;
     private TextStyle _latin = null!;
@@ -111,6 +113,10 @@ public class TextBenchmarks : IDisposable
     [Benchmark]
     [Workload("Arabic paragraph, 500 characters: layout")]
     public int LayoutArabic() => TextLayout.Create(ArabicText, _arabic, Paragraph).Lines.Count;
+
+    [Benchmark]
+    [Workload("Arabic paragraph, 5,000 characters: layout")]
+    public int LayoutLongArabic() => TextLayout.Create(LongArabicText, _arabic, Paragraph).Lines.Count;
 
     [Benchmark]
     [Workload("Devanagari paragraph, 500 characters: layout")]

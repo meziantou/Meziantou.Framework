@@ -343,12 +343,15 @@ public sealed class DnsFilterEngine
         HashSet<string>? badFilterKeys = null;
         foreach (var rule in rules)
         {
-            if (rule.IsBadFilter && rule.BadFilterKey is not null)
+            if (rule.IsBadFilter)
             {
                 badFilterKeys ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 badFilterKeys.Add(rule.BadFilterKey);
             }
         }
+
+        // Most rules derive their key from their pattern: looking it up as a span does not allocate it
+        var disabledKeys = badFilterKeys?.GetAlternateLookup<ReadOnlySpan<char>>();
 
         var exactDomainRules = new Dictionary<string, object>(rules.Length, StringComparer.OrdinalIgnoreCase);
         var suffixDomainRules = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
@@ -360,7 +363,7 @@ public sealed class DnsFilterEngine
             if (rule.IsBadFilter)
                 continue;
 
-            if (badFilterKeys is not null && rule.BadFilterKey is not null && badFilterKeys.Contains(rule.BadFilterKey))
+            if (disabledKeys is { } keys && rule.IsBadFilterKeyIn(keys))
                 continue;
 
             if (rule.ExactDomain is not null)

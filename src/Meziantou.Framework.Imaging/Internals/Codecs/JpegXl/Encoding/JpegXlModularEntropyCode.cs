@@ -328,7 +328,7 @@ internal sealed class JpegXlModularEntropyCode : IDisposable
         {
             if (_lengths[i].Length > 1)
             {
-                JpegXlEntropyEncoder.WritePrefixCode(writer, _tokenHistograms[i].AsSpan(0, _lengths[i].Length), _lengths[i], _codes[i]);
+                JpegXlEntropyEncoder.WritePrefixCode(_scope, writer, _tokenHistograms[i].AsSpan(0, _lengths[i].Length), _lengths[i], _codes[i]);
             }
         }
     }
@@ -805,7 +805,7 @@ internal sealed class JpegXlModularEntropyCode : IDisposable
             {
                 var lengths = new byte[size];
                 var codes = new ushort[size];
-                JpegXlEntropyEncoder.WritePrefixCode(description, histogram.AsSpan(0, size), lengths, codes);
+                JpegXlEntropyEncoder.WritePrefixCode(_scope, description, histogram.AsSpan(0, size), lengths, codes);
                 for (var token = 0; token < size; token++)
                 {
                     bits += histogram[token] * (long)lengths[token];

@@ -1278,7 +1278,7 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
                 if (keepCoefficients)
                 {
                     // The grid of a scan of one component alone only has the blocks that hold samples of the image
-                    _scanEncoder = progressive && _arithmetic is null ? new JpegProgressiveScanEncoder() : null;
+                    _scanEncoder = progressive && _arithmetic is null ? new JpegProgressiveScanEncoder(scope) : null;
                     _coefficientPlanes = new JpegCoefficientPlane?[_grayscale ? 1 : 3];
                     _coefficientPlanes[0] = new JpegCoefficientPlane(scope, _mcusX * _h, _mcusY * _v, (_width + 7) / 8, (_height + 7) / 8);
                     for (var c = 1; c < _coefficientPlanes.Length; c++)

@@ -286,7 +286,7 @@ internal sealed class JpegXlEntropyCodeBuilder : IDisposable
         {
             if (_lengths[i].Length > 1)
             {
-                JpegXlEntropyEncoder.WritePrefixCode(writer, _clusterHistograms[i].AsSpan(0, _lengths[i].Length), _lengths[i], _codes[i]);
+                JpegXlEntropyEncoder.WritePrefixCode(_scope, writer, _clusterHistograms[i].AsSpan(0, _lengths[i].Length), _lengths[i], _codes[i]);
             }
         }
     }

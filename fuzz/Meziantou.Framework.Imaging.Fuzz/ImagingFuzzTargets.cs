@@ -86,6 +86,7 @@ public static partial class ImagingFuzzTargets
         new("imaging-tiff-lzw", TiffLzwTarget) { Seeds = GetTiffLzwSeeds, Dictionary = TiffLzwTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-jpeg2000-encoder", Jpeg2000EncoderTarget) { Seeds = GetJpeg2000EncoderSeeds, Dictionary = Tokens },
         new("imaging-webp-encoder", WebPEncoderTarget) { Seeds = GetWebPEncoderSeeds, Dictionary = Tokens },
+        new("imaging-prefix-code-lengths", PrefixCodeLengthsTarget) { Seeds = GetPrefixCodeLengthsSeeds, Dictionary = PrefixCodeTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-jxl-layers", JpegXlLayersTarget) { Seeds = GetJpegXlLayersSeeds, Dictionary = JpegXlLayerTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-jxl-layers-load", JpegXlLayersLoadTarget) { Seeds = GetJpegXlLayersLoadSeeds, Dictionary = JpegXlLayerTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-jxl-truncated", JpegXlTruncatedTarget) { Seeds = GetJpegXlTruncatedSeeds, Dictionary = JpegXlLayerTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },

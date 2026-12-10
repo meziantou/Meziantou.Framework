@@ -177,7 +177,7 @@ internal sealed class JpegXlEntropyEncoder : IDisposable
             codes[i] = new ushort[alphabetSizes[i]];
             if (alphabetSizes[i] > 1)
             {
-                WritePrefixCode(writer, _histograms[i].AsSpan(0, alphabetSizes[i]), lengths[i], codes[i]);
+                WritePrefixCode(_scope, writer, _histograms[i].AsSpan(0, alphabetSizes[i]), lengths[i], codes[i]);
             }
         }
 
@@ -221,7 +221,7 @@ internal sealed class JpegXlEntropyEncoder : IDisposable
             WriteVarLenUint16(description, size - 1);
             if (size > 1)
             {
-                WritePrefixCode(description, histogram.AsSpan(0, size), lengths[..size], codes[..size]);
+                WritePrefixCode(_scope, description, histogram.AsSpan(0, size), lengths[..size], codes[..size]);
                 for (var token = 0; token < size; token++)
                 {
                     prefixBits += (long)histogram[token] * lengths[token];
@@ -597,7 +597,7 @@ internal sealed class JpegXlEntropyEncoder : IDisposable
     }
 
     /// <summary>Writes the prefix code of an alphabet of at least two symbols (section D.2) and computes its codes.</summary>
-    internal static void WritePrefixCode(LsbBitWriter writer, ReadOnlySpan<uint> histogram, Span<byte> lengths, Span<ushort> codes)
+    internal static void WritePrefixCode(AllocationScope scope, LsbBitWriter writer, ReadOnlySpan<uint> histogram, Span<byte> lengths, Span<ushort> codes)
     {
         if (histogram.Length > MaxAlphabetSize)
             throw new InvalidOperationException("The alphabet of a prefix code is too large.");
@@ -624,7 +624,7 @@ internal sealed class JpegXlEntropyEncoder : IDisposable
             return;
         }
 
-        CanonicalHuffmanBuilder.BuildLengths(histogram, JpegXlPrefixCode.MaxLength, lengths);
+        CanonicalHuffmanBuilder.BuildLengths(scope, histogram, JpegXlPrefixCode.MaxLength, lengths);
         CanonicalHuffmanBuilder.BuildCodes(lengths, codes);
 
         // The lengths are coded up to the last symbol that has a code: the decoder stops when the code is complete
@@ -643,7 +643,7 @@ internal sealed class JpegXlEntropyEncoder : IDisposable
 
         Span<byte> lengthLengths = stackalloc byte[18];
         Span<ushort> lengthCodes = stackalloc ushort[18];
-        CanonicalHuffmanBuilder.BuildLengths(lengthHistogram, 5, lengthLengths);
+        CanonicalHuffmanBuilder.BuildLengths(scope, lengthHistogram, 5, lengthLengths);
         CanonicalHuffmanBuilder.BuildCodes(lengthLengths, lengthCodes);
         var lengthSymbolCount = 0;
         foreach (var length in lengthLengths)

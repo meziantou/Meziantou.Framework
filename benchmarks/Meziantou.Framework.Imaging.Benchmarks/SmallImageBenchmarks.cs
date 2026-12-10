@@ -9,7 +9,8 @@ namespace Meziantou.Framework.Imaging.Benchmarks;
 /// Decoding the small images of a web page: 20 icons of 16x16 to 64x64 pixels per format (five sizes, four contents,
 /// translucent where the format has alpha), encoded by the library at setup. The pixels are few, so the fixed cost of a
 /// load (format detection, parsers, decoder state, the image itself) weighs as much as the decoding. The same icons are
-/// encoded by <see cref="SaveWebP"/>, where the analysis of the encoder (histograms of sparse alphabets) weighs as much.
+/// encoded by <see cref="SaveWebP"/> (and at effort 9, and lossy with a lossless alpha plane), where the analysis of the
+/// encoder (histograms of sparse alphabets) and its fixed working memory weigh as much.
 /// </summary>
 [Config(typeof(WorkloadConfig))]
 public class SmallImageBenchmarks : IDisposable
@@ -62,22 +63,32 @@ public class SmallImageBenchmarks : IDisposable
 
     [Benchmark]
     [Workload("20 Rgba32 icons of 16x16 to 64x64 -> lossless WebP", Frames = 20, ReturnsOutputBytes = true)]
-    public long SaveWebP()
-    {
-        long bytes = 0;
-        foreach (var icon in _icons)
-        {
-            bytes += ImageWorkloads.Encode(icon, new WebPEncoder(), _output);
-        }
+    public long SaveWebP() => Save(new WebPEncoder());
 
-        return bytes;
-    }
+    [Benchmark]
+    [Workload("20 Rgba32 icons of 16x16 to 64x64 -> lossless WebP, effort 9", Frames = 20, ReturnsOutputBytes = true)]
+    public long SaveWebPSmallest() => Save(new WebPEncoder { Effort = 9 });
+
+    [Benchmark]
+    [Workload("20 Rgba32 icons of 16x16 to 64x64 -> lossy WebP with a lossless alpha plane", Frames = 20, ReturnsOutputBytes = true)]
+    public long SaveWebPLossyAlpha() => Save(new WebPEncoder { Compression = WebPCompression.Lossy });
 
     public void Dispose()
     {
         Cleanup();
         _output.Dispose();
         GC.SuppressFinalize(this);
+    }
+
+    private long Save(ImageEncoder encoder)
+    {
+        long bytes = 0;
+        foreach (var icon in _icons)
+        {
+            bytes += ImageWorkloads.Encode(icon, encoder, _output);
+        }
+
+        return bytes;
     }
 
     private static int Load(byte[][] files)

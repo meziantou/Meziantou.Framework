@@ -16,16 +16,17 @@ internal static class JpegHuffmanCodeBuilder
     private const int ReservedSymbol = 256;
 
     /// <summary>Builds the table.</summary>
+    /// <param name="scope">The scope that charges the working memory.</param>
     /// <param name="histogram">The number of occurrences of each of the 256 symbols; at least one is not zero.</param>
     /// <returns>The table, which defines a code for every symbol that occurs.</returns>
-    public static JpegHuffmanEncoder Build(ReadOnlySpan<uint> histogram)
+    public static JpegHuffmanEncoder Build(AllocationScope scope, ReadOnlySpan<uint> histogram)
     {
         Debug.Assert(histogram.Length == ReservedSymbol);
         Span<uint> counts = stackalloc uint[ReservedSymbol + 1];
         histogram.CopyTo(counts);
         counts[ReservedSymbol] = 1;
         Span<byte> lengths = stackalloc byte[ReservedSymbol + 1];
-        CanonicalHuffmanBuilder.BuildLengths(counts, maxLength: 16, lengths);
+        CanonicalHuffmanBuilder.BuildLengths(scope, counts, maxLength: 16, lengths);
 
         // The reserved symbol has the smallest count, so a symbol with a longer code has the same (possibly raised) count:
         // exchanging their lengths keeps the code as short

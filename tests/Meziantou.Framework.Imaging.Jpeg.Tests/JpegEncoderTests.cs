@@ -170,6 +170,7 @@ public sealed class JpegEncoderTests
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void ScanHuffmanTablesAreValidForAnyStatistics()
     {
+        var scope = AllocationScope.Create(configuration: null);
         var random = new Random(33);
         var histogram = new uint[256];
         for (var iteration = 0; iteration < 400; iteration++)
@@ -201,7 +202,7 @@ public sealed class JpegEncoderTests
 
             // The tables of the progressive scans, and those of the procedure of Annex K for the baseline scan
             var costs = new List<long>();
-            foreach (var table in new[] { JpegHuffmanCodeBuilder.Build(histogram), JpegHuffmanCodeBuilder.BuildAnnexK(histogram) })
+            foreach (var table in new[] { JpegHuffmanCodeBuilder.Build(scope, histogram), JpegHuffmanCodeBuilder.BuildAnnexK(histogram) })
             {
                 var codes = new HashSet<(int Length, uint Code)>();
                 var space = 0d;
@@ -269,6 +270,7 @@ public sealed class JpegEncoderTests
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void ScanHuffmanTablesListTheSymbolsLikeTheReferenceProcedures()
     {
+        var scope = AllocationScope.Create(configuration: null);
         var random = new Random(34);
         var histogram = new uint[256];
         for (var iteration = 0; iteration < 600; iteration++)
@@ -296,8 +298,8 @@ public sealed class JpegEncoderTests
                 (a, b) = (b, Math.Min(a + b, uint.MaxValue / 4));
             }
 
-            var (bits, values) = ReferenceBuild(histogram);
-            var table = JpegHuffmanCodeBuilder.Build(histogram);
+            var (bits, values) = ReferenceBuild(scope, histogram);
+            var table = JpegHuffmanCodeBuilder.Build(scope, histogram);
             Assert.Equal(bits, table.Bits.ToArray());
             Assert.Equal(values, table.Values.ToArray());
 
@@ -308,13 +310,13 @@ public sealed class JpegEncoderTests
         }
 
         // The lengths of the canonical builder, with the symbols listed by length then value one length at a time
-        static (byte[] Bits, byte[] Values) ReferenceBuild(uint[] histogram)
+        static (byte[] Bits, byte[] Values) ReferenceBuild(AllocationScope scope, uint[] histogram)
         {
             var counts = new uint[257];
             histogram.CopyTo(counts, 0);
             counts[256] = 1;
             var lengths = new byte[257];
-            CanonicalHuffmanBuilder.BuildLengths(counts, maxLength: 16, lengths);
+            CanonicalHuffmanBuilder.BuildLengths(scope, counts, maxLength: 16, lengths);
             var longest = lengths[256];
             var longestSymbol = 256;
             for (var symbol = 0; symbol < 256; symbol++)

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -22,7 +23,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// The parse is kept when its statistics are estimated smaller than those of the previous one (main images: by the estimated
 /// size of their prefix codes, at least one bit per symbol; the entropy of the symbols kept parses that made photographs
 /// larger); a second round uses the statistics of the first at effort 9. Memory: the arrival of each pixel (4 bytes per pixel), into which the tokens are
-/// traced; the costs are a ring of 8,192 entries (a reference is at most 4,096 pixels long).
+/// traced; the costs are a ring of 8,192 entries (a reference is at most 4,096 pixels long), fewer for a smaller image.
 /// </para>
 /// </remarks>
 internal sealed partial class Vp8LEncoder
@@ -37,6 +38,11 @@ internal sealed partial class Vp8LEncoder
     /// <paramref name="links"/> holds the triple links of every position (<see cref="LinkTriples"/>).
     /// </summary>
     /// <returns>The number of tokens of the kept parse.</returns>
+    /// <remarks>
+    /// When a parse is kept, <paramref name="statistics"/> is replaced by new statistics the caller releases (the ones passed
+    /// in stay the caller's); the statistics of the parses that are not kept are released here. When a round fails, the
+    /// statistics of the parse kept so far are released and <paramref name="statistics"/> is left as it was.
+    /// </remarks>
     private int ParseWithCostModel(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, Span<uint> tokens, int tokenCount, ref Statistics statistics)
     {
         var count = pixels.Length;
@@ -44,29 +50,74 @@ internal sealed partial class Vp8LEncoder
             return tokenCount;
 
         using var arrivalBuffer = RentScratch(count + 1L, out var arrivals);
-        var bestBits = Estimate(statistics);
-        for (var round = 0; round < _tools.CostModelRounds; round++)
+        var kept = statistics;
+        try
         {
-            var model = new CostModel(round == 0 && _tools.SeedLiterals ? SeedLiterals(pixels, statistics) : statistics);
-            FindShortestPath(pixels, width, links, model, statistics.CacheBits, arrivals);
-            var candidates = TraceArrivals(arrivals);
-            var candidateCount = candidates.Length;
-            var candidateStatistics = new Statistics(statistics.CacheBits);
-            var sink = new StatisticsSink([candidateStatistics]);
-            Replay(pixels, candidates, candidateCount, ref sink);
-            var bits = Estimate(candidateStatistics);
-            if (bits >= bestBits)
-                break;
+            var bestBits = Estimate(kept);
+            for (var round = 0; round < _tools.CostModelRounds; round++)
+            {
+                using (var model = CreateCostModel(pixels, kept, seedLiterals: round == 0 && _tools.SeedLiterals))
+                {
+                    FindShortestPath(pixels, width, links, in model, kept.CacheBits, arrivals);
+                }
 
-            candidates[..candidateCount].CopyTo(tokens);
-            tokenCount = candidateCount;
-            statistics = candidateStatistics;
-            bestBits = bits;
+                var candidates = TraceArrivals(arrivals);
+                var candidateCount = candidates.Length;
+                var candidateStatistics = new Statistics(_scope, kept.CacheBits);
+                double bits;
+                try
+                {
+                    var sink = new StatisticsSink([candidateStatistics]);
+                    Replay(pixels, candidates, candidateCount, ref sink);
+                    bits = Estimate(candidateStatistics);
+                }
+                catch
+                {
+                    candidateStatistics.Dispose();
+                    throw;
+                }
+
+                if (bits >= bestBits)
+                {
+                    candidateStatistics.Dispose();
+                    break;
+                }
+
+                candidates[..candidateCount].CopyTo(tokens);
+                tokenCount = candidateCount;
+                if (kept != statistics)
+                {
+                    kept.Dispose();
+                }
+
+                kept = candidateStatistics;
+                bestBits = bits;
+            }
+        }
+        catch
+        {
+            if (kept != statistics)
+            {
+                kept.Dispose();
+            }
+
+            throw;
         }
 
+        statistics = kept;
         return tokenCount;
 
         double Estimate(Statistics value) => _tools.PrefixCodeEstimates ? value.EstimateCodedBits() : value.EstimateBits();
+    }
+
+    /// <summary>The costs of the symbols of <paramref name="statistics"/>, or of its all-literal seed (<see cref="SeedLiterals"/>).</summary>
+    private CostModel CreateCostModel(ReadOnlySpan<uint> pixels, Statistics statistics, bool seedLiterals)
+    {
+        if (!seedLiterals)
+            return new CostModel(_scope, statistics, pixels.Length);
+
+        using var seeded = SeedLiterals(pixels, statistics);
+        return new CostModel(_scope, seeded, pixels.Length);
     }
 
     /// <summary>
@@ -77,11 +128,11 @@ internal sealed partial class Vp8LEncoder
     /// A greedy parse takes the short matches of a photograph, so few pixels are literals: its literal prices are too high,
     /// and the parse with its costs keeps references that cost more than the literals.
     /// </remarks>
-    private static Statistics SeedLiterals(ReadOnlySpan<uint> pixels, Statistics statistics)
+    private Statistics SeedLiterals(ReadOnlySpan<uint> pixels, Statistics statistics)
     {
-        var seeded = new Statistics(statistics.CacheBits);
-        statistics.Green.AsSpan(NumLiteralCodes, NumLengthCodes).CopyTo(seeded.Green.AsSpan(NumLiteralCodes));
-        statistics.Distance.CopyTo(seeded.Distance.AsSpan());
+        var seeded = new Statistics(_scope, statistics.CacheBits);
+        statistics.Green.Slice(NumLiteralCodes, NumLengthCodes).CopyTo(seeded.Green[NumLiteralCodes..]);
+        statistics.Distance.CopyTo(seeded.Distance);
         foreach (var pixel in pixels)
         {
             seeded.Literal(pixel);
@@ -90,13 +141,17 @@ internal sealed partial class Vp8LEncoder
         return seeded;
     }
 
-    private void FindShortestPath(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, CostModel model, int cacheBits, Span<uint> arrivals)
+    private void FindShortestPath(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, in CostModel model, int cacheBits, Span<uint> arrivals)
     {
         var count = pixels.Length;
-        var ring = new double[CostRingSize];
-        ring.AsSpan().Fill(double.PositiveInfinity);
+
+        // The positions are 0 to count: a ring of at least count + 1 entries holds each at its own index, as the full ring
+        var ringSize = Math.Min(CostRingSize, (int)BitOperations.RoundUpToPowerOf2((uint)count + 1));
+        using var ringBuffer = _scope.Rent(ringSize * sizeof(double), AllocationKind.Temporary, clear: false);
+        var ring = unsafe(MemoryMarshal.Cast<byte, double>(ringBuffer.RawBuffer.AsSpan()))[..ringSize];
+        ring.Fill(double.PositiveInfinity);
         ring[0] = 0;
-        var cache = new uint[cacheBits == 0 ? 0 : 1 << cacheBits];
+        using var cacheBuffer = RentColorCache(cacheBits, out var cache);
         var neighborCodes = NeighborCodes;
         var chainDepth = _tools.CostModelChainDepth;
 
@@ -113,7 +168,7 @@ internal sealed partial class Vp8LEncoder
                 _cancellationToken.ThrowIfCancellationRequested();
             }
 
-            ref var slot = ref ring[position & (CostRingSize - 1)];
+            ref var slot = ref ring[position & (ring.Length - 1)];
             var cost = slot;
             slot = double.PositiveInfinity;
 
@@ -189,7 +244,7 @@ internal sealed partial class Vp8LEncoder
             {
                 for (var skipped = position + 1; skipped < position + covered; skipped++)
                 {
-                    ring[skipped & (CostRingSize - 1)] = double.PositiveInfinity;
+                    ring[skipped & (ring.Length - 1)] = double.PositiveInfinity;
                     if (cache.Length != 0)
                     {
                         var value = pixels[skipped];
@@ -204,9 +259,9 @@ internal sealed partial class Vp8LEncoder
             }
         }
 
-        static void Relax(double[] ring, Span<uint> arrivals, int target, double cost, uint arrival)
+        static void Relax(Span<double> ring, Span<uint> arrivals, int target, double cost, uint arrival)
         {
-            ref var slot = ref ring[target & (CostRingSize - 1)];
+            ref var slot = ref ring[target & (ring.Length - 1)];
             if (cost < slot)
             {
                 slot = cost;
@@ -214,7 +269,7 @@ internal sealed partial class Vp8LEncoder
             }
         }
 
-        static void AddMatch(Span<(int, int, double, int)> matches, ref int matchCount, int distance, int length, int width, CostModel model, ReadOnlySpan<byte> neighborCodes)
+        static void AddMatch(Span<(int, int, double, int)> matches, ref int matchCount, int distance, int length, int width, in CostModel model, ReadOnlySpan<byte> neighborCodes)
         {
             if (length < MinLength)
                 return;
@@ -345,40 +400,57 @@ internal sealed partial class Vp8LEncoder
     }
 
     /// <summary>The cost, in bits, of the symbols under the statistics of a parse.</summary>
-    private sealed class CostModel
+    /// <remarks>The costs are in one buffer of the scope (the entries read are set here), released by <see cref="Dispose"/>.</remarks>
+    private readonly ref struct CostModel
     {
-        private readonly float[] _red = new float[NumLiteralCodes];
-        private readonly float[] _blue = new float[NumLiteralCodes];
-        private readonly float[] _alpha = new float[NumLiteralCodes];
-        private readonly float[] _distance = new float[NumDistanceCodes];
+        private readonly PooledBuffer _buffer;
+        private readonly Span<float> _red;
+        private readonly Span<float> _blue;
+        private readonly Span<float> _alpha;
+        private readonly Span<float> _distance;
 
-        public CostModel(Statistics statistics)
+        /// <summary>Initializes the costs of the symbols of <paramref name="statistics"/>, and of the lengths up to <paramref name="pixelCount"/>.</summary>
+        public CostModel(AllocationScope scope, Statistics statistics, int pixelCount)
         {
-            Green = new float[statistics.Green.Length];
-            ComputeSymbolCosts(statistics.Green, Green);
+            var green = statistics.Green;
+            var maxLength = Math.Min(MaxLength, pixelCount);
+            var costCount = green.Length + maxLength + 1 + (3 * NumLiteralCodes) + NumDistanceCodes;
+            _buffer = scope.Rent(costCount * sizeof(float), AllocationKind.Temporary, clear: false);
+            var costs = unsafe(MemoryMarshal.Cast<byte, float>(_buffer.RawBuffer.AsSpan()))[..costCount];
+            Green = costs[..green.Length];
+            costs = costs[green.Length..];
+            Lengths = costs[..(maxLength + 1)];
+            costs = costs[(maxLength + 1)..];
+            _red = costs[..NumLiteralCodes];
+            _blue = costs.Slice(NumLiteralCodes, NumLiteralCodes);
+            _alpha = costs.Slice(2 * NumLiteralCodes, NumLiteralCodes);
+            _distance = costs.Slice(3 * NumLiteralCodes, NumDistanceCodes);
+            ComputeSymbolCosts(green, Green);
             ComputeSymbolCosts(statistics.Red, _red);
             ComputeSymbolCosts(statistics.Blue, _blue);
             ComputeSymbolCosts(statistics.Alpha, _alpha);
             ComputeSymbolCosts(statistics.Distance, _distance);
-            Lengths = new float[MaxLength + 1];
-            for (var length = 1; length <= MaxLength; length++)
+            Lengths[0] = 0;
+            for (var length = 1; length <= maxLength; length++)
             {
                 var (prefix, extraBits, _) = GetPrefix(length);
                 Lengths[length] = Green[NumLiteralCodes + prefix] + extraBits;
             }
         }
 
-        public float[] Green { get; }
+        public Span<float> Green { get; }
 
         /// <summary>Gets the cost of each length (its prefix and extra bits).</summary>
-        public float[] Lengths { get; }
+        public Span<float> Lengths { get; }
 
-        public double Literal(uint argb) => Green[(argb >> 8) & 0xFF] + _red[(argb >> 16) & 0xFF] + _blue[argb & 0xFF] + _alpha[argb >> 24];
+        public double Literal(uint argb) => Green[(int)((argb >> 8) & 0xFF)] + _red[(int)((argb >> 16) & 0xFF)] + _blue[(int)(argb & 0xFF)] + _alpha[(int)(argb >> 24)];
 
         public double DistanceCost(int code)
         {
             var (prefix, extraBits, _) = GetPrefix(code);
             return _distance[prefix] + extraBits;
         }
+
+        public void Dispose() => _buffer.Dispose();
     }
 }

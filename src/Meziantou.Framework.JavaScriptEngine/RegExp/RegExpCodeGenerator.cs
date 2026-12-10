@@ -383,12 +383,22 @@ internal sealed class RegExpCodeGenerator
         if (max == RegExpQuantifierNode.Infinite && min <= 1 && !bodyCanBeEmpty && quantifier.GroupCount == 0)
         {
             // a* or a+ of an atom that consumes characters and has no group: no counter, no empty check
+            // Greedy: run the body, and exit when backtracking; lazy: exit, and run the body when backtracking
             if (min == 1)
             {
+                // a+ enters the loop at the body instead of copying it before the loop: each copy would double the
+                // program of the loops it is nested in, so nested loops would make it exponential in the nesting depth
+                var loopStart = Position;
                 Emit(body, backward);
+                _code.Add(quantifier.Greedy ? RegExpOpCode.PushAlternative : RegExpOpCode.PushNextAndJump);
+                var loopExit = Position;
+                _code.Add(0);
+                _code.Add(RegExpOpCode.Jump);
+                _code.Add(loopStart);
+                _code[loopExit] = Position;
+                return;
             }
 
-            // Greedy: run the body, and exit when backtracking; lazy: exit, and run the body when backtracking
             var loop = Position;
             _code.Add(quantifier.Greedy ? RegExpOpCode.PushAlternative : RegExpOpCode.PushNextAndJump);
             var exit = Position;

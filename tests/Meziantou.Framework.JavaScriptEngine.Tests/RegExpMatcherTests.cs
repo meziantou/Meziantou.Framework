@@ -696,6 +696,28 @@ public sealed class RegExpMatcherTests
     }
 
     [Fact]
+    public void Exec_NestedPlusLoops()
+    {
+        // The body of a+ is emitted once: nested loops must not double the program at each level
+        var pattern = string.Concat(Enumerable.Repeat("(?:a", 200)) + string.Concat(Enumerable.Repeat(")+?", 200));
+        var program = Compile(pattern, "i");
+        Assert.InRange(program.Code.Length, 1, 200 * 16);
+        Assert.Equal(new string('A', 200), Exec(pattern, "i", new string('A', 300))?[0]);
+
+        Assert.Equal("ababab", Exec("(?:ab)+", "", "abababa")?[0]);
+        Assert.Equal("ab", Exec("(?:ab)+?", "", "abababa")?[0]);
+        Assert.Equal("ababab", Exec("(?:ab)+?$", "", "ababab")?[0]);
+        Assert.Equal("ababab", Exec("(?:ab)+ab", "", "abababx")?[0]);
+        Assert.Equal("abcabc", Exec("(?:(?:ab)+c)+", "", "abcabcab")?[0]);
+        Assert.Equal("abc", Exec("(?:(?:ab)+?c)+?", "", "abcabc")?[0]);
+        Assert.Null(Exec("(?:ab)+", "", "ba"));
+        Assert.Equal(4, Index("(?<=^(?:ab)+)x", "", "ababx"));
+        Assert.Equal(new[] { "x", "abab" }, Exec("(?<=((?:ab)+))x", "", "cababx"));
+        Assert.Equal(new[] { "x", "ab" }, Exec("(?<=((?:ab)+?))x", "", "cababx"));
+        Assert.Equal(-1, Index("(?<=^(?:ab)+)x", "", "cababx"));
+    }
+
+    [Fact]
     public void Exec_LargeQuantifiers()
     {
         Assert.Equal(new string('a', 1000), Exec("a{1000}", "", new string('a', 1500))?[0]);

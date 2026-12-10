@@ -171,7 +171,8 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
         var diagnostics = new List<DiagnosticInfo>();
         var location = contextSymbol.Locations.FirstOrDefault();
 
-        var baseContext = compilation.GetTypeByMetadataName(SerializationNamespace + ".CsvSerializerContext");
+        var knownTypes = KnownTypes.Get(compilation);
+        var baseContext = knownTypes.CsvSerializerContext;
         if (baseContext is null || !InheritsFrom(contextSymbol, baseContext))
         {
             diagnostics.Add(DiagnosticInfo.Create(ContextMustDeriveFromCsvSerializerContext, location, contextSymbol.Name));
@@ -190,7 +191,7 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
             return new ContextOutput(key, null, null, diagnostics.ToImmutableEquatableArray());
         }
 
-        var emitter = new ContextEmitter(compilation, contextSymbol, diagnostics, cancellationToken);
+        var emitter = new ContextEmitter(compilation, knownTypes, contextSymbol, diagnostics, cancellationToken);
         var source = emitter.Emit();
         var hintName = (key.StartsWith("global::", StringComparison.Ordinal) ? key.Substring("global::".Length) : key).Replace('<', '_').Replace('>', '_').Replace("@", "", StringComparison.Ordinal) + ".g.cs";
         return new ContextOutput(key, hintName, source, diagnostics.ToImmutableEquatableArray());
@@ -268,6 +269,7 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
     private sealed class ContextEmitter
     {
         private readonly Compilation _compilation;
+        private readonly KnownTypes _knownTypes;
         private readonly INamedTypeSymbol _context;
         private readonly List<DiagnosticInfo> _diagnostics;
         private readonly CancellationToken _cancellationToken;
@@ -284,19 +286,20 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
         private int _accessorIndex;
         private bool _includeFields;
 
-        public ContextEmitter(Compilation compilation, INamedTypeSymbol context, List<DiagnosticInfo> diagnostics, CancellationToken cancellationToken)
+        public ContextEmitter(Compilation compilation, KnownTypes knownTypes, INamedTypeSymbol context, List<DiagnosticInfo> diagnostics, CancellationToken cancellationToken)
         {
             _compilation = compilation;
+            _knownTypes = knownTypes;
             _context = context;
             _diagnostics = diagnostics;
             _cancellationToken = cancellationToken;
-            _converterBase = compilation.GetTypeByMetadataName(SerializationNamespace + ".CsvConverter");
-            _converterOfT = compilation.GetTypeByMetadataName(SerializationNamespace + ".CsvConverter`1");
-            _converterFactory = compilation.GetTypeByMetadataName(SerializationNamespace + ".CsvConverterFactory");
-            _spanParsable = compilation.GetTypeByMetadataName("System.ISpanParsable`1");
-            _spanFormattable = compilation.GetTypeByMetadataName("System.ISpanFormattable");
-            _utf8SpanParsable = compilation.GetTypeByMetadataName("System.IUtf8SpanParsable`1");
-            _utf8SpanFormattable = compilation.GetTypeByMetadataName("System.IUtf8SpanFormattable");
+            _converterBase = knownTypes.CsvConverter;
+            _converterOfT = knownTypes.CsvConverterOfT;
+            _converterFactory = knownTypes.CsvConverterFactory;
+            _spanParsable = knownTypes.ISpanParsableOfT;
+            _spanFormattable = knownTypes.ISpanFormattable;
+            _utf8SpanParsable = knownTypes.IUtf8SpanParsableOfT;
+            _utf8SpanFormattable = knownTypes.IUtf8SpanFormattable;
 
             // Under the updated memory safety rules, an extern member must be marked safe or unsafe, and older language versions reject both
             _extern = context.DeclaringSyntaxReferences.FirstOrDefault()?.SyntaxTree.Options.Features.ContainsKey("updated-memory-safety-rules") == true ? "safe extern " : "extern ";
@@ -310,7 +313,7 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
 
             var optionsCode = new StringBuilder();
             optionsCode.Append("new ").Append(Global).Append(".CsvSerializerOptions");
-            var optionsAttribute = _context.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == SerializationNamespace + ".CsvSourceGenerationOptionsAttribute");
+            var optionsAttribute = _context.GetAttributes().FirstOrDefault(a => KnownTypes.IsType(a.AttributeClass, _knownTypes.CsvSourceGenerationOptionsAttribute));
             var optionAssignments = new List<string>();
             if (optionsAttribute is not null)
             {
@@ -354,7 +357,7 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
             var methods = new StringBuilder();
             var propertyNames = new HashSet<string>(StringComparer.Ordinal);
             var memberNames = _context.GetAttributes()
-                .Where(attribute => attribute.AttributeClass?.ToDisplayString() == CsvSerializableAttributeMetadataName)
+                .Where(attribute => KnownTypes.IsType(attribute.AttributeClass, _knownTypes.CsvSerializableAttribute))
                 .SelectMany(attribute => attribute.ConstructorArguments.Select(argument => (argument.Value as ITypeSymbol)?.Name).Concat(attribute.NamedArguments.Select(argument => argument.Value.Value as string)))
                 .Concat(_context.GetMembers().Select(member => member.Name))
                 .OfType<string>()
@@ -365,7 +368,7 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
             foreach (var attribute in _context.GetAttributes())
             {
                 _cancellationToken.ThrowIfCancellationRequested();
-                if (attribute.AttributeClass?.ToDisplayString() != CsvSerializableAttributeMetadataName)
+                if (!KnownTypes.IsType(attribute.AttributeClass, _knownTypes.CsvSerializableAttribute))
                     continue;
 
                 if (attribute.ConstructorArguments.Length != 1 || attribute.ConstructorArguments[0].Value is not ITypeSymbol type)
@@ -585,15 +588,16 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
         // A field the generated code cannot use without breaking the build, when the project did not ask for the fields
         private static bool IsUnusable(IFieldSymbol field) => IsObsoleteOrExperimental(field) || IsObsoleteOrExperimental(field.Type) || IsArrayOfPointers(field.Type);
 
+        // Matched by name: an assembly can declare its own copy of these attributes
         private static bool IsObsoleteOrExperimental(ISymbol symbol)
-            => symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() is "System.Diagnostics.CodeAnalysis.ExperimentalAttribute"
-                || (a.AttributeClass?.ToDisplayString() is "System.ObsoleteAttribute" && a.ConstructorArguments.Any(argument => argument.Value is true)));
+            => symbol.GetAttributes().Any(a => KnownTypes.IsTopLevelType(a.AttributeClass, "System.Diagnostics.CodeAnalysis", "ExperimentalAttribute")
+                || (KnownTypes.IsTopLevelType(a.AttributeClass, "System", "ObsoleteAttribute") && a.ConstructorArguments.Any(argument => argument.Value is true)));
 
         private static bool IsArrayOfPointers(ITypeSymbol type)
             => type is IArrayTypeSymbol array && (array.ElementType.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer || IsArrayOfPointers(array.ElementType));
 
         // The public fields that are columns only when CsvSerializerOptions.IncludeFields is true
-        private static IEnumerable<IFieldSymbol> GetOptionalFields(INamedTypeSymbol type)
+        private IEnumerable<IFieldSymbol> GetOptionalFields(INamedTypeSymbol type)
         {
             for (var current = type; current is not null && current.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType); current = current.BaseType)
             {
@@ -601,7 +605,7 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
                 {
                     if (!field.IsStatic && !field.IsConst && !field.IsImplicitlyDeclared && field.DeclaredAccessibility is Accessibility.Public && field.RefKind is RefKind.None
                         && !field.Type.IsRefLikeType && field.Type.TypeKind is not (TypeKind.Pointer or TypeKind.FunctionPointer)
-                        && !HasAttribute(field, "CsvIncludeAttribute") && !HasAttribute(field, "CsvIgnoreAttribute"))
+                        && !HasAttribute(field, _knownTypes.CsvIncludeAttribute) && !HasAttribute(field, _knownTypes.CsvIgnoreAttribute))
                     {
                         yield return field;
                     }
@@ -862,14 +866,15 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
             return false;
         }
 
+        // Matched by name: an assembly can declare its own copy of the attribute
         private static bool SetsRequiredMembers(IMethodSymbol constructor)
-            => constructor.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute");
+            => constructor.GetAttributes().Any(a => KnownTypes.IsTopLevelType(a.AttributeClass, "System.Diagnostics.CodeAnalysis", "SetsRequiredMembersAttribute"));
 
-        private static bool TrySelectConstructor(INamedTypeSymbol type, out IMethodSymbol? constructor, out string error)
+        private bool TrySelectConstructor(INamedTypeSymbol type, out IMethodSymbol? constructor, out string error)
         {
             error = "";
             var constructors = type.InstanceConstructors.Where(c => !(type.IsValueType && c.IsImplicitlyDeclared)).ToArray();
-            var annotated = constructors.Where(c => HasAttribute(c, "CsvConstructorAttribute")).ToArray();
+            var annotated = constructors.Where(c => HasAttribute(c, _knownTypes.CsvConstructorAttribute)).ToArray();
             if (annotated.Length > 1)
             {
                 constructor = null;
@@ -901,14 +906,17 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
             return false;
         }
 
-        private static bool HasAttribute(ISymbol symbol, string attributeName) => GetAttribute(symbol, attributeName) is not null;
+        private static bool HasAttribute(ISymbol symbol, INamedTypeSymbol? attributeType) => GetAttribute(symbol, attributeType) is not null;
 
         // A property has the attributes of the properties it overrides, as with reflection
-        private static AttributeData? GetAttribute(ISymbol? symbol, string attributeName)
+        private static AttributeData? GetAttribute(ISymbol? symbol, INamedTypeSymbol? attributeType)
         {
+            if (attributeType is null)
+                return null;
+
             for (var current = symbol; current is not null; current = (current as IPropertySymbol)?.OverriddenProperty)
             {
-                var attribute = current.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == SerializationNamespace + "." + attributeName);
+                var attribute = current.GetAttributes().FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(a.AttributeClass, attributeType));
                 if (attribute is not null)
                     return attribute;
             }
@@ -916,7 +924,7 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
             return null;
         }
 
-        private static List<MemberData> GetMembers(INamedTypeSymbol type, bool includeFields)
+        private List<MemberData> GetMembers(INamedTypeSymbol type, bool includeFields)
         {
             var hierarchy = new List<INamedTypeSymbol>();
             for (var current = type; current is not null && current.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType); current = current.BaseType)
@@ -932,7 +940,7 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
                     if (member.IsStatic || member.IsImplicitlyDeclared)
                         continue;
 
-                    if (HasAttribute(member, "CsvIgnoreAttribute"))
+                    if (HasAttribute(member, _knownTypes.CsvIgnoreAttribute))
                     {
                         // The property of the base type would call the accessors of the ignored property
                         for (var overridden = (member as IPropertySymbol)?.OverriddenProperty; overridden is not null; overridden = overridden.OverriddenProperty)
@@ -943,7 +951,7 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
                         continue;
                     }
 
-                    var include = HasAttribute(member, "CsvIncludeAttribute");
+                    var include = HasAttribute(member, _knownTypes.CsvIncludeAttribute);
                     ITypeSymbol memberType;
                     switch (member)
                     {
@@ -993,7 +1001,7 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
 
         private void CheckDuplicateColumnName(string typeName, MemberData member, HashSet<string> columnNames, Location? location)
         {
-            var explicitName = GetAttribute(member.Symbol, "CsvPropertyNameAttribute")?.ConstructorArguments.FirstOrDefault().Value as string;
+            var explicitName = GetAttribute(member.Symbol, _knownTypes.CsvPropertyNameAttribute)?.ConstructorArguments.FirstOrDefault().Value as string;
             if (explicitName is not null && !columnNames.Add(explicitName))
             {
                 _diagnostics.Add(DiagnosticInfo.Create(DuplicateColumnName, location, typeName, explicitName));
@@ -1082,15 +1090,15 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
                 setter = "(ref " + declaringFqn + " obj, " + valueFqn + " value) => " + setterBody;
             }
 
-            isRequired |= member.Symbol is not null && HasAttribute(member.Symbol, "CsvRequiredAttribute");
+            isRequired |= member.Symbol is not null && HasAttribute(member.Symbol, _knownTypes.CsvRequiredAttribute);
 
-            var columnName = GetAttribute(member.Symbol, "CsvPropertyNameAttribute")?.ConstructorArguments.FirstOrDefault().Value as string;
-            var order = GetAttribute(member.Symbol, "CsvPropertyOrderAttribute")?.ConstructorArguments.FirstOrDefault().Value as int?;
-            var columnIndex = GetAttribute(member.Symbol, "CsvColumnIndexAttribute")?.ConstructorArguments.FirstOrDefault().Value as int?;
-            var format = GetAttribute(member.Symbol, "CsvFormatAttribute")?.ConstructorArguments.FirstOrDefault().Value as string;
+            var columnName = GetAttribute(member.Symbol, _knownTypes.CsvPropertyNameAttribute)?.ConstructorArguments.FirstOrDefault().Value as string;
+            var order = GetAttribute(member.Symbol, _knownTypes.CsvPropertyOrderAttribute)?.ConstructorArguments.FirstOrDefault().Value as int?;
+            var columnIndex = GetAttribute(member.Symbol, _knownTypes.CsvColumnIndexAttribute)?.ConstructorArguments.FirstOrDefault().Value as int?;
+            var format = GetAttribute(member.Symbol, _knownTypes.CsvFormatAttribute)?.ConstructorArguments.FirstOrDefault().Value as string;
 
             string? converter = null;
-            if (GetAttribute(member.Symbol, "CsvConverterAttribute") is { } converterAttribute)
+            if (GetAttribute(member.Symbol, _knownTypes.CsvConverterAttribute) is { } converterAttribute)
             {
                 if (converterAttribute.ConstructorArguments.FirstOrDefault().Value is not INamedTypeSymbol converterType || !IsValidConverter(converterType))
                 {

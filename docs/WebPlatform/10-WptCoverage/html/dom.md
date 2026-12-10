@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`access-key-label.html`](https://wpt.fyi/results/html/dom/access-key-label.html) | Fail | 1 / 2 | C | TEST BUG | the spec assigns the first token of the `accesskey` attribute that is a single code point (`s` for `s 0`), so `accessKeyLabel` is not empty; fails in every browser |
+| [`access-key-label.html`](https://wpt.fyi/results/html/dom/access-key-label.html) | Fail | 1 / 2 | C | TEST BUG | the test expects `accessKeyLabel` to be empty for `accesskey="s 0"`: the attribute is a set of space-separated tokens, and the user agent may assign the access key of the first token that is a single code point (`s`), or even a key of its choosing (https://html.spec.whatwg.org/multipage/interaction.html#the-accesskey-attribute), so a label is allowed; Chrome passes because Blink only uses an `accesskey` value that is a single character, Firefox and Safari give a label (`Alt+Shift+s 0`, `⌃⌥s 0`) |
 | [`aria-attribute-reflection.html`](https://wpt.fyi/results/html/dom/aria-attribute-reflection.html) | Pass | 41 / 41 | CFS |  |  |
 | [`aria-element-reflection-disconnected.html`](https://wpt.fyi/results/html/dom/aria-element-reflection-disconnected.html) | Pass | 2 / 2 | CFS |  |  |
 | [`aria-element-reflection-labelledby.html`](https://wpt.fyi/results/html/dom/aria-element-reflection-labelledby.html) | Pass | 4 / 4 | CFS |  |  |

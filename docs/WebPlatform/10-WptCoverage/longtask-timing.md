@@ -28,7 +28,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`buffered-flag.window.js`](https://wpt.fyi/results/longtask-timing/buffered-flag.window.js) | Pass | 1 / 1 | C |  |  |
 | [`container-attributes-cross-origin-parent.html`](https://wpt.fyi/results/longtask-timing/container-attributes-cross-origin-parent.html) | Pass | 3 / 3 | C |  |  |
 | [`containerNames.html`](https://wpt.fyi/results/longtask-timing/containerNames.html) | Pass | 1 / 1 | C |  |  |
-| [`containerTypes.html`](https://wpt.fyi/results/longtask-timing/containerTypes.html) | Fail | 0 / 4 | C | TEST BUG | `observe({ entryTypes: ['longtask'], buffered: false })`: the `buffered` member cannot be used with `entryTypes`, so `observe()` throws a `TypeError` (https://w3c.github.io/performance-timeline/#observe-method, step 4); Chromium ignores it |
+| [`containerTypes.html`](https://wpt.fyi/results/longtask-timing/containerTypes.html) | Fail | 0 / 4 | C | TEST BUG | `observe({ entryTypes: ['longtask'], buffered: false })`: the `buffered` member cannot be used with `entryTypes`, so `observe()` throws a `TypeError` (https://w3c.github.io/performance-timeline/#observe-method: any other member present with `entryTypes`). Chrome passes because it ignores `buffered` with `entryTypes` (it only logs a console warning); Firefox and Safari do not implement long tasks |
 | [`idlharness.window.js`](https://wpt.fyi/results/longtask-timing/idlharness.window.js) | Pass | 50 / 50 | none |  |  |
 | [`long-microtask.window.js`](https://wpt.fyi/results/longtask-timing/long-microtask.window.js) | Pass | 1 / 1 | C |  |  |
 | [`longtask-attributes.html`](https://wpt.fyi/results/longtask-timing/longtask-attributes.html) | Pass | 1 / 1 | C |  |  |

@@ -290,6 +290,61 @@ public sealed class ClipboardTests : IDisposable
     }
 
     [Fact]
+    public void ExecCommandCopy_SelectionInMathML_CopiesTheAncestorsUpToTheMathElement()
+    {
+        var clipboard = new SystemClipboard();
+        var document = Load("""
+            <div><math display=block><math><mtable><mtr id=r><mtd><mi id=a>a</mi><mo>+</mo><mi id=b>b</mi></mtd></mtr></mtable></math></math></div>
+            <script>
+              getSelection().setBaseAndExtent(document.getElementById('a').firstChild, 0, document.getElementById('b').firstChild, 1);
+              document.title = document.execCommand('copy');
+            </script>
+            """, clipboard);
+
+        Assert.Equal("true", document.Title);
+        Assert.Equal(
+            """<math display="block"><math><mtable><mtr id="r"><mtd><mi id="a">a</mi><mo>+</mo><mi id="b">b</mi></mtd></mtr></mtable></math></math>""",
+            Encoding.UTF8.GetString(Assert.Single(clipboard.Items).GetRepresentation("text/html")!.Data.Span));
+    }
+
+    [Fact]
+    public void ExecCommandCopy_SelectionInMathMLText_CopiesTheAncestorsUpToTheMathElement()
+    {
+        var clipboard = new SystemClipboard();
+        var document = Load("""
+            <p><math><mi id=a>abc</mi></math></p>
+            <script>
+              getSelection().setBaseAndExtent(document.getElementById('a').firstChild, 1, document.getElementById('a').firstChild, 2);
+              document.title = document.execCommand('copy');
+            </script>
+            """, clipboard);
+
+        Assert.Equal("true", document.Title);
+        Assert.Equal("""<math><mi id="a">b</mi></math>""", Encoding.UTF8.GetString(Assert.Single(clipboard.Items).GetRepresentation("text/html")!.Data.Span));
+    }
+
+    [Fact]
+    public void ExecCommandCopyAndPaste_SelectionInMathML_KeepsTheMathMLNamespace()
+    {
+        var clipboard = new SystemClipboard();
+        var document = Load("""
+            <div contenteditable><math><mrow><mark id=m>a b<iframe></iframe></mark><mi id=c>c</mi></mrow></math></div>
+            <div id=target contenteditable></div>
+            <script>
+              getSelection().setBaseAndExtent(document.getElementById('m').firstChild, 1, document.getElementById('c').firstChild, 1);
+              document.execCommand('copy');
+              const target = document.getElementById('target');
+              target.focus();
+              getSelection().collapse(target, 0);
+              document.execCommand('paste');
+              document.title = [...target.querySelectorAll('math, mrow, mark, iframe, mi')].map(e => e.localName + ':' + (e.namespaceURI === 'http://www.w3.org/1998/Math/MathML')).join();
+            </script>
+            """, clipboard);
+
+        Assert.Equal("math:true,mrow:true,mark:true,iframe:true,mi:true", document.Title);
+    }
+
+    [Fact]
     public void ExecCommandCopy_CanceledEvent_WritesTheClipboardData()
     {
         var clipboard = new SystemClipboard();

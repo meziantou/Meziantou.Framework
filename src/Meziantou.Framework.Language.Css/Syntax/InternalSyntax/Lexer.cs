@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using Meziantou.Framework.Language.Css.Internals;
 using Meziantou.Framework.Language.InternalSyntax;
@@ -29,26 +30,43 @@ internal sealed class Lexer(SourceText source)
     private int _position;
 
     /// <summary>Reads every token of the text. The last one is the end-of-file token, which holds the trivia after the last real token.</summary>
-    public List<GreenToken> LexAll()
+    public GreenToken[] LexAll()
     {
-        var tokens = new List<GreenToken>();
+        // The tokens are collected in a pooled buffer, and copied once, at the end, into an array of the exact size
+        var tokens = ArrayPool<GreenToken>.Shared.Rent(256);
+        var count = 0;
         var unicodeRanges = false;
-        while (true)
+        try
         {
-            var token = Lex(unicodeRanges);
-            tokens.Add(token);
-            var kind = (SyntaxKind)token.RawKind;
-            if (kind == SyntaxKind.EndOfFileToken)
-                return tokens;
+            while (true)
+            {
+                var token = Lex(unicodeRanges);
+                if (count == tokens.Length)
+                {
+                    var larger = ArrayPool<GreenToken>.Shared.Rent(tokens.Length * 2);
+                    tokens.AsSpan(0, count).CopyTo(larger);
+                    ArrayPool<GreenToken>.Shared.Return(tokens, clearArray: true);
+                    tokens = larger;
+                }
 
-            if (kind == SyntaxKind.ColonToken && tokens.Count >= 2 && tokens[^2] is { RawKind: (int)SyntaxKind.IdentToken } name && CssIdentifier.EqualsIgnoreAsciiCase(name.ValueText, "unicode-range"))
-            {
-                unicodeRanges = true;
+                tokens[count++] = token;
+                var kind = (SyntaxKind)token.RawKind;
+                if (kind == SyntaxKind.EndOfFileToken)
+                    return tokens.AsSpan(0, count).ToArray();
+
+                if (kind == SyntaxKind.ColonToken && count >= 2 && tokens[count - 2] is { RawKind: (int)SyntaxKind.IdentToken } name && CssIdentifier.EqualsIgnoreAsciiCase(name.ValueText, "unicode-range"))
+                {
+                    unicodeRanges = true;
+                }
+                else if (kind is SyntaxKind.SemicolonToken or SyntaxKind.OpenBraceToken or SyntaxKind.CloseBraceToken or SyntaxKind.ExclamationToken)
+                {
+                    unicodeRanges = false;
+                }
             }
-            else if (kind is SyntaxKind.SemicolonToken or SyntaxKind.OpenBraceToken or SyntaxKind.CloseBraceToken or SyntaxKind.ExclamationToken)
-            {
-                unicodeRanges = false;
-            }
+        }
+        finally
+        {
+            ArrayPool<GreenToken>.Shared.Return(tokens, clearArray: true);
         }
     }
 
@@ -72,7 +90,12 @@ internal sealed class Lexer(SourceText source)
 
         // Diagnostics are recorded against the text, and stored against the start of the token, trivia included.
         var leadingWidth = _tokenBodyStart - fullStart;
-        var moved = _tokenDiagnostics.Select(info => info.WithOffset(info.Offset + leadingWidth)).ToArray();
+        var moved = new SyntaxDiagnosticInfo[_tokenDiagnostics.Count];
+        for (var i = 0; i < moved.Length; i++)
+        {
+            var info = _tokenDiagnostics[i];
+            moved[i] = info.WithOffset(info.Offset + leadingWidth);
+        }
 
         return (GreenToken)token.WithAdditionalDiagnostics(moved);
     }

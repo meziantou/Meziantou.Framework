@@ -282,13 +282,13 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             return null;
         }
 
-        var model = TryCreateContextModel(classSymbol, classDeclaration);
+        var compilation = syntaxContext.SemanticModel.Compilation;
+        var model = TryCreateContextModel(KnownTypes.Get(compilation), classSymbol, classDeclaration);
         if (model is null)
         {
             return null;
         }
 
-        var compilation = syntaxContext.SemanticModel.Compilation;
         var validationResult = ValidateContext(compilation, model);
         if (validationResult.HasErrors)
         {
@@ -306,12 +306,12 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             return null;
         }
 
-        return TryCreateContextModel(classSymbol, classDeclaration);
+        return TryCreateContextModel(KnownTypes.Get(semanticModel.Compilation), classSymbol, classDeclaration);
     }
 
-    private static ContextModel? TryCreateContextModel(INamedTypeSymbol classSymbol, ClassDeclarationSyntax classDeclaration)
+    private static ContextModel? TryCreateContextModel(KnownTypes knownTypes, INamedTypeSymbol classSymbol, ClassDeclarationSyntax classDeclaration)
     {
-        if (!DerivesFromYamlSerializerContext(classSymbol))
+        if (!DerivesFromYamlSerializerContext(knownTypes, classSymbol))
         {
             return null;
         }
@@ -321,19 +321,19 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         var yamlSourceGenerationOptions = new SourceGenerationOptionsModel();
         foreach (var attribute in classSymbol.GetAttributes())
         {
-            if (TryCreateSerializableTypeModel(attribute, out var serializableType))
+            if (TryCreateSerializableTypeModel(knownTypes, attribute, out var serializableType))
             {
                 serializableTypes.Add(serializableType);
                 continue;
             }
 
-            if (TryCreateDerivedTypeMappingModel(attribute, out var derivedTypeMapping))
+            if (TryCreateDerivedTypeMappingModel(knownTypes, attribute, out var derivedTypeMapping))
             {
                 derivedTypeMappings.Add(derivedTypeMapping);
                 continue;
             }
 
-            if (IsYamlSourceGenerationOptionsAttribute(attribute))
+            if (IsYamlSourceGenerationOptionsAttribute(knownTypes, attribute))
             {
                 ApplyYamlSourceGenerationOptionsAttribute(attribute, yamlSourceGenerationOptions);
             }
@@ -359,7 +359,8 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             serializableTypes.ToImmutable(),
             derivedTypeMappings.ToImmutable(),
             sourceGenerationOptions,
-            isValid: isPartial);
+            isValid: isPartial,
+            knownTypes);
     }
 
     private sealed record ContextOutput(string Key, string HintName, string Source);
@@ -382,6 +383,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 new Dictionary<ITypeSymbol, int>(SymbolEqualityComparer.Default));
         }
 
+        var knownTypes = model.KnownTypes;
         var diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
         if (!model.IsValid)
         {
@@ -395,6 +397,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
         var derivedTypeMappings = ValidateDerivedTypeMappings(model, diagnostics);
         var resolvedTypes = ExpandSerializableTypes(
+            knownTypes,
             model.SerializableTypes.Select(static item => item.TypeSymbol).ToImmutableArray(),
             derivedTypeMappings,
             model.SourceGenerationOptions,
@@ -416,7 +419,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         {
             if (resolvedTypes[i] is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Interface } polymorphicCandidate && validatedPolymorphicTypes.Add(polymorphicCandidate.OriginalDefinition))
             {
-                ValidateDerivedTypeRegistrations(diagnostics, polymorphicCandidate);
+                ValidateDerivedTypeRegistrations(knownTypes, diagnostics, polymorphicCandidate);
             }
 
             if (resolvedTypes[i] is not INamedTypeSymbol named || (named.TypeKind != TypeKind.Class && named.TypeKind != TypeKind.Struct))
@@ -424,23 +427,23 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 continue;
             }
 
-            ValidateYamlConverterAttribute(diagnostics, named, named);
-            ValidateDerivedTypeAttributes(diagnostics, named);
-            ValidateClosedTypePolymorphism(diagnostics, named, derivedTypeMappings, model.SourceGenerationOptions);
+            ValidateYamlConverterAttribute(knownTypes, diagnostics, named, named);
+            ValidateDerivedTypeAttributes(knownTypes, diagnostics, named);
+            ValidateClosedTypePolymorphism(knownTypes, diagnostics, named, derivedTypeMappings, model.SourceGenerationOptions);
 
             // An unsupported type is reported as a whole, not through the members it would be written with, and a type
             // with a type-level converter is not written with its members.
-            if (IsYamlNodeType(named) || IsKnownScalar(named) || GetUnsupportedTypeReason(named) is not null || HasYamlConverterAttribute(named))
+            if (IsYamlNodeType(knownTypes, named) || IsKnownScalar(knownTypes, named) || GetUnsupportedTypeReason(knownTypes, named) is not null || HasYamlConverterAttribute(knownTypes, named))
             {
                 continue;
             }
 
-            if (TryGetCSharpUnionCases(named, out _))
+            if (TryGetCSharpUnionCases(knownTypes, named, out _))
             {
                 continue;
             }
 
-            var extensionDataMembers = GetExtensionDataMembers(named);
+            var extensionDataMembers = GetExtensionDataMembers(knownTypes, named);
             if (extensionDataMembers.Length > 1)
             {
                 diagnostics.Add(Diagnostic.Create(
@@ -453,7 +456,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             if (extensionDataMember is not null)
             {
                 var extensionType = GetMemberType(extensionDataMember);
-                if (extensionType is null || !IsSupportedExtensionDataMemberType(extensionType))
+                if (extensionType is null || !IsSupportedExtensionDataMemberType(knownTypes, extensionType))
                 {
                     diagnostics.Add(Diagnostic.Create(
                         UnsupportedExtensionDataMember,
@@ -464,7 +467,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 }
             }
 
-            foreach (var member in GetSerializableMembers(named))
+            foreach (var member in GetSerializableMembers(knownTypes, named))
             {
                 if (extensionDataMember is not null && SymbolEqualityComparer.Default.Equals(member, extensionDataMember))
                 {
@@ -477,30 +480,30 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                     continue;
                 }
 
-                ValidateYamlConverterAttribute(diagnostics, member, memberType);
+                ValidateYamlConverterAttribute(knownTypes, diagnostics, member, memberType);
 
-                if (IsKnownScalar(memberType) || IsYamlNodeType(memberType) || IsUntypedObject(memberType))
+                if (IsKnownScalar(knownTypes, memberType) || IsYamlNodeType(knownTypes, memberType) || IsUntypedObject(memberType))
                 {
                     continue;
                 }
 
                 // Skip if the member itself has [YamlConverter(typeof(...))] — the converter handles serialization.
-                if (HasYamlConverterAttribute(member))
+                if (HasYamlConverterAttribute(knownTypes, member))
                 {
                     continue;
                 }
 
                 // Skip if the member type is handled by a converter (type-level attribute or context-level converter).
-                if (IsTypeHandledByConverter(memberType, model.SourceGenerationOptions.ConverterTypes, compilation))
+                if (IsTypeHandledByConverter(knownTypes, memberType, model.SourceGenerationOptions.ConverterTypes, compilation))
                 {
                     continue;
                 }
 
                 if (TryGetArrayElementType(memberType, out var arrayElementType) ||
-                    TryGetSequenceElementType(memberType, out arrayElementType, out _))
+                    TryGetSequenceElementType(knownTypes, memberType, out arrayElementType, out _))
                 {
-                    if (IsKnownScalar(arrayElementType) || IsYamlNodeType(arrayElementType) || IsUntypedObject(arrayElementType) || indexByType.ContainsKey(GetNullableUnderlyingType(arrayElementType)) ||
-                        IsTypeHandledByConverter(arrayElementType, model.SourceGenerationOptions.ConverterTypes, compilation))
+                    if (IsKnownScalar(knownTypes, arrayElementType) || IsYamlNodeType(knownTypes, arrayElementType) || IsUntypedObject(arrayElementType) || indexByType.ContainsKey(GetNullableUnderlyingType(arrayElementType)) ||
+                        IsTypeHandledByConverter(knownTypes, arrayElementType, model.SourceGenerationOptions.ConverterTypes, compilation))
                     {
                         continue;
                     }
@@ -514,9 +517,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                     continue;
                 }
 
-                if (TryGetDictionaryTypes(memberType, out var dictionaryKeyType, out var dictionaryValueType, out _))
+                if (TryGetDictionaryTypes(knownTypes, memberType, out var dictionaryKeyType, out var dictionaryValueType, out _))
                 {
-                    if (!IsSupportedDictionaryKeyType(dictionaryKeyType))
+                    if (!IsSupportedDictionaryKeyType(knownTypes, dictionaryKeyType))
                     {
                         diagnostics.Add(Diagnostic.Create(
                             UnsupportedMemberType,
@@ -527,8 +530,8 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                         continue;
                     }
 
-                    if (IsKnownScalar(dictionaryValueType) || IsYamlNodeType(dictionaryValueType) || IsUntypedObject(dictionaryValueType) || indexByType.ContainsKey(GetNullableUnderlyingType(dictionaryValueType)) ||
-                        IsTypeHandledByConverter(dictionaryValueType, model.SourceGenerationOptions.ConverterTypes, compilation))
+                    if (IsKnownScalar(knownTypes, dictionaryValueType) || IsYamlNodeType(knownTypes, dictionaryValueType) || IsUntypedObject(dictionaryValueType) || indexByType.ContainsKey(GetNullableUnderlyingType(dictionaryValueType)) ||
+                        IsTypeHandledByConverter(knownTypes, dictionaryValueType, model.SourceGenerationOptions.ConverterTypes, compilation))
                     {
                         continue;
                     }
@@ -567,12 +570,12 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         foreach (var type in resolvedTypes)
         {
             Visit(type, isKey: false);
-            if (type is not INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct or TypeKind.Interface } named || IsKnownScalar(named) || IsYamlNodeType(named) || HasYamlConverterAttribute(named))
+            if (type is not INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct or TypeKind.Interface } named || IsKnownScalar(model.KnownTypes, named) || IsYamlNodeType(model.KnownTypes, named) || HasYamlConverterAttribute(model.KnownTypes, named))
             {
                 continue;
             }
 
-            if (TryGetCSharpUnionCases(named, out var unionCases))
+            if (TryGetCSharpUnionCases(model.KnownTypes, named, out var unionCases))
             {
                 foreach (var unionCase in unionCases)
                 {
@@ -582,9 +585,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 continue;
             }
 
-            foreach (var member in GetSerializableMembers(named))
+            foreach (var member in GetSerializableMembers(model.KnownTypes, named))
             {
-                if (GetMemberType(member) is { } memberType && GetYamlConverterAttributeType(member) is null)
+                if (GetMemberType(member) is { } memberType && GetYamlConverterAttributeType(model.KnownTypes, member) is null)
                 {
                     Visit(memberType, isKey: false);
                 }
@@ -595,29 +598,29 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         void Visit(ITypeSymbol type, bool isKey)
         {
             type = GetNullableUnderlyingType(type);
-            if (!isKey && (GetYamlConverterAttributeType(type) is not null || IsTypeHandledByConverter(type, model.SourceGenerationOptions.ConverterTypes, compilation)))
+            if (!isKey && (GetYamlConverterAttributeType(model.KnownTypes, type) is not null || IsTypeHandledByConverter(model.KnownTypes, type, model.SourceGenerationOptions.ConverterTypes, compilation)))
             {
                 return;
             }
 
             if (type is INamedTypeSymbol { TypeKind: TypeKind.Enum } enumType)
             {
-                if (visited.Add(enumType) && GetConflictingEnumMember(enumType) is { } conflict)
+                if (visited.Add(enumType) && GetConflictingEnumMember(model.KnownTypes, enumType) is { } conflict)
                 {
                     var location = conflict.Field.Locations.FirstOrDefault(static location => location.IsInSource) ?? model.ContextSymbol.Locations.FirstOrDefault();
                     diagnostics.Add(Diagnostic.Create(ConflictingEnumMemberNames, location, enumType.ToDisplayString(), conflict.Name));
                 }
             }
-            else if (TryGetDictionaryTypes(type, out var keyType, out var valueType, out _))
+            else if (TryGetDictionaryTypes(model.KnownTypes, type, out var keyType, out var valueType, out _))
             {
                 Visit(keyType, isKey: true);
                 Visit(valueType, isKey: false);
             }
-            else if (TryGetArrayElementType(type, out var elementType) || TryGetSequenceElementType(type, out elementType, out _))
+            else if (TryGetArrayElementType(type, out var elementType) || TryGetSequenceElementType(model.KnownTypes, type, out elementType, out _))
             {
                 Visit(elementType, isKey: false);
             }
-            else if (TryGetKeyValuePairTypes(type, out keyType, out valueType))
+            else if (TryGetKeyValuePairTypes(model.KnownTypes, type, out keyType, out valueType))
             {
                 Visit(keyType, isKey: false);
                 Visit(valueType, isKey: false);
@@ -625,14 +628,14 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         }
     }
 
-    private static (IFieldSymbol Field, string Name)? GetConflictingEnumMember(INamedTypeSymbol enumType)
+    private static (IFieldSymbol Field, string Name)? GetConflictingEnumMember(KnownTypes knownTypes, INamedTypeSymbol enumType)
     {
         var customNames = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         var valuesWithCustomName = new HashSet<object?>();
         var fields = enumType.GetMembers().OfType<IFieldSymbol>().Where(static field => field is { IsStatic: true, HasConstantValue: true }).ToList();
         foreach (var field in fields)
         {
-            if (GetEnumMemberCustomName(field) is not { } name)
+            if (GetEnumMemberCustomName(knownTypes, field) is not { } name)
                 continue;
 
             if (customNames.TryGetValue(name, out var other) && !Equals(other, field.ConstantValue))
@@ -679,20 +682,20 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             }
 
             location ??= contextLocation;
-            if (IsTypeHandledByConverter(type, model.SourceGenerationOptions.ConverterTypes, compilation) || GetYamlConverterAttributeType(type) is not null)
+            if (IsTypeHandledByConverter(model.KnownTypes, type, model.SourceGenerationOptions.ConverterTypes, compilation) || GetYamlConverterAttributeType(model.KnownTypes, type) is not null)
             {
                 continue;
             }
 
-            var reason = GetUnsupportedTypeReason(type);
-            if (reason is null && IsEnumerableWithoutMembers(type))
+            var reason = GetUnsupportedTypeReason(model.KnownTypes, type);
+            if (reason is null && IsEnumerableWithoutMembers(model.KnownTypes, type))
             {
                 reason = "it is enumerable, but it is not a supported collection and has no serializable member, so its elements would be lost. Implement ICollection<T> with a public parameterless constructor, use a supported collection, or register a converter.";
             }
 
-            if (reason is null && TryGetDictionaryTypes(type, out var keyType, out var valueType, out _))
+            if (reason is null && TryGetDictionaryTypes(model.KnownTypes, type, out var keyType, out var valueType, out _))
             {
-                if (!IsSupportedDictionaryKeyType(keyType))
+                if (!IsSupportedDictionaryKeyType(model.KnownTypes, keyType))
                 {
                     reason = $"the dictionary key type '{keyType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}' cannot be written as a scalar. Use a string, an enum, a scalar type such as int or Guid, or object.";
                 }
@@ -701,11 +704,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                     reason = GetUnsupportedElementTypeReason(valueType, indexByType, model, compilation);
                 }
             }
-            else if (reason is null && (TryGetArrayElementType(type, out var elementType) || TryGetSequenceElementType(type, out elementType, out _)))
+            else if (reason is null && (TryGetArrayElementType(type, out var elementType) || TryGetSequenceElementType(model.KnownTypes, type, out elementType, out _)))
             {
                 reason = GetUnsupportedElementTypeReason(elementType, indexByType, model, compilation);
             }
-            else if (reason is null && TryGetKeyValuePairTypes(type, out keyType, out valueType))
+            else if (reason is null && TryGetKeyValuePairTypes(model.KnownTypes, type, out keyType, out valueType))
             {
                 reason = GetUnsupportedElementTypeReason(keyType, indexByType, model, compilation) ?? GetUnsupportedElementTypeReason(valueType, indexByType, model, compilation);
             }
@@ -725,33 +728,33 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// Gets a value indicating whether <paramref name="type"/> is an enumerable type serialized as an object that has no
     /// member, which would be written as an empty mapping. The reflection-based serializer rejects the same types.
     /// </summary>
-    private static bool IsEnumerableWithoutMembers(ITypeSymbol type)
+    private static bool IsEnumerableWithoutMembers(KnownTypes knownTypes, ITypeSymbol type)
     {
         if (type is not INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } named ||
-            IsKnownScalar(named) ||
-            IsYamlNodeType(named) ||
-            TryGetSequenceElementType(named, out _, out _) ||
-            TryGetDictionaryTypes(named, out _, out _, out _) ||
-            TryGetKeyValuePairTypes(named, out _, out _) ||
-            TryGetCSharpUnionCases(named, out _) ||
-            !named.AllInterfaces.Any(static interfaceType => string.Equals(interfaceType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), "global::System.Collections.IEnumerable", StringComparison.Ordinal)))
+            IsKnownScalar(knownTypes, named) ||
+            IsYamlNodeType(knownTypes, named) ||
+            TryGetSequenceElementType(knownTypes, named, out _, out _) ||
+            TryGetDictionaryTypes(knownTypes, named, out _, out _, out _) ||
+            TryGetKeyValuePairTypes(knownTypes, named, out _, out _) ||
+            TryGetCSharpUnionCases(knownTypes, named, out _) ||
+            !named.AllInterfaces.Any(static interfaceType => interfaceType.SpecialType == SpecialType.System_Collections_IEnumerable))
         {
             return false;
         }
 
-        return GetSerializableMembers(named).Length == 0 && GetExtensionDataMembers(named).Length == 0;
+        return GetSerializableMembers(knownTypes, named).Length == 0 && GetExtensionDataMembers(knownTypes, named).Length == 0;
     }
 
     private static string? GetUnsupportedElementTypeReason(ITypeSymbol elementType, Dictionary<ITypeSymbol, int> indexByType, ContextModel model, Compilation compilation)
     {
-        if (IsKnownScalar(elementType) || IsYamlNodeType(elementType) || IsUntypedObject(elementType) ||
+        if (IsKnownScalar(model.KnownTypes, elementType) || IsYamlNodeType(model.KnownTypes, elementType) || IsUntypedObject(elementType) ||
             indexByType.ContainsKey(GetNullableUnderlyingType(elementType)) ||
-            IsTypeHandledByConverter(elementType, model.SourceGenerationOptions.ConverterTypes, compilation))
+            IsTypeHandledByConverter(model.KnownTypes, elementType, model.SourceGenerationOptions.ConverterTypes, compilation))
         {
             return null;
         }
 
-        var elementReason = GetUnsupportedTypeReason(GetNullableUnderlyingType(elementType));
+        var elementReason = GetUnsupportedTypeReason(model.KnownTypes, GetNullableUnderlyingType(elementType));
         return elementReason is null ? null : $"its element type '{elementType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}' is not supported: {elementReason}";
     }
 
@@ -759,30 +762,31 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// Gets why a type that none of the built-in shapes handles cannot be serialized as an object made of its members,
     /// or <see langword="null"/> when it can. This mirrors the reflection-based serializer.
     /// </summary>
-    internal static string? GetUnsupportedTypeReason(ITypeSymbol type)
+    internal static string? GetUnsupportedTypeReason(KnownTypes knownTypes, ITypeSymbol type)
     {
         if (type is not INamedTypeSymbol named ||
             type.SpecialType == SpecialType.System_String ||
-            IsKnownScalar(type) ||
-            IsYamlNodeType(type) ||
-            TryGetSequenceElementType(type, out _, out _) ||
-            TryGetDictionaryTypes(type, out _, out _, out _) ||
-            TryGetKeyValuePairTypes(type, out _, out _))
+            IsKnownScalar(knownTypes, type) ||
+            IsYamlNodeType(knownTypes, type) ||
+            TryGetSequenceElementType(knownTypes, type, out _, out _) ||
+            TryGetDictionaryTypes(knownTypes, type, out _, out _, out _) ||
+            TryGetKeyValuePairTypes(knownTypes, type, out _, out _))
         {
             return null;
         }
 
-        if (named.TypeKind == TypeKind.Delegate || InheritsFrom(named, "global::System.Delegate"))
+        if (named.TypeKind == TypeKind.Delegate || InheritsFrom(named, SpecialType.System_Delegate))
         {
             return "delegates cannot be serialized.";
         }
 
-        if (InheritsFrom(named, "global::System.Reflection.MemberInfo"))
+        if (InheritsFrom(named, knownTypes.MemberInfo))
         {
             return "reflection types cannot be serialized.";
         }
 
-        if (IsAsyncEnumerableInterface(named) || named.AllInterfaces.Any(IsAsyncEnumerableInterface))
+        var asyncEnumerableOfT = knownTypes.IAsyncEnumerableOfT;
+        if (IsAsyncEnumerableInterface(named, asyncEnumerableOfT) || named.AllInterfaces.Any(symbol => IsAsyncEnumerableInterface(symbol, asyncEnumerableOfT)))
         {
             return "asynchronous sequences cannot be serialized synchronously. Materialize the sequence into a List<T> first.";
         }
@@ -794,18 +798,36 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
         return null;
 
-        static bool IsAsyncEnumerableInterface(INamedTypeSymbol symbol)
-            => string.Equals(symbol.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), "global::System.Collections.Generic.IAsyncEnumerable<T>", StringComparison.Ordinal);
+        static bool IsAsyncEnumerableInterface(INamedTypeSymbol symbol, INamedTypeSymbol? asyncEnumerableOfT)
+            => KnownTypes.IsConstructedFrom(symbol, asyncEnumerableOfT);
 
         static bool IsNonGenericEnumerableInterface(INamedTypeSymbol symbol)
-            => string.Equals(symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), "global::System.Collections.IEnumerable", StringComparison.Ordinal);
+            => symbol.SpecialType == SpecialType.System_Collections_IEnumerable;
     }
 
-    private static bool InheritsFrom(INamedTypeSymbol type, string fullyQualifiedBaseTypeName)
+    private static bool InheritsFrom(INamedTypeSymbol type, INamedTypeSymbol? baseType)
+    {
+        if (baseType is null)
+        {
+            return false;
+        }
+
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            if (SymbolEqualityComparer.Default.Equals(current, baseType))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool InheritsFrom(INamedTypeSymbol type, SpecialType baseType)
     {
         for (var current = type; current is not null; current = current.BaseType)
         {
-            if (string.Equals(current.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), fullyQualifiedBaseTypeName, StringComparison.Ordinal))
+            if (current.SpecialType == baseType)
             {
                 return true;
             }
@@ -819,8 +841,14 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         // Every type derives from System.Object, so only the types a collection can derive from are considered.
         for (var current = type; current is not null && current.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType); current = current.BaseType)
         {
-            var namespaceName = current.ContainingNamespace?.ToDisplayString();
-            if (namespaceName is not null && (string.Equals(namespaceName, "System", StringComparison.Ordinal) || namespaceName.StartsWith("System.", StringComparison.Ordinal)))
+            // The namespace is System or one of its descendants: its outermost namespace is System
+            var outermostNamespace = current.ContainingNamespace;
+            while (outermostNamespace is { ContainingNamespace.IsGlobalNamespace: false })
+            {
+                outermostNamespace = outermostNamespace.ContainingNamespace;
+            }
+
+            if (outermostNamespace is { IsGlobalNamespace: false, Name: "System" })
             {
                 return true;
             }
@@ -833,9 +861,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// Reports a diagnostic when <c>[YamlConverter]</c> declares an open generic converter type that cannot be closed
     /// over the generic arguments of the annotated type or member type.
     /// </summary>
-    private static void ValidateYamlConverterAttribute(ImmutableArray<Diagnostic>.Builder diagnostics, ISymbol symbol, ITypeSymbol typeToConvert)
+    private static void ValidateYamlConverterAttribute(KnownTypes knownTypes, ImmutableArray<Diagnostic>.Builder diagnostics, ISymbol symbol, ITypeSymbol typeToConvert)
     {
-        var converterType = GetYamlConverterAttributeType(symbol);
+        var converterType = GetYamlConverterAttributeType(knownTypes, symbol);
         if (converterType is not INamedTypeSymbol namedConverterType || !IsOpenGenericConverterType(namedConverterType))
         {
             return;
@@ -856,12 +884,12 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// type, discriminator, or tag registered twice, or two default derived types. The reflection-based serializer
     /// rejects them when the type is first used.
     /// </summary>
-    private static void ValidateDerivedTypeRegistrations(ImmutableArray<Diagnostic>.Builder diagnostics, INamedTypeSymbol baseType)
+    private static void ValidateDerivedTypeRegistrations(KnownTypes knownTypes, ImmutableArray<Diagnostic>.Builder diagnostics, INamedTypeSymbol baseType)
     {
         var registrations = new DerivedTypeRegistrationSet();
         foreach (var attribute in baseType.GetAttributes())
         {
-            if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeAttribute", StringComparison.Ordinal))
+            if (!KnownTypes.IsAttribute(attribute, knownTypes.YamlDerivedTypeAttribute))
             {
                 continue;
             }
@@ -962,11 +990,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// Reports a diagnostic for each <c>[YamlDerivedType]</c> declaring an open generic derived type that cannot be
     /// closed over the type arguments of the base type.
     /// </summary>
-    private static void ValidateDerivedTypeAttributes(ImmutableArray<Diagnostic>.Builder diagnostics, INamedTypeSymbol baseType)
+    private static void ValidateDerivedTypeAttributes(KnownTypes knownTypes, ImmutableArray<Diagnostic>.Builder diagnostics, INamedTypeSymbol baseType)
     {
         foreach (var attribute in baseType.GetAttributes())
         {
-            if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeAttribute", StringComparison.Ordinal))
+            if (!KnownTypes.IsAttribute(attribute, knownTypes.YamlDerivedTypeAttribute))
             {
                 continue;
             }
@@ -1002,6 +1030,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// registrations, which replace inference. When inference does apply, reports each derived type it has to ignore.
     /// </summary>
     private static void ValidateClosedTypePolymorphism(
+        KnownTypes knownTypes,
         ImmutableArray<Diagnostic>.Builder diagnostics,
         INamedTypeSymbol baseType,
         ImmutableArray<DerivedTypeMappingModel> contextMappings,
@@ -1011,12 +1040,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         var hasExplicitRegistrations = false;
         foreach (var attribute in baseType.GetAttributes())
         {
-            var attributeName = attribute.AttributeClass?.ToDisplayString();
-            if (string.Equals(attributeName, "Meziantou.Framework.Yaml.Serialization.YamlPolymorphicAttribute", StringComparison.Ordinal))
+            if (KnownTypes.IsAttribute(attribute, knownTypes.YamlPolymorphicAttribute))
             {
                 polymorphicAttribute = attribute;
             }
-            else if (string.Equals(attributeName, "Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeAttribute", StringComparison.Ordinal))
+            else if (KnownTypes.IsAttribute(attribute, knownTypes.YamlDerivedTypeAttribute))
             {
                 hasExplicitRegistrations = true;
             }
@@ -1248,6 +1276,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     }
 
     private static ImmutableArray<ITypeSymbol> ExpandSerializableTypes(
+        KnownTypes knownTypes,
         ImmutableArray<ITypeSymbol> roots,
         ImmutableArray<DerivedTypeMappingModel> contextMappings,
         SourceGenerationOptionsModel sourceGenerationOptions,
@@ -1290,7 +1319,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         {
             var type = queue.Dequeue();
 
-            foreach (var dependency in GetTransitiveSerializableDependencies(type, contextMappings, sourceGenerationOptions, compilation))
+            foreach (var dependency in GetTransitiveSerializableDependencies(knownTypes, type, contextMappings, sourceGenerationOptions, compilation))
             {
                 if (seen.Add(dependency))
                 {
@@ -1304,7 +1333,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 continue;
             }
 
-            foreach (var derived in GetPolymorphicDerivedTypes(named, contextMappings, sourceGenerationOptions))
+            foreach (var derived in GetPolymorphicDerivedTypes(knownTypes, named, contextMappings, sourceGenerationOptions))
             {
                 if (seen.Add(derived))
                 {
@@ -1313,13 +1342,13 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 }
             }
 
-            if (TryGetCSharpUnionCases(named, out var unionCases))
+            if (TryGetCSharpUnionCases(knownTypes, named, out var unionCases))
             {
                 foreach (var unionCase in unionCases)
                 {
                     // A 'T?' case is read and written through the metadata of 'T': the union already carries its own
                     // null state, so there is no separate contract to generate for the nullable wrapper.
-                    if (IsKnownScalar(unionCase.RuntimeType) || IsYamlNodeType(unionCase.RuntimeType) || IsUntypedObject(unionCase.RuntimeType))
+                    if (IsKnownScalar(knownTypes, unionCase.RuntimeType) || IsYamlNodeType(knownTypes, unionCase.RuntimeType) || IsUntypedObject(unionCase.RuntimeType))
                     {
                         continue;
                     }
@@ -1337,6 +1366,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     }
 
     private static IEnumerable<ITypeSymbol> GetTransitiveSerializableDependencies(
+        KnownTypes knownTypes,
         ITypeSymbol type,
         ImmutableArray<DerivedTypeMappingModel> contextMappings,
         SourceGenerationOptionsModel sourceGenerationOptions,
@@ -1344,7 +1374,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     {
         if (TryGetArrayElementType(type, out var arrayElementType))
         {
-            if (ShouldGenerateTransitiveType(GetNullableUnderlyingType(arrayElementType), contextMappings, sourceGenerationOptions, compilation))
+            if (ShouldGenerateTransitiveType(knownTypes, GetNullableUnderlyingType(arrayElementType), contextMappings, sourceGenerationOptions, compilation))
             {
                 yield return GetNullableUnderlyingType(arrayElementType);
             }
@@ -1352,9 +1382,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             yield break;
         }
 
-        if (TryGetSequenceElementType(type, out var sequenceElementType, out _))
+        if (TryGetSequenceElementType(knownTypes, type, out var sequenceElementType, out _))
         {
-            if (ShouldGenerateTransitiveType(GetNullableUnderlyingType(sequenceElementType), contextMappings, sourceGenerationOptions, compilation))
+            if (ShouldGenerateTransitiveType(knownTypes, GetNullableUnderlyingType(sequenceElementType), contextMappings, sourceGenerationOptions, compilation))
             {
                 yield return GetNullableUnderlyingType(sequenceElementType);
             }
@@ -1362,10 +1392,10 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             yield break;
         }
 
-        if (TryGetDictionaryTypes(type, out var dictionaryKeyType, out var dictionaryValueType, out _))
+        if (TryGetDictionaryTypes(knownTypes, type, out var dictionaryKeyType, out var dictionaryValueType, out _))
         {
-            if (IsSupportedDictionaryKeyType(dictionaryKeyType) &&
-                ShouldGenerateTransitiveType(GetNullableUnderlyingType(dictionaryValueType), contextMappings, sourceGenerationOptions, compilation))
+            if (IsSupportedDictionaryKeyType(knownTypes, dictionaryKeyType) &&
+                ShouldGenerateTransitiveType(knownTypes, GetNullableUnderlyingType(dictionaryValueType), contextMappings, sourceGenerationOptions, compilation))
             {
                 yield return GetNullableUnderlyingType(dictionaryValueType);
             }
@@ -1373,14 +1403,14 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             yield break;
         }
 
-        if (TryGetKeyValuePairTypes(type, out var pairKeyType, out var pairValueType))
+        if (TryGetKeyValuePairTypes(knownTypes, type, out var pairKeyType, out var pairValueType))
         {
-            if (ShouldGenerateTransitiveType(GetNullableUnderlyingType(pairKeyType), contextMappings, sourceGenerationOptions, compilation))
+            if (ShouldGenerateTransitiveType(knownTypes, GetNullableUnderlyingType(pairKeyType), contextMappings, sourceGenerationOptions, compilation))
             {
                 yield return GetNullableUnderlyingType(pairKeyType);
             }
 
-            if (ShouldGenerateTransitiveType(GetNullableUnderlyingType(pairValueType), contextMappings, sourceGenerationOptions, compilation))
+            if (ShouldGenerateTransitiveType(knownTypes, GetNullableUnderlyingType(pairValueType), contextMappings, sourceGenerationOptions, compilation))
             {
                 yield return GetNullableUnderlyingType(pairValueType);
             }
@@ -1391,9 +1421,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         // A type-level converter reads and writes the whole value, so the members of the type are never used.
         if (type is not INamedTypeSymbol named ||
             (named.TypeKind != TypeKind.Class && named.TypeKind != TypeKind.Struct) ||
-            IsYamlNodeType(named) ||
-            IsKnownScalar(named) ||
-            HasYamlConverterAttribute(named))
+            IsYamlNodeType(knownTypes, named) ||
+            IsKnownScalar(knownTypes, named) ||
+            HasYamlConverterAttribute(knownTypes, named))
         {
             yield break;
         }
@@ -1401,28 +1431,28 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         // A constructor parameter is read by the generated reader of its type, unlike a member, whose collection is read
         // inline, so a collection parameter needs its own reader.
         if (named.TypeKind is TypeKind.Class or TypeKind.Struct && !named.IsAbstract &&
-            TrySelectDeserializationConstructor(named, out var constructor, out _) && constructor is not null)
+            TrySelectDeserializationConstructor(knownTypes, named, out var constructor, out _) && constructor is not null)
         {
             foreach (var parameter in constructor.Parameters)
             {
                 var parameterType = GetNullableUnderlyingType(parameter.Type);
-                if ((parameterType is IArrayTypeSymbol || TryGetSequenceElementType(parameterType, out _, out _) || TryGetDictionaryTypes(parameterType, out _, out _, out _)) &&
-                    ShouldGenerateTransitiveType(parameterType, contextMappings, sourceGenerationOptions, compilation))
+                if ((parameterType is IArrayTypeSymbol || TryGetSequenceElementType(knownTypes, parameterType, out _, out _) || TryGetDictionaryTypes(knownTypes, parameterType, out _, out _, out _)) &&
+                    ShouldGenerateTransitiveType(knownTypes, parameterType, contextMappings, sourceGenerationOptions, compilation))
                 {
                     yield return parameterType;
                 }
             }
         }
 
-        var extensionDataMembers = GetExtensionDataMembers(named);
-        foreach (var member in GetSerializableMembers(named))
+        var extensionDataMembers = GetExtensionDataMembers(knownTypes, named);
+        foreach (var member in GetSerializableMembers(knownTypes, named))
         {
             if (extensionDataMembers.Any(extensionDataMember => SymbolEqualityComparer.Default.Equals(member, extensionDataMember)))
             {
                 continue;
             }
 
-            if (HasYamlConverterAttribute(member))
+            if (HasYamlConverterAttribute(knownTypes, member))
             {
                 continue;
             }
@@ -1433,7 +1463,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 continue;
             }
 
-            foreach (var dependency in GetTransitiveSerializableMemberDependencies(memberType, contextMappings, sourceGenerationOptions, compilation))
+            foreach (var dependency in GetTransitiveSerializableMemberDependencies(knownTypes, memberType, contextMappings, sourceGenerationOptions, compilation))
             {
                 yield return dependency;
             }
@@ -1441,6 +1471,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     }
 
     private static IEnumerable<ITypeSymbol> GetTransitiveSerializableMemberDependencies(
+        KnownTypes knownTypes,
         ITypeSymbol memberType,
         ImmutableArray<DerivedTypeMappingModel> contextMappings,
         SourceGenerationOptionsModel sourceGenerationOptions,
@@ -1448,7 +1479,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     {
         if (TryGetArrayElementType(memberType, out var arrayElementType))
         {
-            if (ShouldGenerateTransitiveType(GetNullableUnderlyingType(arrayElementType), contextMappings, sourceGenerationOptions, compilation))
+            if (ShouldGenerateTransitiveType(knownTypes, GetNullableUnderlyingType(arrayElementType), contextMappings, sourceGenerationOptions, compilation))
             {
                 yield return GetNullableUnderlyingType(arrayElementType);
             }
@@ -1456,9 +1487,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             yield break;
         }
 
-        if (TryGetSequenceElementType(memberType, out var sequenceElementType, out _))
+        if (TryGetSequenceElementType(knownTypes, memberType, out var sequenceElementType, out _))
         {
-            if (ShouldGenerateTransitiveType(GetNullableUnderlyingType(sequenceElementType), contextMappings, sourceGenerationOptions, compilation))
+            if (ShouldGenerateTransitiveType(knownTypes, GetNullableUnderlyingType(sequenceElementType), contextMappings, sourceGenerationOptions, compilation))
             {
                 yield return GetNullableUnderlyingType(sequenceElementType);
             }
@@ -1466,10 +1497,10 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             yield break;
         }
 
-        if (TryGetDictionaryTypes(memberType, out var dictionaryKeyType, out var dictionaryValueType, out _))
+        if (TryGetDictionaryTypes(knownTypes, memberType, out var dictionaryKeyType, out var dictionaryValueType, out _))
         {
-            if (IsSupportedDictionaryKeyType(dictionaryKeyType) &&
-                ShouldGenerateTransitiveType(GetNullableUnderlyingType(dictionaryValueType), contextMappings, sourceGenerationOptions, compilation))
+            if (IsSupportedDictionaryKeyType(knownTypes, dictionaryKeyType) &&
+                ShouldGenerateTransitiveType(knownTypes, GetNullableUnderlyingType(dictionaryValueType), contextMappings, sourceGenerationOptions, compilation))
             {
                 yield return GetNullableUnderlyingType(dictionaryValueType);
             }
@@ -1483,7 +1514,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             memberType = nullableMemberType.TypeArguments[0];
         }
 
-        if (ShouldGenerateTransitiveType(memberType, contextMappings, sourceGenerationOptions, compilation))
+        if (ShouldGenerateTransitiveType(knownTypes, memberType, contextMappings, sourceGenerationOptions, compilation))
         {
             yield return memberType;
         }
@@ -1493,13 +1524,14 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullableType ? nullableType.TypeArguments[0] : type;
 
     private static bool ShouldGenerateTransitiveType(
+        KnownTypes knownTypes,
         ITypeSymbol type,
         ImmutableArray<DerivedTypeMappingModel> contextMappings,
         SourceGenerationOptionsModel sourceGenerationOptions,
         Compilation compilation)
     {
-        if (IsKnownScalar(type) ||
-            IsYamlNodeType(type) ||
+        if (IsKnownScalar(knownTypes, type) ||
+            IsYamlNodeType(knownTypes, type) ||
             IsUntypedObject(type))
         {
             return false;
@@ -1508,13 +1540,13 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         // A type-level [YamlConverter] is honored by the generated reader and writer of the type, so the type is
         // generated even when it is not listed, like the reflection-based serializer resolves the converter from the type.
         if (type is INamedTypeSymbol attributedType &&
-            HasYamlConverterAttribute(attributedType) &&
+            HasYamlConverterAttribute(knownTypes, attributedType) &&
             attributedType.TypeArguments.All(static typeArgument => typeArgument.TypeKind != TypeKind.TypeParameter))
         {
             return true;
         }
 
-        if (IsTypeHandledByConverter(type, sourceGenerationOptions.ConverterTypes, compilation))
+        if (IsTypeHandledByConverter(knownTypes, type, sourceGenerationOptions.ConverterTypes, compilation))
         {
             return false;
         }
@@ -1532,19 +1564,19 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         // A collection used as an element, a dictionary value, or a constructor parameter is read by its own generated
         // reader, including a collection interface such as IEnumerable<T>.
         if (named.TypeArguments.All(static typeArgument => typeArgument.TypeKind != TypeKind.TypeParameter) &&
-            (TryGetSequenceElementType(named, out _, out _) || TryGetDictionaryTypes(named, out _, out _, out _)))
+            (TryGetSequenceElementType(knownTypes, named, out _, out _) || TryGetDictionaryTypes(knownTypes, named, out _, out _, out _)))
         {
             return true;
         }
 
         if (named.TypeKind == TypeKind.Interface)
         {
-            return TryGetPolymorphismInfo(named, contextMappings, sourceGenerationOptions, out var polymorphism) &&
+            return TryGetPolymorphismInfo(knownTypes, named, contextMappings, sourceGenerationOptions, out var polymorphism) &&
                 polymorphism.DerivedTypes.Length != 0;
         }
 
         // An unsupported type is not generated, so the member using it is reported.
-        if (GetUnsupportedTypeReason(named) is not null)
+        if (GetUnsupportedTypeReason(knownTypes, named) is not null)
         {
             return false;
         }
@@ -1573,11 +1605,10 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return false;
     }
 
-    private static bool TryGetListElementType(ITypeSymbol type, out ITypeSymbol elementType)
+    private static bool TryGetListElementType(KnownTypes knownTypes, ITypeSymbol type, out ITypeSymbol elementType)
     {
         if (type is INamedTypeSymbol named
-            && named.IsGenericType
-            && string.Equals(named.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), "global::System.Collections.Generic.List<T>", StringComparison.Ordinal)
+            && KnownTypes.IsConstructedFrom(named, knownTypes.ListOfT)
             && named.TypeArguments.Length == 1)
         {
             elementType = named.TypeArguments[0];
@@ -1588,9 +1619,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return false;
     }
 
-    private static bool TryGetSequenceElementType(ITypeSymbol type, out ITypeSymbol elementType, out SequenceKind kind)
+    private static bool TryGetSequenceElementType(KnownTypes knownTypes, ITypeSymbol type, out ITypeSymbol elementType, out SequenceKind kind)
     {
-        if (TryGetListElementType(type, out elementType))
+        if (TryGetListElementType(knownTypes, type, out elementType))
         {
             kind = SequenceKind.List;
             return true;
@@ -1600,59 +1631,65 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             && named.IsGenericType
             && named.TypeArguments.Length == 1)
         {
-            var constructed = named.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            if (string.Equals(constructed, "global::System.Collections.Generic.IEnumerable<T>", StringComparison.Ordinal) ||
-                string.Equals(constructed, "global::System.Collections.Generic.IReadOnlyList<T>", StringComparison.Ordinal) ||
-                string.Equals(constructed, "global::System.Collections.Generic.IReadOnlyCollection<T>", StringComparison.Ordinal) ||
-                string.Equals(constructed, "global::System.Collections.Generic.IList<T>", StringComparison.Ordinal) ||
-                string.Equals(constructed, "global::System.Collections.Generic.ICollection<T>", StringComparison.Ordinal))
+            var constructed = named.ConstructedFrom;
+            if (constructed.SpecialType is SpecialType.System_Collections_Generic_IEnumerable_T
+                or SpecialType.System_Collections_Generic_IReadOnlyList_T
+                or SpecialType.System_Collections_Generic_IReadOnlyCollection_T
+                or SpecialType.System_Collections_Generic_IList_T
+                or SpecialType.System_Collections_Generic_ICollection_T)
             {
                 elementType = named.TypeArguments[0];
                 kind = SequenceKind.Enumerable;
                 return true;
             }
 
-            if (string.Equals(constructed, "global::System.Collections.Generic.HashSet<T>", StringComparison.Ordinal) ||
-                string.Equals(constructed, "global::System.Collections.Generic.ISet<T>", StringComparison.Ordinal) ||
-                string.Equals(constructed, "global::System.Collections.Generic.IReadOnlySet<T>", StringComparison.Ordinal))
+            SequenceKind? constructedKind = null;
+            if (KnownTypes.IsType(constructed, knownTypes.HashSetOfT) ||
+                KnownTypes.IsType(constructed, knownTypes.ISetOfT) ||
+                KnownTypes.IsType(constructed, knownTypes.IReadOnlySetOfT))
             {
-                elementType = named.TypeArguments[0];
-                kind = SequenceKind.Set;
-                return true;
+                constructedKind = SequenceKind.Set;
             }
-
-            if (string.Equals(constructed, "global::System.Collections.Immutable.ImmutableArray<T>", StringComparison.Ordinal))
+            else if (KnownTypes.IsType(constructed, knownTypes.ImmutableArrayOfT))
             {
-                elementType = named.TypeArguments[0];
-                kind = SequenceKind.ImmutableArray;
-                return true;
+                constructedKind = SequenceKind.ImmutableArray;
             }
-
-            if (string.Equals(constructed, "global::System.Collections.Immutable.ImmutableList<T>", StringComparison.Ordinal))
+            else if (KnownTypes.IsType(constructed, knownTypes.ImmutableListOfT))
             {
-                elementType = named.TypeArguments[0];
-                kind = SequenceKind.ImmutableList;
-                return true;
+                constructedKind = SequenceKind.ImmutableList;
             }
-
-            if (string.Equals(constructed, "global::System.Collections.Immutable.ImmutableHashSet<T>", StringComparison.Ordinal))
+            else if (KnownTypes.IsType(constructed, knownTypes.ImmutableHashSetOfT))
             {
-                elementType = named.TypeArguments[0];
-                kind = SequenceKind.ImmutableHashSet;
-                return true;
+                constructedKind = SequenceKind.ImmutableHashSet;
             }
-
-            SequenceKind? constructedKind = constructed switch
+            else if (KnownTypes.IsType(constructed, knownTypes.QueueOfT))
             {
-                "global::System.Collections.Generic.Queue<T>" => SequenceKind.Queue,
-                "global::System.Collections.Generic.Stack<T>" => SequenceKind.Stack,
-                "global::System.Collections.Concurrent.ConcurrentQueue<T>" => SequenceKind.ConcurrentQueue,
-                "global::System.Collections.Concurrent.ConcurrentStack<T>" => SequenceKind.ConcurrentStack,
-                "global::System.Collections.Concurrent.ConcurrentBag<T>" => SequenceKind.ConcurrentBag,
-                "global::System.Collections.Frozen.FrozenSet<T>" => SequenceKind.FrozenSet,
-                "global::System.ArraySegment<T>" => SequenceKind.ArraySegment,
-                _ => null,
-            };
+                constructedKind = SequenceKind.Queue;
+            }
+            else if (KnownTypes.IsType(constructed, knownTypes.StackOfT))
+            {
+                constructedKind = SequenceKind.Stack;
+            }
+            else if (KnownTypes.IsType(constructed, knownTypes.ConcurrentQueueOfT))
+            {
+                constructedKind = SequenceKind.ConcurrentQueue;
+            }
+            else if (KnownTypes.IsType(constructed, knownTypes.ConcurrentStackOfT))
+            {
+                constructedKind = SequenceKind.ConcurrentStack;
+            }
+            else if (KnownTypes.IsType(constructed, knownTypes.ConcurrentBagOfT))
+            {
+                constructedKind = SequenceKind.ConcurrentBag;
+            }
+            else if (KnownTypes.IsType(constructed, knownTypes.FrozenSetOfT))
+            {
+                constructedKind = SequenceKind.FrozenSet;
+            }
+            else if (KnownTypes.IsType(constructed, knownTypes.ArraySegmentOfT))
+            {
+                constructedKind = SequenceKind.ArraySegment;
+            }
 
             if (constructedKind is { } sequenceKind)
             {
@@ -1662,7 +1699,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             }
         }
 
-        if (TryGetMutableCollectionElementType(type, out elementType))
+        if (TryGetMutableCollectionElementType(knownTypes, type, out elementType))
         {
             kind = SequenceKind.MutableCollection;
             return true;
@@ -1673,7 +1710,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return false;
     }
 
-    private static bool TryGetMutableCollectionElementType(ITypeSymbol type, out ITypeSymbol elementType)
+    private static bool TryGetMutableCollectionElementType(KnownTypes knownTypes, ITypeSymbol type, out ITypeSymbol elementType)
     {
         elementType = null!;
 
@@ -1688,15 +1725,15 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         ITypeSymbol? matchedElementType = null;
         foreach (var interfaceType in named.AllInterfaces)
         {
-            var constructed = interfaceType.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            if (string.Equals(constructed, "global::System.Collections.IDictionary", StringComparison.Ordinal) ||
-                string.Equals(constructed, "global::System.Collections.Generic.IDictionary<TKey, TValue>", StringComparison.Ordinal) ||
-                string.Equals(constructed, "global::System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>", StringComparison.Ordinal))
+            var constructed = interfaceType.ConstructedFrom;
+            if (KnownTypes.IsType(constructed, knownTypes.IDictionary) ||
+                KnownTypes.IsType(constructed, knownTypes.IDictionaryOfTKeyTValue) ||
+                KnownTypes.IsType(constructed, knownTypes.IReadOnlyDictionaryOfTKeyTValue))
             {
                 return false;
             }
 
-            if (!string.Equals(constructed, "global::System.Collections.Generic.ICollection<T>", StringComparison.Ordinal) ||
+            if (constructed.SpecialType != SpecialType.System_Collections_Generic_ICollection_T ||
                 interfaceType.TypeArguments.Length != 1)
             {
                 continue;
@@ -1720,26 +1757,26 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return true;
     }
 
-    private static bool TryGetDictionaryValueType(ITypeSymbol type, out ITypeSymbol valueType, out bool isReadOnly)
+    private static bool TryGetDictionaryValueType(KnownTypes knownTypes, ITypeSymbol type, out ITypeSymbol valueType, out bool isReadOnly)
     {
         if (type is INamedTypeSymbol named
             && named.IsGenericType
             && named.TypeArguments.Length == 2
             && named.TypeArguments[0].SpecialType == SpecialType.System_String)
         {
-            var definition = named.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            switch (definition)
+            var definition = named.ConstructedFrom;
+            if (KnownTypes.IsType(definition, knownTypes.DictionaryOfTKeyTValue) || KnownTypes.IsType(definition, knownTypes.IDictionaryOfTKeyTValue))
             {
-                case "global::System.Collections.Generic.Dictionary<TKey, TValue>":
-                case "global::System.Collections.Generic.IDictionary<TKey, TValue>":
-                    valueType = named.TypeArguments[1];
-                    isReadOnly = false;
-                    return true;
+                valueType = named.TypeArguments[1];
+                isReadOnly = false;
+                return true;
+            }
 
-                case "global::System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>":
-                    valueType = named.TypeArguments[1];
-                    isReadOnly = true;
-                    return true;
+            if (KnownTypes.IsType(definition, knownTypes.IReadOnlyDictionaryOfTKeyTValue))
+            {
+                valueType = named.TypeArguments[1];
+                isReadOnly = true;
+                return true;
             }
         }
 
@@ -1748,55 +1785,45 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return false;
     }
 
-    private static bool TryGetDictionaryTypes(ITypeSymbol type, out ITypeSymbol keyType, out ITypeSymbol valueType, out DictionaryKind kind)
+    private static bool TryGetDictionaryTypes(KnownTypes knownTypes, ITypeSymbol type, out ITypeSymbol keyType, out ITypeSymbol valueType, out DictionaryKind kind)
     {
         if (type is INamedTypeSymbol named
             && named.IsGenericType
             && named.TypeArguments.Length == 2)
         {
-            var constructed = named.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            if (string.Equals(constructed, "global::System.Collections.Generic.Dictionary<TKey, TValue>", StringComparison.Ordinal))
+            var constructed = named.ConstructedFrom;
+            DictionaryKind? constructedKind = null;
+            if (KnownTypes.IsType(constructed, knownTypes.DictionaryOfTKeyTValue))
             {
-                keyType = named.TypeArguments[0];
-                valueType = named.TypeArguments[1];
-                kind = DictionaryKind.Dictionary;
-                return true;
+                constructedKind = DictionaryKind.Dictionary;
+            }
+            else if (KnownTypes.IsType(constructed, knownTypes.IDictionaryOfTKeyTValue))
+            {
+                constructedKind = DictionaryKind.IDictionary;
+            }
+            else if (KnownTypes.IsType(constructed, knownTypes.IReadOnlyDictionaryOfTKeyTValue))
+            {
+                constructedKind = DictionaryKind.IReadOnlyDictionary;
+            }
+            else if (KnownTypes.IsType(constructed, knownTypes.OrderedDictionaryOfTKeyTValue))
+            {
+                constructedKind = DictionaryKind.OrderedDictionary;
+            }
+            else if (KnownTypes.IsType(constructed, knownTypes.FrozenDictionaryOfTKeyTValue))
+            {
+                constructedKind = DictionaryKind.FrozenDictionary;
             }
 
-            if (string.Equals(constructed, "global::System.Collections.Generic.IDictionary<TKey, TValue>", StringComparison.Ordinal))
+            if (constructedKind is { } dictionaryKind)
             {
                 keyType = named.TypeArguments[0];
                 valueType = named.TypeArguments[1];
-                kind = DictionaryKind.IDictionary;
-                return true;
-            }
-
-            if (string.Equals(constructed, "global::System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>", StringComparison.Ordinal))
-            {
-                keyType = named.TypeArguments[0];
-                valueType = named.TypeArguments[1];
-                kind = DictionaryKind.IReadOnlyDictionary;
-                return true;
-            }
-
-            if (string.Equals(constructed, "global::System.Collections.Generic.OrderedDictionary<TKey, TValue>", StringComparison.Ordinal))
-            {
-                keyType = named.TypeArguments[0];
-                valueType = named.TypeArguments[1];
-                kind = DictionaryKind.OrderedDictionary;
-                return true;
-            }
-
-            if (string.Equals(constructed, "global::System.Collections.Frozen.FrozenDictionary<TKey, TValue>", StringComparison.Ordinal))
-            {
-                keyType = named.TypeArguments[0];
-                valueType = named.TypeArguments[1];
-                kind = DictionaryKind.FrozenDictionary;
+                kind = dictionaryKind;
                 return true;
             }
         }
 
-        if (TryGetMutableDictionaryTypes(type, out keyType, out valueType))
+        if (TryGetMutableDictionaryTypes(knownTypes, type, out keyType, out valueType))
         {
             kind = DictionaryKind.MutableDictionary;
             return true;
@@ -1812,7 +1839,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// Matches the dictionaries the reflection-based serializer creates with their parameterless constructor, such as
     /// <c>SortedDictionary&lt;TKey, TValue&gt;</c> or <c>ConcurrentDictionary&lt;TKey, TValue&gt;</c>.
     /// </summary>
-    private static bool TryGetMutableDictionaryTypes(ITypeSymbol type, out ITypeSymbol keyType, out ITypeSymbol valueType)
+    private static bool TryGetMutableDictionaryTypes(KnownTypes knownTypes, ITypeSymbol type, out ITypeSymbol keyType, out ITypeSymbol valueType)
     {
         keyType = null!;
         valueType = null!;
@@ -1820,7 +1847,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         if (type is not INamedTypeSymbol named ||
             named.TypeKind != TypeKind.Class ||
             named.IsAbstract ||
-            IsYamlNodeType(named) ||
+            IsYamlNodeType(knownTypes, named) ||
             !named.InstanceConstructors.Any(static constructor => constructor.Parameters.Length == 0 && constructor.DeclaredAccessibility == Accessibility.Public))
         {
             return false;
@@ -1829,7 +1856,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         INamedTypeSymbol? dictionaryInterface = null;
         foreach (var interfaceType in named.AllInterfaces)
         {
-            if (!string.Equals(interfaceType.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), "global::System.Collections.Generic.IDictionary<TKey, TValue>", StringComparison.Ordinal))
+            if (!KnownTypes.IsConstructedFrom(interfaceType, knownTypes.IDictionaryOfTKeyTValue))
             {
                 continue;
             }
@@ -1853,9 +1880,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     }
 
     /// <summary>Gets the statement declaring the <c>dictionary</c> local a generated reader fills.</summary>
-    private static string GetDictionaryVariableDeclaration(ITypeSymbol dictionaryType, string keyTypeName, string valueTypeName, string comparerExpression)
+    private static string GetDictionaryVariableDeclaration(KnownTypes knownTypes, ITypeSymbol dictionaryType, string keyTypeName, string valueTypeName, string comparerExpression)
     {
-        _ = TryGetDictionaryTypes(dictionaryType, out _, out _, out var kind);
+        _ = TryGetDictionaryTypes(knownTypes, dictionaryType, out _, out _, out var kind);
         dictionaryType = dictionaryType.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
         return kind switch
         {
@@ -1870,16 +1897,16 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// Gets whether the <c>dictionary</c> local of a dictionary with string keys finds its keys as the set of the keys
     /// of the mapping does: it is a dictionary of the BCL created empty with the comparer of the property names.
     /// </summary>
-    private static bool HasKeysOfMapping(ITypeSymbol dictionaryType)
+    private static bool HasKeysOfMapping(KnownTypes knownTypes, ITypeSymbol dictionaryType)
     {
-        _ = TryGetDictionaryTypes(dictionaryType, out _, out _, out var kind);
+        _ = TryGetDictionaryTypes(knownTypes, dictionaryType, out _, out _, out var kind);
         return kind is not DictionaryKind.MutableDictionary;
     }
 
     /// <summary>Gets the expression converting the <c>dictionary</c> local to the dictionary type.</summary>
-    private static string GetDictionaryResultExpression(ITypeSymbol dictionaryType)
+    private static string GetDictionaryResultExpression(KnownTypes knownTypes, ITypeSymbol dictionaryType)
     {
-        _ = TryGetDictionaryTypes(dictionaryType, out _, out _, out var kind);
+        _ = TryGetDictionaryTypes(knownTypes, dictionaryType, out _, out _, out var kind);
         return kind switch
         {
             DictionaryKind.MutableDictionary => "((" + dictionaryType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ")dictionary)",
@@ -1893,15 +1920,15 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// created from their two values: <c>KeyValuePair&lt;TKey, TValue&gt;</c> (<c>Key</c> and <c>Value</c>), and
     /// <c>Complex</c> and <c>Complex&lt;T&gt;</c> (<c>Real</c> and <c>Imaginary</c>).
     /// </summary>
-    private static bool TryGetKeyValuePairTypes(ITypeSymbol type, out ITypeSymbol keyType, out ITypeSymbol valueType)
-        => TryGetPairShape(type, out keyType, out valueType, out _, out _);
+    private static bool TryGetKeyValuePairTypes(KnownTypes knownTypes, ITypeSymbol type, out ITypeSymbol keyType, out ITypeSymbol valueType)
+        => TryGetPairShape(knownTypes, type, out keyType, out valueType, out _, out _);
 
-    private static bool TryGetPairShape(ITypeSymbol type, out ITypeSymbol firstType, out ITypeSymbol secondType, out string firstName, out string secondName)
+    private static bool TryGetPairShape(KnownTypes knownTypes, ITypeSymbol type, out ITypeSymbol firstType, out ITypeSymbol secondType, out string firstName, out string secondName)
     {
         if (type is INamedTypeSymbol named)
         {
             if (named is { IsGenericType: true, TypeArguments.Length: 2 } &&
-                string.Equals(named.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), "global::System.Collections.Generic.KeyValuePair<TKey, TValue>", StringComparison.Ordinal))
+                KnownTypes.IsType(named.ConstructedFrom, knownTypes.KeyValuePairOfTKeyTValue))
             {
                 firstType = named.TypeArguments[0];
                 secondType = named.TypeArguments[1];
@@ -1911,13 +1938,13 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             }
 
             ITypeSymbol? partType = null;
-            if (string.Equals(named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), "global::System.Numerics.Complex", StringComparison.Ordinal))
+            if (KnownTypes.IsType(named, knownTypes.Complex))
             {
                 partType = named.GetMembers("Real").OfType<IPropertySymbol>().FirstOrDefault()?.Type;
             }
             else if (named is { IsGenericType: true, TypeArguments.Length: 1 } &&
-                string.Equals(named.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), "global::System.Numerics.Complex<T>", StringComparison.Ordinal) &&
-                IsComplexPartType(named.TypeArguments[0]))
+                KnownTypes.IsType(named.ConstructedFrom, knownTypes.ComplexOfT) &&
+                IsComplexPartType(knownTypes, named.TypeArguments[0]))
             {
                 partType = named.TypeArguments[0];
             }
@@ -1941,18 +1968,14 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
     // The parts of a Complex<T> that have a built-in converter, like the reflection-based serializer. Other parts, such as
     // NFloat, have no YAML representation, so the type is handled like any other struct.
-    private static bool IsComplexPartType(ITypeSymbol type)
+    private static bool IsComplexPartType(KnownTypes knownTypes, ITypeSymbol type)
     {
         return type.SpecialType is SpecialType.System_Single or SpecialType.System_Double ||
-            type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) is
-                "global::System.Half" or
-                "global::System.Numerics.BFloat16" or
-                "global::System.Numerics.Decimal32" or
-                "global::System.Numerics.Decimal64" or
-                "global::System.Numerics.Decimal128";
+            KnownTypes.IsType(type, knownTypes.Half) ||
+            GetIeee754TypeName(knownTypes, type) is not null;
     }
 
-    private static bool IsSupportedDictionaryKeyType(ITypeSymbol type)
+    private static bool IsSupportedDictionaryKeyType(KnownTypes knownTypes, ITypeSymbol type)
     {
         // An object key is read by the untyped converter and written like the reflection-based serializer writes it.
         if (type.SpecialType is SpecialType.System_String or SpecialType.System_Object)
@@ -1965,10 +1988,10 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             return true;
         }
 
-        return IsKnownScalar(type);
+        return IsKnownScalar(knownTypes, type);
     }
 
-    private static bool TryGetCSharpUnionCases(INamedTypeSymbol type, out ImmutableArray<CSharpUnionCaseModel> cases, SourceGenerationOptionsModel? sourceGenerationOptions = null)
+    private static bool TryGetCSharpUnionCases(KnownTypes knownTypes, INamedTypeSymbol type, out ImmutableArray<CSharpUnionCaseModel> cases, SourceGenerationOptionsModel? sourceGenerationOptions = null)
     {
         cases = ImmutableArray<CSharpUnionCaseModel>.Empty;
 
@@ -1977,7 +2000,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             return false;
         }
 
-        var numberHandling = GetCSharpUnionNumberHandling(type);
+        var numberHandling = GetCSharpUnionNumberHandling(knownTypes, type);
         var visitedUnions = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default) { type };
         var builder = ImmutableArray.CreateBuilder<CSharpUnionCaseModel>(parameters.Count);
         foreach (var parameter in parameters)
@@ -1989,7 +2012,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             var converterTypes = new List<ITypeSymbol>();
 
             // The number handling of this union is applied by the exact match of the case, so it is not passed here.
-            AddCSharpUnionCaseKinds(runtimeType, numberHandling: null, visitedUnions, sourceGenerationOptions, ref exactKinds, ref fallbackKinds, converterTypes);
+            AddCSharpUnionCaseKinds(knownTypes, runtimeType, numberHandling: null, visitedUnions, sourceGenerationOptions, ref exactKinds, ref fallbackKinds, converterTypes);
             builder.Add(new CSharpUnionCaseModel(
                 caseType,
                 runtimeType,
@@ -1997,7 +2020,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 fallbackKinds,
                 converterTypes.ToImmutableArray(),
                 IsCSharpUnionNullableCase(parameter),
-                IsSupportedNumberHandlingType(caseType) ? numberHandling : null));
+                IsSupportedNumberHandlingType(knownTypes, caseType) ? numberHandling : null));
         }
 
         cases = builder.MoveToImmutable();
@@ -2043,9 +2066,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return parameters.Count > 0;
     }
 
-    private static int? GetCSharpUnionNumberHandling(INamedTypeSymbol type)
+    private static int? GetCSharpUnionNumberHandling(KnownTypes knownTypes, INamedTypeSymbol type)
     {
-        var numberHandling = TryGetNumberHandlingFromAttributes(type.GetAttributes());
+        var numberHandling = TryGetNumberHandlingFromAttributes(knownTypes, type.GetAttributes());
         return numberHandling is 0 ? null : numberHandling;
     }
 
@@ -2055,6 +2078,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     // the kinds of its own cases. A case whose type is a union being computed, such as 'union U(bool, U?)', never
     // matches. The converter types are the types whose runtime custom converter lets the case read any kind.
     private static void AddCSharpUnionCaseKinds(
+        KnownTypes knownTypes,
         ITypeSymbol runtimeType,
         int? numberHandling,
         HashSet<ITypeSymbol> visitedUnions,
@@ -2074,33 +2098,33 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         }
 
         // A type-level converter, or a converter declared on the generation options, can represent the type by any kind.
-        if (HasYamlConverterAttribute(runtimeType) ||
-            (sourceGenerationOptions is not null && TryGetStaticOptionsConverterType(sourceGenerationOptions, runtimeType, out _)))
+        if (HasYamlConverterAttribute(knownTypes, runtimeType) ||
+            (sourceGenerationOptions is not null && TryGetStaticOptionsConverterType(knownTypes, sourceGenerationOptions, runtimeType, out _)))
         {
             fallbackKinds |= CSharpUnionCaseKind.All;
         }
 
         // The number handling declared on a nested union lets its numeric cases read some string scalars, such as "42".
-        if (numberHandling is { } nestedNumberHandling && CanCSharpUnionNumberHandlingReadStringScalars(runtimeType, nestedNumberHandling))
+        if (numberHandling is { } nestedNumberHandling && CanCSharpUnionNumberHandlingReadStringScalars(knownTypes, runtimeType, nestedNumberHandling))
         {
             fallbackKinds |= CSharpUnionCaseKind.String;
         }
 
         if (runtimeType is INamedTypeSymbol namedType && TryGetCSharpUnionCaseParameters(namedType, out var parameters))
         {
-            var unionNumberHandling = GetCSharpUnionNumberHandling(namedType);
+            var unionNumberHandling = GetCSharpUnionNumberHandling(knownTypes, namedType);
             visitedUnions.Add(runtimeType);
             foreach (var parameter in parameters)
             {
-                var caseNumberHandling = IsSupportedNumberHandlingType(parameter.Type) ? unionNumberHandling : null;
-                AddCSharpUnionCaseKinds(GetCSharpUnionRuntimeType(parameter.Type), caseNumberHandling, visitedUnions, sourceGenerationOptions, ref exactKinds, ref fallbackKinds, converterTypes);
+                var caseNumberHandling = IsSupportedNumberHandlingType(knownTypes, parameter.Type) ? unionNumberHandling : null;
+                AddCSharpUnionCaseKinds(knownTypes, GetCSharpUnionRuntimeType(parameter.Type), caseNumberHandling, visitedUnions, sourceGenerationOptions, ref exactKinds, ref fallbackKinds, converterTypes);
             }
 
             visitedUnions.Remove(runtimeType);
             return;
         }
 
-        exactKinds |= GetCSharpUnionCaseKind(runtimeType);
+        exactKinds |= GetCSharpUnionCaseKind(knownTypes, runtimeType);
         fallbackKinds |= GetCSharpUnionCaseFallbackKinds(runtimeType);
     }
 
@@ -2113,10 +2137,10 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     {
         // Like the reflection-based converter, a type marked with [Union] is a union even when it is not a union
         // declaration: a hand-written union type, or a union declared in a referenced assembly, which has no syntax.
+        // The attribute is matched by name, as the compiler does: an assembly can declare its own copy.
         foreach (var attribute in type.GetAttributes())
         {
-            if (attribute.AttributeClass is { Name: "UnionAttribute", ContainingNamespace: { } attributeNamespace } &&
-                string.Equals(attributeNamespace.ToDisplayString(), "System.Runtime.CompilerServices", StringComparison.Ordinal))
+            if (KnownTypes.HasFullName(attribute.AttributeClass, "System.Runtime.CompilerServices", "UnionAttribute"))
             {
                 return true;
             }
@@ -2158,16 +2182,16 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return parameter.NullableAnnotation != NullableAnnotation.NotAnnotated;
     }
 
-    private static CSharpUnionCaseKind GetCSharpUnionCaseKind(ITypeSymbol type)
+    private static CSharpUnionCaseKind GetCSharpUnionCaseKind(KnownTypes knownTypes, ITypeSymbol type)
     {
         if (type.SpecialType == SpecialType.System_Object)
         {
             return CSharpUnionCaseKind.All;
         }
 
-        if (IsYamlNodeType(type))
+        if (IsYamlNodeType(knownTypes, type))
         {
-            return GetCSharpUnionYamlNodeKind(type);
+            return GetCSharpUnionYamlNodeKind(knownTypes, type);
         }
 
         if (type.SpecialType == SpecialType.System_Boolean)
@@ -2175,7 +2199,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             return CSharpUnionCaseKind.Boolean;
         }
 
-        if (IsCSharpUnionNumericCase(type))
+        if (IsCSharpUnionNumericCase(knownTypes, type))
         {
             return CSharpUnionCaseKind.Number;
         }
@@ -2183,18 +2207,18 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         if (type.SpecialType == SpecialType.System_String ||
             type.SpecialType == SpecialType.System_Char ||
             type is INamedTypeSymbol { TypeKind: TypeKind.Enum } ||
-            IsCSharpUnionStringLikeSystemType(type))
+            IsCSharpUnionStringLikeSystemType(knownTypes, type))
         {
             return CSharpUnionCaseKind.String;
         }
 
-        if (TryGetDictionaryTypes(type, out _, out _, out _))
+        if (TryGetDictionaryTypes(knownTypes, type, out _, out _, out _))
         {
             return CSharpUnionCaseKind.Mapping;
         }
 
         if (TryGetArrayElementType(type, out _) ||
-            TryGetSequenceElementType(type, out _, out _))
+            TryGetSequenceElementType(knownTypes, type, out _, out _))
         {
             return CSharpUnionCaseKind.Sequence;
         }
@@ -2204,20 +2228,28 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
     // Mirrors YamlCSharpUnionConverter.GetYamlNodeKind: a YAML model case reads the nodes of its own shape; the base node
     // types read any node.
-    private static CSharpUnionCaseKind GetCSharpUnionYamlNodeKind(ITypeSymbol type)
+    private static CSharpUnionCaseKind GetCSharpUnionYamlNodeKind(KnownTypes knownTypes, ITypeSymbol type)
     {
         for (var current = type; current is not null; current = current.BaseType)
         {
-            switch (current.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
+            if (KnownTypes.IsType(current, knownTypes.YamlSequence))
             {
-                case "global::Meziantou.Framework.Yaml.Nodes.YamlSequence":
-                    return CSharpUnionCaseKind.Sequence;
-                case "global::Meziantou.Framework.Yaml.Nodes.YamlMapping":
-                    return CSharpUnionCaseKind.Mapping;
-                case "global::Meziantou.Framework.Yaml.Nodes.YamlValue":
-                    return CSharpUnionCaseKind.Scalar;
-                case "global::Meziantou.Framework.Yaml.Nodes.YamlContainer":
-                    return CSharpUnionCaseKind.Sequence | CSharpUnionCaseKind.Mapping;
+                return CSharpUnionCaseKind.Sequence;
+            }
+
+            if (KnownTypes.IsType(current, knownTypes.YamlMapping))
+            {
+                return CSharpUnionCaseKind.Mapping;
+            }
+
+            if (KnownTypes.IsType(current, knownTypes.YamlValue))
+            {
+                return CSharpUnionCaseKind.Scalar;
+            }
+
+            if (KnownTypes.IsType(current, knownTypes.YamlContainer))
+            {
+                return CSharpUnionCaseKind.Sequence | CSharpUnionCaseKind.Mapping;
             }
         }
 
@@ -2245,14 +2277,15 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// Gets the name of the IEEE 754 floating-point type introduced in .NET 11 (<c>System.Numerics.BFloat16</c>,
     /// <c>Decimal32</c>, <c>Decimal64</c>, or <c>Decimal128</c>), or <see langword="null"/> when the type is not one of them.
     /// </summary>
-    private static string? GetIeee754TypeName(ITypeSymbol type)
-        => type is INamedTypeSymbol namedType &&
-           string.Equals(namedType.ContainingNamespace?.ToDisplayString(), "System.Numerics", StringComparison.Ordinal) &&
-           namedType.Name is "BFloat16" or "Decimal32" or "Decimal64" or "Decimal128"
-            ? namedType.Name
+    private static string? GetIeee754TypeName(KnownTypes knownTypes, ITypeSymbol type)
+        => KnownTypes.IsType(type, knownTypes.BFloat16) ||
+           KnownTypes.IsType(type, knownTypes.Decimal32) ||
+           KnownTypes.IsType(type, knownTypes.Decimal64) ||
+           KnownTypes.IsType(type, knownTypes.Decimal128)
+            ? type.Name
             : null;
 
-    private static bool IsCSharpUnionNumericCase(ITypeSymbol type)
+    private static bool IsCSharpUnionNumericCase(KnownTypes knownTypes, ITypeSymbol type)
     {
         if (type.SpecialType is SpecialType.System_Byte
             or SpecialType.System_SByte
@@ -2271,31 +2304,27 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             return true;
         }
 
-        if (GetIeee754TypeName(type) is not null || IsBigIntegerType(type))
+        if (GetIeee754TypeName(knownTypes, type) is not null || IsBigIntegerType(knownTypes, type))
         {
             return true;
         }
 
-        return type is INamedTypeSymbol systemType &&
-               string.Equals(systemType.ContainingNamespace?.ToDisplayString(), "System", StringComparison.Ordinal) &&
-               (string.Equals(systemType.Name, "Half", StringComparison.Ordinal) ||
-                string.Equals(systemType.Name, "Int128", StringComparison.Ordinal) ||
-                string.Equals(systemType.Name, "UInt128", StringComparison.Ordinal));
+        return KnownTypes.IsType(type, knownTypes.Half) ||
+               KnownTypes.IsType(type, knownTypes.Int128) ||
+               KnownTypes.IsType(type, knownTypes.UInt128);
     }
 
-    private static bool IsCSharpUnionStringLikeSystemType(ITypeSymbol type)
-        => IsUriType(type) ||
-           IsCultureInfoType(type) ||
-           IsVersionType(type) ||
-           IsRuneType(type) ||
-           (type is INamedTypeSymbol systemType &&
-           string.Equals(systemType.ContainingNamespace?.ToDisplayString(), "System", StringComparison.Ordinal) &&
-           (string.Equals(systemType.Name, "DateTime", StringComparison.Ordinal) ||
-            string.Equals(systemType.Name, "DateTimeOffset", StringComparison.Ordinal) ||
-            string.Equals(systemType.Name, "Guid", StringComparison.Ordinal) ||
-            string.Equals(systemType.Name, "TimeSpan", StringComparison.Ordinal) ||
-            string.Equals(systemType.Name, "DateOnly", StringComparison.Ordinal) ||
-            string.Equals(systemType.Name, "TimeOnly", StringComparison.Ordinal)));
+    private static bool IsCSharpUnionStringLikeSystemType(KnownTypes knownTypes, ITypeSymbol type)
+        => IsUriType(knownTypes, type) ||
+           IsCultureInfoType(knownTypes, type) ||
+           IsVersionType(knownTypes, type) ||
+           IsRuneType(knownTypes, type) ||
+           type.SpecialType == SpecialType.System_DateTime ||
+           KnownTypes.IsType(type, knownTypes.DateTimeOffset) ||
+           KnownTypes.IsType(type, knownTypes.Guid) ||
+           KnownTypes.IsType(type, knownTypes.TimeSpan) ||
+           KnownTypes.IsType(type, knownTypes.DateOnly) ||
+           KnownTypes.IsType(type, knownTypes.TimeOnly);
 
     private static ImmutableArray<CSharpUnionCaseModel> CollapseCSharpUnionNullableOverloads(ImmutableArray<CSharpUnionCaseModel> cases)
     {
@@ -2472,17 +2501,17 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
     // Whether the number handling declared on the union lets a numeric case read some string scalars, such as "42".
     // Whether a given scalar is readable is only known at runtime.
-    private static bool CanCSharpUnionNumberHandlingReadStringScalars(ITypeSymbol type, int numberHandling)
+    private static bool CanCSharpUnionNumberHandlingReadStringScalars(KnownTypes knownTypes, ITypeSymbol type, int numberHandling)
     {
         const int AllowReadingFromString = 1;
         const int AllowNamedFloatingPointLiterals = 4;
 
         return (numberHandling & AllowReadingFromString) != 0 ||
-               ((numberHandling & AllowNamedFloatingPointLiterals) != 0 && IsNamedFloatType(type));
+               ((numberHandling & AllowNamedFloatingPointLiterals) != 0 && IsNamedFloatType(knownTypes, type));
     }
 
     // Mirrors YamlNumberHandlingConverter.CanReadStringScalar, which is internal to the runtime library.
-    private static string? GetCSharpUnionCaseStringScalarCondition(CSharpUnionCaseModel unionCase)
+    private static string? GetCSharpUnionCaseStringScalarCondition(KnownTypes knownTypes, CSharpUnionCaseModel unionCase)
     {
         const int AllowReadingFromString = 1;
         const int AllowNamedFloatingPointLiterals = 4;
@@ -2494,7 +2523,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
         string? condition = null;
         if ((numberHandling & AllowNamedFloatingPointLiterals) != 0 &&
-            IsNamedFloatType(unionCase.RuntimeType))
+            IsNamedFloatType(knownTypes, unionCase.RuntimeType))
         {
             condition = "reader.ScalarValue is \"NaN\" or \"Infinity\" or \"+Infinity\" or \"-Infinity\"";
         }
@@ -2518,72 +2547,24 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             _ => "mapping",
         };
 
-    private static bool IsUriType(ITypeSymbol type)
-        => type is INamedTypeSymbol named &&
-           string.Equals(named.Name, "Uri", StringComparison.Ordinal) &&
-           string.Equals(named.ContainingNamespace?.ToDisplayString(), "System", StringComparison.Ordinal);
+    private static bool IsUriType(KnownTypes knownTypes, ITypeSymbol type)
+        => KnownTypes.IsType(type, knownTypes.Uri);
 
-    private static bool IsCultureInfoType(ITypeSymbol type)
-        => type is INamedTypeSymbol named &&
-           string.Equals(named.Name, "CultureInfo", StringComparison.Ordinal) &&
-           string.Equals(named.ContainingNamespace?.ToDisplayString(), "System.Globalization", StringComparison.Ordinal);
+    private static bool IsCultureInfoType(KnownTypes knownTypes, ITypeSymbol type)
+        => KnownTypes.IsType(type, knownTypes.CultureInfo);
 
-    private static bool IsVersionType(ITypeSymbol type)
-        => type is INamedTypeSymbol named &&
-           string.Equals(named.Name, "Version", StringComparison.Ordinal) &&
-           string.Equals(named.ContainingNamespace?.ToDisplayString(), "System", StringComparison.Ordinal);
+    private static bool IsVersionType(KnownTypes knownTypes, ITypeSymbol type)
+        => KnownTypes.IsType(type, knownTypes.Version);
 
-    private static bool IsBigIntegerType(ITypeSymbol type)
-        => type is INamedTypeSymbol named &&
-           string.Equals(named.Name, "BigInteger", StringComparison.Ordinal) &&
-           string.Equals(named.ContainingNamespace?.ToDisplayString(), "System.Numerics", StringComparison.Ordinal);
+    private static bool IsBigIntegerType(KnownTypes knownTypes, ITypeSymbol type)
+        => KnownTypes.IsType(type, knownTypes.BigInteger);
 
-    private static bool IsRuneType(ITypeSymbol type)
-        => type is INamedTypeSymbol named &&
-           string.Equals(named.Name, "Rune", StringComparison.Ordinal) &&
-           string.Equals(named.ContainingNamespace?.ToDisplayString(), "System.Text", StringComparison.Ordinal);
+    private static bool IsRuneType(KnownTypes knownTypes, ITypeSymbol type)
+        => KnownTypes.IsType(type, knownTypes.Rune);
 
-    private static bool IsKnownScalar(ITypeSymbol type)
+    private static bool IsKnownScalar(KnownTypes knownTypes, ITypeSymbol type)
     {
-        if (type is INamedTypeSymbol nullableType && nullableType.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
-        {
-            return IsKnownScalar(nullableType.TypeArguments[0]);
-        }
-
-        if (type is INamedTypeSymbol named && named.TypeKind == TypeKind.Enum)
-        {
-            return true;
-        }
-
-        if (GetIeee754TypeName(type) is not null)
-        {
-            return true;
-        }
-
-        if (IsUriType(type) || IsCultureInfoType(type) || IsVersionType(type) || IsBigIntegerType(type) || IsRuneType(type))
-        {
-            return true;
-        }
-
-        if (type is INamedTypeSymbol systemType &&
-            string.Equals(systemType.ContainingNamespace?.ToDisplayString(), "System", StringComparison.Ordinal))
-        {
-            // Common non-primitive scalars supported out of the box (mirrors STJ built-ins).
-            if (string.Equals(systemType.Name, "DateTime", StringComparison.Ordinal) ||
-                string.Equals(systemType.Name, "DateTimeOffset", StringComparison.Ordinal) ||
-                string.Equals(systemType.Name, "Guid", StringComparison.Ordinal) ||
-                string.Equals(systemType.Name, "TimeSpan", StringComparison.Ordinal) ||
-                string.Equals(systemType.Name, "DateOnly", StringComparison.Ordinal) ||
-                string.Equals(systemType.Name, "TimeOnly", StringComparison.Ordinal) ||
-                string.Equals(systemType.Name, "Half", StringComparison.Ordinal) ||
-                string.Equals(systemType.Name, "Int128", StringComparison.Ordinal) ||
-                string.Equals(systemType.Name, "UInt128", StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return type.SpecialType is SpecialType.System_String
+        if (type.SpecialType is SpecialType.System_String
             or SpecialType.System_Boolean
             or SpecialType.System_Byte
             or SpecialType.System_SByte
@@ -2598,18 +2579,34 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             or SpecialType.System_Single
             or SpecialType.System_Double
             or SpecialType.System_Decimal
-            or SpecialType.System_Char;
+            or SpecialType.System_Char
+            or SpecialType.System_DateTime)
+        {
+            return true;
+        }
+
+        if (type is INamedTypeSymbol nullableType && nullableType.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+        {
+            return IsKnownScalar(knownTypes, nullableType.TypeArguments[0]);
+        }
+
+        if (type is INamedTypeSymbol named && named.TypeKind == TypeKind.Enum)
+        {
+            return true;
+        }
+
+        // Common non-primitive scalars supported out of the box (mirrors STJ built-ins), and the System.Numerics scalars
+        return knownTypes.IsKnownScalarType(type);
     }
 
-    private static bool ImplementsAnyYamlLifecycleCallback(INamedTypeSymbol type)
+    private static bool ImplementsAnyYamlLifecycleCallback(KnownTypes knownTypes, INamedTypeSymbol type)
     {
         foreach (var iface in type.AllInterfaces)
         {
-            var name = iface.ToDisplayString();
-            if (string.Equals(name, "Meziantou.Framework.Yaml.Serialization.IYamlOnDeserializing", StringComparison.Ordinal) ||
-                string.Equals(name, "Meziantou.Framework.Yaml.Serialization.IYamlOnDeserialized", StringComparison.Ordinal) ||
-                string.Equals(name, "Meziantou.Framework.Yaml.Serialization.IYamlOnSerializing", StringComparison.Ordinal) ||
-                string.Equals(name, "Meziantou.Framework.Yaml.Serialization.IYamlOnSerialized", StringComparison.Ordinal))
+            if (KnownTypes.IsType(iface, knownTypes.IYamlOnDeserializing) ||
+                KnownTypes.IsType(iface, knownTypes.IYamlOnDeserialized) ||
+                KnownTypes.IsType(iface, knownTypes.IYamlOnSerializing) ||
+                KnownTypes.IsType(iface, knownTypes.IYamlOnSerialized))
             {
                 return true;
             }
@@ -2621,7 +2618,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// <param name="notSupportedMessageExpression">
     /// A C# expression of the message the reflection-based converter reports, formatting the types the same way.
     /// </param>
-    private static bool TrySelectDeserializationConstructor(INamedTypeSymbol type, out IMethodSymbol? selectedConstructor, out string? notSupportedMessageExpression)
+    private static bool TrySelectDeserializationConstructor(KnownTypes knownTypes, INamedTypeSymbol type, out IMethodSymbol? selectedConstructor, out string? notSupportedMessageExpression)
     {
         selectedConstructor = null;
         notSupportedMessageExpression = null;
@@ -2631,7 +2628,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         IMethodSymbol? attributed = null;
         foreach (var ctor in type.InstanceConstructors)
         {
-            if (HasAttribute(ctor, "Meziantou.Framework.Yaml.Serialization.YamlConstructorAttribute"))
+            if (HasAttribute(knownTypes, ctor, knownTypes.YamlConstructorAttribute))
             {
                 if (attributed is not null)
                 {
@@ -2739,34 +2736,34 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         };
     }
 
-    private static MemberModel CreateMemberModel(ISymbol member, INamedTypeSymbol declaringType, YamlNamingPolicy? propertyNamingPolicy, UnsafeAccessorRegistry accessors)
+    private static MemberModel CreateMemberModel(KnownTypes knownTypes, ISymbol member, INamedTypeSymbol declaringType, YamlNamingPolicy? propertyNamingPolicy, UnsafeAccessorRegistry accessors)
     {
-        var serializedName = GetSerializedMemberName(member, declaringType, propertyNamingPolicy);
+        var serializedName = GetSerializedMemberName(knownTypes, member, declaringType, propertyNamingPolicy);
         var nameForRead = ToLiteral(serializedName);
         var nameForWrite = nameForRead;
         var type = GetMemberType(member) ?? throw new InvalidOperationException("Member type could not be determined.");
-        var (accessExpression, assign, usesAccessorForWrite) = CreateMemberAccessExpressions(member, declaringType, accessors);
-        var memberIgnoreCondition = TryGetIgnoreCondition(member, out var rawCondition) ? rawCondition : GetDeclaredIgnoreCondition(declaringType);
-        var converterTypeName = GetYamlConverterAttributeTypeName(member, type);
-        var objectCreationHandling = GetObjectCreationHandling(member);
-        var (blockSequenceMappingStyle, blockSequenceSequenceStyle) = GetBlockSequenceItemStyles(member);
-        var stringStyle = GetStringStyle(member);
+        var (accessExpression, assign, usesAccessorForWrite) = CreateMemberAccessExpressions(knownTypes, member, declaringType, accessors);
+        var memberIgnoreCondition = TryGetIgnoreCondition(knownTypes, member, out var rawCondition) ? rawCondition : GetDeclaredIgnoreCondition(knownTypes, declaringType);
+        var converterTypeName = GetYamlConverterAttributeTypeName(knownTypes, member, type);
+        var objectCreationHandling = GetObjectCreationHandling(knownTypes, member);
+        var (blockSequenceMappingStyle, blockSequenceSequenceStyle) = GetBlockSequenceItemStyles(knownTypes, member);
+        var stringStyle = GetStringStyle(knownTypes, member);
         var isRequiredKeyword = member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true };
-        var isRequired = isRequiredKeyword || HasAttribute(member, "Meziantou.Framework.Yaml.Serialization.YamlRequiredAttribute");
+        var isRequired = isRequiredKeyword || HasAttribute(knownTypes, member, knownTypes.YamlRequiredAttribute);
         var isIgnoredOnRead = memberIgnoreCondition == IgnoreWhenReading;
         var isInitOnly = member is IPropertySymbol property && IsInitOnlyProperty(property);
-        var hasIncludeAttribute = HasAttribute(member, "Meziantou.Framework.Yaml.Serialization.YamlIncludeAttribute");
+        var hasIncludeAttribute = HasAttribute(knownTypes, member, knownTypes.YamlIncludeAttribute);
         var requiresIncludeFields = member is IFieldSymbol { DeclaredAccessibility: Accessibility.Public } && !hasIncludeAttribute;
-        var isReadOnlyProperty = member is IPropertySymbol && !IsWritableMember(member);
+        var isReadOnlyProperty = member is IPropertySymbol && !IsWritableMember(knownTypes, member);
         var isReadOnlyField = member is IFieldSymbol { IsReadOnly: true };
         var disallowNull = IsNonNullableReferenceType(type);
-        var numberHandling = converterTypeName is null ? GetNumberHandlingValue(member, type, declaringType) : null;
-        var enumCustomNames = converterTypeName is null ? GetEnumCustomNames(type) : null;
-        var skipObjectInitializer = usesAccessorForWrite || RequiresConstructorAccessor(declaringType, accessors) || CreatesInstanceBeforeReadingMembers(declaringType);
+        var numberHandling = converterTypeName is null ? GetNumberHandlingValue(knownTypes, member, type, declaringType) : null;
+        var enumCustomNames = converterTypeName is null ? GetEnumCustomNames(knownTypes, type) : null;
+        var skipObjectInitializer = usesAccessorForWrite || RequiresConstructorAccessor(knownTypes, declaringType, accessors) || CreatesInstanceBeforeReadingMembers(knownTypes, declaringType);
         return new MemberModel(member, type, nameForRead, nameForWrite, accessExpression, assign, memberIgnoreCondition, converterTypeName, objectCreationHandling, blockSequenceMappingStyle, blockSequenceSequenceStyle, stringStyle, isRequired, isIgnoredOnRead, isInitOnly, isRequiredKeyword, requiresIncludeFields, disallowNull, disallowNull, isReadOnlyProperty, isReadOnlyField, skipObjectInitializer, numberHandling, enumCustomNames)
         {
             SerializedName = serializedName,
-            Order = GetMemberOrder(member),
+            Order = GetMemberOrder(knownTypes, member),
         };
     }
 
@@ -2775,6 +2772,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// member cannot be referenced directly from the generated context.
     /// </summary>
     private static (Func<string, string> Access, Func<string, string> Assign, bool UsesAccessorForWrite) CreateMemberAccessExpressions(
+        KnownTypes knownTypes,
         ISymbol member,
         INamedTypeSymbol declaringType,
         UnsafeAccessorRegistry accessors)
@@ -2790,8 +2788,8 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             // are read, whose members are assigned after it is created.
             if (property.SetMethod is { } setMethod &&
                 (!accessors.IsAccessible(setMethod) ||
-                 ((IsInitOnlyProperty(property) || property.IsRequired) && (declaringType.IsValueType || RequiresConstructorAccessor(declaringType, accessors))) ||
-                 (IsInitOnlyProperty(property) && CreatesInstanceBeforeReadingMembers(declaringType))))
+                 ((IsInitOnlyProperty(property) || property.IsRequired) && (declaringType.IsValueType || RequiresConstructorAccessor(knownTypes, declaringType, accessors))) ||
+                 (IsInitOnlyProperty(property) && CreatesInstanceBeforeReadingMembers(knownTypes, declaringType))))
             {
                 return (access, rhs => accessors.GetPropertyWriteExpression(property, setMethod, "instance", rhs), true);
             }
@@ -2810,8 +2808,8 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// <summary>
     /// Indicates the deserialization constructor of <paramref name="type"/> can only be invoked through an <c>[UnsafeAccessor]</c> stub.
     /// </summary>
-    private static bool RequiresConstructorAccessor(INamedTypeSymbol type, UnsafeAccessorRegistry accessors)
-        => GetInaccessibleDeserializationConstructor(type, accessors) is not null;
+    private static bool RequiresConstructorAccessor(KnownTypes knownTypes, INamedTypeSymbol type, UnsafeAccessorRegistry accessors)
+        => GetInaccessibleDeserializationConstructor(knownTypes, type, accessors) is not null;
 
     /// <summary>
     /// Indicates an instance of <paramref name="type"/> is created by its parameterless deserialization constructor before
@@ -2819,9 +2817,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// rather than an object initializer, so a populated member, an anchor, and <c>IYamlOnDeserializing</c> all observe the
     /// instance being read.
     /// </summary>
-    internal static bool CreatesInstanceBeforeReadingMembers(INamedTypeSymbol type)
+    internal static bool CreatesInstanceBeforeReadingMembers(KnownTypes knownTypes, INamedTypeSymbol type)
         => type is { TypeKind: TypeKind.Class, IsAbstract: false } &&
-           TrySelectDeserializationConstructor(type, out var constructor, out _) &&
+           TrySelectDeserializationConstructor(knownTypes, type, out var constructor, out _) &&
            constructor is { Parameters.Length: 0 };
 
     /// <summary>
@@ -2830,7 +2828,8 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// </summary>
     internal static bool HasRequiredMembersNotSetByConstructor(INamedTypeSymbol type, IMethodSymbol constructor)
     {
-        if (constructor.GetAttributes().Any(static attribute => string.Equals(attribute.AttributeClass?.ToDisplayString(), "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute", StringComparison.Ordinal)))
+        // The attribute is matched by name, as the compiler does: an assembly can declare its own copy
+        if (constructor.GetAttributes().Any(static attribute => KnownTypes.HasFullName(attribute.AttributeClass, "System.Diagnostics.CodeAnalysis", "SetsRequiredMembersAttribute")))
         {
             return false;
         }
@@ -2849,14 +2848,14 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// <summary>
     /// Gets the deserialization constructor of <paramref name="type"/> when the generated context cannot invoke it directly.
     /// </summary>
-    private static IMethodSymbol? GetInaccessibleDeserializationConstructor(INamedTypeSymbol type, UnsafeAccessorRegistry accessors)
+    private static IMethodSymbol? GetInaccessibleDeserializationConstructor(KnownTypes knownTypes, INamedTypeSymbol type, UnsafeAccessorRegistry accessors)
     {
         if (type.TypeKind is not (TypeKind.Class or TypeKind.Struct) || type.IsAbstract)
         {
             return null;
         }
 
-        if (!TrySelectDeserializationConstructor(type, out var constructor, out _) || constructor is null)
+        if (!TrySelectDeserializationConstructor(knownTypes, type, out var constructor, out _) || constructor is null)
         {
             return null;
         }
@@ -2864,16 +2863,16 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return accessors.IsAccessible(constructor) ? null : constructor;
     }
 
-    private static string GetSerializedMemberName(ISymbol member, INamedTypeSymbol declaringType, YamlNamingPolicy? propertyNamingPolicy)
+    private static string GetSerializedMemberName(KnownTypes knownTypes, ISymbol member, INamedTypeSymbol declaringType, YamlNamingPolicy? propertyNamingPolicy)
     {
-        foreach (var attribute in GetMemberAttributes(member))
+        foreach (var attribute in GetMemberAttributes(knownTypes, member))
         {
             if (attribute.AttributeClass is null)
             {
                 continue;
             }
 
-            if (string.Equals(attribute.AttributeClass.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlPropertyNameAttribute", StringComparison.Ordinal))
+            if (KnownTypes.IsAttribute(attribute, knownTypes.YamlPropertyNameAttribute))
             {
                 if (attribute.ConstructorArguments.Length == 1 && attribute.ConstructorArguments[0].Value is string yamlName)
                 {
@@ -2882,18 +2881,18 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             }
         }
 
-        var declaredPolicy = TryGetDeclaredNamingPolicy(GetMemberAttributes(member)) ?? GetDeclaredNamingPolicy(declaringType);
+        var declaredPolicy = TryGetDeclaredNamingPolicy(knownTypes, GetMemberAttributes(knownTypes, member)) ?? GetDeclaredNamingPolicy(knownTypes, declaringType);
         var name = declaredPolicy is not null
             ? ApplyNamingPolicy(member.Name, YamlNamingPolicy.GetPolicy(declaredPolicy.Value))
             : ApplyNamingPolicy(member.Name, propertyNamingPolicy);
         return name;
     }
 
-    private static int GetMemberOrder(ISymbol member)
+    private static int GetMemberOrder(KnownTypes knownTypes, ISymbol member)
     {
-        foreach (var attribute in GetMemberAttributes(member))
+        foreach (var attribute in GetMemberAttributes(knownTypes, member))
         {
-            if (string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlPropertyOrderAttribute", StringComparison.Ordinal) &&
+            if (KnownTypes.IsAttribute(attribute, knownTypes.YamlPropertyOrderAttribute) &&
                 attribute.ConstructorArguments.Length == 1 &&
                 attribute.ConstructorArguments[0].Value is int order)
             {
@@ -2909,11 +2908,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return policy?.ConvertName(name) ?? name;
     }
 
-    private static YamlKnownNamingPolicy? GetDeclaredNamingPolicy(INamedTypeSymbol? type)
+    private static YamlKnownNamingPolicy? GetDeclaredNamingPolicy(KnownTypes knownTypes, INamedTypeSymbol? type)
     {
         for (var current = type; current is not null; current = current.BaseType)
         {
-            var policy = TryGetDeclaredNamingPolicy(current.GetAttributes());
+            var policy = TryGetDeclaredNamingPolicy(knownTypes, current.GetAttributes());
             if (policy is not null)
             {
                 return policy;
@@ -2923,7 +2922,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return null;
     }
 
-    private static YamlKnownNamingPolicy? TryGetDeclaredNamingPolicy(IEnumerable<AttributeData> attributes)
+    private static YamlKnownNamingPolicy? TryGetDeclaredNamingPolicy(KnownTypes knownTypes, IEnumerable<AttributeData> attributes)
     {
         foreach (var attribute in attributes)
         {
@@ -2932,7 +2931,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 continue;
             }
 
-            if (!string.Equals(attribute.AttributeClass.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlNamingPolicyAttribute", StringComparison.Ordinal))
+            if (!KnownTypes.IsAttribute(attribute, knownTypes.YamlNamingPolicyAttribute))
             {
                 continue;
             }
@@ -2965,19 +2964,19 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         };
     }
 
-    private static int? GetNumberHandlingValue(ISymbol member, ITypeSymbol memberType, INamedTypeSymbol declaringType)
+    private static int? GetNumberHandlingValue(KnownTypes knownTypes, ISymbol member, ITypeSymbol memberType, INamedTypeSymbol declaringType)
     {
-        if (!IsSupportedNumberHandlingType(memberType))
+        if (!IsSupportedNumberHandlingType(knownTypes, memberType))
         {
             return null;
         }
 
         // A type-level attribute applies to every member of the serialized type, including the inherited ones, and is
         // inherited from the base types of the serialized type.
-        var value = TryGetNumberHandlingFromAttributes(GetMemberAttributes(member));
+        var value = TryGetNumberHandlingFromAttributes(knownTypes, GetMemberAttributes(knownTypes, member));
         for (var current = declaringType; value is null && current is not null; current = current.BaseType)
         {
-            value = TryGetNumberHandlingFromAttributes(current.GetAttributes());
+            value = TryGetNumberHandlingFromAttributes(knownTypes, current.GetAttributes());
         }
 
         if (value is null || value.Value == 0)
@@ -2988,11 +2987,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return value;
     }
 
-    private static int? TryGetNumberHandlingFromAttributes(IEnumerable<AttributeData> attributes)
+    private static int? TryGetNumberHandlingFromAttributes(KnownTypes knownTypes, IEnumerable<AttributeData> attributes)
     {
         foreach (var attribute in attributes)
         {
-            if (string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlNumberHandlingAttribute", StringComparison.Ordinal))
+            if (KnownTypes.IsAttribute(attribute, knownTypes.YamlNumberHandlingAttribute))
             {
                 return GetNumberHandlingArgument(attribute);
             }
@@ -3019,7 +3018,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return null;
     }
 
-    private static bool IsSupportedNumberHandlingType(ITypeSymbol type)
+    private static bool IsSupportedNumberHandlingType(KnownTypes knownTypes, ITypeSymbol type)
     {
         var underlying = type;
         if (type is INamedTypeSymbol named &&
@@ -3046,19 +3045,15 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             case SpecialType.System_UIntPtr:
                 return true;
             default:
-                return GetIeee754TypeName(underlying) is not null || IsBigIntegerType(underlying) || IsSystemType(underlying, "Half") || IsSystemType(underlying, "Int128") || IsSystemType(underlying, "UInt128");
+                return GetIeee754TypeName(knownTypes, underlying) is not null || IsBigIntegerType(knownTypes, underlying) || KnownTypes.IsType(underlying, knownTypes.Half) || KnownTypes.IsType(underlying, knownTypes.Int128) || KnownTypes.IsType(underlying, knownTypes.UInt128);
         }
     }
 
-    private static bool IsNamedFloatType(ITypeSymbol type)
-        => type.SpecialType is SpecialType.System_Single or SpecialType.System_Double || GetIeee754TypeName(type) is not null || IsSystemType(type, "Half");
+    private static bool IsNamedFloatType(KnownTypes knownTypes, ITypeSymbol type)
+        => type.SpecialType is SpecialType.System_Single or SpecialType.System_Double || GetIeee754TypeName(knownTypes, type) is not null || KnownTypes.IsType(type, knownTypes.Half);
 
-    private static bool IsSystemType(ITypeSymbol type, string name)
-        => type is INamedTypeSymbol { ContainingType: null } named &&
-           string.Equals(named.Name, name, StringComparison.Ordinal) &&
-           string.Equals(named.ContainingNamespace?.ToDisplayString(), "System", StringComparison.Ordinal);
 
-    private static List<(string Member, string Scalar)>? GetEnumCustomNames(ITypeSymbol enumType)
+    private static List<(string Member, string Scalar)>? GetEnumCustomNames(KnownTypes knownTypes, ITypeSymbol enumType)
     {
         if (enumType is not INamedTypeSymbol named || named.TypeKind != TypeKind.Enum)
         {
@@ -3074,7 +3069,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 continue;
             }
 
-            var name = GetEnumMemberCustomName(field);
+            var name = GetEnumMemberCustomName(knownTypes, field);
             if (name is null)
             {
                 continue;
@@ -3087,11 +3082,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return result;
     }
 
-    private static string? GetEnumMemberCustomName(IFieldSymbol field)
+    private static string? GetEnumMemberCustomName(KnownTypes knownTypes, IFieldSymbol field)
     {
         foreach (var attribute in field.GetAttributes())
         {
-            if (string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlEnumMemberNameAttribute", StringComparison.Ordinal) &&
+            if (KnownTypes.IsAttribute(attribute, knownTypes.YamlEnumMemberNameAttribute) &&
                 attribute.ConstructorArguments.Length == 1 &&
                 attribute.ConstructorArguments[0].Value is string yamlName)
             {
@@ -3142,16 +3137,16 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         builder.Append(indent).AppendLine("}");
     }
 
-    private static ITypeSymbol? GetYamlConverterAttributeType(ISymbol member)
+    private static ITypeSymbol? GetYamlConverterAttributeType(KnownTypes knownTypes, ISymbol member)
     {
-        foreach (var attribute in GetMemberAttributes(member))
+        foreach (var attribute in GetMemberAttributes(knownTypes, member))
         {
             if (attribute.AttributeClass is null)
             {
                 continue;
             }
 
-            if (!string.Equals(attribute.AttributeClass.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlConverterAttribute", StringComparison.Ordinal))
+            if (!KnownTypes.IsAttribute(attribute, knownTypes.YamlConverterAttribute))
             {
                 continue;
             }
@@ -3173,17 +3168,17 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return null;
     }
 
-    private static bool HasYamlConverterAttribute(ISymbol member)
-        => GetYamlConverterAttributeType(member) is not null;
+    private static bool HasYamlConverterAttribute(KnownTypes knownTypes, ISymbol member)
+        => GetYamlConverterAttributeType(knownTypes, member) is not null;
 
     /// <summary>
     /// Gets the fully qualified name of the converter declared by <c>[YamlConverter]</c> on <paramref name="member"/>.
     /// An open generic converter type is closed over the generic arguments of <paramref name="typeToConvert"/>;
     /// <see langword="null"/> is returned when the converter cannot be constructed for that type.
     /// </summary>
-    private static string? GetYamlConverterAttributeTypeName(ISymbol member, ITypeSymbol typeToConvert)
+    private static string? GetYamlConverterAttributeTypeName(KnownTypes knownTypes, ISymbol member, ITypeSymbol typeToConvert)
     {
-        var converterType = GetYamlConverterAttributeType(member);
+        var converterType = GetYamlConverterAttributeType(knownTypes, member);
         if (converterType is null)
         {
             return null;
@@ -3513,6 +3508,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// Nullable&lt;T&gt; value types are unwrapped before checking.
     /// </summary>
     private static bool IsTypeHandledByConverter(
+        KnownTypes knownTypes,
         ITypeSymbol typeToCheck,
         ImmutableArray<ITypeSymbol> converterTypes,
         Compilation compilation)
@@ -3525,7 +3521,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         }
 
         // Check if the type itself has [YamlConverter(typeof(...))].
-        if (HasYamlConverterAttribute(unwrappedType))
+        if (HasYamlConverterAttribute(knownTypes, unwrappedType))
         {
             return true;
         }
@@ -3559,13 +3555,13 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     private static bool IsUntypedObject(ITypeSymbol type)
         => type.SpecialType == SpecialType.System_Object;
 
-    private static ImmutableArray<ISymbol> GetSerializableMembers(INamedTypeSymbol type)
+    private static ImmutableArray<ISymbol> GetSerializableMembers(KnownTypes knownTypes, INamedTypeSymbol type)
     {
         // Arrays/collections/dictionaries are handled by dedicated generated code paths, not as object graphs.
         if (TryGetArrayElementType(type, out _) ||
-            TryGetSequenceElementType(type, out _, out _) ||
-            TryGetDictionaryTypes(type, out _, out _, out _) ||
-            TryGetKeyValuePairTypes(type, out _, out _))
+            TryGetSequenceElementType(knownTypes, type, out _, out _) ||
+            TryGetDictionaryTypes(knownTypes, type, out _, out _, out _) ||
+            TryGetKeyValuePairTypes(knownTypes, type, out _, out _))
         {
             return ImmutableArray<ISymbol>.Empty;
         }
@@ -3575,7 +3571,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         // Members are listed from the base-most type down to the type itself and, within a type, properties come before
         // fields, each in declaration order. Reflection cannot observe how properties and fields are interleaved in the
         // source, so this is the order the reflection-based contract uses too.
-        var declaredIgnoreCondition = GetDeclaredIgnoreCondition(type);
+        var declaredIgnoreCondition = GetDeclaredIgnoreCondition(knownTypes, type);
         var members = new List<ISymbol?>();
         var indexByClrName = new Dictionary<string, int>(StringComparer.Ordinal);
 
@@ -3609,14 +3605,14 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                         continue;
                     }
 
-                    var hasIncludeAttr = HasAttribute(property, "Meziantou.Framework.Yaml.Serialization.YamlIncludeAttribute");
+                    var hasIncludeAttr = HasAttribute(knownTypes, property, knownTypes.YamlIncludeAttribute);
                     var canRead = property.GetMethod is { DeclaredAccessibility: Accessibility.Public } || hasIncludeAttr;
                     if (!canRead)
                     {
                         continue;
                     }
 
-                    AddSerializableMember(members, indexByClrName, property, IsIgnoredAlways(property, declaredIgnoreCondition));
+                    AddSerializableMember(members, indexByClrName, property, IsIgnoredAlways(knownTypes, property, declaredIgnoreCondition));
 
                     continue;
                 }
@@ -3629,14 +3625,14 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                         continue;
                     }
 
-                    var hasIncludeAttr = HasAttribute(field, "Meziantou.Framework.Yaml.Serialization.YamlIncludeAttribute");
+                    var hasIncludeAttr = HasAttribute(knownTypes, field, knownTypes.YamlIncludeAttribute);
                     var canRead = field.DeclaredAccessibility == Accessibility.Public || hasIncludeAttr;
                     if (!canRead)
                     {
                         continue;
                     }
 
-                    AddSerializableMember(members, indexByClrName, field, IsIgnoredAlways(field, declaredIgnoreCondition));
+                    AddSerializableMember(members, indexByClrName, field, IsIgnoredAlways(knownTypes, field, declaredIgnoreCondition));
                 }
             }
         }
@@ -3659,7 +3655,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         }
     }
 
-    private static ImmutableArray<ISymbol> GetExtensionDataMembers(INamedTypeSymbol type)
+    private static ImmutableArray<ISymbol> GetExtensionDataMembers(KnownTypes knownTypes, INamedTypeSymbol type)
     {
         var matches = new List<ISymbol>();
 
@@ -3684,7 +3680,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                     continue;
                 }
 
-                if (HasAttribute(member, "Meziantou.Framework.Yaml.Serialization.YamlExtensionDataAttribute"))
+                if (HasAttribute(knownTypes, member, knownTypes.YamlExtensionDataAttribute))
                 {
                     // A member overriding or hiding the extension data member of a base type replaces it.
                     var existingIndex = matches.FindIndex(existing => string.Equals(existing.Name, member.Name, StringComparison.Ordinal));
@@ -3703,21 +3699,21 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return matches.ToImmutableArray();
     }
 
-    private static bool IsSupportedExtensionDataMemberType(ITypeSymbol type)
+    private static bool IsSupportedExtensionDataMemberType(KnownTypes knownTypes, ITypeSymbol type)
     {
-        if (string.Equals(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), "global::Meziantou.Framework.Yaml.Nodes.YamlMapping", StringComparison.Ordinal))
+        if (KnownTypes.IsType(type, knownTypes.YamlMapping))
         {
             return true;
         }
 
-        if (TryGetDictionaryValueType(type, out var valueType, out _))
+        if (TryGetDictionaryValueType(knownTypes, type, out var valueType, out _))
         {
             if (valueType.SpecialType == SpecialType.System_Object)
             {
                 return true;
             }
 
-            if (IsYamlNodeType(valueType))
+            if (IsYamlNodeType(knownTypes, valueType))
             {
                 return true;
             }
@@ -3726,11 +3722,17 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return false;
     }
 
-    private static bool IsYamlNodeType(ITypeSymbol type)
+    private static bool IsYamlNodeType(KnownTypes knownTypes, ITypeSymbol type)
     {
+        var yamlNode = knownTypes.YamlNode;
+        if (yamlNode is null)
+        {
+            return false;
+        }
+
         for (var current = type; current is not null; current = (current as INamedTypeSymbol)?.BaseType)
         {
-            if (string.Equals(current.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), "global::Meziantou.Framework.Yaml.Nodes.YamlNode", StringComparison.Ordinal))
+            if (SymbolEqualityComparer.Default.Equals(current, yamlNode))
             {
                 return true;
             }
@@ -3739,9 +3741,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return false;
     }
 
-    private static ExtensionDataMemberModel? TryCreateExtensionDataMemberModel(INamedTypeSymbol type, UnsafeAccessorRegistry accessors)
+    private static ExtensionDataMemberModel? TryCreateExtensionDataMemberModel(KnownTypes knownTypes, INamedTypeSymbol type, UnsafeAccessorRegistry accessors)
     {
-        var extensionDataMembers = GetExtensionDataMembers(type);
+        var extensionDataMembers = GetExtensionDataMembers(knownTypes, type);
         if (extensionDataMembers.Length != 1)
         {
             return null;
@@ -3749,24 +3751,24 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
         var symbol = extensionDataMembers[0];
         var memberType = GetMemberType(symbol);
-        if (memberType is null || !IsSupportedExtensionDataMemberType(memberType))
+        if (memberType is null || !IsSupportedExtensionDataMemberType(knownTypes, memberType))
         {
             return null;
         }
 
         ExtensionDataKind kind;
         ITypeSymbol? dictionaryValueType = null;
-        if (string.Equals(memberType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), "global::Meziantou.Framework.Yaml.Nodes.YamlMapping", StringComparison.Ordinal))
+        if (KnownTypes.IsType(memberType, knownTypes.YamlMapping))
         {
             kind = ExtensionDataKind.Mapping;
         }
         else
         {
-            _ = TryGetDictionaryValueType(memberType, out dictionaryValueType, out var isReadOnly);
+            _ = TryGetDictionaryValueType(knownTypes, memberType, out dictionaryValueType, out var isReadOnly);
             kind = isReadOnly ? ExtensionDataKind.ReadOnlyDictionary : ExtensionDataKind.Dictionary;
         }
 
-        var (accessExpression, assign, usesAccessorForWrite) = CreateMemberAccessExpressions(symbol, type, accessors);
+        var (accessExpression, assign, usesAccessorForWrite) = CreateMemberAccessExpressions(knownTypes, symbol, type, accessors);
         Func<string, string>? assignExpression = null;
         var canAssign = false;
         var isInitOnly = false;
@@ -3796,7 +3798,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return new ExtensionDataMemberModel(symbol, memberType, kind, dictionaryValueType, accessExpression, assignExpression, canAssign, isInitOnly);
     }
 
-    private static bool IsWritableMember(ISymbol member)
+    private static bool IsWritableMember(KnownTypes knownTypes, ISymbol member)
     {
         if (member is IPropertySymbol property)
         {
@@ -3805,7 +3807,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 return false;
             }
 
-            var hasIncludeAttr = HasAttribute(property, "Meziantou.Framework.Yaml.Serialization.YamlIncludeAttribute");
+            var hasIncludeAttr = HasAttribute(knownTypes, property, knownTypes.YamlIncludeAttribute);
             return property.SetMethod.DeclaredAccessibility == Accessibility.Public || hasIncludeAttr;
         }
 
@@ -3829,10 +3831,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             return false;
         }
 
+        // The type is matched by name, as the compiler does: an assembly can declare its own copy
         foreach (var modifier in setMethod.ReturnTypeCustomModifiers)
         {
             if (!modifier.IsOptional &&
-                string.Equals(modifier.Modifier.ToDisplayString(), "System.Runtime.CompilerServices.IsExternalInit", StringComparison.Ordinal))
+                KnownTypes.HasFullName(modifier.Modifier, "System.Runtime.CompilerServices", "IsExternalInit"))
             {
                 return true;
             }
@@ -3874,14 +3877,14 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     private const int UnknownDerivedTypeHandlingFail = 0;
     private const int UnknownDerivedTypeHandlingFallBackToBase = 1;
 
-    private static bool IsIgnoredAlways(ISymbol symbol, int? declaringTypeCondition)
-        => (TryGetIgnoreCondition(symbol, out var condition) ? condition : declaringTypeCondition) == IgnoreAlways;
+    private static bool IsIgnoredAlways(KnownTypes knownTypes, ISymbol symbol, int? declaringTypeCondition)
+        => (TryGetIgnoreCondition(knownTypes, symbol, out var condition) ? condition : declaringTypeCondition) == IgnoreAlways;
 
-    private static int? GetDeclaredIgnoreCondition(INamedTypeSymbol? type)
+    private static int? GetDeclaredIgnoreCondition(KnownTypes knownTypes, INamedTypeSymbol? type)
     {
         for (var current = type; current is not null; current = current.BaseType)
         {
-            if (TryGetIgnoreCondition(current, out var condition))
+            if (TryGetIgnoreCondition(knownTypes, current, out var condition))
             {
                 return condition;
             }
@@ -3890,19 +3893,18 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return null;
     }
 
-    private static bool TryGetIgnoreCondition(ISymbol symbol, out int condition)
+    private static bool TryGetIgnoreCondition(KnownTypes knownTypes, ISymbol symbol, out int condition)
     {
         condition = IgnoreNever;
 
-        foreach (var attribute in GetMemberAttributes(symbol))
+        foreach (var attribute in GetMemberAttributes(knownTypes, symbol))
         {
             if (attribute.AttributeClass is null)
             {
                 continue;
             }
 
-            var attributeName = attribute.AttributeClass.ToDisplayString();
-            if (!string.Equals(attributeName, "Meziantou.Framework.Yaml.Serialization.YamlIgnoreAttribute", StringComparison.Ordinal))
+            if (!KnownTypes.IsAttribute(attribute, knownTypes.YamlIgnoreAttribute))
             {
                 continue;
             }
@@ -3934,7 +3936,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// declared on the properties it overrides, unless it declares an attribute of the same type, matching
     /// <see cref="Attribute.GetCustomAttributes(System.Reflection.MemberInfo, bool)"/> used by reflection-based serialization.
     /// </summary>
-    private static IEnumerable<AttributeData> GetMemberAttributes(ISymbol symbol)
+    private static IEnumerable<AttributeData> GetMemberAttributes(KnownTypes knownTypes, ISymbol symbol)
     {
         var attributes = symbol.GetAttributes();
         if (symbol is not IPropertySymbol { OverriddenProperty: not null } property)
@@ -3957,7 +3959,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             var overriddenAttributes = overridden.GetAttributes();
             foreach (var attribute in overriddenAttributes)
             {
-                if (attribute.AttributeClass is null || declaredAttributeTypes.Contains(attribute.AttributeClass) || !IsInheritedAttribute(attribute.AttributeClass))
+                if (attribute.AttributeClass is null || declaredAttributeTypes.Contains(attribute.AttributeClass) || !IsInheritedAttribute(knownTypes, attribute.AttributeClass))
                 {
                     continue;
                 }
@@ -3977,13 +3979,13 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return result;
     }
 
-    private static bool IsInheritedAttribute(INamedTypeSymbol attributeClass)
+    private static bool IsInheritedAttribute(KnownTypes knownTypes, INamedTypeSymbol attributeClass)
     {
         for (var current = attributeClass; current is not null; current = current.BaseType)
         {
             foreach (var attribute in current.GetAttributes())
             {
-                if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "System.AttributeUsageAttribute", StringComparison.Ordinal))
+                if (!KnownTypes.IsAttribute(attribute, knownTypes.AttributeUsageAttribute))
                 {
                     continue;
                 }
@@ -4003,18 +4005,16 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return true;
     }
 
-    private static bool HasAttribute(ISymbol symbol, string metadataName)
+    private static bool HasAttribute(KnownTypes knownTypes, ISymbol symbol, INamedTypeSymbol? attributeType)
     {
-        foreach (var attribute in GetMemberAttributes(symbol))
+        if (attributeType is null)
         {
-            if (attribute.AttributeClass is null)
-            {
-                continue;
-            }
+            return false;
+        }
 
-            var attributeName = attribute.AttributeClass.ToDisplayString();
-            if (string.Equals(attributeName, metadataName, StringComparison.Ordinal) ||
-                string.Equals(attributeName, "global::" + metadataName, StringComparison.Ordinal))
+        foreach (var attribute in GetMemberAttributes(knownTypes, symbol))
+        {
+            if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, attributeType))
             {
                 return true;
             }
@@ -4023,11 +4023,17 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return false;
     }
 
-    private static bool DerivesFromYamlSerializerContext(INamedTypeSymbol symbol)
+    private static bool DerivesFromYamlSerializerContext(KnownTypes knownTypes, INamedTypeSymbol symbol)
     {
+        var yamlSerializerContext = knownTypes.YamlSerializerContext;
+        if (yamlSerializerContext is null)
+        {
+            return false;
+        }
+
         for (var current = symbol; current is not null; current = current.BaseType)
         {
-            if (string.Equals(current.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlSerializerContext", StringComparison.Ordinal))
+            if (SymbolEqualityComparer.Default.Equals(current, yamlSerializerContext))
             {
                 return true;
             }
@@ -4036,11 +4042,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return false;
     }
 
-    private static bool TryCreateSerializableTypeModel(AttributeData attribute, out SerializableTypeModel model)
+    private static bool TryCreateSerializableTypeModel(KnownTypes knownTypes, AttributeData attribute, out SerializableTypeModel model)
     {
         model = null!;
 
-        if (!IsYamlSerializableAttribute(attribute))
+        if (!IsYamlSerializableAttribute(knownTypes, attribute))
         {
             return false;
         }
@@ -4060,11 +4066,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return true;
     }
 
-    private static bool TryCreateDerivedTypeMappingModel(AttributeData attribute, out DerivedTypeMappingModel model)
+    private static bool TryCreateDerivedTypeMappingModel(KnownTypes knownTypes, AttributeData attribute, out DerivedTypeMappingModel model)
     {
         model = null!;
 
-        if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeMappingAttribute", StringComparison.Ordinal))
+        if (!KnownTypes.IsAttribute(attribute, knownTypes.YamlDerivedTypeMappingAttribute))
         {
             return false;
         }
@@ -4107,11 +4113,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return true;
     }
 
-    private static bool IsYamlSerializableAttribute(AttributeData attribute)
-        => string.Equals(attribute.AttributeClass?.ToDisplayString(), YamlSerializableAttributeMetadataName, StringComparison.Ordinal);
+    private static bool IsYamlSerializableAttribute(KnownTypes knownTypes, AttributeData attribute)
+        => KnownTypes.IsAttribute(attribute, knownTypes.YamlSerializableAttribute);
 
-    private static bool IsYamlSourceGenerationOptionsAttribute(AttributeData attribute)
-        => string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlSourceGenerationOptionsAttribute", StringComparison.Ordinal);
+    private static bool IsYamlSourceGenerationOptionsAttribute(KnownTypes knownTypes, AttributeData attribute)
+        => KnownTypes.IsAttribute(attribute, knownTypes.YamlSourceGenerationOptionsAttribute);
 
     private static ImmutableArray<DerivedTypeMappingModel> ValidateDerivedTypeMappings(ContextModel model, ImmutableArray<Diagnostic>.Builder diagnostics)
     {
@@ -4151,7 +4157,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 continue;
             }
 
-            if (warnedBaseTypes.Add(baseType) && !HasYamlPolymorphicConfiguration(baseType))
+            if (warnedBaseTypes.Add(baseType) && !HasYamlPolymorphicConfiguration(model.KnownTypes, baseType))
             {
                 diagnostics.Add(Diagnostic.Create(
                     MissingYamlPolymorphicOnDerivedTypeMappingBase,
@@ -4165,13 +4171,12 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return builder.ToImmutable();
     }
 
-    private static bool HasYamlPolymorphicConfiguration(ITypeSymbol typeSymbol)
+    private static bool HasYamlPolymorphicConfiguration(KnownTypes knownTypes, ITypeSymbol typeSymbol)
     {
         foreach (var attribute in typeSymbol.GetAttributes())
         {
-            var attributeName = attribute.AttributeClass?.ToDisplayString();
-            if (string.Equals(attributeName, "Meziantou.Framework.Yaml.Serialization.YamlPolymorphicAttribute", StringComparison.Ordinal) ||
-                string.Equals(attributeName, "Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeAttribute", StringComparison.Ordinal))
+            if (KnownTypes.IsAttribute(attribute, knownTypes.YamlPolymorphicAttribute) ||
+                KnownTypes.IsAttribute(attribute, knownTypes.YamlDerivedTypeAttribute))
             {
                 return true;
             }
@@ -4226,11 +4231,12 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     }
 
     private static IEnumerable<ITypeSymbol> GetPolymorphicDerivedTypes(
+        KnownTypes knownTypes,
         INamedTypeSymbol baseType,
         ImmutableArray<DerivedTypeMappingModel> contextMappings,
         SourceGenerationOptionsModel sourceGenerationOptions)
     {
-        if (TryGetPolymorphismInfo(baseType, contextMappings, sourceGenerationOptions, out var info))
+        if (TryGetPolymorphismInfo(knownTypes, baseType, contextMappings, sourceGenerationOptions, out var info))
         {
             for (var i = 0; i < info.DerivedTypes.Length; i++)
             {
@@ -4240,6 +4246,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     }
 
     private static bool TryGetPolymorphismInfo(
+        KnownTypes knownTypes,
         INamedTypeSymbol baseType,
         ImmutableArray<DerivedTypeMappingModel> contextMappings,
         SourceGenerationOptionsModel sourceGenerationOptions,
@@ -4258,8 +4265,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
         foreach (var attribute in baseType.GetAttributes())
         {
-            var attributeName = attribute.AttributeClass?.ToDisplayString();
-            if (string.Equals(attributeName, "Meziantou.Framework.Yaml.Serialization.YamlPolymorphicAttribute", StringComparison.Ordinal))
+            if (KnownTypes.IsAttribute(attribute, knownTypes.YamlPolymorphicAttribute))
             {
                 foreach (var pair in attribute.NamedArguments)
                 {
@@ -4293,7 +4299,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         ITypeSymbol? defaultDerivedType = null;
         foreach (var attribute in baseType.GetAttributes())
         {
-            if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeAttribute", StringComparison.Ordinal))
+            if (!KnownTypes.IsAttribute(attribute, knownTypes.YamlDerivedTypeAttribute))
             {
                 continue;
             }
@@ -4744,11 +4750,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return lastDot >= 0 && lastDot < text.Length - 1 ? text.Substring(lastDot + 1) : text;
     }
 
-    private static string? TryGetUnmappedMemberHandlingOverride(INamedTypeSymbol typeSymbol)
+    private static string? TryGetUnmappedMemberHandlingOverride(KnownTypes knownTypes, INamedTypeSymbol typeSymbol)
     {
         foreach (var attribute in typeSymbol.GetAttributes())
         {
-            if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlUnmappedMemberHandlingAttribute", StringComparison.Ordinal))
+            if (!KnownTypes.IsAttribute(attribute, knownTypes.YamlUnmappedMemberHandlingAttribute))
             {
                 continue;
             }
@@ -4770,11 +4776,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return null;
     }
 
-    private static string? GetObjectCreationHandling(ISymbol member)
+    private static string? GetObjectCreationHandling(KnownTypes knownTypes, ISymbol member)
     {
-        foreach (var attribute in GetMemberAttributes(member))
+        foreach (var attribute in GetMemberAttributes(knownTypes, member))
         {
-            if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlObjectCreationHandlingAttribute", StringComparison.Ordinal))
+            if (!KnownTypes.IsAttribute(attribute, knownTypes.YamlObjectCreationHandlingAttribute))
             {
                 continue;
             }
@@ -4796,11 +4802,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return null;
     }
 
-    private static (string? MappingStyle, string? SequenceStyle) GetBlockSequenceItemStyles(ISymbol member)
+    private static (string? MappingStyle, string? SequenceStyle) GetBlockSequenceItemStyles(KnownTypes knownTypes, ISymbol member)
     {
-        foreach (var attribute in GetMemberAttributes(member))
+        foreach (var attribute in GetMemberAttributes(knownTypes, member))
         {
-            if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlBlockSequenceItemStyleAttribute", StringComparison.Ordinal))
+            if (!KnownTypes.IsAttribute(attribute, knownTypes.YamlBlockSequenceItemStyleAttribute))
             {
                 continue;
             }
@@ -4830,11 +4836,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return (null, null);
     }
 
-    private static string? GetStringStyle(ISymbol member)
+    private static string? GetStringStyle(KnownTypes knownTypes, ISymbol member)
     {
-        foreach (var attribute in GetMemberAttributes(member))
+        foreach (var attribute in GetMemberAttributes(knownTypes, member))
         {
-            if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlStringStyleAttribute", StringComparison.Ordinal))
+            if (!KnownTypes.IsAttribute(attribute, knownTypes.YamlStringStyleAttribute))
             {
                 continue;
             }
@@ -4848,11 +4854,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return null;
     }
 
-    private static string? TryGetObjectCreationHandlingOverride(INamedTypeSymbol typeSymbol)
+    private static string? TryGetObjectCreationHandlingOverride(KnownTypes knownTypes, INamedTypeSymbol typeSymbol)
     {
         foreach (var attribute in typeSymbol.GetAttributes())
         {
-            if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlObjectCreationHandlingAttribute", StringComparison.Ordinal))
+            if (!KnownTypes.IsAttribute(attribute, knownTypes.YamlObjectCreationHandlingAttribute))
             {
                 continue;
             }
@@ -5114,20 +5120,21 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         builder.Append(indent).AppendLine("}");
     }
 
-    private static ImmutableArray<ITypeSymbol> CollectRuntimeCustomConverterTypes(ImmutableArray<ITypeSymbol> types)
+    private static ImmutableArray<ITypeSymbol> CollectRuntimeCustomConverterTypes(KnownTypes knownTypes, ImmutableArray<ITypeSymbol> types)
     {
         var builder = ImmutableArray.CreateBuilder<ITypeSymbol>();
         var seen = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
 
         foreach (var type in types)
         {
-            AddRuntimeCustomConverterType(type, includeMembers: true, builder, seen);
+            AddRuntimeCustomConverterType(knownTypes, type, includeMembers: true, builder, seen);
         }
 
         return builder.ToImmutable();
     }
 
     private static void AddRuntimeCustomConverterType(
+        KnownTypes knownTypes,
         ITypeSymbol type,
         bool includeMembers,
         ImmutableArray<ITypeSymbol>.Builder builder,
@@ -5142,7 +5149,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
         if (type is IArrayTypeSymbol arrayType)
         {
-            AddRuntimeCustomConverterType(arrayType.ElementType, includeMembers: true, builder, seen);
+            AddRuntimeCustomConverterType(knownTypes, arrayType.ElementType, includeMembers: true, builder, seen);
             return;
         }
 
@@ -5153,25 +5160,25 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
         if (namedType.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T && namedType.TypeArguments.Length == 1)
         {
-            AddRuntimeCustomConverterType(namedType.TypeArguments[0], includeMembers: includeMembers, builder, seen);
+            AddRuntimeCustomConverterType(knownTypes, namedType.TypeArguments[0], includeMembers: includeMembers, builder, seen);
         }
 
-        if (TryGetSequenceElementType(type, out var elementType, out _))
+        if (TryGetSequenceElementType(knownTypes, type, out var elementType, out _))
         {
-            AddRuntimeCustomConverterType(elementType, includeMembers: true, builder, seen);
+            AddRuntimeCustomConverterType(knownTypes, elementType, includeMembers: true, builder, seen);
             return;
         }
 
-        if (TryGetDictionaryTypes(type, out var keyType, out var valueType, out _))
+        if (TryGetDictionaryTypes(knownTypes, type, out var keyType, out var valueType, out _))
         {
-            AddRuntimeCustomConverterType(keyType, includeMembers: true, builder, seen);
-            AddRuntimeCustomConverterType(valueType, includeMembers: true, builder, seen);
+            AddRuntimeCustomConverterType(knownTypes, keyType, includeMembers: true, builder, seen);
+            AddRuntimeCustomConverterType(knownTypes, valueType, includeMembers: true, builder, seen);
             return;
         }
 
         foreach (var typeArgument in namedType.TypeArguments)
         {
-            AddRuntimeCustomConverterType(typeArgument, includeMembers: true, builder, seen);
+            AddRuntimeCustomConverterType(knownTypes, typeArgument, includeMembers: true, builder, seen);
         }
 
         // The cases of a union, including the cases of a nested union, are read through the runtime converters, and a
@@ -5180,23 +5187,23 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         {
             foreach (var parameter in unionCaseParameters)
             {
-                AddRuntimeCustomConverterType(GetCSharpUnionRuntimeType(parameter.Type), includeMembers: true, builder, seen);
+                AddRuntimeCustomConverterType(knownTypes, GetCSharpUnionRuntimeType(parameter.Type), includeMembers: true, builder, seen);
             }
 
             return;
         }
 
-        if (!includeMembers || IsKnownScalar(type) || IsYamlNodeType(type) || IsUntypedObject(type))
+        if (!includeMembers || IsKnownScalar(knownTypes, type) || IsYamlNodeType(knownTypes, type) || IsUntypedObject(type))
         {
             return;
         }
 
-        foreach (var member in GetSerializableMembers(namedType))
+        foreach (var member in GetSerializableMembers(knownTypes, namedType))
         {
             var memberType = GetMemberType(member);
             if (memberType is not null)
             {
-                AddRuntimeCustomConverterType(memberType, includeMembers: true, builder, seen);
+                AddRuntimeCustomConverterType(knownTypes, memberType, includeMembers: true, builder, seen);
             }
         }
     }

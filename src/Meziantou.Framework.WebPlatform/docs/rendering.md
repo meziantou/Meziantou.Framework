@@ -473,7 +473,8 @@ operations (see [Paint worklet images](#paint-worklet-images)).
 - **Styles**: the colors are CSS colors (`currentcolor` is the color of the connected canvas element, else black),
   serialized as `#rrggbb` or `rgba()` for the legacy sRGB colors and as their CSS serialization otherwise; the gradients
   interpolate unpremultiplied (degenerate gradients paint nothing); the patterns are a snapshot of their image, with their
-  repetition and `setTransform()`; `imageSmoothingEnabled` and `imageSmoothingQuality` select the sampling of the images.
+  repetition and `setTransform()`; `imageSmoothingEnabled` and `imageSmoothingQuality` select the sampling of the images (as in the browsers, a pixel whose center falls exactly between two pixels of the
+  image takes the one before it when the images are not smoothed).
 - **Text**: `font` is parsed as the CSS `font` shorthand and computed by the style engine (a style of the canvas element
   inheriting from its computed font when it is connected, else from `10px sans-serif`; the variables and the
   element-dependent functions are invalid), and serialized with its size in px and without line height. The text is shaped
@@ -1061,7 +1062,7 @@ A screenshot with another `ScreenshotOptions.DevicePixelRatio` keeps the snappin
   in the viewport: `img`, SVG `image`, video posters, CSS images of the elements and of their pseudo-elements) and the
   texts (the elements that own the text nodes painted for the first time: the element of their containing block, or the
   originating element of a generated text) of the rendering update are candidates; the effective visual size is the visible
-  area of the painted image reduced by its upscaling, floored to a whole number (a 1x1 image displayed large is not a
+  area of the painted image (its width and height rounded up) reduced by its upscaling, floored to a whole number (a 1x1 image displayed large is not a
   candidate), and the low-content images (less than 0.004 byte per pixel of the effective size) are ignored. As in the
   browsers: the reporting stops after a trusted key, mouse or pointer press or a click (the scrolls of the user and
   the scripted scrolls do not stop it); the 3px rule of "compute a new largest contentful paint candidate" only

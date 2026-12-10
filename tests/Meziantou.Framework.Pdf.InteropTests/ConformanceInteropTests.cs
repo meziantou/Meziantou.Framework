@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.TestHarness;
@@ -34,16 +35,16 @@ public sealed class ConformanceInteropTests
         { "pdfa-3b-facturx", "3b" },
     };
 
+    // veraPDF runs in a Java virtual machine that takes much longer to start than to validate a document: the first test
+    // writes every document and validates all the documents of a flavour in one run, and each test then checks the
+    // report of its own document
+    private static readonly Lazy<Task<Dictionary<string, ValidatedDocument>>> ValidatedDocuments = new(() => ValidateAllDocumentsAsync(XunitCancellationToken));
+
     [Theory]
     [MemberData(nameof(Documents))]
     public async Task DocumentsConformToTheirLevels(string name, string flavour)
     {
-        var verapdf = await VeraPdfTool.LocateAsync(XunitCancellationToken);
-        var path = Path.Combine(AppContext.BaseDirectory, "InteropOutput", "conformance-" + name + "-" + flavour + ".pdf");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        await File.WriteAllBytesAsync(path, CreateDocument(name).ToByteArray(), XunitCancellationToken);
-
-        var failures = await verapdf.ValidateAsync(path, flavour, XunitCancellationToken);
+        var failures = await GetFailuresAsync(GetDocumentFileName(name, flavour));
 
         var known = ReadKnownFailures().Where(entry => entry.Name == name && entry.Flavour == flavour).Select(entry => entry.Rule).Order(StringComparer.Ordinal).ToList();
         var actual = failures.Select(failure => failure[..failure.IndexOf(':', StringComparison.Ordinal)]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
@@ -61,7 +62,81 @@ public sealed class ConformanceInteropTests
     [MemberData(nameof(ConvertedLevels))]
     public async Task ConvertedDocumentsConformToTheirLevels(string flavour)
     {
-        var verapdf = await VeraPdfTool.LocateAsync(XunitCancellationToken);
+        var failures = await GetFailuresAsync(GetConvertedFileName(flavour));
+
+        Assert.Empty(failures);
+    }
+
+    private static string GetDocumentFileName(string name, string flavour) => "conformance-" + name + "-" + flavour + ".pdf";
+
+    private static string GetConvertedFileName(string flavour) => "converted-" + flavour + ".pdf";
+
+    private static async Task<IReadOnlyList<string>> GetFailuresAsync(string fileName)
+    {
+        var documents = await ValidatedDocuments.Value.WaitAsync(XunitCancellationToken);
+        return documents[fileName].GetFailures();
+    }
+
+    /// <summary>
+    /// Writes the documents of both tests and validates them with one run of veraPDF per flavour. A document that cannot
+    /// be created keeps its exception, which only its own test throws.
+    /// </summary>
+    private static async Task<Dictionary<string, ValidatedDocument>> ValidateAllDocumentsAsync(CancellationToken cancellationToken)
+    {
+        var verapdf = await VeraPdfTool.LocateAsync(cancellationToken);
+        var directory = Path.Combine(AppContext.BaseDirectory, "InteropOutput");
+        Directory.CreateDirectory(directory);
+
+        var documents = new List<(string FileName, string Flavour, Func<byte[]> Create)>();
+        foreach (var row in Documents)
+        {
+            var (name, flavour) = row.Data;
+            documents.Add((GetDocumentFileName(name, flavour), flavour, () => CreateDocument(name).ToByteArray()));
+        }
+
+        foreach (var row in ConvertedLevels)
+        {
+            var flavour = row.Data;
+            documents.Add((GetConvertedFileName(flavour), flavour, () => ConvertDocument(flavour)));
+        }
+
+        var result = new Dictionary<string, ValidatedDocument>(StringComparer.Ordinal);
+        var written = new List<(string Path, string FileName, string Flavour)>();
+        foreach (var (fileName, flavour, create) in documents)
+        {
+            byte[] bytes;
+            try
+            {
+                bytes = create();
+            }
+            catch (Exception ex)
+            {
+                result.Add(fileName, new ValidatedDocument(ExceptionDispatchInfo.Capture(ex), Report: null));
+                continue;
+            }
+
+            var path = Path.Combine(directory, fileName);
+            await File.WriteAllBytesAsync(path, bytes, cancellationToken);
+            written.Add((path, fileName, flavour));
+        }
+
+        // The runs of the flavours are independent: they run in parallel, like the tests did when each one ran veraPDF
+        var groups = written.GroupBy(document => document.Flavour, StringComparer.Ordinal).Select(group => group.ToList()).ToList();
+        var reports = new IReadOnlyList<VeraPdfReport>[groups.Count];
+        await Parallel.ForAsync(0, groups.Count, cancellationToken, async (index, cancellationToken) => reports[index] = await verapdf.ValidateAsync([.. groups[index].Select(file => file.Path)], groups[index][0].Flavour, cancellationToken));
+        for (var i = 0; i < groups.Count; i++)
+        {
+            for (var j = 0; j < groups[i].Count; j++)
+            {
+                result.Add(groups[i][j].FileName, new ValidatedDocument(CreationError: null, reports[i][j]));
+            }
+        }
+
+        return result;
+    }
+
+    private static byte[] ConvertDocument(string flavour)
+    {
         var document = PdfDocument.Open(CreateDocumentToConvert(isPdfA1: flavour[0] == '1'));
         var level = flavour switch
         {
@@ -82,13 +157,7 @@ public sealed class ConformanceInteropTests
 
         var result = document.ConvertToPdfA(level);
         Assert.True(result.Succeeded, string.Join('\n', result.Violations));
-        var path = Path.Combine(AppContext.BaseDirectory, "InteropOutput", "converted-" + flavour + ".pdf");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        await File.WriteAllBytesAsync(path, document.ToByteArray(), XunitCancellationToken);
-
-        var failures = await verapdf.ValidateAsync(path, flavour, XunitCancellationToken);
-
-        Assert.Empty(failures);
+        return document.ToByteArray();
     }
 
     private static byte[] CreateDocumentToConvert(bool isPdfA1)
@@ -324,5 +393,15 @@ public sealed class ConformanceInteropTests
         }
 
         return result;
+    }
+
+    /// <summary>A document of the tests: the exception thrown while it was created, or the report of veraPDF.</summary>
+    private sealed record ValidatedDocument(ExceptionDispatchInfo? CreationError, VeraPdfReport? Report)
+    {
+        public IReadOnlyList<string> GetFailures()
+        {
+            CreationError?.Throw();
+            return Report!.GetFailures();
+        }
     }
 }

@@ -20527,6 +20527,8 @@ namespace Meziantou.Framework.WebPlatform.Media
 
     public abstract class MediaPlayer : System.IDisposable
     {
+        public virtual int AudioChannelCount { get => throw null; }
+        public virtual int AudioSampleRate { get => throw null; }
         public virtual System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Media.MediaTrackInfo> AudioTracks { get => throw null; }
         public virtual System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Media.MediaTimeRange> Buffered { get => throw null; }
         public virtual double CurrentTime { get => throw null; }
@@ -20553,6 +20555,7 @@ namespace Meziantou.Framework.WebPlatform.Media
         public virtual void OnDataReceived(System.ReadOnlyMemory<byte> content, bool isComplete) { }
         public virtual void Pause() { }
         public virtual void Play() { }
+        public virtual void ReadAudio(long position, System.Span<float> destination) { }
         public virtual void Seek(double time) { }
         public virtual void SelectVideoTrack(Meziantou.Framework.WebPlatform.Media.MediaTrackInfo? track) { }
         public virtual void SetAudioTrackEnabled(Meziantou.Framework.WebPlatform.Media.MediaTrackInfo track, bool enabled) { }

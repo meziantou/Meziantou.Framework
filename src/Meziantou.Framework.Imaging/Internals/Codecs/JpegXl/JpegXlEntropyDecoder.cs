@@ -8,7 +8,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed class JpegXlEntropyDecoder : IDisposable
 {
     private const int WindowSize = 1 << 20;
-    private const int WindowMask = WindowSize - 1;
+    private const int InitialWindowSize = 1 << 12;
     private const int SpecialDistanceCount = 120;
 
     private readonly JpegXlEntropyCode _code;
@@ -24,7 +24,15 @@ internal sealed class JpegXlEntropyDecoder : IDisposable
     private readonly int _logBucketSize;
     private readonly byte[]? _aliasTables;
     private readonly int _aliasTableLength;
+
+    // The window of the LZ77 copies starts small and doubles until it holds WindowSize values: most streams are short (an
+    // ICC profile, a tree, a group of pixels). Until it is full, the window holds every decoded value at its own position,
+    // as the full window would, since no distance goes beyond the values decoded so far
     private Av1PooledArray<uint>? _window;
+    private int _windowMask;
+
+    // The number of decoded values at which the window grows: its length, until it is full
+    private uint _windowLimit;
     private uint _state;
     private uint _copyCount;
     private uint _copyPosition;
@@ -71,7 +79,9 @@ internal sealed class JpegXlEntropyDecoder : IDisposable
         _state = _usesPrefixCodes ? JpegXlAnsDistribution.InitialState : reader.ReadBits(32);
         if (_isLz77Enabled && _window is null)
         {
-            _window = Av1PooledArray<uint>.Rent(_scope, WindowSize, clear: false);
+            _window = Av1PooledArray<uint>.Rent(_scope, InitialWindowSize, clear: false);
+            _windowMask = InitialWindowSize - 1;
+            _windowLimit = InitialWindowSize;
         }
     }
 
@@ -235,7 +245,14 @@ internal sealed class JpegXlEntropyDecoder : IDisposable
 
     private uint ReadWithLz77(JpegXlBitReader reader, int context, uint distanceMultiplier)
     {
+        // The value read now is stored at the position of the decoded count
+        if (_decodedCount >= _windowLimit)
+        {
+            GrowWindow(_decodedCount + 1);
+        }
+
         var window = _window!.Span;
+        var mask = _windowMask;
         if (_copyCount == 0)
         {
             var map = _contextMap.AsSpan(0, _contextMapLength);
@@ -244,7 +261,7 @@ internal sealed class JpegXlEntropyDecoder : IDisposable
             if (token < _code.Lz77MinSymbol)
             {
                 var value = _configs[cluster].ReadValue(reader, token);
-                window[(int)(_decodedCount++ & WindowMask)] = value;
+                window[(int)(_decodedCount++ & mask)] = value;
                 return value;
             }
 
@@ -271,8 +288,13 @@ internal sealed class JpegXlEntropyDecoder : IDisposable
             _copyPosition = _decodedCount - distance;
             if (distance == 0)
             {
-                // Nothing was decoded yet: the copy reads zeros
-                window[..(int)Math.Min(_copyCount, WindowSize)].Clear();
+                // Nothing was decoded yet (or the distance overflowed): the copy reads zeros, from the start of a window long
+                // enough for them. After an overflow, the copy reads the values of the full window
+                var zeros = (int)Math.Min(_copyCount, WindowSize);
+                GrowWindow(_decodedCount == 0 ? (uint)zeros : WindowSize);
+                window = _window!.Span;
+                mask = _windowMask;
+                window[..zeros].Clear();
             }
 
             // A length that overflowed copies nothing more than its first value
@@ -284,9 +306,32 @@ internal sealed class JpegXlEntropyDecoder : IDisposable
         }
 
         _copyCount--;
-        var copied = window[(int)(_copyPosition++ & WindowMask)];
-        window[(int)(_decodedCount++ & WindowMask)] = copied;
+        var copied = window[(int)(_copyPosition++ & mask)];
+        window[(int)(_decodedCount++ & mask)] = copied;
         return copied;
+    }
+
+    /// <summary>Doubles the length of the window until it holds <paramref name="length"/> values or is full, keeping its values at their positions.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private void GrowWindow(uint length)
+    {
+        var window = _window!;
+        var newLength = window.Length;
+        while (newLength < length && newLength < WindowSize)
+        {
+            newLength *= 2;
+        }
+
+        if (newLength != window.Length)
+        {
+            var grown = Av1PooledArray<uint>.Rent(_scope, newLength, clear: false);
+            window.Span.CopyTo(grown.Span);
+            window.Dispose();
+            _window = grown;
+            _windowMask = newLength - 1;
+        }
+
+        _windowLimit = newLength == WindowSize ? uint.MaxValue : (uint)newLength;
     }
 
     private uint ReadToken(JpegXlBitReader reader, int cluster) => _usesPrefixCodes ? ReadPrefixToken(reader, cluster) : ReadAnsToken(reader, cluster);

@@ -11387,6 +11387,134 @@ public sealed class VectorizedKernelTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void ColorLookupTableBatchesMatchTheColorByColorConversion()
+    {
+        // A batch of colors stored by component gets, bit for bit, the values of Apply for each color, whether the entries
+        // are read in place or decoded (a multilinear table of 4 inputs and 3 outputs interpolates a whole batch at once):
+        // every batch size, the corners, the faces and the inside of the cells, and values outside [0, 1]
+        var random = new Random(20261209);
+        for (var inputs = 3; inputs <= 4; inputs++)
+        {
+            for (var outputs = 1; outputs <= 4; outputs++)
+            {
+                foreach (var bytesPerEntry in new[] { 1, 2 })
+                {
+                    foreach (var decoded in new[] { false, true })
+                    {
+                        var grid = new int[inputs];
+                        var entries = outputs;
+                        for (var i = 0; i < inputs; i++)
+                        {
+                            grid[i] = random.Next(2, 10);
+                            entries *= grid[i];
+                        }
+
+                        var data = new byte[entries * bytesPerEntry];
+                        random.NextBytes(data);
+                        var stage = new IccClutStage(data, grid, outputs, bytesPerEntry, multilinear: true);
+                        var scope = new AllocationScope(new ImageResourceLimits());
+                        if (decoded)
+                        {
+                            stage.Reserve(int.MaxValue, scope);
+                            Assert.True(scope.LiveBytes > 0);
+                        }
+
+                        AssertBatches(stage, random, channel => random.Next(5) switch
+                        {
+                            0 when channel < inputs => random.Next(grid[channel]) / (double)(grid[channel] - 1),
+                            1 => random.Next(3) - 1,
+                            2 => double.NaN,
+                            _ => random.NextDouble(),
+                        });
+                        stage.Release();
+                        Assert.Equal(0, scope.LiveBytes);
+                    }
+                }
+            }
+        }
+
+        // The conversions of the test profiles, through tables read in place and decoded
+        (Metadata.IccProfile Source, Metadata.IccProfile Destination)[] pairs =
+        [
+            (IccTestProfiles.CmykLabLut16(), Metadata.IccProfile.Srgb),
+            (IccTestProfiles.CmykLabLutAToB(), IccTestProfiles.CmykLabLut16()),
+            (IccTestProfiles.CmykToRgbDeviceLinkLutAToB(), null!),
+            (IccTestProfiles.RgbLabLut8(), Metadata.IccProfile.Srgb),
+            (Metadata.IccProfile.Cgats001CompatibleCmyk, Metadata.IccProfile.Srgb),
+        ];
+
+        foreach (var (source, destination) in pairs)
+        {
+            var unbound = destination is null
+                ? IccPipeline.Create([source], Metadata.IccRenderingIntent.Perceptual, blackPointCompensation: false, GamutMapping.Clip)
+                : IccPipeline.Create(source, destination, Metadata.IccRenderingIntent.RelativeColorimetric, blackPointCompensation: true);
+            var scope = new AllocationScope(new ImageResourceLimits());
+            var bound = unbound.BindLookupTables(scope);
+            bound.ReserveLookupTables(int.MaxValue);
+            Assert.True(scope.LiveBytes > 0);
+            foreach (var pipeline in new[] { unbound, bound })
+            {
+                var stage = new PipelineStage(pipeline);
+                AssertBatches(stage, random, _ => random.Next(4) switch
+                {
+                    0 => 0,
+                    1 => 1,
+                    2 => random.Next(256) / 255.0,
+                    _ => random.NextDouble(),
+                });
+            }
+
+            bound.ReleaseLookupTables();
+            Assert.Equal(0, scope.LiveBytes);
+        }
+
+        static void AssertBatches(IccStage stage, Random random, Func<int, double> nextValue)
+        {
+            var components = new double[IccPipeline.MaxChannels * IccPipeline.BatchSize];
+            var expected = new double[IccPipeline.MaxChannels * IccPipeline.BatchSize];
+            var values = new double[IccPipeline.MaxChannels];
+            foreach (var count in new[] { 1, 2, 3, 5, 17, 31, 63, IccPipeline.BatchSize })
+            {
+                for (var repeat = 0; repeat < 4; repeat++)
+                {
+                    // The colors beyond count must not change
+                    for (var i = 0; i < components.Length; i++)
+                    {
+                        components[i] = nextValue(i / IccPipeline.BatchSize);
+                    }
+
+                    components.CopyTo(expected, 0);
+                    for (var color = 0; color < count; color++)
+                    {
+                        for (var channel = 0; channel < IccPipeline.MaxChannels; channel++)
+                        {
+                            values[channel] = expected[(channel * IccPipeline.BatchSize) + color];
+                        }
+
+                        stage.Apply(values);
+                        for (var channel = 0; channel < IccPipeline.MaxChannels; channel++)
+                        {
+                            expected[(channel * IccPipeline.BatchSize) + color] = values[channel];
+                        }
+                    }
+
+                    stage.ApplyBatch(components, count);
+                    Assert.Equal(expected.Select(BitConverter.DoubleToInt64Bits), components.Select(BitConverter.DoubleToInt64Bits));
+                }
+            }
+        }
+    }
+
+    /// <summary>The stages of a pipeline as one stage: <see cref="IccPipeline.Apply"/> for each color, and <see cref="IccPipeline.ApplyBatch"/>.</summary>
+    private sealed class PipelineStage(IccPipeline pipeline) : IccStage
+    {
+        public override void Apply(Span<double> values) => pipeline.Apply(values);
+
+        public override void ApplyBatch(Span<double> components, int count) => pipeline.ApplyBatch(components, count, 0, pipeline.StageCount);
+    }
+
+    [Fact]
     public void ColorConversionInputTablesMatchTheScalarReferenceExhaustively()
     {
         // The first stage of an 8-bit conversion is read from 256-entry tables: every sample value of every channel, with

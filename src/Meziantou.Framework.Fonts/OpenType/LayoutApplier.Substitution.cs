@@ -51,7 +51,17 @@ internal sealed partial class LayoutApplier
         {
             // The specification asks for at least one glyph; fonts use an empty sequence to remove a glyph.
             case 0:
-                _buffer.Delete(index);
+                if (_isOutputting)
+                {
+                    // The glyph is not written to the output: the pass goes on after it.
+                    _buffer.OutputDelete(index);
+                    index++;
+                }
+                else
+                {
+                    _buffer.Delete(index);
+                }
+
                 return true;
 
             case 1:
@@ -67,10 +77,23 @@ internal sealed partial class LayoutApplier
         // The glyphs of a glyph that is a ligature, or that follows a component of one, keep what ties them to it;
         // the others are numbered in their sequence.
         var isTiedToLigature = _buffer.Info[index].LigatureId != 0;
-        _buffer.Resize(index, 1, count);
+        Span<GlyphInfo> glyphs;
+        if (_isOutputting)
+        {
+            // The glyphs go to the output: the pass goes on after the glyph they replace.
+            glyphs = _buffer.OutputSequence(index, count);
+            index++;
+        }
+        else
+        {
+            _buffer.Resize(index, 1, count);
+            glyphs = _buffer.Info.Slice(index, count);
+            index += count;
+        }
+
         for (var i = 0; i < count; i++)
         {
-            ref var info = ref _buffer.Info[index + i];
+            ref var info = ref glyphs[i];
             SetGlyph(ref info, FontBinary.UInt16(data, sequence + 2 + (i * 2)), GlyphInfo.Multiplied, impliedClass);
             if (!isTiedToLigature)
             {
@@ -79,7 +102,6 @@ internal sealed partial class LayoutApplier
             }
         }
 
-        index += count;
         return true;
     }
 
@@ -185,7 +207,15 @@ internal sealed partial class LayoutApplier
             componentsBefore += componentSize;
         }
 
-        _buffer.MergeClusters(first, last + 1);
+        if (_isOutputting)
+        {
+            _buffer.MergeOutputClusters(first, last + 1);
+        }
+        else
+        {
+            _buffer.MergeClusters(first, last + 1);
+        }
+
         ref var target = ref info[first];
         SetGlyph(ref target, ligature, GlyphInfo.Ligated, isLigature ? GlyphInfo.LigatureGlyph : 0);
         if (isLigature)
@@ -202,8 +232,16 @@ internal sealed partial class LayoutApplier
         }
 
         // Remove the other components; the glyphs between them move once.
-        _buffer.Remove(positions[1..]);
-        index = last - (positions.Length - 1) + 1;
+        if (_isOutputting)
+        {
+            _buffer.OutputLigature(positions);
+            index = last + 1;
+        }
+        else
+        {
+            _buffer.Remove(positions[1..]);
+            index = last - (positions.Length - 1) + 1;
+        }
     }
 
     /// <summary>

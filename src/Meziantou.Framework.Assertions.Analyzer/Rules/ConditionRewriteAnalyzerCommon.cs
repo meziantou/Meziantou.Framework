@@ -203,7 +203,8 @@ internal static class ConditionRewriteAnalyzerCommon
         {
             var expectedOperand = invocation.Arguments[0].Value.UnwrapImplicitConversions();
             var actualOperand = invocation.Arguments[1].Value.UnwrapImplicitConversions();
-            if (MayBeComparedAsSequence(expectedOperand.Type, symbols) || MayBeComparedAsSequence(actualOperand.Type, symbols))
+            if (MayBeComparedAsSequence(expectedOperand.Type, symbols) || MayBeComparedAsSequence(actualOperand.Type, symbols) ||
+                !HaveSameTypeOnceBoxed(expectedOperand.Type, actualOperand.Type))
             {
                 match = default;
                 return false;
@@ -227,6 +228,13 @@ internal static class ConditionRewriteAnalyzerCommon
             }
 
             if (!EqualsMatchesDefaultComparer(invocation.TargetMethod, actualOperand.Type, symbols))
+            {
+                match = default;
+                return false;
+            }
+
+            // Equals(object) receives the argument boxed, like object.Equals
+            if (invocation.TargetMethod.Parameters[0].Type.SpecialType == SpecialType.System_Object && !HaveSameTypeOnceBoxed(expectedOperand.Type, actualOperand.Type))
             {
                 match = default;
                 return false;
@@ -664,6 +672,26 @@ internal static class ConditionRewriteAnalyzerCommon
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// <c>object.Equals</c> and the <c>Equals(object)</c> overrides receive their values boxed, and a value never equals
+    /// a value of another type: a boxed <c>int</c> is not equal to a boxed <c>long</c>. <c>Assert.Equal</c> converts the
+    /// values instead, to a common type when one exists, and at run time by comparing numbers by value and by calling the
+    /// implicit conversion operators. The rewrite is therefore only safe when both values have the same type once boxed. A
+    /// <see cref="Nullable{T}"/> counts as its underlying type, because boxing it gives a value of that type.
+    /// </summary>
+    private static bool HaveSameTypeOnceBoxed(ITypeSymbol? left, ITypeSymbol? right)
+    {
+        if (left is null || right is null)
+            return false;
+
+        return SymbolEqualityComparer.Default.Equals(GetBoxedType(left), GetBoxedType(right));
+
+        static ITypeSymbol GetBoxedType(ITypeSymbol type)
+        {
+            return type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullableType ? nullableType.TypeArguments[0] : type;
+        }
     }
 
     /// <summary>

@@ -268,6 +268,31 @@ internal static partial class DnsSeeds
             Record(nsec3CoverAllOwner, DnsQueryType.NSEC3, nsec3CoverAll),
             Record(nsec3CoverAllOwner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 3, "example.com")),
         ]);
+
+        // The signature of *.example.com replayed for www.example.com without the proof that the name does not exist, then
+        // with one more RRSIG that covers all the labels of the name and does not verify: it must not hide the wildcard
+        // signature. Then an RRSIG whose Labels field is greater than the label count of its owner name.
+        var wildcardWithoutDenial = CreateResponse("www.example.com", DnsQueryType.TXT, [Record("www.example.com", DnsQueryType.TXT, new DnsTxtRecordData { Text = ["wildcard"] }), Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.TXT, 13, 2, "example.com"))]);
+        var wildcardWithoutDenialExtraRrsig = CreateResponse("www.example.com", DnsQueryType.TXT,
+        [
+            Record("www.example.com", DnsQueryType.TXT, new DnsTxtRecordData { Text = ["wildcard"] }),
+            Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.TXT, 13, 2, "example.com")),
+            Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.TXT, 13, 3, "example.org")),
+        ]);
+        // The NSEC record of *.wild.example.com signed with the Labels field RFC 4034 gives it (the * label does not count),
+        // then the NSEC record of *.example.com and its RRSIG moved to www.example.com to deny its A record
+        var wildcardNoDataRfcLabels = CreateResponse("host.wild.example.com", DnsQueryType.MX, [], DnsResponseCode.NoError,
+        [
+            Record("*.wild.example.com", DnsQueryType.NSEC, new DnsNsecRecordData { NextDomainName = "z.example.com", TypeBitMaps = [DnsQueryType.A, DnsQueryType.RRSIG, DnsQueryType.NSEC] }),
+            Record("*.wild.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 3, "example.com")),
+        ]);
+        var movedWildcardNsec = CreateResponse("www.example.com", DnsQueryType.A, [], DnsResponseCode.NoError,
+        [
+            Record("www.example.com", DnsQueryType.NSEC, new DnsNsecRecordData { NextDomainName = "host.example.com", TypeBitMaps = [DnsQueryType.TXT, DnsQueryType.RRSIG, DnsQueryType.NSEC] }),
+            Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 2, "example.com")),
+        ]);
+        var labelsAboveOwner = CreateResponse("www.example.com", DnsQueryType.A, [Record("www.example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("192.0.2.1") }), Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.A, 13, 4, "example.com"))]);
+
         var apexNsec3Owner = Nsec3OwnerName("example.com", "example.com");
         var nxdomainNsec3ClosestEncloser = CreateResponse("x.a.example.com", DnsQueryType.A, [], DnsResponseCode.NameError,
         [
@@ -299,6 +324,11 @@ internal static partial class DnsSeeds
         yield return Dnssec("wildcard-below-existing-name", wildcardBelowExistingName, chain);
         yield return Dnssec("wildcard-nsec3", wildcardNsec3, chain);
         yield return Dnssec("nxdomain-nsec3-closest-encloser", nxdomainNsec3ClosestEncloser, chain);
+        yield return Dnssec("wildcard-without-denial", wildcardWithoutDenial, chain);
+        yield return Dnssec("wildcard-without-denial-extra-rrsig", wildcardWithoutDenialExtraRrsig, chain);
+        yield return Dnssec("rrsig-labels-above-owner", labelsAboveOwner, chain);
+        yield return Dnssec("wildcard-nodata-rfc-labels", wildcardNoDataRfcLabels, chain);
+        yield return Dnssec("nodata-moved-wildcard-nsec", movedWildcardNsec, chain);
     }
 
     public static IEnumerable<FuzzSeed> GetFilterListSeeds()

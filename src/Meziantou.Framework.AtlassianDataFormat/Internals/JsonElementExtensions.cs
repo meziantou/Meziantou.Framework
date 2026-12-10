@@ -8,21 +8,21 @@ namespace Meziantou.Framework.AtlassianDataFormat;
 /// </summary>
 internal static class JsonElementExtensions
 {
-    public static string? AttrString(this JsonElement attrs, string name)
+    public static string? AttrString(this JsonElement attrs, ReadOnlySpan<byte> name)
     {
         return attrs.TryGet(name, out var value) && value.ValueKind is JsonValueKind.String
             ? value.GetString()
             : null;
     }
 
-    public static int? AttrInt32(this JsonElement attrs, string name)
+    public static int? AttrInt32(this JsonElement attrs, ReadOnlySpan<byte> name)
     {
         return attrs.TryGet(name, out var value) && value.ValueKind is JsonValueKind.Number && value.TryGetInt32(out var result)
             ? result
             : null;
     }
 
-    public static double? AttrDouble(this JsonElement attrs, string name)
+    public static double? AttrDouble(this JsonElement attrs, ReadOnlySpan<byte> name)
     {
         // A number out of the range of a double (1e400) reads as an infinity, which JSON cannot represent: it is ignored
         return attrs.TryGet(name, out var value) && value.ValueKind is JsonValueKind.Number && value.TryGetDouble(out var result) && double.IsFinite(result)
@@ -30,14 +30,14 @@ internal static class JsonElementExtensions
             : null;
     }
 
-    public static bool? AttrBoolean(this JsonElement attrs, string name)
+    public static bool? AttrBoolean(this JsonElement attrs, ReadOnlySpan<byte> name)
     {
         return attrs.TryGet(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
             ? value.GetBoolean()
             : null;
     }
 
-    public static JsonElement? AttrElement(this JsonElement attrs, string name)
+    public static JsonElement? AttrElement(this JsonElement attrs, ReadOnlySpan<byte> name)
     {
         return attrs.TryGet(name, out var value) ? value.CloneWritable() : null;
     }
@@ -57,7 +57,7 @@ internal static class JsonElementExtensions
         return element.Clone();
     }
 
-    private static bool TryGet(this JsonElement attrs, string name, out JsonElement value)
+    private static bool TryGet(this JsonElement attrs, ReadOnlySpan<byte> name, out JsonElement value)
     {
         if (attrs.ValueKind is not JsonValueKind.Object)
         {

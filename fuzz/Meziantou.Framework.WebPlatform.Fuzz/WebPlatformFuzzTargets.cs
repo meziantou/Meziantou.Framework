@@ -10,6 +10,7 @@ using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Formatting;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Unicode;
 using Meziantou.Framework.WebPlatform.Urls;
 using Meziantou.Framework.WebPlatform.XPath;
@@ -180,6 +181,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-sibling-selectors", data => SiblingSelectors(FuzzText.Decode(data))) { Seeds = GetSiblingSelectorsSeeds, Dictionary = SiblingSelectorsTokens },
         new("webplatform-style-sheet-list", data => StyleSheetLists(FuzzText.Decode(data))) { Seeds = GetStyleSheetListSeeds, Dictionary = StyleSheetListTokens },
         new("webplatform-attribute-invalidation", data => AttributeInvalidation(FuzzText.Decode(data))) { Seeds = GetAttributeInvalidationSeeds, Dictionary = AttributeInvalidationTokens },
+        new("webplatform-incremental-page-layout", data => IncrementalPageLayout(FuzzText.Decode(data))) { Seeds = GetIncrementalPageLayoutSeeds, Dictionary = IncrementalPageLayoutTokens },
         new("webplatform-style", data => Style(FuzzText.Decode(data.Length > StyleMaxLength ? data[..StyleMaxLength] : data))) { Seeds = () => GetSeeds("style"), Dictionary = StyleTokens },
         new("webplatform-layout-style-groups", data => LayoutStyleGroups(FuzzText.Decode(data.Length > LayoutStyleGroupsMaxLength ? data[..LayoutStyleGroupsMaxLength] : data))) { Seeds = GetLayoutStyleGroupsSeeds, Dictionary = LayoutStyleGroupsTokens },
         new("webplatform-link-parameters", data => LinkParameters(FuzzText.Decode(data.Length > LinkParametersMaxLength ? data[..LinkParametersMaxLength] : data))) { Seeds = () => GetSeeds("link-parameters"), Dictionary = LinkParametersTokens },
@@ -189,7 +191,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-url", data => Url(FuzzText.Decode(data))) { Seeds = () => GetSeeds("url"), Dictionary = UrlTokens },
         new("webplatform-urlencoded", UrlEncoded) { Seeds = GetUrlEncodedSeeds, Dictionary = UrlEncodedTokens },
         new("webplatform-ordered-set", OrderedSet) { Seeds = GetOrderedSetSeeds, Dictionary = OrderedSetTokens },
-        new("webplatform-urlpattern", data => UrlPattern(FuzzText.Decode(data))) { Seeds = () => GetSeeds("url"), Dictionary = UrlPatternTokens },
+        new("webplatform-urlpattern", data => UrlPattern(FuzzText.Decode(data))) { Seeds = () => GetSeeds("url").Concat(GetSeeds("urlpattern")), Dictionary = UrlPatternTokens },
         new("webplatform-font", data => Font(data.ToArray())) { Seeds = () => GetSeeds("font"), Dictionary = FontTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("webplatform-text-decoder", TextDecoding) { Seeds = () => GetSeeds("text-decoder"), Dictionary = TextDecoderTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("webplatform-cookies", Cookies) { Seeds = () => GetSeeds("cookies"), Dictionary = CookieTokens },
@@ -1016,15 +1018,22 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    /// <summary>Compiles a URL pattern (its regular expressions), and matches it.</summary>
+    /// <summary>
+    /// Compiles a URL pattern (its regular expressions), and matches it. <c>test</c> agrees with <c>exec</c>, and a component
+    /// that decides without its regular expression (a lone wildcard, a fixed text) decides as its regular expression does and
+    /// returns the same groups.
+    /// </summary>
     public static void UrlPattern(string input)
     {
         try
         {
             var pattern = new UrlPattern(input, "https://example.com/a/b");
-            _ = pattern.Test("https://example.com/a/b?c#d");
-            _ = pattern.Exec(input, "https://example.com/");
+            var exec = pattern.Exec("https://example.com/a/b?c#d");
+            FuzzAssert.Equal(exec is not null, pattern.Test("https://example.com/a/b?c#d"), "test() does not agree with exec()");
+            exec = pattern.Exec(input, "https://example.com/");
+            FuzzAssert.Equal(exec is not null, pattern.Test(input, "https://example.com/"), $"test() does not agree with exec() on {FuzzAssert.Format(input)}");
             _ = pattern.HasRegExpGroups;
+            CheckUrlPatternTrivialComponents(pattern, input);
         }
         catch (TypeErrorException)
         {
@@ -1034,6 +1043,50 @@ public static partial class WebPlatformFuzzTargets
         {
             // Catastrophic backtracking of the regular expression of the pattern (see Program.cs)
         }
+    }
+
+    private static void CheckUrlPatternTrivialComponents(UrlPattern pattern, string input)
+    {
+        var components = Enum.GetValues<UrlPatternComponentName>();
+        var values = new List<string>();
+        foreach (var name in components)
+        {
+            values.Add(pattern.GetComponent(name).PatternString);
+        }
+
+        var baseUrl = UrlParser.Parse("https://example.com/", baseUrl: null);
+        foreach (var url in new[] { UrlParser.Parse("https://example.com/a/b?c#d", baseUrl: null), UrlParser.Parse(InfraString.ToScalarValueString(input), baseUrl) })
+        {
+            if (url is null)
+                continue;
+
+            var matchInput = UrlPatternMatchInput.FromUrl(url);
+            values.AddRange([matchInput.Protocol, matchInput.Username, matchInput.Password, matchInput.Hostname, matchInput.Port, matchInput.Pathname, matchInput.Search, matchInput.Hash]);
+        }
+
+        foreach (var name in components)
+        {
+            var component = pattern.GetComponent(name);
+            if (!component.IsTrivial)
+                continue;
+
+            foreach (var value in values)
+            {
+                // The line terminators are the only code points "." does not match, and a fixed text matches neither a prefix nor another case
+                foreach (var candidate in new[] { value, value + "\n", "\r" + value, value + (char)0x2028, (char)0x2029 + value, value + "x", value.Length > 0 ? value[..^1] : "", value.ToUpperInvariant() })
+                {
+                    var expected = component.RegularExpression.Match(candidate);
+                    FuzzAssert.Equal(expected.Success, component.IsMatch(candidate), $"The {name} {FuzzAssert.Format(candidate)} does not match {FuzzAssert.Format(component.PatternString)} as its regular expression does");
+                    if (expected.Success)
+                    {
+                        FuzzAssert.True(component.TryMatch(candidate, out var execResult), $"The {name} {FuzzAssert.Format(candidate)} matches {FuzzAssert.Format(component.PatternString)} without TryMatch");
+                        FuzzAssert.Equal(FormatGroups(component.CreateMatchResult(candidate, expected)), FormatGroups(component.CreateMatchResult(candidate, execResult)), $"The {name} groups of {FuzzAssert.Format(candidate)} differ from the ones of the regular expression");
+                    }
+                }
+            }
+        }
+
+        static string FormatGroups(UrlPatternComponentResult result) => string.Join(", ", result.Groups.Select(group => group.Key + "=" + FuzzAssert.Format(group.Value)));
     }
 
     /// <summary>

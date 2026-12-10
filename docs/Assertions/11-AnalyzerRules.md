@@ -64,6 +64,11 @@ shows the collection, the text or the range, not only `false`.
 | `Assert.True(!condition)` | `Assert.False(condition)` | `MFAS0045` |
 | `Assert.True(false)` | [Assert.Fail()](cref:Meziantou.Framework.Assertions.Assert.Fail) | `MFAS0050` |
 
+The count rules, `MFAS0004` and `MFAS0005`, keep the message: `Assert.Equal(3, list.Count, "message")` becomes
+`Assert.HasCount(3, list, "message")`. They don't report an `Assert.Equal` or `Assert.NotEqual` that takes a tolerance
+or a comparer, such as `Assert.Equal(100, list.Count, 5.0)`: the count assertions compare the exact count, so a count
+of 97 would fail where the original assertion passes.
+
 Each rule that rewrites `Assert.True(...)` has a twin for the negated form, `Assert.False(...)`, which suggests the
 negative assertion: [DoesNotContain](cref:Meziantou.Framework.Assertions.Assert.DoesNotContain), [DoesNotStartWith](cref:Meziantou.Framework.Assertions.Assert.DoesNotStartWith), [DoesNotEndWith](cref:Meziantou.Framework.Assertions.Assert.DoesNotEndWith), [DoesNotMatch](cref:Meziantou.Framework.Assertions.Assert.DoesNotMatch), [DoesNotAll](cref:Meziantou.Framework.Assertions.Assert.DoesNotAll), [Empty](cref:Meziantou.Framework.Assertions.Assert.Empty),
 [NotEqual](cref:Meziantou.Framework.Assertions.Assert.NotEqual), [NotSame](cref:Meziantou.Framework.Assertions.Assert.NotSame), [NotNull](cref:Meziantou.Framework.Assertions.Assert.NotNull), [IsNotAssignableTo](cref:Meziantou.Framework.Assertions.Assert.IsNotAssignableTo), [IsNotType](cref:Meziantou.Framework.Assertions.Assert.IsNotType), [NotInRange](cref:Meziantou.Framework.Assertions.Assert.NotInRange), [NotProperSubset](cref:Meziantou.Framework.Assertions.Assert.NotProperSubset) or
@@ -72,6 +77,18 @@ negative assertion: [DoesNotContain](cref:Meziantou.Framework.Assertions.Assert.
 `MFAS0047`). The same goes for
 `Assert.Empty(list.Where(...))` (`MFAS0052`), `Assert.DoesNotContain(list, x => x == 42)` (`MFAS0055`), and
 `Assert.True(set.IsProperSupersetOf(other))` (`MFAS0043`).
+
+The code fixes keep what the assertion compares. A value can have another type where it is written than on its own: in
+`Assert.True(bytes.Contains(1))` with a `List<byte>`, the `1` is a `byte`. When the specialized assertion would see
+the value with another type, which can change the overload it calls, the code fix casts it to the type it had:
+`Assert.Contains((byte)1, bytes)`, not `Assert.Contains(1, bytes)`, which would look for an `int` in a list of `byte`
+values and never find it. The same goes for an enum compared with `0` (`Assert.Equal((Options)0, value & Options.A)`)
+or a range of `uint` values (`Assert.InRange(value, (uint)1, (uint)10)`). When no cast keeps the meaning of the
+original code, the rule still reports the assertion, but offers no code fix.
+
+`MFAS0033` and `MFAS0034` are not reported when `object.Equals`, or an `Equals(object)` override, compares values of
+different types, such as an `int` and a `long`. `Equals` finds them different, while `Assert.Equal` converts them and
+compares the numbers, so `Assert.Equal(1, 1L)` passes.
 
 ## Use the returned value
 

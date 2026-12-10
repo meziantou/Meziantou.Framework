@@ -219,13 +219,16 @@ internal sealed class ScriptElementCore(Element element)
     }
 
     /// <summary>
-    /// Discards a streamed script that has not run when its parser is aborted: it is the pending parsing-blocking script of the
-    /// parser, which never runs, and on which the rendering is unblocked (https://whatpr.org/html/12758/parsing.html#abort-a-parser).
+    /// Discards a script that has not run when its parser is aborted: it is the pending parsing-blocking script of the parser
+    /// (or a streamed script), which never runs, and on which the rendering is unblocked
+    /// (https://whatpr.org/html/12758/parsing.html#abort-a-parser). As in the browsers, it no longer delays the load event of
+    /// the document (e.g. a document replaced by <c>document.open()</c> while its parser waited for the script).
     /// </summary>
     public void DiscardScriptOfAbortedParser()
     {
         _discardedByAbortedParser = true;
         StopBlockingRendering();
+        SetDelayingTheLoadEvent(false);
     }
 
     private void SetReadyToBeParserExecuted()

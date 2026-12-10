@@ -2,8 +2,6 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Formatting;
 
 namespace Meziantou.Framework.Analyzers.Assertions;
 
@@ -45,20 +43,10 @@ public sealed class CollectionAllCodeFixProvider : CodeFixProvider
             if (!TrueFalseConditionMethodSelectionAnalyzerCommon.TryGetCollectionAllMatch(innerInvocation, symbols.Value, conditionExpectedToBeFalse, out var match))
                 continue;
 
-            context.RegisterCodeFix(CodeAction.Create(title: "Use Assert." + match.AssertionMethodName, createChangedDocument: ct => ApplyFixAsync(context.Document, outerInvocation, match, ct), equivalenceKey: GetType().FullName), diagnostic);
+            if (!AssertionCodeFixHelpers.TryCreateTrueFalseConditionFix(semanticModel, outerInvocation, match, context.CancellationToken, out var fixedInvocation))
+                continue;
+
+            context.RegisterCodeFix(CodeAction.Create(title: "Use Assert." + match.AssertionMethodName, createChangedDocument: _ => Task.FromResult(AssertionCodeFixHelpers.ReplaceNode(context.Document, root, outerInvocation, fixedInvocation)), equivalenceKey: GetType().FullName), diagnostic);
         }
-    }
-
-    private static async Task<Document> ApplyFixAsync(Document document, InvocationExpressionSyntax outerInvocation, TrueFalseConditionMethodSelectionAnalyzerCommon.TrueFalseConditionMatch match, CancellationToken cancellationToken)
-    {
-        var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        if (root is null)
-            return document;
-
-        if (!AssertionCodeFixHelpers.TryCreateTrueFalseConditionFix(outerInvocation, match, out var fixedInvocation))
-            return document;
-
-        var newRoot = root.ReplaceNode(outerInvocation, fixedInvocation.WithAdditionalAnnotations(Formatter.Annotation));
-        return document.WithSyntaxRoot(newRoot);
     }
 }

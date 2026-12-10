@@ -351,6 +351,35 @@ public sealed class DnssecValidatorTests
     }
 
     [Fact]
+    public async Task ValidateAsync_SecureWildcardNoDataWhenTheRrsigLabelsDoNotCountTheWildcardLabel()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.WildcardNoDataRfcLabelsResponse);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusNoDataWhenTheNsecOfAWildcardIsMovedToTheQueriedName()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.MovedWildcardNsecNoDataResponse);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidData);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusWhenTheNsecOfAWildcardIsMovedToProveAnUnsignedDelegation()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.MovedWildcardNsecDelegationResponse);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.MissingRrsig);
+    }
+
+    [Fact]
     public async Task ValidateAsync_SecureWildcardNoDataWithNsec3()
     {
         var fixture = DnssecTestFixture.Create();
@@ -443,6 +472,42 @@ public sealed class DnssecValidatorTests
 
         Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
         Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidDenialProof);
+    }
+
+    [Theory]
+    [InlineData(ExtraRrsig.InvalidSignature)]
+    [InlineData(ExtraRrsig.SignerNotAnAncestor)]
+    public async Task ValidateAsync_BogusWhenWildcardAnswerWithoutDenialHasAnExtraRrsigWithoutWildcard(ExtraRrsig extraRrsig)
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(extraRrsig switch
+        {
+            ExtraRrsig.InvalidSignature => fixture.WildcardWithoutDenialWithInvalidRrsigResponse,
+            ExtraRrsig.SignerNotAnAncestor => fixture.WildcardWithoutDenialWithForeignRrsigResponse,
+            _ => throw new ArgumentOutOfRangeException(nameof(extraRrsig)),
+        });
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidDenialProof);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SecureWildcardAnswerWithAnExtraRrsigThatDoesNotVerify()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.WildcardAnswerNsecWithInvalidRrsigResponse);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusWhenRrsigLabelsExceedTheOwnerLabels()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.LabelsAboveOwnerResponse);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidData);
     }
 
     [Fact]
@@ -627,6 +692,20 @@ public sealed class DnssecValidatorTests
         Assert.NotEmpty(DnssecCanonicalizer.ComputeNsec3Hash(DnssecCanonicalizer.GetParentName(name), new DnsNsec3Record { HashAlgorithm = 1 }));
     }
 
+    [Theory]
+    [InlineData("www.example.com", 3)]
+    [InlineData("*.example.com", 2)]
+    [InlineData(@"\*.example.com", 2)]
+    [InlineData(@"\042.example.com", 2)]
+    [InlineData("*", 0)]
+    [InlineData("a.*.example.com", 4)]
+    [InlineData("**.example.com", 3)]
+    [InlineData("", 0)]
+    public void CountRrsigLabels_DoesNotCountALeadingWildcardLabel(string name, int labels)
+    {
+        Assert.Equal(labels, DnssecCanonicalizer.CountRrsigLabels(name));
+    }
+
     [Fact]
     public void GetSignedData_UsesWildcardOwnerWhenRrsigLabelsAreLowerThanOwnerLabels()
     {
@@ -657,6 +736,12 @@ public sealed class DnssecValidatorTests
         Nsec3NoData,
         NxDomain,
         Nsec3OptOutWithoutClosestEncloser,
+    }
+
+    public enum ExtraRrsig
+    {
+        InvalidSignature,
+        SignerNotAnAncestor,
     }
 
     private sealed class DnssecTestFixture
@@ -704,6 +789,14 @@ public sealed class DnssecValidatorTests
 
         public required DnsResponseMessage WildcardWithoutDenialResponse { get; init; }
 
+        public required DnsResponseMessage WildcardWithoutDenialWithInvalidRrsigResponse { get; init; }
+
+        public required DnsResponseMessage WildcardWithoutDenialWithForeignRrsigResponse { get; init; }
+
+        public required DnsResponseMessage WildcardAnswerNsecWithInvalidRrsigResponse { get; init; }
+
+        public required DnsResponseMessage LabelsAboveOwnerResponse { get; init; }
+
         public required DnsResponseMessage UnrelatedAnswerResponse { get; init; }
 
         public required DnsResponseMessage NonApexSignerResponse { get; init; }
@@ -747,6 +840,12 @@ public sealed class DnssecValidatorTests
         public required DnsResponseMessage CnameToWildcardNoDataResponse { get; init; }
 
         public required DnsResponseMessage WildcardNoDataForExistingTypeResponse { get; init; }
+
+        public required DnsResponseMessage WildcardNoDataRfcLabelsResponse { get; init; }
+
+        public required DnsResponseMessage MovedWildcardNsecNoDataResponse { get; init; }
+
+        public required DnsResponseMessage MovedWildcardNsecDelegationResponse { get; init; }
 
         public required DnsResponseMessage WildcardNoDataNsec3Response { get; init; }
 
@@ -965,6 +1064,31 @@ public sealed class DnssecValidatorTests
             var cnameToWildcardNoDataResponse = CreateMessage("wildalias.example.com", DnsQueryType.MX, [wildAlias, wildAliasSignature], [wildcardNsec, wildcardNsecSignature]);
             var wildcardNoDataForExistingTypeResponse = CreateMessage("host.wild.example.com", DnsQueryType.A, [], [wildcardNsec, wildcardNsecSignature]);
 
+            // The Labels field of the RRSIG of *.wild.example.com does not count the * label (RFC 4034 section 3.1.3)
+            var wildcardNsecRfcSignature = CreateSignature([wildcardNsec], DnsQueryType.NSEC, "example.com", exampleKey, exampleRsa, now, inceptionOffset: null, expirationOffset: null, labels: 3);
+            var wildcardNoDataRfcLabelsResponse = CreateMessage("host.wild.example.com", DnsQueryType.MX, [], [wildcardNsec, wildcardNsecRfcSignature]);
+
+            // The NSEC record of *.example.com and its RRSIG (Labels = 2), published under another name: the signature
+            // verifies for any name below example.com, but an NSEC record is never synthesized from a wildcard (RFC 4592
+            // section 4.7). Here it denies the A record of www.example.com, then proves an unsigned delegation (NS without
+            // SOA and DS) at evilcut.example.com, so that an unsigned answer below it would be Insecure.
+            var wildcardOwnNsec = CreateNsec("*.example.com", "host.example.com", [DnsQueryType.TXT, DnsQueryType.NSEC, DnsQueryType.RRSIG]);
+            var wildcardOwnNsecSignature = CreateSignature([wildcardOwnNsec], DnsQueryType.NSEC, "example.com", exampleKey, exampleRsa, now, inceptionOffset: null, expirationOffset: null, labels: 2);
+            var movedWildcardNsecNoDataResponse = CreateMessage(
+                "www.example.com",
+                DnsQueryType.A,
+                [],
+                [CreateNsec("www.example.com", "host.example.com", [DnsQueryType.TXT, DnsQueryType.NSEC, DnsQueryType.RRSIG]), CreateRecord(CloneSignature(wildcardOwnNsecSignature), "www.example.com", DnsQueryType.RRSIG)]);
+
+            var wildcardDelegationNsec = CreateNsec("*.example.com", "host.example.com", [DnsQueryType.NS, DnsQueryType.NSEC, DnsQueryType.RRSIG]);
+            var wildcardDelegationNsecSignature = CreateSignature([wildcardDelegationNsec], DnsQueryType.NSEC, "example.com", exampleKey, exampleRsa, now, inceptionOffset: null, expirationOffset: null, labels: 2);
+            responses.Add(new("evilcut.example.com", DnsQueryType.DS), CreateMessage(
+                "evilcut.example.com",
+                DnsQueryType.DS,
+                [],
+                [CreateNsec("evilcut.example.com", "host.example.com", [DnsQueryType.NS, DnsQueryType.NSEC, DnsQueryType.RRSIG]), CreateRecord(CloneSignature(wildcardDelegationNsecSignature), "evilcut.example.com", DnsQueryType.RRSIG)]));
+            var movedWildcardNsecDelegationResponse = CreateMessage("host.evilcut.example.com", DnsQueryType.A, [CreateRecord(new DnsARecord { Address = IPAddress.Parse("203.0.113.69") }, "host.evilcut.example.com", DnsQueryType.A)]);
+
             // The NSEC3 version (RFC 5155 section 8.7): the closest encloser wild3.example.com, the NSEC3 covering the next
             // closer name host.wild3.example.com, and the NSEC3 of *.wild3.example.com without MX
             var wild3ClosestEncloser = CreateNsec3("example.com", HashNsec3("wild3.example.com"), Increment(HashNsec3("wild3.example.com")), flags: 0, []);
@@ -979,11 +1103,26 @@ public sealed class DnssecValidatorTests
             var wildcardSignature = CreateSignature([wildcardA], DnsQueryType.A, "example.com", exampleKey, exampleRsa, now, inceptionOffset: null, expirationOffset: null, labels: 2);
             var wildcardWithoutDenialResponse = CreateMessage("shadowed.example.com", DnsQueryType.A, [wildcardA, wildcardSignature]);
 
+            // The same replay with one more RRSIG that covers all the labels of the owner name and does not verify: it must
+            // not hide that the signature that verifies is the one of a wildcard
+            var invalidExactSignature = CreateSignature([wildcardA], DnsQueryType.A, "example.com", exampleKey, exampleRsa, now);
+            invalidExactSignature.Signature[0] ^= 0xFF;
+            var wildcardWithoutDenialWithInvalidRrsigResponse = CreateMessage("shadowed.example.com", DnsQueryType.A, [wildcardA, wildcardSignature, invalidExactSignature]);
+            var foreignExactSignature = CreateSignature([wildcardA], DnsQueryType.A, "attacker.example.com", attackerKey, attackerRsa, now);
+            var wildcardWithoutDenialWithForeignRrsigResponse = CreateMessage("shadowed.example.com", DnsQueryType.A, [wildcardA, wildcardSignature, foreignExactSignature]);
+
+            // An RRSIG whose Labels field is greater than the label count of the owner name (RFC 4035 section 5.3.1)
+            var labelsAboveOwnerSignature = CreateSignature([a], DnsQueryType.A, "example.com", exampleKey, exampleRsa, now, inceptionOffset: null, expirationOffset: null, labels: 4);
+            var labelsAboveOwnerResponse = CreateMessage("www.example.com", DnsQueryType.A, [a, labelsAboveOwnerSignature]);
+
             // An answer from *.example.com (Labels = 2): the NSEC covers host.example.com and shows that example.com is
             // its closest encloser, so the wildcard of the signature is the one that answers it
             var wildcardHostA = CreateRecord(new DnsARecord { Address = IPAddress.Parse("192.0.2.98") }, "host.example.com", DnsQueryType.A);
             var wildcardHostSignature = CreateSignature([wildcardHostA], DnsQueryType.A, "example.com", exampleKey, exampleRsa, now, inceptionOffset: null, expirationOffset: null, labels: 2);
             var wildcardAnswerNsecResponse = CreateMessage("host.example.com", DnsQueryType.A, [wildcardHostA, wildcardHostSignature], [nxDomainNsec, nxDomainNsecSignature]);
+            var invalidHostSignature = CreateSignature([wildcardHostA], DnsQueryType.A, "example.com", exampleKey, exampleRsa, now);
+            invalidHostSignature.Signature[0] ^= 0xFF;
+            var wildcardAnswerNsecWithInvalidRrsigResponse = CreateMessage("host.example.com", DnsQueryType.A, [wildcardHostA, wildcardHostSignature, invalidHostSignature], [nxDomainNsec, nxDomainNsecSignature]);
 
             // The same wildcard signature replayed for x.a.example.com: a.example.com exists, so *.example.com does not
             // answer x.a.example.com. The NSEC covers x.a.example.com, but its owner shows that the closest encloser is
@@ -1049,6 +1188,10 @@ public sealed class DnssecValidatorTests
                 WrongKeyTagResponse = wrongKeyTagResponse,
                 StrippedSignatureResponse = strippedSignatureResponse,
                 WildcardWithoutDenialResponse = wildcardWithoutDenialResponse,
+                WildcardWithoutDenialWithInvalidRrsigResponse = wildcardWithoutDenialWithInvalidRrsigResponse,
+                WildcardWithoutDenialWithForeignRrsigResponse = wildcardWithoutDenialWithForeignRrsigResponse,
+                WildcardAnswerNsecWithInvalidRrsigResponse = wildcardAnswerNsecWithInvalidRrsigResponse,
+                LabelsAboveOwnerResponse = labelsAboveOwnerResponse,
                 UnrelatedAnswerResponse = unrelatedAnswerResponse,
                 NonApexSignerResponse = nonApexSignerResponse,
                 NoDataWithoutDenialResponse = noDataWithoutDenialResponse,
@@ -1071,6 +1214,9 @@ public sealed class DnssecValidatorTests
                 WildcardNoDataNsecResponse = wildcardNoDataNsecResponse,
                 CnameToWildcardNoDataResponse = cnameToWildcardNoDataResponse,
                 WildcardNoDataForExistingTypeResponse = wildcardNoDataForExistingTypeResponse,
+                WildcardNoDataRfcLabelsResponse = wildcardNoDataRfcLabelsResponse,
+                MovedWildcardNsecNoDataResponse = movedWildcardNsecNoDataResponse,
+                MovedWildcardNsecDelegationResponse = movedWildcardNsecDelegationResponse,
                 WildcardNoDataNsec3Response = wildcardNoDataNsec3Response,
                 WildcardNoDataNsec3WithoutNextCloserResponse = wildcardNoDataNsec3WithoutNextCloserResponse,
                 WildcardAnswerNsecResponse = wildcardAnswerNsecResponse,

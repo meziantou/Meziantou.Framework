@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using System.Runtime.Versioning;
 using Meziantou.Framework.Diagnostics;
+using Meziantou.Framework.Win32;
+using Meziantou.Xunit;
 
 namespace Meziantou.Framework.Tests;
 
@@ -2230,6 +2233,82 @@ public class ProcessWrapperTests
                 .WithLimits(new ProcessLimits { CpuPercentage = 10 })
                 .ExecuteAsync();
         });
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public async Task ExecuteAsync_WindowsJobObjectSetLimits_KeepsProcessLimits()
+    {
+        var (limits, cpuRate) = await GetWindowsJobObjectLimits(
+            limits =>
+            {
+                limits.CpuPercentage = 50;
+                limits.MemoryLimitInBytes = 512L * 1024 * 1024;
+                limits.ProcessCountLimit = 20;
+            },
+            job => job.SetLimits(new JobObjectLimits { Flags = JobObjectLimitFlags.KillOnJobClose }));
+
+        Assert.Equal(JobObjectLimitFlags.KillOnJobClose, limits.Flags);
+        Assert.Equal((nuint)(512L * 1024 * 1024), limits.JobMemoryLimit);
+        Assert.Equal(20u, limits.ActiveProcessLimit);
+        Assert.Equal(JobObjectCpuRateControlMode.HardCap, cpuRate.Mode);
+        Assert.Equal(5_000, cpuRate.Rate);
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public async Task ExecuteAsync_WindowsJobObjectSetsSameLimits_KeepsJobObjectLimits()
+    {
+        var (limits, cpuRate) = await GetWindowsJobObjectLimits(
+            limits =>
+            {
+                limits.CpuPercentage = 50;
+                limits.MemoryLimitInBytes = 512L * 1024 * 1024;
+                limits.ProcessCountLimit = 20;
+            },
+            job =>
+            {
+                job.SetLimits(new JobObjectLimits
+                {
+                    ActiveProcessLimit = 10,
+                    JobMemoryLimit = 256 * 1024 * 1024,
+                    ProcessMemoryLimit = 128 * 1024 * 1024,
+                });
+                job.SetCpuRateHardCap(2_000);
+            });
+
+        Assert.Equal((JobObjectLimitFlags)0, limits.Flags);
+        Assert.Equal((nuint)(256 * 1024 * 1024), limits.JobMemoryLimit);
+        Assert.Equal((nuint)(128 * 1024 * 1024), limits.ProcessMemoryLimit);
+        Assert.Equal(10u, limits.ActiveProcessLimit);
+        Assert.Equal(JobObjectCpuRateControlMode.HardCap, cpuRate.Mode);
+        Assert.Equal(2_000, cpuRate.Rate);
+    }
+
+    // Reads the limits of the job object while the process runs: the job object is disposed once the process exits
+    [SupportedOSPlatform("windows5.1.2600")]
+    private static async Task<(JobObjectLimits Limits, JobObjectCpuHardCap CpuRate)> GetWindowsJobObjectLimits(Action<ProcessLimits> configureLimits, Action<JobObject> configureJobObject)
+    {
+        JobObject? jobObject = null;
+        var process = ProcessWrapper.Create("ping.exe")
+            .WithArguments("127.0.0.1", "-n", "100")
+            .WithValidation(ProcessValidationMode.None)
+            .WithLimits(configureLimits)
+            .WithWindowsJobObject(job =>
+            {
+                configureJobObject(job);
+                jobObject = job;
+            })
+            .ExecuteAsync();
+
+        try
+        {
+            Assert.NotNull(jobObject);
+            return (jobObject.GetLimits(), jobObject.GetCpuRateHardCap());
+        }
+        finally
+        {
+            process.Kill();
+            _ = await process;
+        }
     }
 
     [Fact]

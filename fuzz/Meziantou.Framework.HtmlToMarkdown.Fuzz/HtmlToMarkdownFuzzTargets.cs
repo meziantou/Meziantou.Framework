@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Markdown;
 using Meziantou.Framework.WebPlatform;
@@ -10,12 +11,21 @@ namespace Meziantou.Framework.HtmlToMarkdownFuzz;
 /// how some constructs are written must agree with the default code path when the input has none of these constructs:
 /// the CSS white-space handling without a white-space declaration, the span handling without a colspan or rowspan
 /// attribute. The raw HTML of a complex table must be the only difference between the two table handlings. When no
-/// option asks for the HTML of the input, the rendered Markdown must hold no element and no attribute of the input. When
-/// the unknown elements are passed through, the rendered Markdown of the sanitized input must hold no other element than
-/// those of the sanitized input, and no event handler.
+/// option asks for the HTML of the input, the rendered Markdown must hold no element and no attribute of the input, and
+/// its only raw HTML is the tags that the converter writes. When the unknown elements are passed through, the rendered
+/// Markdown of the sanitized input must hold no other element than those of the sanitized input, and no event handler.
+/// The Markdown is read with CommonMark, and with the extended autolinks of GitHub Flavored Markdown and of Markdig, which
+/// read a URL of the text through the backtick that starts a code span after it.
 /// </summary>
-public static class HtmlToMarkdownFuzzTargets
+public static partial class HtmlToMarkdownFuzzTargets
 {
+    private static readonly MarkdownParseOptions[] ParseOptions =
+    [
+        MarkdownParseOptions.Default,
+        MarkdownParseOptions.GitHubFlavored,
+        new() { Extensions = MarkdownExtensions.MarkdigAutolinks },
+    ];
+
     private static readonly string[] Tokens =
     [
         "<sub>", "</sub>", "<sup>", "</sup>", "<u>", "</u>", "<kbd>", "</kbd>",
@@ -27,6 +37,7 @@ public static class HtmlToMarkdownFuzzTargets
         "<dt>", "<dd>", "<mark>", "<a href=", "<img", " alt=", "<strong>", "<em>", "<del>", "<script>", "<span>",
         "<input type=checkbox checked>", "&lt;", "&gt;", "&#10;", "&#13;", "<details open ontoggle=x>", "<img src=x onerror=x>",
         "&nbsp;", "&amp;", "\t", "\n", "\r", "~", "^", "++", "`", "\\", "*", "_", "#", "1.", "|", "\"",
+        "https://", "http://", "HTTP://", "ftp://", "www.", "mailto:", "tel:", "example.com/", ":", "//", "(", ")", "<object>",
     ];
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
@@ -62,6 +73,7 @@ public static class HtmlToMarkdownFuzzTargets
             && options.ComplexTableHandling is not ComplexTableHandling.Html)
         {
             AssertNoElementOfTheInput(html, markdown);
+            AssertNoRawHtmlFromTheInput(html, markdown);
         }
 
         if (options.UnknownElementHandling is UnknownElementHandling.PassThrough)
@@ -89,7 +101,7 @@ public static class HtmlToMarkdownFuzzTargets
     /// </summary>
     private static void AssertNoElementOfTheInput(string html, string markdown)
     {
-        foreach (var parseOptions in new[] { MarkdownParseOptions.Default, MarkdownParseOptions.GitHubFlavored })
+        foreach (var parseOptions in ParseOptions)
         {
             var rendered = MarkdownConverter.ToHtml(markdown, parseOptions);
             var document = HtmlDocumentParser.ParseDocument(rendered);
@@ -111,6 +123,35 @@ public static class HtmlToMarkdownFuzzTargets
     }
 
     /// <summary>
+    /// When no option asks for the HTML of the input, the only raw HTML of the Markdown is the tags that the converter writes
+    /// without attributes: no character of the text, of the code or of an attribute value is read as raw HTML.
+    /// </summary>
+    private static void AssertNoRawHtmlFromTheInput(string html, string markdown)
+    {
+        foreach (var parseOptions in ParseOptions)
+        {
+            foreach (var node in MarkdownSyntaxTree.ParseText(markdown, parseOptions).GetRoot().DescendantNodes())
+            {
+                var rawHtml = node switch
+                {
+                    MarkdownRawHtmlSyntax inline => inline.Html,
+                    MarkdownHtmlBlockSyntax block => block.Html,
+                    _ => null,
+                };
+
+                if (rawHtml is not null)
+                {
+                    FuzzAssert.False(ConverterTags().Replace(rawHtml, "").Contains('<', StringComparison.Ordinal), $"The Markdown holds raw HTML with {parseOptions.Extensions}.\nRaw HTML: {rawHtml}\nHTML: {html}\nMarkdown: {markdown}");
+                }
+            }
+        }
+    }
+
+    // The tags that the converter writes when no option asks for the HTML of the input
+    [GeneratedRegex("</?(?:br|sub|sup|u|kbd)>", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex ConverterTags();
+
+    /// <summary>
     /// HTML sanitized with <see cref="Document.ParseHtml"/>, then converted with <see cref="UnknownElementHandling.PassThrough"/>,
     /// as the documentation recommends: once rendered, the Markdown holds only the elements of the sanitized HTML, the
     /// elements of the Markdown syntax and the elements that the converter writes, and no event handler. The text, the
@@ -121,7 +162,7 @@ public static class HtmlToMarkdownFuzzTargets
         var sanitizedHtml = Document.ParseHtml(html).Body?.InnerHtml ?? "";
         var markdown = HtmlToMarkdown.Convert(sanitizedHtml, options);
         var inputElements = HtmlDocumentParser.ParseDocument("<body>" + sanitizedHtml + "</body>").Descendants().OfType<Element>().Select(element => element.LocalName).ToHashSet(StringComparer.Ordinal);
-        foreach (var parseOptions in new[] { MarkdownParseOptions.Default, MarkdownParseOptions.GitHubFlavored })
+        foreach (var parseOptions in ParseOptions)
         {
             var rendered = MarkdownConverter.ToHtml(markdown, parseOptions);
             var document = HtmlDocumentParser.ParseDocument(rendered);
@@ -255,6 +296,14 @@ public static class HtmlToMarkdownFuzzTargets
             "<h1><center>a</center><code>&lt;img src=x onerror=alert(1)//&gt;</code></h1><dl><dt><center>a</center><code>&lt;img src=x onerror=alert(1)//&gt;</code></dt><dd>b</dd></dl>",
             "<sub><br>&lt;img src=x onerror=alert(1)//&gt;</sub><sup><br>&lt;img src=x onerror=alert(1)//&gt;</sup><u><br>&lt;img src=x onerror=alert(1)//&gt;</u><kbd><br>&lt;img src=x onerror=alert(1)//&gt;</kbd>",
             "<p>a<br><sub><br><code>&lt;img src=x onerror=alert(1)//&gt;</code><br></sub>b<br><kbd>\n<code>&lt;img src=x onerror=alert(1)//&gt;</code></kbd></p>",
+
+            // An extended autolink of the text, after an element passed through, would read into the code span
+            "<p><mark>a</mark> see https://example.com/x<code>&lt;img src=x onerror=alert(1)//&gt;</code></p><address>a</address> www.example.com/x<code>&lt;img src=x onerror=alert(1)//&gt;</code>",
+            "<table><tr><th>h</th></tr><tr><td><mark>a</mark> ht<b></b>tps://example.com/x<code>&lt;img src=x onerror=alert(1)//&gt;</code></td></tr></table><h2><mark>a</mark> tel:1<code>&lt;img src=x onerror=alert(1)//&gt;</code></h2>",
+
+            // A backtick of the text of an element passed through would pair with the backticks of a code span
+            "<p><x-a>`</x-a><code>&lt;img src=x onerror=alert(1)&gt;</code></p><address>x = 33;\n`a</address><code>&lt;img src=x onerror=alert(1)//&gt;</code>",
+            "<p><textarea title=\"`\">`</textarea><code>&lt;img src=x onerror=alert(1)&gt;</code></p><x-a>`a`</x-a><p><mark>``</mark><code>&lt;img src=x onerror=alert(1)&gt;</code></p>",
         ];
 
         var index = 0;
@@ -325,6 +374,23 @@ public static class HtmlToMarkdownFuzzTargets
         yield return "<table><tr><th>h</th></tr><tr><td><code>a|&lt;img src=x onerror=alert(1)&gt;</code> <a href=\"x|y\" title=\"c|<b>\">t</a> <img src=\"e|f\" alt=\"g|<b>\"></td></tr></table>";
         yield return "<table><tr><td><pre>a|&lt;img src=x onerror=alert(1)&gt;\n\n  b</pre></td></tr></table><h2><pre>&lt;img src=x onerror=alert(1)&gt;</pre></h2>";
         yield return "<dl><dt>t</dt><dd><pre>&lt;img src=x onerror=alert(1)&gt;</pre></dd></dl><strong>a<pre>x\n&lt;div onclick=alert(1)&gt;</pre>b</strong><ul><li><pre>x&#13;&lt;div onclick=alert(1)&gt;</pre></li></ul>";
+
+        // A URL of the text, before a code span: GitHub Flavored Markdown and Markdig read the URL up to whitespace or <,
+        // through the backtick that starts the code span, whose content would be read as raw HTML
+        yield return "<p>see https://example.com/x<code>&lt;img src=x onerror=alert(1)&gt;</code></p><p>see www.example.com/x<code>&lt;img src=x onerror=alert(1)&gt;</code></p>";
+        yield return "<p>see ht<b></b>tps://example.com/x<code>&lt;img src=x onerror=alert(1)&gt;</code> <span>ww</span>w.example.com/x<kbd>&lt;img src=x onerror=alert(1)&gt;</kbd></p>";
+        yield return "<h2>HTTP://example.com/x<code>&lt;img src=x onerror=alert(1)&gt;</code></h2><table><tr><th>h</th></tr><tr><td>tel:1<code>&lt;img src=x onerror=alert(1)&gt;</code></td></tr></table><ul><li>ftp://example.com/x<code>&lt;img src=x onerror=alert(1)&gt;</code><ul><li>b</li></ul></li></ul><dl><dt>mailto:a@example.com<code>&lt;img src=x onerror=alert(1)&gt;</code></dt><dd>(www.example.com/x<code>&lt;img src=x onerror=alert(1)&gt;</code></dd></dl>";
+        yield return "<p><a href=\"https://example.com/\">a <video src=\"https://example.com/v.mp4\"></video> https://example.com/x</a><code>&lt;img src=x onerror=alert(1)&gt;</code></p><p><a href=\"https://example.com/\">a<object><a href=\"https://example.com/b\">b</a></object> https://example.com/x</a><code>&lt;img src=x onerror=alert(1)&gt;</code></p>";
+        yield return "<p><input type=\"checkbox\">(https://example.com/x<code>&lt;img src=x onerror=alert(1)&gt;</code>) <a href=\"https://example.com/\" title=\"www.example.com\">https://example.com/x<code>&lt;img src=x onerror=alert(1)&gt;</code></a></p>";
+        yield return "<p>xhttps://example.com/x<code>a</code> https:/example.com/x<code>b</code> awww.example.com<code>c</code> hotel:1<code>d</code></p>";
+        yield return "<p>whttps://example.com/x<code>&lt;img src=x onerror=alert(1)&gt;</code></p><p><em>a</em>wwhttp://example.com/x<code>&lt;img src=x onerror=alert(1)&gt;</code></p>";
+
+        // Two code spans that touch, a ! before a link, the brackets of a checkbox before parentheses or a colon, and an
+        // indented code block after a list, which would continue its last item
+        yield return "<p><code>a</code><code>b</code> <code>``</code><code>&lt;img src=x onerror=alert(1)&gt;</code> <code> ^`` </code><span><code>&lt;img src=x onerror=alert(1)&gt;</code></span> <code>a\\</code><code>&lt;img src=x onerror=alert(1)&gt;</code> a`<code>b</code></p>";
+        yield return "<p>Hi!<a href=\"https://example.com/\">a</a> \\!<a href=\"https://example.com/\">b</a></p>";
+        yield return "<p><input type=\"checkbox\">(javascript:alert(1))</p><p><input type=\"checkbox\" checked>: javascript:alert(1)</p><p><input type=\"checkbox\" checked></p><ul><li>a <input type=\"checkbox\"></li><li><input type=\"checkbox\">(javascript:alert(1))</li><li><input type=\"checkbox\" checked>Done</li><li><p><input type=\"checkbox\" checked> Done</p><p>a</p></li></ul>";
+        yield return "<ul><li>one</li></ul><pre><code>two\n&lt;img src=x onerror=alert(1)&gt;</code></pre><ol start=\"10\"><li>one</li></ol><div><pre>two</pre><p>x</p></div><ul><li>a<ul><li>b</li></ul><pre>c</pre></li></ul><pre>a</pre><pre>b</pre><hr><pre>b\n\nc</pre>";
 
         // The examples of the specifications, which hold every construct of Markdown
         var assembly = typeof(HtmlToMarkdownFuzzTargets).Assembly;

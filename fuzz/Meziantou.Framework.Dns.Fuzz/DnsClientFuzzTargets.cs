@@ -137,7 +137,9 @@ internal static class DnsClientFuzzTargets
     /// a valid signature over the RRset it covers. So the fuzzer reaches what comes after the signatures: the chain of
     /// trust, the CNAME and DNAME chains, the wildcard expansions and the NSEC and NSEC3 denial proofs. Validation must not
     /// throw, must explain any status but Secure, and a Secure response is no longer Secure without its RRSIG records, or
-    /// with an unsigned answer RRset that does not answer the question.
+    /// with an unsigned answer RRset that does not answer the question, or when its denial rests on NSEC and NSEC3 records
+    /// signed as wildcard expansions. A response that is not Secure does not become Secure with more RRSIG records that do
+    /// not verify.
     /// </summary>
     public static void SignedDnssec(ReadOnlySpan<byte> data)
     {
@@ -145,10 +147,10 @@ internal static class DnsClientFuzzTargets
             return;
 
         var result = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
+        var response = messages[0]!;
         if (result.Status is DnssecValidationStatus.Secure)
         {
             // A Secure verdict rests on the signatures of the response: without them, it cannot be Secure
-            var response = messages[0]!;
             messages[0] = new DnsResponseMessage(response.Header)
             {
                 Questions = response.Questions,
@@ -181,7 +183,120 @@ internal static class DnsClientFuzzTargets
                 var extra = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
                 FuzzAssert.True(extra.Status is not DnssecValidationStatus.Secure, $"A response with an unsigned answer for {extraRecord.Name} in class {extraRecord.RecordClass} must not validate as Secure");
             }
+
+            // RFC 4592 section 4.7: an NSEC record synthesized from a wildcard never proves a negative answer. Without an
+            // answer of the question type, the response rests on its NSEC and NSEC3 records: signed as the expansion of a
+            // wildcard, they no longer prove anything.
+            if (!response.Answers.Any(record => record.RecordType == question.Type) && SignDenialAsWildcard(response) is { } wildcardDenial)
+            {
+                messages[0] = wildcardDenial;
+                var wildcardResult = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
+                FuzzAssert.True(wildcardResult.Status is not DnssecValidationStatus.Secure, "A denial whose NSEC and NSEC3 records are signed as wildcard expansions must not validate as Secure");
+            }
         }
+        else if (response.Answers.Count > 0)
+        {
+            // Only the signatures that verify say how an RRset was signed. An RRSIG that covers all the labels of the
+            // owner name must not hide that the one that verifies is the signature of a wildcard, which needs the proof
+            // that the queried name does not exist. The signer of the extra RRSIG is below the owner name: the validator
+            // rejects it without sending a query, so the next queries get the same responses.
+            messages[0] = new DnsResponseMessage(response.Header)
+            {
+                Questions = response.Questions,
+                Answers = [.. response.Answers, .. CreateUnverifiableSignatures(response.Answers)],
+                Authorities = response.Authorities,
+                AdditionalRecords = response.AdditionalRecords,
+            };
+
+            var withExtraSignatures = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
+            FuzzAssert.True(withExtraSignatures.Status is not DnssecValidationStatus.Secure, $"A {result.Status} response must not validate as Secure with RRSIG records that do not verify");
+        }
+    }
+
+    /// <summary>
+    /// Returns a copy of <paramref name="response"/> whose RRSIG records of NSEC and NSEC3 records in the authority section
+    /// are signed as the expansion of the wildcard one label above the owner name, or <see langword="null"/> when there are
+    /// none or when one of them is owned by the root, which has no such wildcard.
+    /// </summary>
+    private static DnsResponseMessage? SignDenialAsWildcard(DnsResponseMessage response)
+    {
+        var authorities = new List<DnsRecord>(response.Authorities.Count);
+        var hasDenialSignature = false;
+        foreach (var record in response.Authorities)
+        {
+            if (record is not DnsRrsigRecord { TypeCovered: DnsQueryType.NSEC or DnsQueryType.NSEC3 } signature)
+            {
+                authorities.Add(record);
+                continue;
+            }
+
+            var labels = DnssecCanonicalizer.CountRrsigLabels(signature.Name);
+            if (labels is 0)
+                return null;
+
+            hasDenialSignature = true;
+            authorities.Add(new DnsRrsigRecord
+            {
+                Name = signature.Name,
+                RecordType = signature.RecordType,
+                RecordClass = signature.RecordClass,
+                TimeToLive = signature.TimeToLive,
+                TypeCovered = signature.TypeCovered,
+                Algorithm = signature.Algorithm,
+                Labels = (byte)(labels - 1),
+                OriginalTtl = signature.OriginalTtl,
+                SignatureExpiration = signature.SignatureExpiration,
+                SignatureInception = signature.SignatureInception,
+                KeyTag = signature.KeyTag,
+                SignerName = signature.SignerName,
+                Signature = signature.Signature,
+            });
+        }
+
+        if (!hasDenialSignature)
+            return null;
+
+        var result = new DnsResponseMessage(response.Header)
+        {
+            Questions = response.Questions,
+            Answers = response.Answers,
+            Authorities = authorities,
+            AdditionalRecords = response.AdditionalRecords,
+        };
+
+        // The harness key signs the RRSIG records again, for the wildcard name their new Labels field gives
+        DnssecSigningKey.Sign(result);
+        return result;
+    }
+
+    /// <summary>
+    /// Creates, for each RRset of <paramref name="records"/>, an RRSIG that covers all the labels of the owner name and
+    /// cannot verify: its signer name is below the owner name, so it is not the apex of the zone of the RRset.
+    /// </summary>
+    private static DnsRrsigRecord[] CreateUnverifiableSignatures(IReadOnlyList<DnsRecord> records)
+    {
+        return records
+            .Where(record => record is not DnsRrsigRecord and not DnsOptRecord)
+            .DistinctBy(record => (DnssecCanonicalizer.NormalizeName(record.Name), record.RecordType, record.RecordClass))
+            .Select(record =>
+            {
+                var ownerName = DnssecCanonicalizer.NormalizeName(record.Name);
+                return new DnsRrsigRecord
+                {
+                    Name = record.Name,
+                    RecordType = DnsQueryType.RRSIG,
+                    RecordClass = record.RecordClass,
+                    TimeToLive = record.TimeToLive,
+                    TypeCovered = record.RecordType,
+                    Algorithm = 13,
+                    Labels = (byte)DnssecCanonicalizer.CountLabels(ownerName),
+                    OriginalTtl = record.TimeToLive,
+                    SignatureExpiration = uint.MaxValue,
+                    SignerName = ownerName.Length is 0 ? "unverifiable" : "unverifiable." + ownerName,
+                    Signature = new byte[64],
+                };
+            })
+            .ToArray();
     }
 
     /// <summary>

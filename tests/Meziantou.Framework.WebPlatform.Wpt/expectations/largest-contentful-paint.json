@@ -94,16 +94,10 @@
     "total": 1
   },
   "largest-contentful-paint/image-upscaling-empty-url.html": {
-    "total": 10,
-    "failures": {
-      "A downscaled image (using scale) should report the displayed size": "FAIL"
-    }
+    "total": 10
   },
   "largest-contentful-paint/image-upscaling.html": {
-    "total": 10,
-    "failures": {
-      "A downscaled image (using scale) should report the displayed size": "FAIL"
-    }
+    "total": 10
   },
   "largest-contentful-paint/initially-invisible-images.html": {
     "total": 1

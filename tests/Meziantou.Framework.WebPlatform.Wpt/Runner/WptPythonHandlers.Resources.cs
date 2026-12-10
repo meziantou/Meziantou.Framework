@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Meziantou.Framework.WebPlatform.Wpt.Runner;
@@ -8,6 +9,9 @@ namespace Meziantou.Framework.WebPlatform.Wpt.Runner;
 /// </summary>
 internal static partial class WptPythonHandlers
 {
+    /// <summary>The version of the script of <c>soft-update-sw.py</c>, incremented by each fetch.</summary>
+    private static int s_softUpdateServiceWorkerVersion;
+
     private static readonly Dictionary<string, Handler> ResourceHandlers = new(StringComparer.Ordinal)
     {
         // measure-memory/resources/redirect.py: redirects to the location parameter (302, or the status parameter), with the COEP and CORP headers
@@ -42,6 +46,48 @@ internal static partial class WptPythonHandlers
         {
             response.Add("Refresh", request.Query.Length > 0 ? request.Query : "0");
             response.Add("Content-Type", "text/html");
+        },
+
+        // A service worker script served with COEP: credentialless, whose content changes on every fetch (the python handler
+        // writes the current time in a comment)
+        ["/html/cross-origin-embedder-policy/credentialless/resources/soft-update-sw.py"] = (_, response, _) =>
+        {
+            response.Add("Content-Type", "text/javascript");
+            response.Add("Cross-Origin-Embedder-Policy", "credentialless");
+            response.Content = "// " + Interlocked.Increment(ref s_softUpdateServiceWorkerVersion).ToString(CultureInfo.InvariantCulture) + "\n" +
+                "self.addEventListener(\"install\", () => self.skipWaiting());\n" +
+                "self.addEventListener(\"message\", event => event.ports[0].postMessage(self.crossOriginIsolated));\n" +
+                "self.addEventListener(\"fetch\", event => event.respondWith(new Response(\"\")));\n";
+        },
+
+        // A document whose parser is blocked by the script of slow-js.py
+        ["/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/resources/active-parser-frame.py"] = (request, response, _) =>
+        {
+            response.Add("Content-Type", "text/html; charset=utf-8");
+            response.Add("Cache-Control", "no-store");
+            response.Content = "<!DOCTYPE html>\n" +
+                "<div id=\"before-open\">initial</div>\n" +
+                "<script>setTimeout(() => window.parent.onFrameActiveParserReady(), 0);</script>\n" +
+                "<script src=\"slow-js.py?token=" + (request.Get("token") ?? "0") + "\"></script>\n" +
+                "<div id=\"after-blocked-script\">unreachable</div>\n";
+        },
+
+        // A script whose body is sent once a POST request with the same token was received (or after 5 seconds)
+        ["/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/resources/slow-js.py"] = (request, response, stash) =>
+        {
+            var token = "slow-js:" + request.Get("token");
+            response.Add("Cache-Control", "no-store");
+            if (request.Method == "POST")
+            {
+                stash.Put(token, true);
+                return;
+            }
+
+            response.Add("Content-Type", "text/javascript");
+            response.Streamed = true;
+            response.ChunksCondition = () => stash.Contains(token);
+            response.ChunksTimeout = TimeSpan.FromSeconds(5);
+            response.Chunks.Add((TimeSpan.Zero, "window.oldScriptRan = true;\n"u8.ToArray()));
         },
 
         // A 1x1 PNG image after 2 seconds, without Content-Type

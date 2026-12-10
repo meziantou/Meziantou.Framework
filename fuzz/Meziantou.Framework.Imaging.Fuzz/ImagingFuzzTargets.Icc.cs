@@ -1,4 +1,5 @@
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 
 namespace Meziantou.Framework.Imaging.Fuzz;
@@ -140,6 +141,30 @@ public static partial class ImagingFuzzTargets
         transform.Convert(Array.ConvertAll(source, value => (ushort)Math.Round(value * 65535, MidpointRounding.AwayFromZero)), samples16);
         var samples8 = new byte[floats.Length];
         transform.Convert(Array.ConvertAll(source, value => (byte)Math.Round(value * 255, MidpointRounding.AwayFromZero)), samples8);
+        CheckDecodedLookupTables(transform.Pipeline, source);
+    }
+
+    // The lookup tables of a pipeline bound to a scope decode their entries, and a CMYK table then interpolates a whole batch
+    // at once: the samples of the tables read in place, color by color
+    private static void CheckDecodedLookupTables(IccPipeline pipeline, float[] source)
+    {
+        if (!pipeline.HasLookupTable)
+            return;
+
+        var expected = new float[source.Length / pipeline.SourceChannelCount * pipeline.DestinationChannelCount];
+        ColorConversionKernels.Convert<float, IccSingleSample>(pipeline, source, expected, pipeline.SourceChannelCount, pipeline.DestinationChannelCount);
+        var bound = pipeline.BindLookupTables(new AllocationScope(new ImageResourceLimits()));
+        try
+        {
+            bound.ReserveLookupTables(int.MaxValue);
+            var actual = new float[expected.Length];
+            ColorConversionKernels.Convert<float, IccSingleSample>(bound, source, actual, pipeline.SourceChannelCount, pipeline.DestinationChannelCount);
+            FuzzAssert.True(actual.AsSpan().SequenceEqual(expected), "The decoded lookup tables give the samples of the tables read in place");
+        }
+        finally
+        {
+            bound.ReleaseLookupTables();
+        }
     }
 
     private static IEnumerable<FuzzSeed> GetIccSeeds()

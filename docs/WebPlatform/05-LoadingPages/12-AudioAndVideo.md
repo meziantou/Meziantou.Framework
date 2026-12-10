@@ -199,7 +199,8 @@ Nothing is decoded:
   it is attached to a `MediaSource`. Its box has the size of its poster, or else the size of the video.
 - `drawImage()` draws nothing for a video, and `createImageBitmap()` and `new VideoFrame()` throw an
   `InvalidStateError`.
-- The audio is silent: a `MediaElementAudioSourceNode` outputs silence, and the stream of `captureStream()` has no audio.
+- The audio is silent: a `MediaElementAudioSourceNode` outputs silence, and the audio tracks of `captureStream()` are
+  silent.
 - `requestVideoFrameCallback()` never calls its callbacks: no frame is presented.
 - A response that never completes (a live stream, such as an internet radio) stays `HAVE_METADATA`: it does not play.
   Nothing is decoded, so the backend cannot tell which part of an incomplete resource can be played.
@@ -209,6 +210,14 @@ To decode the media, write your own [MediaBackend](cref:Meziantou.Framework.WebP
 [MediaPlayer](cref:Meziantou.Framework.WebPlatform.Media.MediaPlayer) gives the frames to paint
 ([GetVideoFrame](cref:Meziantou.Framework.WebPlatform.Media.MediaPlayer.GetVideoFrame)). A player that never gives frames
 returns `false` from [ProvidesVideoFrames](cref:Meziantou.Framework.WebPlatform.Media.MediaPlayer.ProvidesVideoFrames), so
-the video keeps its poster frame. [Combine](#combine-media-backends) it with `MetadataMediaBackend` to play the other
+the video keeps its poster frame. A player that decodes the audio gives its format
+([AudioSampleRate](cref:Meziantou.Framework.WebPlatform.Media.MediaPlayer.AudioSampleRate),
+[AudioChannelCount](cref:Meziantou.Framework.WebPlatform.Media.MediaPlayer.AudioChannelCount)) and its samples at a position
+of the media timeline
+([ReadAudio](cref:Meziantou.Framework.WebPlatform.Media.MediaPlayer.ReadAudio(System.Int64,System.Span{System.Single}))):
+the element plays them in sync with its playback for a `MediaElementAudioSourceNode`, at the volume of the element, and
+for the audio tracks of `captureStream()`, whatever its volume. The audio of a resource that is not CORS-same-origin is
+silent for a `MediaElementAudioSourceNode`, and its captured tracks are muted.
+[Combine](#combine-media-backends) it with `MetadataMediaBackend` to play the other
 formats. The codecs of WebCodecs are another backend: see
 [Audio and video codecs](10-AudioAndVideoCodecs.md).

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -99,9 +100,49 @@ internal enum UrlPatternComponentName
     Hash,
 }
 
+/// <summary>The values of the components of a URL, or of a URLPatternInit, to match against a <see cref="UrlPattern"/>.</summary>
+internal readonly record struct UrlPatternMatchInput(string Protocol, string Username, string Password, string Hostname, string Port, string Pathname, string Search, string Hash)
+{
+    public static UrlPatternMatchInput FromUrl(UrlRecord url) =>
+        new(url.Scheme, url.Username, url.Password, url.Host?.Serialized ?? "", url.Port < 0 ? "" : url.Port.ToString(CultureInfo.InvariantCulture), url.SerializePath(), url.Query ?? "", url.Fragment ?? "");
+}
+
 /// <summary>https://urlpattern.spec.whatwg.org/#component</summary>
+/// <remarks>
+/// Most components of real patterns are a lone wildcard (<c>^(.*)$</c>) or a fixed text: they are matched with string
+/// comparisons instead of their regular expression, which is still compiled for <see cref="Generate"/> and
+/// <see cref="MatchesSpecialScheme"/>.
+/// </remarks>
 internal sealed class UrlPatternComponent
 {
+    // The regular expression of a component that matches anything: "*", "(.*)", ":name(.*)" or "**"
+    private const string AnyRegularExpression = "^(" + UrlPatternParser.FullWildcardRegexpValue + ")$";
+
+    // The code points that "." does not match without the s flag (LF, CR, LINE SEPARATOR and PARAGRAPH SEPARATOR, https://tc39.es/ecma262/#sec-compiletocharset)
+    private static readonly SearchValues<char> LineTerminators = SearchValues.Create(['\n', '\r', (char)0x2028, (char)0x2029]);
+
+    private readonly ComponentMatchKind _matchKind;
+    private readonly string? _literal;
+
+    private UrlPatternComponent(ComponentMatchKind matchKind, string? literal)
+    {
+        _matchKind = matchKind;
+        _literal = literal;
+    }
+
+    /// <summary>How a component decides whether an input matches.</summary>
+    private enum ComponentMatchKind
+    {
+        /// <summary>Only the regular expression can tell.</summary>
+        RegularExpression,
+
+        /// <summary>The regular expression is <c>^(.*)$</c>: it matches any input without a line terminator, and its group captures the whole input.</summary>
+        AnyWithoutLineTerminator,
+
+        /// <summary>The regular expression matches one string only, compared ordinally. It has no group.</summary>
+        Literal,
+    }
+
     public required string PatternString { get; init; }
 
     public required Regex RegularExpression { get; init; }
@@ -124,7 +165,8 @@ internal sealed class UrlPatternComponent
         var regularExpression = EcmaScriptRegex.Create(regularExpressionString, options.IgnoreCase)
             ?? throw new TypeErrorException($"Invalid URL pattern '{input}': the regular expression is not valid");
 
-        return new UrlPatternComponent
+        var (matchKind, literal) = GetMatchKind(regularExpressionString, partList, options);
+        return new UrlPatternComponent(matchKind, literal)
         {
             PatternString = UrlPatternParser.GeneratePatternString(partList, options),
             RegularExpression = regularExpression,
@@ -134,6 +176,71 @@ internal sealed class UrlPatternComponent
             HasRegExpGroups = partList.Exists(part => part.Type == UrlPatternPartType.Regexp),
             Options = options,
         };
+    }
+
+    /// <summary>Recognizes the components whose regular expression can be replaced with a string comparison.</summary>
+    private static (ComponentMatchKind MatchKind, string? Literal) GetMatchKind(string regularExpressionString, List<UrlPatternPart> partList, UrlPatternCompileOptions options)
+    {
+        // "." is translated to a class of code points that excludes only the line terminators, which have no other case, and
+        // "^" and "$" are the bounds of the input (no m flag): the regular expression matches any input without a line terminator
+        if (regularExpressionString == AnyRegularExpression)
+            return (ComponentMatchKind.AnyWithoutLineTerminator, null);
+
+        // Each fixed-text part without modifier is escaped as is between "^" and "$", so the regular expression matches only their concatenation
+        var literal = new StringBuilder();
+        foreach (var part in partList)
+        {
+            if (part.Type != UrlPatternPartType.FixedText || part.Modifier != UrlPatternPartModifier.None)
+                return (ComponentMatchKind.RegularExpression, null);
+
+            literal.Append(part.Value);
+        }
+
+        // Ignoring the case, a non-empty literal matches other strings, but the empty string still matches only itself
+        if (options.IgnoreCase && literal.Length > 0)
+            return (ComponentMatchKind.RegularExpression, null);
+
+        return (ComponentMatchKind.Literal, literal.ToString());
+    }
+
+    /// <summary>Gets whether <see cref="CanMatch"/> decides without running the regular expression.</summary>
+    public bool IsTrivial => _matchKind is not ComponentMatchKind.RegularExpression;
+
+    /// <summary>Gets whether the input can match the component, without running the regular expression.</summary>
+    /// <returns>
+    /// <see langword="false"/> if the input does not match; <see langword="true"/> if it matches, or if only
+    /// <see cref="ConfirmMatch"/> or <see cref="TryMatch"/> can tell.
+    /// </returns>
+    public bool CanMatch(string input)
+    {
+        return _matchKind switch
+        {
+            ComponentMatchKind.AnyWithoutLineTerminator => !input.AsSpan().ContainsAny(LineTerminators),
+            ComponentMatchKind.Literal => string.Equals(input, _literal, StringComparison.Ordinal),
+            _ => true,
+        };
+    }
+
+    /// <summary>Gets whether an input that <see cref="CanMatch"/> accepted matches the component.</summary>
+    public bool ConfirmMatch(string input) => _matchKind is not ComponentMatchKind.RegularExpression || RegularExpression.IsMatch(input);
+
+    /// <summary>Gets whether the input matches the component.</summary>
+    public bool IsMatch(string input) => CanMatch(input) && ConfirmMatch(input);
+
+    /// <summary>Matches an input that <see cref="CanMatch"/> accepted.</summary>
+    /// <param name="input">The component value.</param>
+    /// <param name="execResult">The match of the regular expression, or <see langword="null"/> when the component is trivial.</param>
+    /// <returns><see langword="true"/> if the input matches; otherwise, <see langword="false"/>.</returns>
+    public bool TryMatch(string input, out Match? execResult)
+    {
+        if (IsTrivial)
+        {
+            execResult = null;
+            return true;
+        }
+
+        execResult = RegularExpression.Match(input);
+        return execResult.Success;
     }
 
     public string Generate(IReadOnlyDictionary<string, string> groups)
@@ -253,9 +360,22 @@ internal sealed class UrlPatternComponent
     }
 
     /// <summary>https://urlpattern.spec.whatwg.org/#create-a-component-match-result</summary>
-    public UrlPatternComponentResult CreateMatchResult(string input, Match execResult)
+    /// <param name="input">The component value.</param>
+    /// <param name="execResult">The match of the regular expression, or <see langword="null"/> for a trivial component (see <see cref="TryMatch"/>).</param>
+    public UrlPatternComponentResult CreateMatchResult(string input, Match? execResult)
     {
         var groups = new Dictionary<string, string?>(GroupNameList.Length, StringComparer.Ordinal);
+        if (execResult is null)
+        {
+            // The group of "^(.*)$" captures the whole input, and a literal has no group
+            if (_matchKind is ComponentMatchKind.AnyWithoutLineTerminator)
+            {
+                groups[GroupNameList[0]] = input;
+            }
+
+            return new UrlPatternComponentResult { Input = input, Groups = groups };
+        }
+
         for (var index = 1; index <= GroupNameList.Length; index++)
         {
             var group = execResult.Groups[index];

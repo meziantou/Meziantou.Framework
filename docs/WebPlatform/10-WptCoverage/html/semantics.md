@@ -21,9 +21,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1
 - **TEST BUG**: 61
-- **NOT IMPLEMENTED**: 310
-- **REQUIRES**: 1
-  - `media`: 1
+- **NOT IMPLEMENTED**: 309
+- **REQUIRES**: 2
+  - `media`: 2
 - **TEST RUNNER**: 3
 - **OUT OF SCOPE**: 1
 
@@ -293,7 +293,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`embedded-content/media-elements/playing-the-media-resource/play-in-detached-document.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/playing-the-media-resource/play-in-detached-document.html) | Timeout | 0 / 1 | TEST BUG | the test sets a relative URL as the `src` of a video of a document created by `createHTMLDocument()`, whose base URL is `about:blank`: the URL cannot be parsed, the element fails with `MEDIA_ERR_SRC_NOT_SUPPORTED` and `timeupdate` is never fired (the test fails in Chromium, Gecko and WebKit too) |
 | [`embedded-content/media-elements/playing-the-media-resource/playbackRate.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/playing-the-media-resource/playbackRate.html) | Pass | 7 / 7 |  |  |
 | [`embedded-content/media-elements/preload_reflects_none_autoplay.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/preload_reflects_none_autoplay.html) | Pass | 2 / 2 |  |  |
-| [`embedded-content/media-elements/preserves-pitch.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/preserves-pitch.html) | Fail | 3 / 9 | NOT IMPLEMENTED | `MediaElementAudioSourceNode` (`createMediaElementSource()`), which the test uses to measure the pitch of the audio of the element |
+| [`embedded-content/media-elements/preserves-pitch.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/preserves-pitch.html) | Fail | 3 / 9 | REQUIRES(media) | the media backend does not decode MP3: the `MediaElementAudioSourceNode` that the test uses to measure the pitch of `sine440.mp3` outputs silence (the audio of a resource played at another rate is also resampled, so its pitch is not preserved) |
 | [`embedded-content/media-elements/ready-states/autoplay-hidden.optional.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/ready-states/autoplay-hidden.optional.html) | Timeout | 0 / 1 | NOT IMPLEMENTED | the optional behavior of the `autoplay` attribute: a muted video that autoplays is not paused when it stops intersecting the viewport (`hidden`), and played again when it is visible |
 | [`embedded-content/media-elements/ready-states/autoplay-with-slow-text-tracks.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/ready-states/autoplay-with-slow-text-tracks.html) | Pass | 1 / 1 |  |  |
 | [`embedded-content/media-elements/ready-states/autoplay.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/ready-states/autoplay.html) | Pass | 10 / 10 |  |  |

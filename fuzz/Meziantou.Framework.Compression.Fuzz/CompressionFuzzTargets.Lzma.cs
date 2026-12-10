@@ -274,6 +274,10 @@ public static partial class CompressionFuzzTargets
         yield return new FuzzSeed("7z-bcj2", (byte[])[.. header, .. main, .. call, .. jump, .. rangeCoder]);
         yield return new FuzzSeed("no-call", (byte[])[3, 0, 0, 0, 3, 0, 0xE8, 1, 2, 0, 0, 0, 0, 0]);
 
+        // Instructions after a run of 40 bytes, a Jcc after two 0F, a jump, and a 0F on the last byte
+        byte[] jccMain = [.. Enumerable.Repeat((byte)0x90, 40), 0x0F, 0x0F, 0x85, 1, 2, 3, 4, 0x90, 0xE9, 5, 6, 7, 8, .. Enumerable.Repeat((byte)0x90, 20), 0x0F];
+        yield return new FuzzSeed("jcc", (byte[])[(byte)jccMain.Length, 0, 0, 8, 0xFF, 0xFF, .. jccMain, 0, 0, 0, 0x30, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0x40, 0x40]);
+
         static byte[] DecodeLzma(ReadOnlySpan<byte> data, byte[] properties, int length)
         {
             using var decoder = new LzmaDecoderStream(new MemoryStream(data.ToArray()), properties, length, leaveOpen: false);

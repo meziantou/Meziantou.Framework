@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -7,11 +10,19 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 internal static class CanonicalHuffmanBuilder
 {
+    // The alphabets whose working memory is on the stack (2.8 KB): larger ones rent it
+    private const int StackSymbols = 64;
+
+    // A sort key is the count of a leaf (at most 2^32) shifted above its index
+    private const int KeyIndexBits = 31;
+    private const ulong KeyIndexMask = (1UL << KeyIndexBits) - 1;
+
     /// <summary>Computes the code lengths of a histogram.</summary>
+    /// <param name="scope">The scope that charges the working memory of alphabets of more than 64 used symbols.</param>
     /// <param name="histogram">The count of each symbol.</param>
     /// <param name="maxLength">The maximum code length (15 for symbols, 7 for the code-length code, 16 for JPEG).</param>
     /// <param name="lengths">Receives the length of each symbol: 0 for unused symbols; a single used symbol gets length 1 (a zero-bit code for the decoder).</param>
-    public static void BuildLengths(ReadOnlySpan<uint> histogram, int maxLength, Span<byte> lengths)
+    public static void BuildLengths(AllocationScope scope, ReadOnlySpan<uint> histogram, int maxLength, Span<byte> lengths)
     {
         lengths.Clear();
         var used = 0;
@@ -34,8 +45,18 @@ internal static class CanonicalHuffmanBuilder
             return;
         }
 
-        var symbols = new int[used];
-        var counts = new long[used];
+        // The working memory: the sort keys then the weight of each node (3 words per symbol), and the used symbols, then the
+        // parent and depth of each node (5 ints per symbol); on the stack for small alphabets, else in a buffer of the scope
+        var wordBytes = used * 3 * sizeof(ulong);
+        using var workspace = used <= StackSymbols ? null : scope.Rent(wordBytes + (used * 5 * sizeof(int)), AllocationKind.Temporary, clear: false);
+        Span<ulong> words = workspace is null ? stackalloc ulong[StackSymbols * 3] : unsafe(MemoryMarshal.Cast<byte, ulong>(workspace.RawBuffer.AsSpan(0, wordBytes)));
+        Span<int> ints = workspace is null ? stackalloc int[StackSymbols * 5] : unsafe(MemoryMarshal.Cast<byte, int>(workspace.RawBuffer.AsSpan(wordBytes, used * 5 * sizeof(int))));
+        var nodeCount = (2 * used) - 1;
+        var symbols = ints[..used];
+        var parents = ints.Slice(used, nodeCount);
+        var depths = ints.Slice(used + nodeCount, nodeCount);
+        var keys = words[..used];
+        var weights = words.Slice(used, nodeCount);
         var index = 0;
         for (var i = 0; i < histogram.Length; i++)
         {
@@ -48,12 +69,16 @@ internal static class CanonicalHuffmanBuilder
         // Raise the smallest counts until the tree depth fits (the counts keep their relative order)
         for (long minimum = 1; ; minimum *= 2)
         {
+            // The sort key of a leaf: its count, then its index (the order of the symbols). The count is at most 2^32 (a
+            // larger minimum gives every leaf the same count, the shallowest tree), the index is below 2^31
             for (var i = 0; i < used; i++)
             {
-                counts[i] = Math.Max(histogram[symbols[i]], minimum);
+                var count = (ulong)Math.Max(histogram[symbols[i]], minimum);
+                Debug.Assert(count <= 1UL << 32);
+                keys[i] = (count << KeyIndexBits) | (uint)i;
             }
 
-            if (TryBuild(symbols, counts, maxLength, lengths))
+            if (TryBuild(symbols, keys, maxLength, lengths, weights, parents, depths))
                 return;
         }
     }
@@ -84,29 +109,17 @@ internal static class CanonicalHuffmanBuilder
         }
     }
 
-    private static bool TryBuild(int[] symbols, long[] counts, int maxLength, Span<byte> lengths)
+    private static bool TryBuild(ReadOnlySpan<int> symbols, Span<ulong> keys, int maxLength, Span<byte> lengths, Span<ulong> weights, Span<int> parents, Span<int> depths)
     {
         var leafCount = symbols.Length;
 
-        // Leaves sorted by count, then symbol; internal nodes are created in nondecreasing weight order
-        var order = new int[leafCount];
-        for (var i = 0; i < leafCount; i++)
-        {
-            order[i] = i;
-        }
-
-        Array.Sort(order, (a, b) =>
-        {
-            var compare = counts[a].CompareTo(counts[b]);
-            return compare != 0 ? compare : symbols[a].CompareTo(symbols[b]);
-        });
-
+        // Leaves sorted by count, then symbol (the keys are distinct: any sort gives this order); internal nodes are created
+        // in nondecreasing weight order
+        keys.Sort();
         var nodeCount = (2 * leafCount) - 1;
-        var weights = new long[nodeCount];
-        var parents = new int[nodeCount];
         for (var i = 0; i < leafCount; i++)
         {
-            weights[i] = counts[order[i]];
+            weights[i] = keys[i] >> KeyIndexBits;
         }
 
         var leafIndex = 0;
@@ -123,7 +136,7 @@ internal static class CanonicalHuffmanBuilder
         }
 
         // Depth of each leaf: walk to the root (the last node)
-        var depths = new int[nodeCount];
+        depths[nodeCount - 1] = 0;
         for (var node = nodeCount - 2; node >= 0; node--)
         {
             depths[node] = depths[parents[node]] + 1;
@@ -137,13 +150,13 @@ internal static class CanonicalHuffmanBuilder
 
         for (var i = 0; i < leafCount; i++)
         {
-            lengths[symbols[order[i]]] = (byte)depths[i];
+            lengths[symbols[(int)(keys[i] & KeyIndexMask)]] = (byte)depths[i];
         }
 
         return true;
     }
 
-    private static int Take(ref int leafIndex, ref int internalIndex, int next, int leafCount, long[] weights)
+    private static int Take(ref int leafIndex, ref int internalIndex, int next, int leafCount, ReadOnlySpan<ulong> weights)
     {
         // Prefer a leaf on ties (shallower trees)
         if (leafIndex < leafCount && (internalIndex >= next || weights[leafIndex] <= weights[internalIndex]))

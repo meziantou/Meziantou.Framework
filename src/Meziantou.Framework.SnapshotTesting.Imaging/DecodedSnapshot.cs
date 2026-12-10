@@ -15,9 +15,18 @@ internal sealed class DecodedSnapshot : IDisposable
 
     private readonly List<Image> _images;
 
+    // The images disposed with this instance: all of them, except the ones a conversion shares with its source
+    private readonly List<Image> _ownedImages;
+
     private DecodedSnapshot(List<Image> images)
+        : this(images, images)
+    {
+    }
+
+    private DecodedSnapshot(List<Image> images, List<Image> ownedImages)
     {
         _images = images;
+        _ownedImages = ownedImages;
         var frames = new List<ImageFrame>();
         foreach (var image in images)
         {
@@ -70,28 +79,43 @@ internal sealed class DecodedSnapshot : IDisposable
         }
     }
 
-    /// <summary>Copies every frame to <typeparamref name="TPixel"/> pixels; the frames of the copy are <see cref="ImageFrame{TPixel}"/>.</summary>
+    /// <summary>
+    /// Gets every frame as <typeparamref name="TPixel"/> pixels; the frames of the result are <see cref="ImageFrame{TPixel}"/>.
+    /// An image that already has <typeparamref name="TPixel"/> pixels is shared with this instance, not copied: the result
+    /// must not outlive this instance, and its pixels must not be modified.
+    /// </summary>
     public DecodedSnapshot ConvertTo<TPixel>()
         where TPixel : unmanaged
     {
         var images = new List<Image>(_images.Count);
+        var ownedImages = new List<Image>(_images.Count);
         try
         {
             foreach (var image in _images)
             {
-                images.Add(image.CloneAs<TPixel>(ConversionOptions));
+                // A conversion to the same pixel format copies the pixels unchanged
+                if (image is Image<TPixel>)
+                {
+                    images.Add(image);
+                }
+                else
+                {
+                    var converted = image.CloneAs<TPixel>(ConversionOptions);
+                    ownedImages.Add(converted);
+                    images.Add(converted);
+                }
             }
 
-            return new DecodedSnapshot(images);
+            return new DecodedSnapshot(images, ownedImages);
         }
         catch
         {
-            DisposeAll(images);
+            DisposeAll(ownedImages);
             throw;
         }
     }
 
-    public void Dispose() => DisposeAll(_images);
+    public void Dispose() => DisposeAll(_ownedImages);
 
     private static void DisposeAll(List<Image> images)
     {

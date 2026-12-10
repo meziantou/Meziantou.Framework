@@ -205,6 +205,37 @@ internal static class Workloads
             function sum(...items) { let s = 0; for (const v of items) s += v; return s; }
             function run() { let s = 0; for (let i = 0; i < 2000; i++) { s += Math.max(...values) + sum(...values, i); } return s; }
             """,
+        ["ObjectAssign"] = """
+            const defaults = { host: 'localhost', port: 80, secure: false, timeout: 1000, retries: 3, verbose: false, [Symbol.for('id')]: 1 };
+            function run() {
+              let s = 0;
+              for (let i = 0; i < 5000; i++) {
+                const options = Object.assign({}, defaults, { port: i, timeout: i * 2 });
+                s += options.port + options.retries + options.timeout;
+              }
+              return s;
+            }
+            """,
+        ["ObjectSpread"] = """
+            function reducer(state, action) {
+              switch (action.type) {
+                case 'increment': return { ...state, count: state.count + action.by };
+                case 'rename': return { ...state, name: action.name };
+                default: return state;
+              }
+            }
+            const actions = [{ type: 'increment', by: 2 }, { type: 'rename', name: 'n' }, { type: 'noop' }];
+            function run() {
+              let state = { count: 0, name: '', items: null, enabled: true, mode: 'a', version: 1 };
+              let s = 0;
+              for (let i = 0; i < 5000; i++) {
+                state = reducer(state, actions[i % 3]);
+                const { count, ...rest } = state;
+                s += count + rest.version;
+              }
+              return s;
+            }
+            """,
         ["ArgumentsApply"] = """
             function total() { let s = 0; for (let i = 0; i < arguments.length; i++) s += arguments[i]; return s; }
             function forward() { return total.apply(null, arguments); }
@@ -231,6 +262,26 @@ internal static class Workloads
               let match;
               while ((match = re.exec(text)) !== null) { s += match[1].length; }
               return s + text.search(/id=6199\b/) + text.replace(/ok/g, 'OK').length;
+            }
+            """,
+        ["RegExpExecResult"] = """
+            const source = 'let total = (price * 1.2) + tax; if (total > 100) { total = total - 10; }\n'.repeat(200);
+            function run() {
+              const re = /\s+|([A-Za-z_]\w*)|(\d+(?:\.\d+)?)|([{}()=;*+<>-])/y;
+              let n = 0;
+              let match;
+              re.lastIndex = 0;
+              while (re.lastIndex < source.length && (match = re.exec(source)) !== null) { if (match[1] !== undefined) n += match.index; }
+              return n;
+            }
+            """,
+        ["RegExpNamedGroups"] = """
+            const dates = Array.from({ length: 2000 }, (_, i) => `${2000 + (i % 30)}-${1 + (i % 12)}-${1 + (i % 28)}`);
+            function run() {
+              const re = /(?<year>\d+)-(?<month>\d+)-(?<day>\d+)/;
+              let n = 0;
+              for (const date of dates) { const { year, month, day } = re.exec(date).groups; n += year.length + month.length + day.length; }
+              return n;
             }
             """,
         ["LegacyDecoder"] = """

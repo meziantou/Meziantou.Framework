@@ -189,4 +189,49 @@ public sealed class RangeConditionRuleTests : AssertionsAnalyzerTestBase
 
         await CreateAnalyzerTest<RangeConditionAnalyzerType>(source).RunAsync(XunitCancellationToken);
     }
+
+    [Theory]
+    [InlineData("uint", "uint", "Assert.True({|MFAS0039:value >= 1 && value <= 10|});", "Assert.InRange(value, (uint)1, (uint)10);")]
+    [InlineData("uint", "uint", "Assert.False({|MFAS0040:value >= 1 && value <= 10|});", "Assert.NotInRange(value, (uint)1, (uint)10);")]
+    [InlineData("uint", "uint", "Assert.True({|MFAS0039:value >= low && value <= 10|});", "Assert.InRange(value, low, (uint)10);")]
+    [InlineData("ulong", "ulong", "Assert.True({|MFAS0039:1 <= value && value <= 10|});", "Assert.InRange(value, (ulong)1, (ulong)10);")]
+    [InlineData("byte", "byte", "Assert.True({|MFAS0039:value >= 1 && value <= 10|});", "Assert.InRange(value, 1, 10);")]
+    [InlineData("short", "short", "Assert.True({|MFAS0039:value >= 1 && value <= 10|});", "Assert.InRange(value, 1, 10);")]
+    [InlineData("short", "short", "Assert.True({|MFAS0039:value >= low && value <= 10|});", "Assert.InRange(value, low, 10);")]
+    [InlineData("long", "long", "Assert.True({|MFAS0039:value >= 1 && value <= 10|});", "Assert.InRange(value, 1, 10);")]
+    [InlineData("int", "long", "Assert.True({|MFAS0039:value >= low && value <= 10|});", "Assert.InRange(value, low, 10);")]
+    [InlineData("uint", "int", "Assert.True({|MFAS0039:value >= low && value <= 10|});", "Assert.InRange(value, (long)low, 10);")]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_KeepsTheConversionOfTheBounds(string valueType, string lowType, string assertion, string fixedAssertion)
+    {
+        var source = $$"""
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M({{valueType}} value, {{lowType}} low)
+                {
+                    {{assertion}}
+                }
+            }
+            """;
+
+        var fixedSource = $$"""
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M({{valueType}} value, {{lowType}} low)
+                {
+                    {{fixedAssertion}}
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<RangeConditionAnalyzerType, RangeConditionCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+        await AssertCodeFixKeepsTheResultsAsync(source, fixedSource, GetCallsWithNumbers(valueType, lowType));
+    }
 }

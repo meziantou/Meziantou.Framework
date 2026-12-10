@@ -35,6 +35,8 @@ public class JpegXlBenchmarks : IDisposable
     private byte[] _progressiveLossless = null!;
     private byte[] _lossyTransparent = null!;
     private byte[] _recompressed = null!;
+    private byte[] _losslessCopies = null!;
+    private byte[] _iccProfile = null!;
 
     // The rendering stages that the encoder of the library never asks for (upsampling, noise), on seeded samples
     private readonly AllocationScope _stageScope = new(new ImageResourceLimits());
@@ -73,6 +75,12 @@ public class JpegXlBenchmarks : IDisposable
         _progressiveLossy = Encode(_photo, ProgressiveLossy);
         _progressiveLossless = Encode(_photo, new JpegXlEncoder { Progressive = true });
         _lossyTransparent = Encode(_transparent, Lossy);
+        using (var repeated = CreateRepeatedImage())
+        {
+            _losslessCopies = Encode(repeated, new JpegXlEncoder());
+        }
+
+        _iccProfile = LoadResource("jxl/icc-rgb.jxl");
         ImageWorkloads.Recompress(BenchmarkInputs.ServiceJpeg, _output);
         _recompressed = _output.ToArray();
         SetupStages();
@@ -104,6 +112,22 @@ public class JpegXlBenchmarks : IDisposable
     public int DecodeLossless()
     {
         using var image = Image.Load<Rgb24>(_lossless);
+        return image.Width;
+    }
+
+    [Benchmark]
+    [Workload("1024x768 lossless JPEG XL coded with LZ77 copies (a 64-pixel pattern repeated along each row) -> Rgb24")]
+    public int DecodeLosslessCopies()
+    {
+        using var image = Image.Load<Rgb24>(_losslessCopies);
+        return image.Width;
+    }
+
+    [Benchmark]
+    [Workload("12x9 lossless JPEG XL with an ICC profile coded with LZ77 copies -> Rgb24")]
+    public int DecodeIccProfile()
+    {
+        using var image = Image.Load<Rgb24>(_iccProfile);
         return image.Width;
     }
 
@@ -228,6 +252,31 @@ public class JpegXlBenchmarks : IDisposable
                 }
             }
         }
+    }
+
+    private static Image<Rgb24> CreateRepeatedImage()
+    {
+        const int PatternWidth = 64;
+        var pattern = BenchmarkPixels.Rgb24(PatternWidth, Height, seed: 7);
+        var pixels = new byte[Width * Height * 3];
+        for (var y = 0; y < Height; y++)
+        {
+            var row = pattern.AsSpan(y * PatternWidth * 3, PatternWidth * 3);
+            for (var x = 0; x < Width; x += PatternWidth)
+            {
+                row.CopyTo(pixels.AsSpan(((y * Width) + x) * 3));
+            }
+        }
+
+        return Image.ImportPixelData<Rgb24>(unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Rgb24>(pixels)).ToArray(), Width, Height);
+    }
+
+    private static byte[] LoadResource(string name)
+    {
+        using var resource = typeof(JpegXlBenchmarks).Assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException($"The resource '{name}' is missing.");
+        using var copy = new MemoryStream();
+        resource.CopyTo(copy);
+        return copy.ToArray();
     }
 
     private byte[] Encode(Image image, ImageEncoder encoder)

@@ -91,6 +91,7 @@ internal static class CountAssertionAnalyzerCommon
     {
         IArgumentOperation? expectedArgument = null;
         IArgumentOperation? actualArgument = null;
+        IArgumentOperation? messageArgument = null;
         foreach (var argument in invocationOperation.Arguments)
         {
             switch (argument.Parameter?.Name)
@@ -101,6 +102,15 @@ internal static class CountAssertionAnalyzerCommon
                 case "actual":
                     actualArgument = argument;
                     break;
+                case "message" when argument.ArgumentKind is ArgumentKind.Explicit:
+                    messageArgument = argument;
+                    break;
+                case "message" or "actualExpression" or "expectedExpression":
+                    break;
+                default:
+                    // A tolerance, a precision or a comparer changes the comparison, which the count assertions cannot keep
+                    match = default;
+                    return false;
             }
         }
 
@@ -122,7 +132,7 @@ internal static class CountAssertionAnalyzerCommon
             return false;
         }
 
-        match = new AssertionMatch(expectedOperation, collectionOperation, countOperation, assertionMethodName);
+        match = new AssertionMatch(expectedOperation, collectionOperation, countOperation, assertionMethodName, messageArgument);
         return true;
     }
 
@@ -147,7 +157,8 @@ internal static class CountAssertionAnalyzerCommon
             return false;
         }
 
-        match = new AssertionMatch(unwrappedExpectedOperation, collectionOperation, countOperation, assertionMethodName);
+        var messageArgument = invocationOperation.Arguments.FirstOrDefault(argument => argument is { Parameter.Name: "message", ArgumentKind: ArgumentKind.Explicit });
+        match = new AssertionMatch(unwrappedExpectedOperation, collectionOperation, countOperation, assertionMethodName, messageArgument);
         return true;
     }
 
@@ -406,7 +417,8 @@ internal static class CountAssertionAnalyzerCommon
         IOperation ExpectedOperation,
         IOperation CollectionOperation,
         IOperation CountOperation,
-        string AssertionMethodName)
+        string AssertionMethodName,
+        IArgumentOperation? MessageArgument)
     {
         /// <summary>
         /// <c>Assert.Empty</c> and <c>Assert.NotEmpty</c> take only the collection, so the expected count is dropped.

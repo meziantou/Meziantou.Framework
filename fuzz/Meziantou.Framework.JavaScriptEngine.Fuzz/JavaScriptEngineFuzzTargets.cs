@@ -307,7 +307,7 @@ public static partial class JavaScriptEngineFuzzTargets
             // An invalid pattern must be a SyntaxError. Any other error, thrown by the match or by a failed check, is a bug
             realm.Execute(
                 """
-                const check = (condition, message) => { if (!condition) throw new Error("Invariant: " + message); };
+                const check = (condition, message) => { if (!condition) throw new Error("Inconsistent match result: " + message); };
                 const sameMatch = (a, b) => a.index === b.index && a.length === b.length && Array.prototype.every.call(a, (value, i) => value === b[i]);
                 let re;
                 try { re = new RegExp(pattern, flags); }
@@ -362,6 +362,31 @@ public static partial class JavaScriptEngineFuzzTargets
                     check(previous !== null || match === null, "matchAll does not find the match of exec");
                     check(subject.replace(global, "$&") === subject, "replace with $& changes the subject");
                     check(subject.replaceAll(global, (m) => m) === subject, "replaceAll with the match changes the subject");
+
+                    // The match result has the properties of RegExpBuiltinExec, and its groups object agrees with the one of
+                    // the indices and with the one the replacer function gets
+                    const fail = (message) => { throw new Error("Inconsistent match result: " + message); };
+                    const m = new RegExp(pattern, flags.includes("d") ? flags : flags + "d").exec(subject);
+                    if (m !== null) {
+                        const keys = Reflect.ownKeys(m).filter(k => !/^\d+$/.test(k)).join();
+                        if (keys !== "length,index,input,groups,indices") fail("keys " + keys);
+                        if (m.input !== subject || Object.getPrototypeOf(m) !== Array.prototype || m.length !== m.indices.length) fail("input, prototype or length");
+                        if (m.index !== m.indices[0][0] || m[0] !== subject.slice(m.indices[0][0], m.indices[0][1])) fail("index");
+                        if ((m.groups === undefined) !== (m.indices.groups === undefined)) fail("groups and indices.groups");
+                        if (m.groups !== undefined) {
+                            if (Object.getPrototypeOf(m.groups) !== null) fail("prototype of groups");
+                            const names = Reflect.ownKeys(m.groups);
+                            if (names.join() !== Reflect.ownKeys(m.indices.groups).join()) fail("names of groups and indices.groups");
+                            for (const name of names) {
+                                const pair = m.indices.groups[name];
+                                if (pair === undefined ? m.groups[name] !== undefined : m.groups[name] !== subject.slice(pair[0], pair[1])) fail("group " + name);
+                            }
+
+                            let replacerGroups;
+                            subject.replace(new RegExp(pattern, flags.replace("g", "")), (...args) => { replacerGroups ??= args.at(-1); return ""; });
+                            if (replacerGroups !== undefined && Reflect.ownKeys(replacerGroups).join() !== names.join()) fail("names of the groups of the replacer function");
+                        }
+                    }
                 }
                 """,
                 "regexp.js");
@@ -370,6 +395,10 @@ public static partial class JavaScriptEngineFuzzTargets
         {
             // A match that exceeds a limit (catastrophic backtracking) stops the script
             return;
+        }
+        catch (JsException exception) when (exception.Message.Contains("Inconsistent match result", StringComparison.Ordinal))
+        {
+            FuzzAssert.Fail(exception.Message);
         }
         catch (JsException exception)
         {

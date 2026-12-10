@@ -196,6 +196,27 @@ public sealed class PerformanceTimelineScriptTests : IDisposable
         Assert.Empty(_errors);
     }
 
+    // The container of the culprit is an element of a cross-origin document: the observer sees the first container on the path
+    [Fact]
+    public void LongTask_InAnIframeNestedInACrossOriginIframe_IsAttributedToTheContainerOfTheObserverDocument()
+    {
+        _loader.Resources["https://other.example/b"] = new DocumentResource("""<iframe id="inner" name="inner-name" src="https://other.example/c"></iframe>""") { Headers = [new("Content-Type", "text/html; charset=utf-8")] };
+        _loader.Resources["https://other.example/c"] = new DocumentResource($"<script>{LongTaskScript}</script>") { Headers = [new("Content-Type", "text/html; charset=utf-8")] };
+        var document = Load("""
+            <script>
+              new PerformanceObserver(list => {
+                const entry = list.getEntries()[0];
+                const attribution = entry.attribution[0];
+                document.title = [entry.name, attribution.containerType, attribution.containerId, attribution.containerName, attribution.containerSrc].join();
+              }).observe({ type: 'longtask' });
+            </script>
+            <iframe id="outer" name="outer-name" src="https://other.example/b"></iframe>
+            """);
+
+        Assert.Equal("cross-origin-descendant,iframe,outer,outer-name,https://other.example/b", document.Title);
+        Assert.Empty(_errors);
+    }
+
     [Theory]
     [InlineData(204)]
     [InlineData(205)]

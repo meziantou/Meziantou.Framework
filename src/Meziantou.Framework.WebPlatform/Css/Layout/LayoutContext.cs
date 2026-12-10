@@ -19,6 +19,7 @@ internal sealed class LayoutContext
         Document = document;
         Environment = environment;
         Pass = engine.LayoutCount + 1;
+        BoxTreeContentsVersion = engine.BoxTree?.ContentsVersion ?? 0;
 
         // https://drafts.csswg.org/css-display/#initial-containing-block: the size of the viewport (the iframe for a nested
         // browsing context, see StyleEngine.CreateEnvironment)
@@ -131,6 +132,12 @@ internal sealed class LayoutContext
     /// </summary>
     public int Pass { get; }
 
+    /// <summary>
+    /// The version of the contents of the box tree when the pass started (see <see cref="BoxTree.ContentsVersion"/>): the layout
+    /// result cache returns again in the pass only the fragments of a pass that did not build boxes again (see <see cref="LayoutResultCache"/>).
+    /// </summary>
+    internal int BoxTreeContentsVersion { get; }
+
     public Document Document { get; }
 
     /// <summary>The environment the styles were computed with (the viewport size, the device pixel ratio...).</summary>
@@ -198,6 +205,93 @@ internal sealed class LayoutContext
     internal int LayoutCacheHitCount { get; set; }
 
     /// <summary>
+    /// The layouts whose fragments may be discarded by the formatting contexts that requested them (see <see cref="BeginLayoutUse"/>):
+    /// the parent of each one (the use that was current when it began, 0 for none) and whether its fragment was discarded.
+    /// </summary>
+    private List<(int Parent, bool Discarded)>? _layoutUses;
+
+    /// <summary>
+    /// The innermost layout whose fragment may be discarded by its caller (see <see cref="BeginLayoutUse"/>), or 0: the fragments
+    /// returned by <see cref="LayoutBox"/> are tagged with it (<see cref="BoxFragment.LayoutUse"/>).
+    /// </summary>
+    internal int CurrentLayoutUse { get; private set; }
+
+    /// <summary>
+    /// Starts a layout whose fragment the caller may discard (e.g. a grid item laid out to measure its contribution to the rows,
+    /// laid out again in its grid area): the fragments returned by <see cref="LayoutBox"/> until <see cref="EndLayoutUse"/> are
+    /// tagged with the returned identifier, and the caller calls <see cref="DiscardLayoutUse"/> once it does not use the fragment
+    /// anymore. The layout result cache returns again in the same pass only the fragments of discarded layouts (see <see cref="LayoutResultCache"/>).
+    /// </summary>
+    /// <param name="previous">The use to restore with <see cref="EndLayoutUse"/>.</param>
+    /// <returns>The identifier of the layout, or 0 when the pass does not use the layout result cache.</returns>
+    internal int BeginLayoutUse(out int previous)
+    {
+        previous = CurrentLayoutUse;
+        if (!UsesLayoutCache)
+            return 0;
+
+        var uses = _layoutUses ??= [];
+        uses.Add((previous, false));
+        CurrentLayoutUse = uses.Count;
+        return CurrentLayoutUse;
+    }
+
+    /// <summary>Ends a layout started by <see cref="BeginLayoutUse"/>.</summary>
+    internal void EndLayoutUse(int previous) => CurrentLayoutUse = previous;
+
+    /// <summary>
+    /// Records that the fragment of a layout started by <see cref="BeginLayoutUse"/> was discarded: its caller does not read it
+    /// anymore, nor places it, and it is not in the fragment tree of the pass.
+    /// </summary>
+    internal void DiscardLayoutUse(int use)
+    {
+        if (use > 0)
+        {
+            _layoutUses![use - 1] = (_layoutUses[use - 1].Parent, true);
+        }
+    }
+
+    /// <summary>
+    /// Returns whether a fragment returned by <see cref="LayoutBox"/> in this pass is only used by discarded layouts (see
+    /// <see cref="DiscardLayoutUse"/>): the last layout that returned it, and the layouts that returned its ancestors in this pass
+    /// since then (e.g. an ancestor returned again by the layout result cache, which makes it the parent of its children again).
+    /// </summary>
+    internal bool IsOnlyUsedByDiscardedLayouts(BoxFragment fragment)
+    {
+        // (the parent of a fragment is set when its parent is created, or used again by the layout result cache: the parents
+        // that are not returned by LayoutBox, e.g. the line boxes, are crossed; a fragment returned by a previous pass ends the
+        // chain: the ancestors of the layout that returned the fragment in this pass are not its parents)
+        for (Fragment? current = fragment; current is not null; current = current.Parent)
+        {
+            if (current is not BoxFragment { LayoutPass: not 0 and var pass } box)
+                continue;
+
+            if (pass != Pass)
+                break;
+
+            if (!IsLayoutUseDiscarded(box.LayoutUse))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Returns whether a layout started by <see cref="BeginLayoutUse"/>, or one of the layouts that contain it, was discarded.</summary>
+    private bool IsLayoutUseDiscarded(int use)
+    {
+        while (use > 0)
+        {
+            var (parent, discarded) = _layoutUses![use - 1];
+            if (discarded)
+                return true;
+
+            use = parent;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Prevents the layout result cache from keeping the results of the boxes being laid out (the box and its ancestors): the
     /// layout has effects outside of the fragments that the next passes need (e.g. the size of a size container is recorded for
     /// the container queries, the boxes of the cues of a video are built again).
@@ -237,6 +331,7 @@ internal sealed class LayoutContext
         {
             box.LastLayoutFragment = cached;
             cached.LayoutPass = Pass;
+            cached.LayoutUse = CurrentLayoutUse;
             return cached;
         }
 
@@ -269,6 +364,7 @@ internal sealed class LayoutContext
         // The anchor queries find the fragment of an anchor box from its box (the last layout of the box in the pass)
         box.LastLayoutFragment = fragment;
         fragment.LayoutPass = Pass;
+        fragment.LayoutUse = CurrentLayoutUse;
 
         // https://drafts.csswg.org/css-contain-2/#containment-layout: "For the purpose of the vertical-align property, or any other
         // property whose effects need to relate the position of the layout containment box's baseline to something other than
@@ -312,7 +408,7 @@ internal sealed class LayoutContext
             return cache.Size;
 
         var preventionCount = LayoutCachingPreventionCount;
-        var size = LayoutBox(box, space).IntrinsicBlockSize;
+        var size = LayoutBoxToMeasure(box, space).IntrinsicBlockSize;
         cache ??= box.IntrinsicBlockSizeCache = new IntrinsicBlockSizeCache();
         cache.Pass = Pass;
         cache.Space = space;
@@ -337,15 +433,28 @@ internal sealed class LayoutContext
             return (cache.Size, cache.IntrinsicBlockSize);
 
         var preventionCount = LayoutCachingPreventionCount;
-        var fragment = LayoutBox(box, space);
+        var (size, intrinsicBlockSize) = LayoutBoxToMeasure(box, space);
         cache ??= box.ContributionCache = new ContributionCache();
         cache.Pass = Pass;
         cache.Space = space;
-        cache.Size = fragment.Size;
-        cache.IntrinsicBlockSize = fragment.IntrinsicBlockSize;
+        cache.Size = size;
+        cache.IntrinsicBlockSize = intrinsicBlockSize;
         cache.Generation = GetCacheGeneration(preventionCount);
         cache.StripLayout = StripLayoutCount;
         cache.InitialContainingBlockSize = InitialContainingBlockSize;
+        return (size, intrinsicBlockSize);
+    }
+
+    /// <summary>
+    /// Lays out a box to measure it: the caller reads the size and the intrinsic block size of its fragment, and discards it (see
+    /// <see cref="BeginLayoutUse"/>: the fragments of the layout can be returned again by the layout result cache in the same pass).
+    /// </summary>
+    internal (PhysicalSize Size, double IntrinsicBlockSize) LayoutBoxToMeasure(ContainerBox box, in ConstraintSpace space)
+    {
+        var use = BeginLayoutUse(out var previous);
+        var fragment = LayoutBox(box, space);
+        EndLayoutUse(previous);
+        DiscardLayoutUse(use);
         return (fragment.Size, fragment.IntrinsicBlockSize);
     }
 

@@ -375,18 +375,25 @@ internal static class RegExpBuiltins
         if (thisValue.Cell is not JsRegExpObject { Matcher: not null } regexp)
             return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype.exec requires that 'this' be a RegExp object");
 
-        var input = JsOperations.ToString(arguments.Length > 0 ? arguments[0] : default);
-        return BuiltinExec(function.Realm, regexp, input);
+        var argument = arguments.Length > 0 ? arguments[0] : default;
+        var input = JsOperations.ToString(argument);
+
+        // A string argument is S: the input property of the result gets the same string value
+        return BuiltinExec(function.Realm, regexp, input, argument.IsString ? argument : default);
     }
 
     /// <summary>RegExpBuiltinExec(R, S)</summary>
-    private static JsValue BuiltinExec(JsRealm realm, JsRegExpObject regexp, string input)
+    /// <param name="realm">The realm of the exec function.</param>
+    /// <param name="regexp">R</param>
+    /// <param name="input">S</param>
+    /// <param name="inputValue">S as a string value, when the caller has one; undefined otherwise.</param>
+    private static JsValue BuiltinExec(JsRealm realm, JsRegExpObject regexp, string input, JsValue inputValue = default)
     {
         var captures = BuiltinExecCore(realm, regexp, input);
         if (captures is null)
             return JsValue.Null;
 
-        return CreateMatchResult(realm, regexp, input, captures);
+        return CreateMatchResult(realm, regexp, input, captures, inputValue);
     }
 
     /// <summary>RegExpBuiltinExec(R, S) without creating the result array: the capture slots, or null.</summary>
@@ -464,75 +471,123 @@ internal static class RegExpBuiltins
     }
 
     /// <summary>The Array RegExpBuiltinExec returns: the captures, index, input, groups and indices.</summary>
-    private static JsArray CreateMatchResult(JsRealm realm, JsRegExpObject regexp, string input, int[] captures)
+    /// <param name="realm">The realm of the exec function.</param>
+    /// <param name="regexp">R</param>
+    /// <param name="input">S</param>
+    /// <param name="captures">The capture slots of the match.</param>
+    /// <param name="inputValue">S as a string value, when the caller has one (the value of the input property); undefined otherwise.</param>
+    private static JsArray CreateMatchResult(JsRealm realm, JsRegExpObject regexp, string input, int[] captures, JsValue inputValue = default)
     {
         var program = regexp.Matcher!;
         var groupCount = captures.Length / 2;
         var array = new JsArray(realm.Intrinsics.ArrayPrototype);
+        var groupProperties = program.GroupProperties;
+        var groupValues = program.HasNamedGroups ? new JsValue[program.GroupPropertyKeys.Length] : null;
         for (var i = 0; i < groupCount; i++)
         {
-            array.Push(GetCapture(input, captures, i));
-        }
+            var value = GetCapture(input, captures, i);
+            array.Push(value);
 
-        array.CreateDataPropertyOrThrow(IndexKey, captures[0]);
-        array.CreateDataPropertyOrThrow(InputKey, input);
-
-        JsObject? groups = null;
-        if (program.HasNamedGroups)
-        {
-            groups = new JsObject(prototype: null);
-            var matchedNames = new HashSet<string>(StringComparer.Ordinal);
-            for (var i = 1; i < groupCount; i++)
+            // A name of several groups gets the value of the group that participates in the match, if any
+            if (groupValues is not null && groupProperties[i] is var property and >= 0 && !value.IsUndefined)
             {
-                var name = program.GroupNames[i];
-                if (name is null || matchedNames.Contains(name))
-                    continue;
-
-                var value = GetCapture(input, captures, i);
-                if (!value.IsUndefined)
-                {
-                    matchedNames.Add(name);
-                }
-
-                groups.CreateDataPropertyOrThrow(name, value);
+                groupValues[property] = value;
             }
         }
 
-        array.CreateDataPropertyOrThrow(GroupsKey, groups is null ? JsValue.Undefined : groups);
-
-        if ((regexp.RecordFlags & RegExpFlags.HasIndices) != 0)
+        // The properties of A in the order of RegExpBuiltinExec (index, input, groups, indices), all created by
+        // CreateDataProperty on a new array: the array gets the shape of these properties at once
+        var hasIndices = (regexp.RecordFlags & RegExpFlags.HasIndices) != 0;
+        var engine = realm.Engine;
+        var shape = hasIndices ? engine.RegExpMatchWithIndicesShape : engine.RegExpMatchShape;
+        var slots = new JsValue[shape.GetSlotsLength(0)];
+        slots[0] = captures[0];
+        slots[1] = inputValue.IsUndefined ? input : inputValue;
+        slots[2] = groupValues is null ? JsValue.Undefined : CreateGroupsObject(engine, regexp, program, groupValues);
+        if (hasIndices)
         {
-            array.CreateDataPropertyOrThrow(IndicesKey, MakeMatchIndicesIndexPairArray(realm, program, captures));
+            slots[3] = MakeMatchIndicesIndexPairArray(realm, regexp, program, captures);
         }
 
+        array.InitializeProperties(shape, slots);
         return array;
     }
 
+    /// <summary>Creates the shape of the arrays RegExpBuiltinExec returns (see <see cref="JsEngine.RegExpMatchShape"/>).</summary>
+    internal static Shape CreateMatchResultShape(ShapeRoots roots, bool hasIndices)
+    {
+        var shape = AddMatchResultProperty(roots.GetRoot(ShapeKind.Array), IndexKey);
+        shape = AddMatchResultProperty(shape, InputKey);
+        shape = AddMatchResultProperty(shape, GroupsKey);
+        return hasIndices ? AddMatchResultProperty(shape, IndicesKey) : shape;
+
+        static Shape AddMatchResultProperty(Shape shape, in PropertyKey key) => shape.AddProperty(key, PropertyFlags.Default) ?? throw new InvalidOperationException("The shape of a match result cannot be created");
+    }
+
+    /// <summary>
+    /// Creates the groups object of a match (OrdinaryObjectCreate(null), then CreateDataPropertyOrThrow for each named
+    /// group): <paramref name="values"/> has the value of each property of <see cref="RegExpProgram.GroupPropertyKeys"/>,
+    /// and becomes the slots of the object.
+    /// </summary>
+    private static JsObject CreateGroupsObject(JsEngine engine, JsRegExpObject regexp, RegExpProgram program, JsValue[] values)
+    {
+        var groups = new JsObject(prototype: null);
+        if (GetGroupsShape(engine, regexp, program) is { } shape)
+        {
+            groups.InitializeProperties(shape, values);
+        }
+        else
+        {
+            // Too many names for a shape: the object uses a property table
+            var keys = program.GroupPropertyKeys;
+            for (var i = 0; i < keys.Length; i++)
+            {
+                groups.SetOwnSlot(keys[i], values[i], PropertyFlags.Default);
+            }
+        }
+
+        return groups;
+    }
+
+    /// <summary>Gets the shape of the groups objects of a program (data properties in the order of <see cref="RegExpProgram.GroupPropertyKeys"/>), or null when the object must use a property table.</summary>
+    private static Shape? GetGroupsShape(JsEngine engine, JsRegExpObject regexp, RegExpProgram program)
+    {
+        if (ReferenceEquals(regexp.GroupsShapeProgram, program))
+            return regexp.GroupsShape;
+
+        Shape? shape = engine.ShapeRoots.GetRoot(ShapeKind.Ordinary);
+        foreach (var key in program.GroupPropertyKeys)
+        {
+            shape = shape.AddProperty(key, PropertyFlags.Default);
+            if (shape is null)
+                break;
+        }
+
+        regexp.GroupsShape = shape;
+        regexp.GroupsShapeProgram = program;
+        return shape;
+    }
+
     /// <summary>MakeMatchIndicesIndexPairArray</summary>
-    private static JsArray MakeMatchIndicesIndexPairArray(JsRealm realm, RegExpProgram program, int[] captures)
+    private static JsArray MakeMatchIndicesIndexPairArray(JsRealm realm, JsRegExpObject regexp, RegExpProgram program, int[] captures)
     {
         var groupCount = captures.Length / 2;
         var array = new JsArray(realm.Intrinsics.ArrayPrototype);
-        var groups = program.HasNamedGroups ? new JsObject(prototype: null) : null;
-        array.CreateDataPropertyOrThrow(GroupsKey, groups is null ? JsValue.Undefined : groups);
-        HashSet<string>? matchedNames = groups is null ? null : new(StringComparer.Ordinal);
+        var groupProperties = program.GroupProperties;
+        var groupValues = program.HasNamedGroups ? new JsValue[program.GroupPropertyKeys.Length] : null;
         for (var i = 0; i < groupCount; i++)
         {
             var start = captures[i * 2];
             var end = captures[(i * 2) + 1];
             JsValue pair = start < 0 || end < 0 ? JsValue.Undefined : JsArray.Create(realm, [start, end]);
             array.Push(pair);
-            if (i > 0 && groups is not null && program.GroupNames[i] is { } name && !matchedNames!.Contains(name))
+            if (groupValues is not null && groupProperties[i] is var property and >= 0 && !pair.IsUndefined)
             {
-                if (!pair.IsUndefined)
-                {
-                    matchedNames.Add(name);
-                }
-
-                groups.CreateDataPropertyOrThrow(name, pair);
+                groupValues[property] = pair;
             }
         }
 
+        array.CreateDataPropertyOrThrow(GroupsKey, groupValues is null ? JsValue.Undefined : CreateGroupsObject(realm.Engine, regexp, program, groupValues));
         return array;
     }
 
@@ -959,9 +1014,10 @@ internal static class RegExpBuiltins
                 }
 
                 // The groups object is only read by the replacer function and by "$<"
-                var program = ((JsRegExpObject)regexp).Matcher!;
+                var regexpObject = (JsRegExpObject)regexp;
+                var program = regexpObject.Matcher!;
                 namedCaptures = program.HasNamedGroups && (functionalReplace || replaceTemplate!.Contains("$<", StringComparison.Ordinal))
-                    ? CreateGroups(program, input, captures)
+                    ? CreateGroups(regexpObject, program, captureValues)
                     : JsValue.Undefined;
             }
             else
@@ -1100,26 +1156,21 @@ internal static class RegExpBuiltins
         }
     }
 
-    private static JsObject CreateGroups(RegExpProgram program, string input, int[] captures)
+    private static JsObject CreateGroups(JsRegExpObject regexp, RegExpProgram program, ReadOnlySpan<JsValue> captureValues)
     {
-        var groups = new JsObject(prototype: null);
-        var matchedNames = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 1; i < captures.Length / 2; i++)
+        // captureValues has the value of each group: the group i + 1 is at i
+        var groupProperties = program.GroupProperties;
+        var groupValues = new JsValue[program.GroupPropertyKeys.Length];
+        for (var i = 0; i < captureValues.Length; i++)
         {
-            var name = program.GroupNames[i];
-            if (name is null || matchedNames.Contains(name))
-                continue;
-
-            var value = GetCapture(input, captures, i);
-            if (!value.IsUndefined)
+            var value = captureValues[i];
+            if (groupProperties[i + 1] is var property and >= 0 && !value.IsUndefined)
             {
-                matchedNames.Add(name);
+                groupValues[property] = value;
             }
-
-            groups.CreateDataPropertyOrThrow(name, value);
         }
 
-        return groups;
+        return CreateGroupsObject(regexp.Realm.Engine, regexp, program, groupValues);
     }
 
     /// <summary>GetSubstitution(matched, str, position, captures, namedCaptures, replacementTemplate)</summary>

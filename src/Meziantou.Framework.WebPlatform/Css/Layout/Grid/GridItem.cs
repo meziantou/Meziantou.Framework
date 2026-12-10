@@ -158,6 +158,9 @@ internal sealed class GridItem(ContainerBox box, int index, int order)
 
     public ConstraintSpace Space { get; set; }
 
+    /// <summary>The layout of <see cref="Fragment"/> (see <see cref="LayoutContext.BeginLayoutUse"/>): it is discarded when the item is laid out again.</summary>
+    public int LayoutUse { get; set; }
+
     /// <summary>The position of the border box of the item in the content box of the grid container, in the logical coordinates of the grid.</summary>
     public LogicalOffset Offset { get; set; }
 

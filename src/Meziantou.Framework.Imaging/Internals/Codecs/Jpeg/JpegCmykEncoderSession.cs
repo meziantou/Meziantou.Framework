@@ -331,8 +331,8 @@ internal sealed class JpegCmykEncoderSession : ImageEncoderSession
             Span<uint> dc = stackalloc uint[256];
             Span<uint> ac = stackalloc uint[256];
             CountSymbols(coefficients, _blocksWide, _blocksHigh, model.RestartInterval, dc, ac);
-            var dcTable = JpegHuffmanCodeBuilder.Build(dc);
-            var acTable = JpegHuffmanCodeBuilder.Build(ac);
+            var dcTable = JpegHuffmanCodeBuilder.Build(Options.Scope, dc);
+            var acTable = JpegHuffmanCodeBuilder.Build(Options.Scope, ac);
             model.HuffmanTables.Add(new JpegBitstreamHuffmanTable(IsAc: false, Slot: 0, IsLast: false, dcTable.Bits.ToArray(), dcTable.Values.ToArray()));
             model.HuffmanTables.Add(new JpegBitstreamHuffmanTable(IsAc: true, Slot: 0, IsLast: true, acTable.Bits.ToArray(), acTable.Values.ToArray()));
         }

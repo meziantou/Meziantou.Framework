@@ -1759,22 +1759,13 @@
     "total": 5
   },
   "fetch/cross-origin-resource-policy/fetch.any.js": {
-    "total": 12,
-    "failures": {
-      "Cross-scheme (HTTP to HTTPS) no-cors fetch to a same-site URL with a 'Cross-Origin-Resource-Policy: same-site' response header.": "FAIL"
-    }
+    "total": 12
   },
   "fetch/cross-origin-resource-policy/fetch.any.js#dedicatedworker": {
-    "total": 12,
-    "failures": {
-      "Cross-scheme (HTTP to HTTPS) no-cors fetch to a same-site URL with a 'Cross-Origin-Resource-Policy: same-site' response header.": "FAIL"
-    }
+    "total": 12
   },
   "fetch/cross-origin-resource-policy/fetch.any.js#sharedworker": {
-    "total": 12,
-    "failures": {
-      "Cross-scheme (HTTP to HTTPS) no-cors fetch to a same-site URL with a 'Cross-Origin-Resource-Policy: same-site' response header.": "FAIL"
-    }
+    "total": 12
   },
   "fetch/cross-origin-resource-policy/fetch.https.any.js": {
     "total": 9
@@ -1792,16 +1783,10 @@
     "total": 6
   },
   "fetch/cross-origin-resource-policy/scheme-restriction.any.js": {
-    "total": 1,
-    "failures": {
-      "Cross-Origin-Resource-Policy: same-site blocks retrieving HTTPS from HTTP": "FAIL"
-    }
+    "total": 1
   },
   "fetch/cross-origin-resource-policy/scheme-restriction.any.js#dedicatedworker": {
-    "total": 1,
-    "failures": {
-      "Cross-Origin-Resource-Policy: same-site blocks retrieving HTTPS from HTTP": "FAIL"
-    }
+    "total": 1
   },
   "fetch/cross-origin-resource-policy/scheme-restriction.https.window.js": {
     "total": 1,

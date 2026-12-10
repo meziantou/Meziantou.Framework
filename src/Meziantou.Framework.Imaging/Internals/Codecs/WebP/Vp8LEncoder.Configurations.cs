@@ -40,7 +40,7 @@ internal sealed partial class Vp8LEncoder
     /// <returns>At least one configuration.</returns>
     public static Vp8LConfiguration[] RankConfigurations(AllocationScope scope, ReadOnlySpan<uint> argb, int width, int height, int effort, CancellationToken cancellationToken, bool alphaPlane = false)
     {
-        var candidates = GetCandidates(effort, CountColors(argb), IsFlat(argb, width), alphaPlane);
+        var candidates = GetCandidates(effort, CountColors(scope, argb), IsFlat(argb, width), alphaPlane);
         if (candidates.Length == 1)
             return candidates;
 
@@ -173,7 +173,11 @@ internal sealed partial class Vp8LEncoder
     }
 
     /// <summary>The number of distinct colors, up to 257 (257 means more than 256).</summary>
-    private static int CountColors(ReadOnlySpan<uint> argb) => TryBuildPalette(argb, out var palette) ? palette.Length : 257;
+    private static int CountColors(AllocationScope scope, ReadOnlySpan<uint> argb)
+    {
+        using var tableBuffer = ColorTable.Rent(scope);
+        return AddColors(new ColorTable(tableBuffer), argb);
+    }
 
     /// <summary>Whether at least half the pixels are equal to their left or top neighbor.</summary>
     private static bool IsFlat(ReadOnlySpan<uint> argb, int width)

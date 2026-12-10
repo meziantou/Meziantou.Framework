@@ -331,6 +331,15 @@ glyphs and positions in a `GlyphBuffer`; `LayoutApplier` (`OpenType/`) applies t
   through `SetGlyph`, which adds it to the digest: code that changes glyphs in between (a model of a script, a new
   kind of substitution) stops the tracking first or adds its glyphs. Nothing is passed over that could have thrown: a
   lookup that reads the mark glyph sets of the GDEF table to skip glyphs is still walked.
+- **A pass is linear in the glyphs.** A lookup whose subtables are all substitutions without context (GSUB types 1
+  to 4, `LookupDigests.IsSimpleSubstitution`) writes its pass to a second array (`GlyphBuffer.BeginOutput`), as the
+  output buffer of HarfBuzz does: a ligature or a sequence no longer moves every glyph after it, which made a long
+  paragraph quadratic. The glyphs before the cursor of such a pass are in the output, not in `Info`: what reads them
+  (merging clusters, deleting a glyph) goes through the `Output*` methods of the buffer. The contextual lookups, the
+  reverse chained lookup, the passes once the positions exist, and everything a shaping model does between the stages
+  change the glyphs in place. `DisablesOutput` makes every pass change them in place: the tests
+  (`APassThatWritesItsGlyphsToAnOutputGivesTheGlyphsOfAPassInPlace`) and the `fonts-shaping` fuzz target compare the
+  two ways, which must give every field of every glyph alike.
 - A feature value lives in bits of the mask of each glyph, so a feature can differ along a run without splitting it.
 - **Languages** (`OpenTypeLanguage`). `TextStyle.Language` is a BCP 47 language tag; the shaper takes the tags of the
   language systems it can use, by order of preference, and uses the first one the font has for the script. The table

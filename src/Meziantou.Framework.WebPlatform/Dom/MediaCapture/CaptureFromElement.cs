@@ -180,7 +180,7 @@ internal sealed class CanvasCaptureTrackSource : MediaStreamTrackSource
     protected override void OnStopped() => Canvas.RemoveCaptureSource(this);
 }
 
-/// <summary>The source of a track captured from a media element: its video frames (the audio of the media resources is not decoded).</summary>
+/// <summary>The source of a track captured from a media element: its video frames, or its audio (<see cref="HtmlMediaElement.GetAudioOutput"/>).</summary>
 internal sealed class MediaElementCaptureTrackSource : MediaStreamTrackSource
 {
     private readonly HtmlMediaElement _element;
@@ -213,18 +213,19 @@ internal sealed class MediaElementCaptureTrackSource : MediaStreamTrackSource
 
     public override MediaVideoFrame? GetVideoFrame() => _element.GetCurrentVideoFrame();
 
-    // The audio of a media stream played by the element is captured (the audio of the other resources is not decoded)
-    public override int AudioChannelCount => _element.GetStreamAudioTrack()?.AudioChannelCount ?? 1;
+    // The audio of the element while it plays, whatever its volume (https://w3c.github.io/mediacapture-fromelement/#dom-htmlmediaelement-capturestream):
+    // the decoded audio of the media resource, or the audio of the media stream it plays
+    public override int AudioChannelCount => _element.GetAudioOutput()?.AudioChannelCount ?? 1;
 
-    public override int AudioSampleRate => _element.GetStreamAudioTrack()?.Source.AudioSampleRate ?? 48000;
+    public override int AudioSampleRate => _element.GetAudioOutput()?.AudioSampleRate ?? 48000;
 
-    public override long AudioPosition => _element.GetStreamAudioTrack()?.Source.AudioPosition ?? 0;
+    public override long AudioPosition => _element.GetAudioOutput()?.AudioPosition ?? 0;
 
     public override void ReadAudio(long position, Span<float> destination)
     {
-        if (_element.GetStreamAudioTrack() is { } track)
+        if (_element.GetAudioOutput() is { } output)
         {
-            track.ReadAudio(position, destination);
+            output.ReadAudio(position, destination);
         }
         else
         {
@@ -319,12 +320,10 @@ public partial class HtmlMediaElement
         var global = GlobalScope.Current ?? RelevantGlobal ?? throw DomException.InvalidState("The element has no global object");
         var stream = new MediaStream(global, []);
         (_captureStreams ??= []).Add((stream, []));
+        _ = GetAudioOutput();
         ScheduleCaptureUpdate();
         return stream;
     }
-
-    /// <summary>The audio track of the media stream played by the element, or null.</summary>
-    internal MediaStreamTrack? GetStreamAudioTrack() => (_player as MediaStreamPlayer)?.GetAudioTrack();
 
     /// <summary>The current frame of the video of the element (for the capture tracks), or null.</summary>
     internal MediaVideoFrame? GetCurrentVideoFrame() => IsMediaDataCorsSameOrigin ? _player?.GetVideoFrame() : null;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 
 namespace Meziantou.Framework.DnsFilter;
@@ -78,11 +79,70 @@ public sealed class DnsFilterRule
     internal string? PatternSuffix { get; init; }
 
     /// <summary>
+    /// Gets the <see cref="BadFilterKey"/> of the rules whose key cannot be derived from their
+    /// other properties: rules with modifiers, and rules created by <see cref="CreateBlock"/> or
+    /// <see cref="CreateAllow"/>. <see langword="null"/> for every other rule, which is the
+    /// overwhelming majority of a list, so that loading it does not keep one more string per rule.
+    /// </summary>
+    internal string? ExplicitBadFilterKey { get; init; }
+
+    /// <summary>
     /// Gets the identity of this rule for <c>$badfilter</c> purposes: its pattern and its modifier
     /// set, normalized and order-independent. Two rules that differ only in casing, whitespace or
     /// modifier order share a key.
     /// </summary>
-    internal string? BadFilterKey { get; init; }
+    internal string BadFilterKey
+    {
+        get
+        {
+            if (ExplicitBadFilterKey is not null)
+                return ExplicitBadFilterKey;
+
+            var (prefix, body) = GetBadFilterKeyParts(Action, ExactDomain, DomainSuffix, Pattern);
+            return string.Concat(prefix, body);
+        }
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="keys"/> contains the <see cref="BadFilterKey"/> of this rule,
+    /// without allocating the key when it is derived.
+    /// </summary>
+    internal bool IsBadFilterKeyIn(HashSet<string>.AlternateLookup<ReadOnlySpan<char>> keys)
+    {
+        if (ExplicitBadFilterKey is not null)
+            return keys.Contains(ExplicitBadFilterKey);
+
+        var (prefix, body) = GetBadFilterKeyParts(Action, ExactDomain, DomainSuffix, Pattern);
+        var length = prefix.Length + body.Length;
+        var buffer = length <= 512 ? stackalloc char[length] : new char[length];
+        prefix.CopyTo(buffer);
+        body.CopyTo(buffer[prefix.Length..]);
+        return keys.Contains(buffer);
+    }
+
+    /// <summary>
+    /// Returns the <c>$badfilter</c> key of a parsed rule: <c>@@</c> for an exception, then
+    /// <c>e:</c> and the exact domain, <c>s:</c> and the domain suffix, or <c>r:</c> and the
+    /// regular expression, then the canonical form of its modifiers.
+    /// </summary>
+    internal static string CreateBadFilterKey(DnsFilterAction action, string? exactDomain, string? domainSuffix, Regex? pattern, string canonicalModifiers)
+    {
+        var (prefix, body) = GetBadFilterKeyParts(action, exactDomain, domainSuffix, pattern);
+        return string.Concat(prefix, body, canonicalModifiers);
+    }
+
+    private static (string Prefix, string Body) GetBadFilterKeyParts(DnsFilterAction action, string? exactDomain, string? domainSuffix, Regex? pattern)
+    {
+        var isAllow = action is DnsFilterAction.Allow;
+        if (exactDomain is not null)
+            return (isAllow ? "@@e:" : "e:", exactDomain);
+
+        if (domainSuffix is not null)
+            return (isAllow ? "@@s:" : "s:", domainSuffix);
+
+        Debug.Assert(pattern is not null, "A rule matches an exact domain, a domain suffix or a pattern");
+        return (isAllow ? "@@r:" : "r:", pattern.ToString());
+    }
 
     /// <summary>
     /// Gets the set of DNS query types this rule applies to (from <c>$dnstype</c> modifier).
@@ -149,7 +209,7 @@ public sealed class DnsFilterRule
             Action = action,
             ExactDomain = includeSubdomains ? null : normalized,
             DomainSuffix = includeSubdomains ? normalized : null,
-            BadFilterKey = text,
+            ExplicitBadFilterKey = text,
         };
     }
 }

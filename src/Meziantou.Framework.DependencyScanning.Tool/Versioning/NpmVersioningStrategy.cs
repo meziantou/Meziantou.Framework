@@ -4,7 +4,10 @@ namespace Meziantou.Framework.DependencyScanning.Tool;
 
 internal sealed class NpmVersioningStrategy : VersioningStrategy
 {
-    private static readonly string[] VersionPrefixes = ["~", "^", "<=", "<", ">=", ">", "="];
+    // The update keeps the prefix and replaces the version with the new one, so only the operators whose range still
+    // contains the new version are supported. '>' would exclude it (">1.0.0" would become ">3.1.0", which no published
+    // version satisfies), and '<' and '<=' set an upper bound on purpose, so these ranges are not updated.
+    private static readonly string[] VersionPrefixes = ["~", "^", ">=", "="];
 
     public static NpmVersioningStrategy Instance { get; } = new();
 

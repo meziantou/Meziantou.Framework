@@ -98,6 +98,8 @@ Assert.Equal("""
 - A code span uses more backticks than the longest run of backticks of its content. Its line breaks become spaces, as
   a code span renders them: a line break could end the paragraph, or start another block. In a table cell, its `|` are
   escaped.
+- Two code spans that touch, such as `<code>a</code><code>b</code>`, are separated by a space (`` `a` `b` ``): their
+  backticks would make a single run, which closes neither code span, and the code would be read as Markdown.
 - The line breaks of a `title` or of an `alt` text are written as `&#10;`. The characters that could start raw HTML or
   a code span are written as character references (`&lt;`, `&gt;` and `&#96;`), and a `|`, which could end a table
   cell, is escaped.
@@ -192,11 +194,14 @@ text of the HTML:
 var markdown = HtmlToMarkdown.Convert("""
     <p>1. Use *.txt files</p>
     <p># is not a heading, and [this] is not a link</p>
+    <p>Neither is https://example.com, nor www.example.com</p>
     """);
 Assert.Equal("""
     1\. Use \*.txt files
 
     \# is not a heading, and \[this\] is not a link
+
+    Neither is https\://example.com, nor www\.example.com
     """, markdown);
 ```
 <!-- endref -->
@@ -204,13 +209,23 @@ Assert.Equal("""
 `\`, `*`, `_`, `` ` ``, `[`, `]` and `|` are always escaped. `<` and `>` are always written `&lt;` and `&gt;`: a backslash
 escape has no effect in an HTML block, which an element written as raw HTML can start on the line of the text. `#`, `+`
 and `-` are escaped at the start of a text, `-` and `~` in runs of two, a number followed by `.` or `)` at the start of a line, and `&` when it could start
-an entity: it is written `&amp;`, so the text `&copy;` does not become `©`. The rules are conservative: the output can hold an escape that is
+an entity: it is written `&amp;`, so the text `&copy;` does not become `©`. A `!` before a link is escaped, so that the
+link does not become an image. The rules are conservative: the output can hold an escape that is
 not needed, such as `\+` after a link, which renders the same.
+
+The URLs of the text stay text: the colon of `http://`, `https://`, `ftp://` (whatever their case), `mailto:` and
+`tel:`, and the dot of `www.`, are escaped (`https\://example.com`, `www\.example.com`). GitHub Flavored Markdown and
+Markdig turn such a URL into a link that runs to the next whitespace or `<`, through the backtick that starts a code
+span after it: the code would be read as Markdown or raw HTML. The URL is escaped even when it is split over several
+elements, such as `ht<b></b>tps://`. The text of a link, its destination and its title are not escaped, since these
+URLs do not become links there. The text of an element written as raw HTML is escaped too, except when the element is
+alone in its paragraph: it can then be an HTML block, where a backslash is not an escape.
 
 ## Lists and task lists
 
 `ul` and `ol` become lists, and the lists nest. An ordered list keeps its `start` number. A checkbox (`input
-type="checkbox"`) becomes the `[ ]` or `[x]` of a task list:
+type="checkbox"`) that starts a list item, alone or in the paragraph, `label` or `span` that starts it, becomes the
+`[ ]` or `[x]` of a task list, followed by a space:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_Lists;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -235,6 +250,9 @@ Assert.Equal("""
     """, markdown);
 ```
 <!-- endref -->
+
+A checkbox elsewhere is written with escaped brackets, `\[ \]` or `\[x\]`, which render the same text: its brackets would
+make a link with the parentheses that follow them, or a link reference definition with a colon.
 
 A list is tight (no empty line between the items), unless one of its items holds a block other than a nested list,
 such as a `p`: the items are then separated by an empty line. A `start` that is not a valid Markdown list number (negative, or more than nine digits) is replaced by 1. The other
@@ -272,6 +290,9 @@ Assert.Equal("""
 - The content is the text of the block: the elements of a highlighted block (`<span class="keyword">`) are removed,
   their text is kept, and nothing is escaped.
 - The fence is longer than any run of fence characters in the code, so the code cannot close it.
+- With [CodeBlockStyle.Indented](cref:Meziantou.Framework.CodeBlockStyle.Indented), a code block after a list, or after
+  another indented code block, is fenced: its indented lines would continue the last item of the list, where the code
+  would be read as Markdown, or the other code block.
 - A language made of other characters than letters, digits, `-`, `+`, `_`, `.` and `#` is dropped, so that it cannot
   end the fence line.
 - A code block can only be written as a block where the Markdown of its parents is made of blocks: in the body, a

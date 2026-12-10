@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using System.Text.Json;
 using Meziantou.Framework.Markdown;
 
@@ -1371,5 +1373,124 @@ public sealed class AdfToMarkdownTests
         AssertMarkdown(Doc($$"""{"type":"{{type}}","content":[{{Paragraph(Text("content"))}}]}"""), "content");
         var inParagraph = $$"""{"type":"{{type}}","content":[{{Text("inline")}}]}""";
         AssertMarkdown(Doc(Paragraph(inParagraph)), "inline");
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void EscapeMatchesTheCharacterByCharacterEscaping()
+    {
+        // The characters that are escaped, those that decide whether they are, and others
+        const string Alphabet = "\\*`[]<>|&\r\n_~-#;aZ09 \t.+=()!é😀";
+        var random = new Random(42);
+        var chars = new char[32];
+        for (var i = 0; i < 100_000; i++)
+        {
+            var length = random.Next(chars.Length + 1);
+            for (var j = 0; j < length; j++)
+            {
+                chars[j] = Alphabet[random.Next(Alphabet.Length)];
+            }
+
+            var text = new string(chars, 0, length);
+            Assert.Equal(ReferenceEscape(text), MarkdownHelper.Escape(text));
+        }
+
+        // The escaping as it was written before it copied the characters that need no escaping at once
+        static string ReferenceEscape(string text)
+        {
+            var sb = new StringBuilder(text.Length);
+            for (var i = 0; i < text.Length; i++)
+            {
+                var c = text[i];
+                switch (c)
+                {
+                    case '\\' or '*' or '`' or '[' or ']' or '<' or '>' or '|':
+                        sb.Append('\\').Append(c);
+                        break;
+
+                    case '&':
+                        var length = i + 1 < text.Length && text[i + 1] is '#' ? 1 : 0;
+                        while (i + 1 + length < text.Length && char.IsAsciiLetterOrDigit(text[i + 1 + length]))
+                        {
+                            length++;
+                        }
+
+                        if (length > 0 && i + 1 + length < text.Length && text[i + 1 + length] is ';')
+                        {
+                            sb.Append('\\');
+                        }
+
+                        sb.Append(c);
+                        break;
+
+                    case '\r':
+                        if (i + 1 >= text.Length || text[i + 1] is not '\n')
+                        {
+                            sb.Append('\n');
+                        }
+
+                        break;
+
+                    case '_':
+                        if (i == 0 || !char.IsLetterOrDigit(text[i - 1]) || i + 1 >= text.Length || !char.IsLetterOrDigit(text[i + 1]))
+                        {
+                            sb.Append('\\');
+                        }
+
+                        sb.Append(c);
+                        break;
+
+                    case '~' or '-':
+                        if ((i + 1 < text.Length && text[i + 1] == c) || (i > 0 && text[i - 1] == c))
+                        {
+                            sb.Append('\\');
+                        }
+
+                        sb.Append(c);
+                        break;
+
+                    default:
+                        sb.Append(c);
+                        break;
+                }
+            }
+
+            return sb.ToString();
+        }
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("a", "a")]
+    [InlineData(" a ", "a")]
+    [InlineData("\u00A0a", "a")]
+    [InlineData("a\nb", "a<br>b")]
+    [InlineData("a\n\n \n b \n", "a<br>b")]
+    [InlineData("\n", "")]
+    public void FlattenJoinsTheTrimmedLines(string content, string expected)
+    {
+        Assert.Equal(expected, MarkdownHelper.Flatten(content));
+    }
+
+    [Theory]
+    [InlineData("", "1. ")]
+    [InlineData("a", "1. a")]
+    [InlineData("a\nb", "1. a\n   b")]
+    [InlineData("a\n\nb", "1. a\n>\n   b")]
+    [InlineData("a\n", "1. a\n>")]
+    [InlineData("\n\n", "1. \n>\n>")]
+    public void PrefixLinesPrefixesEveryLine(string content, string expected)
+    {
+        Assert.Equal(expected, MarkdownHelper.PrefixLines(content, "1. ", "   ", ">"));
+    }
+
+    [Fact]
+    public void TextNodesWithTheSameMarksAreWrittenAsOneRun()
+    {
+        var strong = """{"type":"strong"}""";
+        AssertMarkdown(Doc(Paragraph($"{Text("a", strong)},{Text("~", strong)},{Text("~ b  ", strong)}")), "**a\\~\\~ b**");
+        AssertMarkdown(Doc(Paragraph($"""{Text("a ")},{Text("b", strong)},{Text(" c", strong)},{Text(" d \\t ")}""")), "a **b c** d");
+        var emoji = $$"""{"type":"emoji","attrs":{"shortName":":x:","text":"x"},"marks":[{{strong}}]}""";
+        AssertMarkdown(Doc(Paragraph($"{Text("a", strong)},{emoji},{Text("b ", strong)}")), "**axb**");
     }
 }

@@ -1,3 +1,4 @@
+#pragma warning disable CA5394 // The random inputs of the tests are not security sensitive
 using System.IO.Compression;
 using Meziantou.Framework.MediaTags.Formats.Id3v2;
 
@@ -1224,5 +1225,297 @@ public sealed class Mp3Id3v2Tests
         Assert.Null(tags.ReplayGain);
         Assert.Equal("unknown", tags.CustomFields["REPLAYGAIN_TRACK_GAIN"]);
         Assert.Equal("unknown", ReadMp3(WriteMp3(file, tags)).CustomFields["REPLAYGAIN_TRACK_GAIN"]);
+    }
+
+    [Fact]
+    public void ReadTags_JunkBeforeTheFirstFrame_CountsTheFrames()
+    {
+        // Sync bytes that start no header, then other bytes
+        var junk = new byte[3000];
+        for (var i = 0; i < junk.Length; i += 3)
+            junk[i] = 0xFF;
+
+        byte[] file = [.. junk, .. CreateSyntheticMp3(10, includeId3v2Tag: false)];
+
+        Assert.Equal(10 * 1152 / 44100d, ReadMp3(file).Duration!.Value.TotalSeconds, 0.00001);
+        AssertFrameScan(file, 0, file.Length, junk.Length, expectedCount: 10);
+    }
+
+    [Theory]
+    [InlineData(Mp3TagReader.MaxResyncBytes - 1, true)]
+    [InlineData(Mp3TagReader.MaxResyncBytes, false)]
+    public void ReadTags_JunkBeforeTheFirstFrame_IsSkippedUpToTheResyncLimit(int junkLength, bool found)
+    {
+        byte[] file = [.. new byte[junkLength], .. CreateSyntheticMp3(10, includeId3v2Tag: false)];
+
+        if (found)
+        {
+            Assert.Equal(10 * 1152 / 44100d, ReadMp3(file).Duration!.Value.TotalSeconds, 0.00001);
+        }
+        else
+        {
+            Assert.Null(ReadMp3(file).Duration);
+        }
+
+        foreach (var windowSize in new[] { 4, 1000, 64 * 1024 })
+        {
+            using var stream = new MemoryStream(file);
+            Assert.Equal(found, Mp3TagReader.TryFindFirstFrame(stream, 0, file.Length, new byte[windowSize], out var frameOffset, out _));
+            if (found)
+            {
+                Assert.Equal(junkLength, frameOffset);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(Mp3TagReader.MaxResyncBytes - 1, true)]
+    [InlineData(Mp3TagReader.MaxResyncBytes, false)]
+    public void ReadTags_JunkBetweenFrames_IsSkippedUpToTheResyncLimit(int junkLength, bool counted)
+    {
+        byte[] file = [.. CreateSyntheticMp3(5, includeId3v2Tag: false), .. new byte[junkLength], .. CreateSyntheticMp3(5, includeId3v2Tag: false)];
+
+        if (counted)
+        {
+            Assert.Equal(10 * 1152 / 44100d, ReadMp3(file).Duration!.Value.TotalSeconds, 0.00001);
+        }
+        else
+        {
+            Assert.Null(ReadMp3(file).Duration);
+        }
+
+        foreach (var windowSize in new[] { 4, 1000, 64 * 1024 })
+        {
+            using var stream = new MemoryStream(file);
+            Assert.True(Mp3TagReader.TryFindFirstFrame(stream, 0, file.Length, new byte[windowSize], out var frameOffset, out var frame));
+            Assert.Equal(counted, Mp3TagReader.TryCountFrames(stream, frameOffset, file.Length, frame, new byte[windowSize], out var count));
+            if (counted)
+            {
+                Assert.Equal(10, count);
+            }
+        }
+    }
+
+    [Fact]
+    public void ReadTags_FrameHeaderAcrossTheEdgeOfTheWindow_IsRead()
+    {
+        // Frames of 417 bytes, after 3 bytes of junk: every window size from 4 bytes puts a header across the edge of the window
+        byte[] file = [0, 0xFF, 0, .. CreateSyntheticMp3(10, includeId3v2Tag: false)];
+        for (var windowSize = 4; windowSize <= 900; windowSize++)
+        {
+            AssertFrameScan(file, 0, file.Length, expectedFrameOffset: 3, expectedCount: 10, windowSize);
+        }
+    }
+
+    [Fact]
+    public void FrameScan_MatchesTheScanThatReadsEachPosition()
+    {
+        var random = new Random(1234);
+        var windowSizes = new[] { 4, 5, 13, 417, 4096, 64 * 1024 };
+        for (var fileIndex = 0; fileIndex < 3; fileIndex++)
+        {
+            var file = CreateMixedMp3(random, longJunk: fileIndex == 2);
+            for (var i = 0; i < 150; i++)
+            {
+                var start = random.Next(file.Length);
+                var audioEnd = random.Next(start, file.Length + 1);
+                var window = new byte[windowSizes[random.Next(windowSizes.Length)]];
+                var maxBytesPerRead = random.Next(1, 8);
+                var context = $"file {fileIndex}, start {start}, audio end {audioEnd}, window {window.Length}";
+
+                using var expectedStream = new MemoryStream(file);
+                var expectedFound = ReferenceTryFindFirstFrame(expectedStream, start, audioEnd, out var expectedOffset, out var expectedFrame);
+
+                // A first frame of another stream when none is found, so the count also runs from positions that hold no frame
+                var firstFrame = expectedFound ? expectedFrame : ParseFrameHeader(0xFF, 0xF3, 0x90, 0x00);
+                var countOffset = expectedFound ? expectedOffset : start;
+                var expectedCounted = ReferenceTryCountFrames(expectedStream, countOffset, audioEnd, firstFrame, out var expectedCount);
+
+                foreach (var stream in new Stream[] { new MemoryStream(file), new ShortReadStream(file, maxBytesPerRead) })
+                {
+                    using (stream)
+                    {
+                        var found = Mp3TagReader.TryFindFirstFrame(stream, start, audioEnd, window, out var frameOffset, out var frame);
+                        Assert.Equal((context, expectedFound, expectedOffset, expectedFrame), (context, found, frameOffset, frame));
+
+                        var counted = Mp3TagReader.TryCountFrames(stream, countOffset, audioEnd, firstFrame, window, out var count);
+                        Assert.Equal((context, expectedCounted, expectedCount), (context, counted, count));
+                    }
+                }
+            }
+        }
+    }
+
+    private static void AssertFrameScan(byte[] file, long audioStart, long audioEnd, long expectedFrameOffset, long expectedCount, int windowSize = 64 * 1024)
+    {
+        foreach (var stream in new Stream[] { new MemoryStream(file), new ShortReadStream(file, 3) })
+        {
+            using (stream)
+            {
+                var window = new byte[windowSize];
+                Assert.True(Mp3TagReader.TryFindFirstFrame(stream, audioStart, audioEnd, window, out var frameOffset, out var frame));
+                Assert.Equal(expectedFrameOffset, frameOffset);
+                Assert.True(Mp3TagReader.TryCountFrames(stream, frameOffset, audioEnd, frame, window, out var count));
+                Assert.Equal(expectedCount, count);
+            }
+        }
+    }
+
+    private static Mp3TagReader.Mp3FrameHeader ParseFrameHeader(params byte[] header)
+    {
+        Assert.True(Mp3TagReader.TryParseFrameHeader(header, out var frame));
+        return frame;
+    }
+
+    /// <summary>Builds runs of MPEG-1 and MPEG-2 frames of any bit rate and padding, with junk that holds sync bytes between them.</summary>
+    private static byte[] CreateMixedMp3(Random random, bool longJunk)
+    {
+        var data = new List<byte>();
+        while (data.Count < 200_000)
+        {
+            switch (random.Next(5))
+            {
+                case 0:
+                    var junk = new byte[random.Next(1, 600)];
+                    random.NextBytes(junk);
+                    for (var i = 0; i < junk.Length; i += random.Next(1, 20))
+                        junk[i] = 0xFF;
+
+                    data.AddRange(junk);
+                    break;
+
+                case 1:
+                    data.AddRange(new byte[random.Next(1, 2000)]);
+                    break;
+
+                default:
+                    // MPEG-1 or MPEG-2 Layer III, or MPEG-1 Layer II
+                    var second = random.Next(3) switch { 0 => (byte)0xFB, 1 => (byte)0xF3, _ => (byte)0xFD };
+                    for (var frameIndex = random.Next(1, 40); frameIndex > 0; frameIndex--)
+                    {
+                        var header = new byte[] { 0xFF, second, (byte)((random.Next(1, 15) << 4) | (random.Next(3) << 2) | (random.Next(2) << 1)), (byte)random.Next(256) };
+                        Assert.True(Mp3TagReader.TryParseFrameHeader(header, out var frame));
+                        var body = new byte[frame.FrameLength - 4];
+                        random.NextBytes(body);
+                        data.AddRange(header);
+                        data.AddRange(body);
+                    }
+
+                    break;
+            }
+
+            if (longJunk && data.Count is > 50_000 and < 60_000)
+            {
+                data.AddRange(new byte[Mp3TagReader.MaxResyncBytes + random.Next(-3, 4)]);
+            }
+        }
+
+        return [.. data];
+    }
+
+    /// <summary>The frame count of <see cref="Mp3TagReader"/> before it read through a window: one read of the stream per position.</summary>
+    private static bool ReferenceTryCountFrames(Stream stream, long frameOffset, long audioEnd, in Mp3TagReader.Mp3FrameHeader firstFrame, out long count)
+    {
+        count = 0;
+        Span<byte> headerBuffer = stackalloc byte[4];
+        var offset = frameOffset;
+        var resyncBytes = 0;
+        while (offset + 4 <= audioEnd)
+        {
+            stream.Position = offset;
+            if (stream.ReadAtLeast(headerBuffer, 4, throwOnEndOfStream: false) < 4)
+                return false;
+
+            // The bit rate and the padding change from a frame to another, but not the format of the audio.
+            if (Mp3TagReader.TryParseFrameHeader(headerBuffer, out var frame)
+                && frame.SampleRate == firstFrame.SampleRate && frame.SamplesPerFrame == firstFrame.SamplesPerFrame && frame.IsMpeg1 == firstFrame.IsMpeg1
+                && offset + frame.FrameLength <= audioEnd)
+            {
+                count++;
+                offset += frame.FrameLength;
+                resyncBytes = 0;
+                continue;
+            }
+
+            offset++;
+            if (++resyncBytes >= Mp3TagReader.MaxResyncBytes)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>The search of the first frame of <see cref="Mp3TagReader"/> before it read through a window: one read of the stream per position.</summary>
+    private static bool ReferenceTryFindFirstFrame(Stream stream, long audioStart, long audioEnd, out long frameOffset, out Mp3TagReader.Mp3FrameHeader frame)
+    {
+        frameOffset = 0;
+        frame = default;
+
+        var currentOffset = audioStart;
+        var resyncBytes = 0;
+        Span<byte> headerBuffer = stackalloc byte[4];
+
+        while (currentOffset + 4 <= audioEnd && resyncBytes < Mp3TagReader.MaxResyncBytes)
+        {
+            stream.Position = currentOffset;
+            if (stream.ReadAtLeast(headerBuffer, 4, throwOnEndOfStream: false) < 4)
+                return false;
+
+            if (Mp3TagReader.TryParseFrameHeader(headerBuffer, out var parsed) && currentOffset + parsed.FrameLength <= audioEnd)
+            {
+                frameOffset = currentOffset;
+                frame = parsed;
+                return true;
+            }
+
+            currentOffset++;
+            resyncBytes++;
+        }
+
+        return false;
+    }
+
+    /// <summary>A seekable stream that returns at most a few bytes per read.</summary>
+    private sealed class ShortReadStream(byte[] buffer, int maxBytesPerRead) : Stream
+    {
+        private readonly MemoryStream _inner = new(buffer, writable: false);
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => true;
+
+        public override bool CanWrite => false;
+
+        public override long Length => _inner.Length;
+
+        public override long Position
+        {
+            get => _inner.Position;
+            set => _inner.Position = value;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, Math.Min(count, maxBytesPerRead));
+
+        public override int Read(Span<byte> buffer) => _inner.Read(buffer[..Math.Min(buffer.Length, maxBytesPerRead)]);
+
+        public override long Seek(long offset, SeekOrigin origin) => _inner.Seek(offset, origin);
+
+        public override void Flush()
+        {
+        }
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 }

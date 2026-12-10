@@ -2,6 +2,7 @@ using System.Net;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
+using Meziantou.Framework.WebPlatform.Urls;
 
 namespace Meziantou.Framework.WebPlatform.Tests.JavaScript;
 
@@ -169,6 +170,22 @@ public sealed class CrossOriginPolicyTests : IDisposable
             """, new KeyValuePair<string, string>("Cross-Origin-Embedder-Policy", "require-corp"));
 
         Assert.Equal("blocked,loaded", document.Title);
+    }
+
+    // https://fetch.spec.whatwg.org/#cross-origin-resource-policy-internal-check: a response delivered over https: does not
+    // match a same-site origin that is not https:
+    [Theory]
+    [InlineData("https://example.com", "https://www.example.com/data", false)]
+    [InlineData("http://example.com", "http://www.example.com/data", false)]
+    [InlineData("https://example.com", "http://www.example.com/data", false)]
+    [InlineData("http://example.com", "https://www.example.com/data", true)]
+    [InlineData("https://example.com", "https://other.example/data", true)]
+    public void ResourcePolicy_SameSite(string origin, string responseUrl, bool blocked)
+    {
+        var originRecord = OriginRecord.FromUrl(UrlParser.Parse(origin, baseUrl: null)!);
+        var url = UrlParser.Parse(responseUrl, baseUrl: null)!;
+
+        Assert.Equal(blocked, CrossOriginResourcePolicy.IsBlocked(originRecord, EmbedderPolicyValue.UnsafeNone, url, [new("Cross-Origin-Resource-Policy", "same-site")], forNavigation: false, requestIncludesCredentials: true));
     }
 
     [Fact]

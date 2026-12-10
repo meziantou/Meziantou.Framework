@@ -24,6 +24,8 @@ public class ColorConversionBenchmarks
     private IccColorTransform _linearToSrgb = null!;
     private IccColorTransform _srgbToGray = null!;
     private IccColorTransform _cmykToSrgb = null!;
+    private IccPipeline _boundCmykToSrgb = null!;
+    private readonly AllocationScope _scope = new(new ImageResourceLimits());
     private byte[] _cmyk8 = null!;
 
     [GlobalSetup]
@@ -48,6 +50,7 @@ public class ColorConversionBenchmarks
         _linearToSrgb = IccColorTransform.Create(BuiltInIccProfiles.LinearSrgb, IccProfile.Srgb);
         _srgbToGray = IccColorTransform.Create(IccProfile.Srgb, IccProfile.SrgbGray);
         _cmykToSrgb = IccColorTransform.Create(BuiltInIccProfiles.Cgats001CompatibleCmyk, IccProfile.Srgb);
+        _boundCmykToSrgb = _cmykToSrgb.Pipeline.BindLookupTables(_scope);
         _cmyk8 = new byte[pixels * 4];
         for (var i = 0; i < _cmyk8.Length; i++)
         {
@@ -57,7 +60,11 @@ public class ColorConversionBenchmarks
     }
 
     [GlobalCleanup]
-    public void Cleanup() => _rgba32?.Dispose();
+    public void Cleanup()
+    {
+        _rgba32?.Dispose();
+        _boundCmykToSrgb?.ReleaseLookupTables();
+    }
 
     [Benchmark(Baseline = true)]
     [Workload("1920x1080 RGB 8-bit, sRGB to linear sRGB (decoding curve from tables)")]
@@ -104,6 +111,14 @@ public class ColorConversionBenchmarks
     public int CmykToSrgb8()
     {
         _cmykToSrgb.Convert(_cmyk8, _converted8);
+        return _converted8[0];
+    }
+
+    [Benchmark]
+    [Workload("1920x1080 CMYK 8-bit to RGB 8-bit, the same conversion bound to an owner as the decoders do (the entries of the table decoded once)")]
+    public int CmykToSrgb8Bound()
+    {
+        ColorConversionKernels.Convert<byte, IccByteSample>(_boundCmykToSrgb, _cmyk8, _converted8, sourceStride: 4, destinationStride: 3);
         return _converted8[0];
     }
 

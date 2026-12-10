@@ -107,13 +107,17 @@ public sealed class MediaStreamTrackAudioSourceNode : AudioNode
 
 /// <summary>
 /// A source whose output is the audio of a media element (https://webaudio.github.io/web-audio-api/#MediaElementAudioSourceNode):
-/// the audio of the element is no longer played by the element itself. The media backend of the library does not give the
-/// decoded audio of the media resources: the output is silence.
+/// the audio of the element is no longer played by the element itself. The output is the decoded audio of the media resource
+/// (<see cref="Media.MediaPlayer.ReadAudio"/>), or the audio of the media stream it plays, while the element plays, at its
+/// effective media volume (<c>volume</c>, <c>muted</c>). It is silence when the media backend does not decode the audio
+/// (<see cref="Media.MetadataMediaBackend"/>), and when the resource is not CORS-same-origin.
 /// </summary>
 /// <seealso href="https://webaudio.github.io/web-audio-api/#MediaElementAudioSourceNode"/>
 [IdlInterface("MediaElementAudioSourceNode", "https://webaudio.github.io/web-audio-api/#MediaElementAudioSourceNode")]
 public sealed class MediaElementAudioSourceNode : AudioNode
 {
+    private readonly AudioSampleReader _reader;
+
     /// <summary>Creates a source of the audio of a media element.</summary>
     /// <param name="context">The context.</param>
     /// <param name="options">The options, with the media element.</param>
@@ -128,6 +132,10 @@ public sealed class MediaElementAudioSourceNode : AudioNode
 
         options.MediaElement.AudioSourceNode = this;
         MediaElement = options.MediaElement;
+        _reader = new AudioSampleReader(context);
+
+        // The audio output of the element follows the playback of its resource from now on
+        _ = MediaElement.GetAudioOutput();
     }
 
     /// <summary>Gets the media element given to the constructor.</summary>
@@ -135,7 +143,20 @@ public sealed class MediaElementAudioSourceNode : AudioNode
     [IdlMember("mediaElement", "https://webaudio.github.io/web-audio-api/#dom-mediaelementaudiosourcenode-mediaelement")]
     public HtmlMediaElement MediaElement { get; }
 
-    private protected override void Process(long startFrame, int length) => GetOutputBus(0).Zero(1);
+    private protected override bool IsSourceActive(long startFrame, int length) => true;
+
+    private protected override void Process(long startFrame, int length)
+    {
+        // A resource that is not CORS-same-origin outputs silence (https://webaudio.github.io/web-audio-api/#MediaElementAudioSourceNode-security)
+        var element = MediaElement;
+        if (!element.IsMediaDataCorsSameOrigin || element.GetAudioOutput() is not { } output)
+        {
+            GetOutputBus(0).Zero(1);
+            return;
+        }
+
+        _reader.Read(output, GetOutputBus(0), length, (float)element.EffectiveMediaVolume);
+    }
 }
 
 /// <summary>
@@ -174,30 +195,68 @@ public sealed class MediaStreamAudioDestinationNode : AudioNode
     private protected override void Process(long startFrame, int length) => _source.Write(GetInputBus(0), length);
 }
 
-/// <summary>
-/// Reads the audio of a track for the render quanta of a context: the frames that follow the ones of the previous quantum,
-/// resampled (linear interpolation) when the sample rate of the source is not the one of the context.
-/// </summary>
-internal sealed class MediaStreamTrackAudioReader(MediaStreamTrack track, AudioContext context)
+/// <summary>The audio of a track or of a media element, read by the nodes of a context (see <see cref="AudioSampleReader"/>).</summary>
+internal interface IAudioSampleSource
 {
-    private double _position = -1;
-    private int _renderingRun;
-    private float[] _buffer = [];
+    /// <summary>Gets the sample rate of the audio, in Hz.</summary>
+    int AudioSampleRate { get; }
+
+    /// <summary>Gets the number of channels of the audio.</summary>
+    int AudioChannelCount { get; }
+
+    /// <summary>Gets the position of the audio now, in sample frames since the start of the source.</summary>
+    long AudioPosition { get; }
+
+    /// <summary>Reads the interleaved samples of the frames from a position.</summary>
+    void ReadAudio(long position, Span<float> destination);
+}
+
+/// <summary>Reads the audio of a track for the render quanta of a context.</summary>
+internal sealed class MediaStreamTrackAudioReader(MediaStreamTrack track, AudioContext context) : IAudioSampleSource
+{
+    private readonly AudioSampleReader _reader = new(context);
 
     /// <summary>Whether the track is live: a source of an ended track is not actively processing.</summary>
     public bool IsLive => track.ReadyState == MediaStreamTrackState.Live;
 
-    public void Read(AudioBus output, int length)
+    int IAudioSampleSource.AudioSampleRate => track.Source.AudioSampleRate;
+
+    int IAudioSampleSource.AudioChannelCount => track.AudioChannelCount;
+
+    long IAudioSampleSource.AudioPosition => track.Source.AudioPosition;
+
+    void IAudioSampleSource.ReadAudio(long position, Span<float> destination) => track.ReadAudio(position, destination);
+
+    public void Read(AudioBus output, int length) => _reader.Read(this, output, length, gain: 1);
+}
+
+/// <summary>
+/// Reads the audio of a source for the render quanta of a context: the frames that follow the ones of the previous quantum,
+/// resampled (linear interpolation) when the sample rate of the source is not the one of the context.
+/// </summary>
+internal sealed class AudioSampleReader(AudioContext context)
+{
+    private IAudioSampleSource? _source;
+    private int _sourceSampleRate;
+    private double _position;
+    private int _renderingRun;
+    private float[] _buffer = [];
+
+    public void Read(IAudioSampleSource source, AudioBus output, int length, float gain)
     {
-        var source = track.Source;
-        var channels = track.AudioChannelCount;
-        var step = source.AudioSampleRate / (double)context.SampleRate;
-        if (_position < 0 || _renderingRun != context.RenderingRun)
+        var sampleRate = source.AudioSampleRate;
+        var channels = Math.Clamp(source.AudioChannelCount, 1, 32);
+        var step = sampleRate / (double)context.SampleRate;
+        if (_renderingRun != context.RenderingRun || !ReferenceEquals(source, _source) || sampleRate != _sourceSampleRate)
         {
             // The audio starts with the frames that the source produces now: the ones that it produced while the context was
-            // suspended are not buffered
+            // suspended are not buffered. The quantum reads the frames produced before the last quantum of the source, so the
+            // audio is the same whether the source produces its frames before or after the quantum (e.g. a destination node of
+            // the same context): before the first frames, it reads silence.
+            _source = source;
+            _sourceSampleRate = sampleRate;
             _renderingRun = context.RenderingRun;
-            _position = Math.Max(0, source.AudioPosition - (long)Math.Ceiling(length * step));
+            _position = source.AudioPosition - (long)Math.Ceiling(length * step);
         }
 
         var first = (long)Math.Floor(_position);
@@ -209,7 +268,12 @@ internal sealed class MediaStreamTrackAudioReader(MediaStreamTrack track, AudioC
         }
 
         var buffer = _buffer.AsSpan(0, size);
-        track.ReadAudio(first, buffer);
+        var silentFrames = (int)Math.Clamp(-first, 0, frameCount);
+        buffer[..(silentFrames * channels)].Clear();
+        if (silentFrames < frameCount)
+        {
+            source.ReadAudio(first + silentFrames, buffer[(silentFrames * channels)..]);
+        }
         output.SetNumberOfChannels(channels);
         var silent = true;
         for (var channel = 0; channel < channels; channel++)
@@ -226,6 +290,7 @@ internal sealed class MediaStreamTrackAudioReader(MediaStreamTrack track, AudioC
                     value += (buffer[((index + 1) * channels) + channel] - value) * fraction;
                 }
 
+                value *= gain;
                 destination[i] = value;
                 silent &= value == 0;
             }

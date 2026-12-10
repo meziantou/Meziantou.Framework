@@ -183,7 +183,7 @@ public partial class HtmlVideoElement
 public partial class HtmlMediaElement
 {
     /// <summary>Whether the playback advances: the current playback position moves with the clock.</summary>
-    private protected bool IsAdvancingPlayback => _isAdvancing;
+    internal bool IsAdvancingPlayback => _isAdvancing;
 
     /// <summary>The current playback position, given to the video frame callbacks.</summary>
     private protected double PlaybackPositionForFrameCallbacks => CurrentPlaybackPosition;

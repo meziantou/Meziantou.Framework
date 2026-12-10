@@ -299,7 +299,8 @@ the `_blank` links). `BrowsingContextOptions.BrowsingContextCreated` is invoked 
   accessing window): the `ReportingObserver`s of the accessing window receive its report as a `coop-access-violation`
   report.
 - The `Cross-Origin-Embedder-Policy` header (`require-corp`, `credentialless`) is enforced for the cross-origin no-cors
-  subresources (`fetch()`, images, scripts, style sheets...) with the `Cross-Origin-Resource-Policy` check, and for the
+  subresources (`fetch()`, images, scripts, style sheets...) with the `Cross-Origin-Resource-Policy` check (a `same-site`
+  response delivered over `https:` is blocked for an origin that is not `https:`, even when the hosts are same site), and for the
   documents of the iframes, which must have an embedder policy themselves (except in a `credentialless` iframe). A
   `credentialless` policy omits the cookies of the cross-origin no-cors requests. The documents of the local schemes
   (`about:blank`, `about:srcdoc`, `blob:`, `data:`) inherit the policy of their creator. A top-level document whose opener
@@ -507,6 +508,9 @@ sealed class MyPlayer(MediaResource resource) : MediaPlayer(resource.TimeProvide
   (`MediaVideoFrame`: RGBA pixels). The playback members have a default implementation that decodes nothing: the position
   advances with the clock of the event loop (`BrowsingContextOptions.TimeProvider`) at the playback rate, up to the
   duration, so a backend that only reads the metadata of the resources is enough to run the scripts of a page. A player
+  that decodes the audio gives it with `AudioSampleRate`, `AudioChannelCount` and `ReadAudio()` (the samples at a
+  position of the media timeline): the element plays them in sync with its playback for a `MediaElementAudioSourceNode`
+  (at the volume of the element) and for the audio tracks of `captureStream()`. A player
   whose state changes by itself (a streamed resource, an error) calls `NotifyStateChanged()`, from any thread.
 - **The resource selection** ([algorithm](https://html.spec.whatwg.org/multipage/media.html#concept-media-load-algorithm)):
   `load()`, the `src` attribute, `srcObject` (a `MediaStream`, a `Blob`, a `MediaSource` or a `MediaSourceHandle`, see
@@ -595,7 +599,8 @@ Media Capture and Streams (https://w3c.github.io/mediacapture-main/) is implemen
   `environment`, or the empty string for a missing or invalid value). The files of a file input come from
   `BrowsingContextOptions.ShowFilePicker`: the library does not capture them.
 - **From elements**: `canvas.captureStream()` (`CanvasCaptureMediaStreamTrack`), `video.captureStream()` and
-  `audio.captureStream()` (the audio of the resources is not decoded; the tracks of the capture are removed when the resource of
+  `audio.captureStream()` (the audio tracks have the audio of the element while it plays, whatever its volume: the decoded
+  audio that the media player gives, `MediaPlayer.ReadAudio()`, or the audio of the stream it plays; the tracks of the capture are removed when the resource of
   the element is reset), `ImageCapture` (`grabFrame()`, `takePhoto()`, `getPhotoCapabilities()` and `getPhotoSettings()`,
   which are rejected with an `OperationError` when the track is stopped before their task: the photos come from the
   `ImageCaptureProvider` of `BrowsingContextOptions.ImageCapture` when it has photo capabilities for the track, else they
@@ -1126,9 +1131,10 @@ The parsing of a document given synchronously to `Navigate()` is one task, as th
 a browser. The name is `self`, `same-origin-ancestor`, `same-origin-descendant`, `same-origin`, `cross-origin-ancestor`,
 `cross-origin-descendant`, `cross-origin-unreachable` or `multiple-contexts`, and the single `TaskAttributionTiming` of
 `attribution` gives the container (`iframe`, `frame`, `object` or `embed`, its `id`, `name` and `src` or `data`) of a
-same-origin culprit browsing context (also for the `self` entries of a window whose parent document has the same origin), as the
-table of the draft and the browsers do (the algorithm of the draft also
-reports the cross-origin descendants), or `window`. The durations are whole milliseconds. Not done: the rendering updates
+same-origin or cross-origin descendant culprit browsing context (also for the `self` entries of a window whose parent document
+has the same origin), as the algorithm of the draft does (its table leaves the container of a cross-origin descendant empty),
+or `window`. The container of a descendant nested in a cross-origin document is not exposed: the attribution gives the
+first container on the path to the culprit that is an element of a document of the origin of the observer. The durations are whole milliseconds. Not done: the rendering updates
 and the work of the user agent outside of the tasks are not reported; a synchronous `XMLHttpRequest` lasts as long as the
 `DocumentLoader` takes.
 
@@ -1416,7 +1422,9 @@ is a network error. When a script engine is configured, the scripts can send req
   `Origin`, `Referer`, the Fetch Metadata headers (`Sec-Fetch-Dest`, `Sec-Fetch-Mode`, `Sec-Fetch-Site`, `Sec-Fetch-User`),
   the client hints (`Sec-CH-UA`, `Sec-CH-UA-Mobile`, `Sec-CH-UA-Platform` and the ones the origin opted into, see
   [Client hints](#client-hints)), the cache headers and `Authorization` (the credentials of the URL, tried once after a `401` response with a `WWW-Authenticate`
-  header, then remembered for the origin). `DocumentRequest.IncludeCredentials` tells whether the cookies should be sent
+  header, then remembered for the origin, in the caches of the top-level browsing context that the request loads or is made from). As in the
+  browsers, the URL of a document loaded from a URL with credentials (`https://user:pass@host/`) does not include them.
+  `DocumentRequest.IncludeCredentials` tells whether the cookies should be sent
   (the credentials mode of the request and the `withCredentials` attribute).
 - `DocumentResource.StatusText` is the status message (`statusText`); it is the reason phrase of the status by default.
   The values of the response headers are normalized, and a response whose headers are invalid is a network error.

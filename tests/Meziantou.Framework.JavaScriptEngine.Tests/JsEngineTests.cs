@@ -48,6 +48,42 @@ public sealed class JsEngineTests
         Assert.Equal(expected, realm.Execute(code).ToString());
     }
 
+    // The arrays of RegExp.prototype.exec get their named properties at once: they must be the properties CreateDataProperty creates
+    [Theory]
+    [InlineData("Reflect.ownKeys(/(a)(b)?/.exec('xa')).join()", "0,1,2,length,index,input,groups")]
+    [InlineData("Reflect.ownKeys(/(a)/d.exec('a')).join()", "0,1,length,index,input,groups,indices")]
+    [InlineData("const m = /(a)/d.exec('xa'); [m.index, m.input, m.groups, m.indices.join('|'), Object.getPrototypeOf(m) === Array.prototype, Array.isArray(m)].join()", "1,xa,,1,2|1,2,true,true")]
+    [InlineData("const m = /a/.exec('a'); ['index', 'input', 'groups'].map(k => JSON.stringify(Object.getOwnPropertyDescriptor(m, k))).join('|')", """{"value":0,"writable":true,"enumerable":true,"configurable":true}|{"value":"a","writable":true,"enumerable":true,"configurable":true}|{"writable":true,"enumerable":true,"configurable":true}""")]
+    [InlineData("const m = /a/.exec('ba'); m.index = 5; delete m.input; m.extra = 1; Object.defineProperty(m, 'groups', { value: 2, enumerable: false }); const n = /a/.exec('ba'); [m.index, 'input' in m, m.extra, m.groups, Object.keys(m).join('|'), n.index, n.input, 'extra' in n, Object.keys(n).join('|')].join()", "5,false,1,2,0|index|extra,1,ba,false,0|index|input|groups")]
+    [InlineData("const m = /(?<y>\\d+)-(?<m>\\d+)/.exec('2024-05'); const g = m.groups; [Object.getPrototypeOf(g), Reflect.ownKeys(g).join(), g.y, g.m, JSON.stringify(Object.getOwnPropertyDescriptor(g, 'y'))].join('|')", """|y,m|2024|05|{"value":"2024","writable":true,"enumerable":true,"configurable":true}""")]
+    [InlineData("const re = /(?<y>\\d+)-(?<m>\\d+)/; const a = re.exec('1-2').groups; a.z = 3; delete a.y; const b = re.exec('3-4').groups; [Reflect.ownKeys(a).join(), Reflect.ownKeys(b).join(), b.y, b.m].join('|')", "m,z|y,m|3|4")]
+    [InlineData("const re = /(?:(?<a>x)|(?<b>y)(?<a>z))/; [re.exec('x'), re.exec('yz')].map(m => Reflect.ownKeys(m.groups).map(k => k + '=' + m.groups[k]).join()).join('|')", "a=x,b=undefined|a=z,b=y")]
+    [InlineData("const re = /(?:(?<a>x)|(?<a>y))(?<b>z)?/d; const m = re.exec('y'); [Reflect.ownKeys(m.groups).join(), m.groups.a, m.groups.b, Reflect.ownKeys(m.indices.groups).join(), m.indices.groups.a.join('-'), m.indices.groups.b].join('|')", "a,b|y||a,b|0-1|")]
+    [InlineData("const re = /(?<a>x)/; re.exec('x'); re.compile('(?<b>y)(?<c>z)'); const g = re.exec('yz').groups; Reflect.ownKeys(g).map(k => k + '=' + g[k]).join()", "b=y,c=z")]
+    [InlineData("const names = Array.from({ length: 70 }, (_, i) => 'g' + i); const re = new RegExp(names.map(n => '(?<' + n + '>.)').join('')); const g = re.exec('x'.repeat(70)).groups; [Reflect.ownKeys(g).join() === names.join(), g.g0, g.g69].join()", "true,x,x")]
+    [InlineData("'2024-05'.replace(/(?<y>\\d+)-(?<m>\\d+)/, (...args) => { const g = args.at(-1); return Reflect.ownKeys(g).join() + ':' + g.m + '/' + g.y; })", "y,m:05/2024")]
+    [InlineData("'xz'.replace(/(?:(?<a>x)|(?<a>y))(?<b>z)/, '$<b>$<a>')", "zx")]
+    [InlineData("[...'a1b2'.matchAll(/(?<l>[a-z])(?<d>\\d)/g)].map(m => m.index + m.groups.l + m.groups.d + m.input).join()", "0a1a1b2,2b2a1b2")]
+    [InlineData("const s = 'ab'.repeat(40) + 'c'.repeat(40); const m = /c+/.exec(s); m.input === s && m.index === 80", "true")]
+    [InlineData("const m = /1/.exec(1); [m.input, typeof m.input].join()", "1,string")]
+    public void RegExpExec_MatchResult(string code, string expected)
+    {
+        using var engine = new JsEngine();
+        Assert.Equal(expected, engine.CreateRealm().Execute(code).ToString());
+    }
+
+    // The programs of the patterns are shared by the engines, the shapes of the groups objects are not
+    [Fact]
+    public void RegExpExec_GroupsInSeveralEngines()
+    {
+        const string Code = "const re = /(?<y>\\d+)-(?<m>\\d+)/; const g = re.exec('1-2').groups; g.z = 0; Reflect.ownKeys(re.exec('3-4').groups).join() + '|' + Reflect.ownKeys(g).join()";
+        using var engine1 = new JsEngine();
+        using var engine2 = new JsEngine();
+        Assert.Equal("y,m|y,m,z", engine1.CreateRealm().Execute(Code).ToString());
+        Assert.Equal("y,m|y,m,z", engine2.CreateRealm().Execute(Code).ToString());
+        Assert.Equal("y,m|y,m,z", engine1.CreateRealm().Execute(Code).ToString());
+    }
+
     [Fact]
     public void GlobalObject_ChangesDoNotAffectTheOtherRealms()
     {
@@ -208,6 +244,36 @@ public sealed class JsEngineTests
         using var engine = new JsEngine();
         var realm = engine.CreateRealm();
         Assert.Equal(expected, realm.Execute(script).AsString());
+    }
+
+    // Object.assign and CopyDataProperties (spread, rest) read the keys once, then each property when it is copied: a
+    // setter of the target or a getter of the source may change the properties that are not copied yet (expected values from V8)
+    [Theory]
+    [InlineData("var s = Symbol('s'); var o = { b: 1, [s]: 2, a: 3 }; Object.defineProperty(o, 'h', { value: 4, enumerable: false }); var r = Object.assign({}, o); var p = { ...o }; [Reflect.ownKeys(r).map(String).join(), Reflect.ownKeys(p).map(String).join(), r[s], p[s], 'h' in r, 'h' in p].join('|')", "b,a,Symbol(s)|b,a,Symbol(s)|2|2|false|false")]
+    [InlineData("var src = { a: 1, b: 2, c: 3 }; var log = []; var t = { set a(v) { log.push('a' + v); delete src.b; } }; Object.assign(t, src); log.join() + '|' + Object.keys(t).join() + '|' + t.c", "a1|a,c|3")]
+    [InlineData("var src = { a: 1, b: 2, c: 3, d: 4 }; var t = { set a(v) { src.b = 20; Object.defineProperty(src, 'c', { enumerable: false }); src.e = 5; } }; Object.assign(t, src); [t.b, 'c' in t, t.d, 'e' in t].join()", "20,false,4,false")]
+    [InlineData("var src = { a: 1, b: 2, c: 3, d: 4 }; var t = { set a(v) { for (var i = 0; i < 100; i++) src['x' + i] = i; delete src.b; src.c = 'c'; } }; Object.assign(t, src); [t.b, t.c, t.d, 'x0' in t].join()", ",c,4,false")]
+    [InlineData("var src = { a: 1, b: 2 }; var t = { set a(v) { Object.defineProperty(src, 'b', { get() { return 'g'; }, enumerable: true }); } }; Object.assign(t, src); t.b", "g")]
+    [InlineData("var src = { get a() { delete this.b; this.c = 30; return 1; }, b: 2, c: 3 }; JSON.stringify({ ...src })", """{"a":1,"c":30}""")]
+    [InlineData("var { a, ...r } = { a: 1, get x() { delete this.y; this.z = 3; return 2; }, y: 1 }; JSON.stringify(r)", """{"x":2}""")]
+    [InlineData("var src = { v: 5, get a() { return this.v; } };[Object.assign({}, src).a, { ...src }.a].join()", "5,5")]
+    [InlineData("var log = []; var p = new Proxy({}, { set(t, k, v, r) { log.push('set:' + String(k)); return Reflect.set(t, k, v, r); }, defineProperty(t, k, d) { log.push('def:' + String(k)); return Reflect.defineProperty(t, k, d); }, getOwnPropertyDescriptor(t, k) { log.push('gopd:' + String(k)); return Reflect.getOwnPropertyDescriptor(t, k); } }); Object.assign(p, { a: 1, [Symbol.iterator]: 2, b: 3 }); log.join()", "set:a,gopd:a,def:a,set:b,gopd:b,def:b,set:Symbol(Symbol.iterator),gopd:Symbol(Symbol.iterator),def:Symbol(Symbol.iterator)")]
+    [InlineData("var log = []; var p = new Proxy({ a: 1, b: 2, c: 3 }, { ownKeys(t) { log.push('ownKeys'); return Reflect.ownKeys(t); }, getOwnPropertyDescriptor(t, k) { log.push('gopd:' + k); return Reflect.getOwnPropertyDescriptor(t, k); }, get(t, k, r) { log.push('get:' + k); return Reflect.get(t, k, r); } }); var { a, ...rest } = p; log.join() + '|' + JSON.stringify(rest)", """get:a,ownKeys,gopd:b,get:b,gopd:c,get:c|{"b":2,"c":3}""")]
+    [InlineData("var src = { a: 1, b: 2, c: 3 }; var r = []; Object.assign(new Proxy({}, { set(t, k, v) { r.push(k + v); if (k === 'a') Object.defineProperty(src, 'b', { enumerable: false }); if (k === 'c') src.a = 9; return true; } }), src); r.join()", "a1,c3")]
+    [InlineData("var t = {}; try { Object.assign(t, { a: 1, get b() { throw new Error('b'); }, c: 3 }); } catch (e) { e.message + '|' + Object.keys(t).join(); }", "b|a")]
+    [InlineData("try { ({ ...{ a: 1, get b() { throw new Error('b'); }, c: 3 } }); } catch (e) { e.message; }", "b")]
+    [InlineData("var r = []; for (var t of [Object.freeze({ a: 0 }), Object.preventExtensions({}), Object.defineProperty({}, 'a', { value: 0 })]) { try { Object.assign(t, { a: 1 }); r.push('ok'); } catch (e) { r.push(e.constructor.name); } } r.join()", "TypeError,TypeError,TypeError")]
+    [InlineData("var f = Object.freeze({ a: 1, b: 2 }); var c = { ...f }; JSON.stringify(c) + Object.isFrozen(c) + JSON.stringify(Object.assign({}, f))", """{"a":1,"b":2}false{"a":1,"b":2}""")]
+    [InlineData("""var src = JSON.parse('{"__proto__": 1, "a": 2}'); var r = Object.assign({}, src); var s = { ...src }; [Object.hasOwn(r, '__proto__'), Object.getPrototypeOf(r) === Object.prototype, Object.hasOwn(s, '__proto__'), s.__proto__, Object.keys(s).join()].join()""", "false,true,true,1,__proto__,a")]
+    [InlineData("""var src = JSON.parse('{"__proto__": {"x": 1}, "a": 2}'); var r = Object.assign({}, src); [Object.hasOwn(r, '__proto__'), r.x, Object.keys(r).join()].join()""", "false,1,a")]
+    [InlineData("var s = Symbol(); var { a, [s]: b, ...r } = { a: 1, [s]: 2, c: 3, [Symbol.for('d')]: 4 }; Reflect.ownKeys(r).map(String).join()", "c,Symbol(d)")]
+    [InlineData("var o = { a: 1, b: 2 }; Object.assign(o, o); JSON.stringify(o) + JSON.stringify({ ...o, ...o })", """{"a":1,"b":2}{"a":1,"b":2}""")]
+    [InlineData("var f = function () {}; f.x = 1; JSON.stringify({ ...f }) + JSON.stringify(Object.assign({}, Math, f, class { static y = 2; }))", """{"x":1}{"x":1,"y":2}""")]
+    [InlineData("var o = { a: 1 }; o[0] = 'z'; JSON.stringify({ ...o }) + JSON.stringify(Object.assign({}, 'ab', [1], null, undefined, 5))", """{"0":"z","a":1}{"0":1,"1":"b"}""")]
+    public void CopyEnumerableOwnProperties_ObservableOrder(string script, string expected)
+    {
+        using var engine = new JsEngine();
+        Assert.Equal(expected, engine.CreateRealm().Execute(script).ToString());
     }
 
     // [[Set]] looks up the receiver again after the factory of a lazy property of the prototype ran

@@ -2205,8 +2205,10 @@ internal static class Fetching
 
     private static FetchCaches? GetCaches(FetchRequest request)
     {
-        // The workers use the caches of the browsing context group of their creator
-        return request.Client?.EnvironmentBrowsingContext?.Top is { } top ? Caches.GetValue(top, static _ => new FetchCaches()) : null;
+        // The workers use the caches of the browsing context group of their creator. A navigation uses the caches of the
+        // navigable it loads (its reserved client, https://fetch.spec.whatwg.org/#request-determine-the-network-partition-key):
+        // the credentials of the URL of a window opened by another window are remembered for the requests of the new window
+        return (request.Navigable ?? request.Client?.EnvironmentBrowsingContext)?.Top is { } top ? Caches.GetValue(top, static _ => new FetchCaches()) : null;
     }
 
     /// <summary>The reason phrase of a status (https://httpwg.org/specs/rfc9110.html#overview.of.status.codes), used when the loader does not provide one.</summary>

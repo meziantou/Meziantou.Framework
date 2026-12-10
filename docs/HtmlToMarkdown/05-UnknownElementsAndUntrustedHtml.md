@@ -39,6 +39,11 @@ HTML block: the renderer would read the rest of the block as raw HTML, code span
 Markdown follows the element in the paragraph, the line starts with `&#32;`, a space that renders as the whitespace at
 the start of the line, and the element stays inline HTML. A paragraph that holds only the element stays an HTML block.
 
+The text between the tags of inline HTML is read as Markdown. A backtick of the text of the element is written `&#96;`,
+which renders the same in inline HTML and in an HTML block: it would pair with the backticks of a code span written after
+the element, and the code would be read as raw HTML. The text of the raw text elements (`xmp`, `iframe`, `noembed`,
+`noframes` and `plaintext`) is not decoded by the browser, so it is left as it is: a sanitizer removes these elements.
+
 ## Convert untrusted HTML
 
 The converter is not a sanitizer. With [PassThrough](cref:Meziantou.Framework.UnknownElementHandling.PassThrough), an unknown element keeps its attributes: event handlers such as
@@ -65,13 +70,16 @@ Assert.Equal("Hello <u>world</u>", markdown);
 <!-- endref -->
 
 The rendered Markdown then holds only the elements of the sanitized HTML and those of the Markdown syntax: the text is
-written with `&lt;` and `&gt;`, and no line starts an HTML block that would hold the code spans or the link titles
-written after an element passed through (see [above](#choose-what-happens-to-unknown-elements)).
+written with `&lt;` and `&gt;`, no line starts an HTML block that would hold the code spans or the link titles
+written after an element passed through (see [above](#choose-what-happens-to-unknown-elements)), and the URLs of the
+text are [escaped](03-ConvertedElements.md#escaped-text), so that the autolinks of GitHub Flavored Markdown and Markdig
+do not read the code span that follows them.
 
 [Document](cref:Meziantou.Framework.WebPlatform.Dom.Document) is in the [Meziantou.Framework.WebPlatform.Dom](cref:Meziantou.Framework.WebPlatform.Dom) namespace. The other options are:
 
 - Convert with [Strip](cref:Meziantou.Framework.UnknownElementHandling.Strip) or [StripKeepContent](cref:Meziantou.Framework.UnknownElementHandling.StripKeepContent): the Markdown holds no element and no attribute of the input. The text, the
-  code, the titles and the `alt` texts are written so that the renderer cannot read them as raw HTML, and the only raw
+  code, the titles and the `alt` texts are written so that the renderer cannot read them as raw HTML, with CommonMark
+  and with the extended autolinks of GitHub Flavored Markdown and Markdig, and the only raw
   HTML is the one that the converter writes without attributes: the `<br>` of the table cells, and the `sub`, `sup`,
   `u` and `kbd` tags of their [options](03-ConvertedElements.md#subscript-superscript-underline-and-keyboard). These tags
   are written around the content without its leading and trailing line breaks, so that a tag is never alone on its line.

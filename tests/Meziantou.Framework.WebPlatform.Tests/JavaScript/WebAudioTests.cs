@@ -1077,7 +1077,7 @@ public sealed class WebAudioTests : IDisposable
         Advance(TimeSpan.FromMilliseconds(20));
 
         Assert.Equal(
-            "0.02 0.08 0.32 0.02 0.32,NotSupportedError,object,none,true,{\"underrunDuration\":0,\"underrunEvents\":0,\"totalDuration\":0,\"averageLatency\":0,\"minimumLatency\":0,\"maximumLatency\":0},NotFoundError,error \"\",sinkchange,\"\"",
+            "0.02 0.08 0.32 0.02 0.32,NotSupportedError,object,none,true,{\"underrunDuration\":0,\"underrunEvents\":0,\"totalDuration\":0,\"averageLatency\":0,\"minimumLatency\":0,\"maximumLatency\":0},NotFoundError,error \"\",\"\",sinkchange",
             Evaluate(document, "log.join()"));
     }
 
@@ -1100,6 +1100,24 @@ public sealed class WebAudioTests : IDisposable
         Advance(TimeSpan.FromMilliseconds(100));
 
         Assert.Equal(["InvalidStateError", "pending InvalidStateError"], Evaluate(document, "log.join()").Split(',').Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Script_AudioContext_SetSinkIdOfARunningContext()
+    {
+        var document = Load("""
+            <script>
+              var log = [];
+              const context = new AudioContext();
+              context.onstatechange = () => log.push(context.state);
+              context.onsinkchange = () => log.push('sinkchange ' + context.sinkId.type);
+              context.resume().then(() => context.setSinkId({ type: 'none' })).then(() => log.push('resolved'));
+            </script>
+            """);
+
+        Advance(TimeSpan.FromMilliseconds(100));
+
+        Assert.Equal("running,suspended,resolved,sinkchange none,running", Evaluate(document, "log.join()"));
     }
 
     [Fact]

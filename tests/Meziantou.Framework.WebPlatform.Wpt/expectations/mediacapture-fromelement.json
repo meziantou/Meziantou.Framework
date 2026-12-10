@@ -6,14 +6,7 @@
     "total": 1
   },
   "mediacapture-fromelement/capture-audio-unaffected-volume.html": {
-    "harness": "TIMEOUT",
-    "total": 4,
-    "failures": {
-      "captureStream captured audio is independent of source element volume/muted state : src-audio-only-file": "TIMEOUT",
-      "captureStream captured audio is independent of source element volume/muted state : src-audio-only-stream": "NOTRUN",
-      "captureStream captured audio is independent of source element volume/muted state : src-video-and-audio-file": "NOTRUN",
-      "captureStream captured audio is independent of source element volume/muted state : src-video-and-audio-stream": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-fromelement/capture-muted.html": {
     "total": 3

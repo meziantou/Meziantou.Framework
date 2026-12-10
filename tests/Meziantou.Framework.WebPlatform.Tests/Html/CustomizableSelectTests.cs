@@ -418,6 +418,22 @@ public sealed class CustomizableSelectTests : IDisposable
     }
 
     [Fact]
+    public void ListBoxWithBaseAppearance_APressOnTheSelectedOptionMakesItDirty()
+    {
+        // The user's choice is kept when the selected attribute of the option is removed afterwards
+        var document = Load("<select size=3><option selected id=one>one</option><option>two</option></select>", "<style>body { margin: 0 } select { appearance: base-select }</style>");
+        var select = Select(document);
+        var events = new List<string>();
+        select.AddEventListener("change", _ => events.Add("change"));
+        var one = (HtmlOptionElement)document.GetElementById("one")!;
+        Click(one);
+        one.RemoveAttribute("selected");
+
+        Assert.Equal(0, select.SelectedIndex);
+        Assert.Empty(events);
+    }
+
+    [Fact]
     public void NativeAppearance_KeysPickTheOptionsAndTheStateOfThePickerIsTracked()
     {
         var document = Load("<select>" + Options + "</select>", "<style>body { margin: 0 }</style>");

@@ -299,15 +299,14 @@ internal static class SelectActions
         {
             select.ToggleOption(option);
         }
-        else if (option.Selectedness)
+        else if (option.Selectedness && canUnselect)
         {
-            if (canUnselect)
-            {
-                select.UnselectOption(option);
-            }
+            select.UnselectOption(option);
         }
         else
         {
+            // A press on the selected option picks it again: the selection does not change, but the option is dirty, so the
+            // selected attribute no longer sets its selectedness
             select.PickOption(option, @event: null, canceled: false);
         }
     }

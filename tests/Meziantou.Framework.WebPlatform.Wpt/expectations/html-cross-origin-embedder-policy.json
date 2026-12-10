@@ -288,9 +288,6 @@
   "html/cross-origin-embedder-policy/reporting-cached-and-service-worker-responses.https.html": {
     "total": 12,
     "failures": {
-      "Cross-Origin-Embedder-Policy reports a Cache API response a service worker responds with by its URL": "FAIL",
-      "Cross-Origin-Embedder-Policy reports a redirected response a service worker fetched from another URL by that URL": "FAIL",
-      "Cross-Origin-Embedder-Policy reports a response a service worker fetched from another URL by that URL": "FAIL",
       "Cross-Origin-Embedder-Policy-Report-Only reports an image the document is still loading with CORS once": "FAIL"
     }
   },

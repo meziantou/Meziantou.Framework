@@ -19,8 +19,9 @@ description: "The results of the web-platform-tests of html/cross-origin-embedde
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 4
-- **NOT IMPLEMENTED**: 5
+- **BUG**: 1
+- **TEST BUG**: 2
+- **NOT IMPLEMENTED**: 6
 
 ## Stable tests
 
@@ -79,8 +80,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`none-sw-from-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none-sw-from-require-corp.https.html) | Pass | 13 / 13 |  |  |
 | [`none.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none.https.html) | Pass | 4 / 4 |  |  |
 | [`report-only-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/report-only-require-corp.https.html) | Pass | 4 / 4 |  |  |
-| [`reporting-cached-and-service-worker-responses.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-cached-and-service-worker-responses.https.html) | Fail | 8 / 12 | TEST BUG | the test calls `toJSON()` on the reports: `Report` and the report bodies are dictionaries since w3c/reporting#284 (https://w3c.github.io/reporting/#dictdef-report), so the reports given to the observers are plain objects without `toJSON()` (the browsers still implement the former `Report` interface); the observer callback of the first subtest throws, so it times out and the other subtests do not run |
-| [`reporting-navigation.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-navigation.https.html) | Fail | 22 / 30 | TEST BUG | the test calls `toJSON()` on the reports: `Report` and the report bodies are dictionaries since w3c/reporting#284 (https://w3c.github.io/reporting/#dictdef-report), so the reports given to the observers are plain objects without `toJSON()` (the browsers still implement the former `Report` interface) |
+| [`reporting-cached-and-service-worker-responses.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-cached-and-service-worker-responses.https.html) | Fail | 11 / 12 | NOT IMPLEMENTED | 1 subtest (`still loading with CORS once`): the partially available state of the image requests (https://html.spec.whatwg.org/multipage/images.html#img-inc): the dimensions of an image are known only when its whole body is received, so `naturalWidth` is 0 while a slow image is loading and the test sees the image complete |
+| [`reporting-navigation.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-navigation.https.html) | Fail | 22 / 30 | BUG | 8 subtests (`with empty frame: true`): the `url` of a report of a document whose URL is not an HTTP(S) URL (here the `about:blank` document of the intermediate frame) is its scheme (`about`), as the CSP algorithm that strips a URL for use in reports returns (https://w3c.github.io/webappsec-csp/#strip-url-for-use-in-reports), while a report has the URL of the document without its credentials and its fragment (https://w3c.github.io/reporting/#generate-a-report, steps 3-4) |
 | [`reporting-report-to-must-be-string.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-report-to-must-be-string.https.window.js) | Pass | 4 / 4 |  |  |
 | [`reporting-subresource-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-subresource-corp.https.html) | Pass | 26 / 26 |  |  |
 | [`reporting-to-document-reporting-endpoint.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-to-document-reporting-endpoint.https.window.js) | Pass | 3 / 3 |  |  |

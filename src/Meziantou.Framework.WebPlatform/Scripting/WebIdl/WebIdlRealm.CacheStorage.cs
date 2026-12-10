@@ -225,14 +225,16 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// </summary>
     private void CheckCrossOriginResourcePolicy(CacheEntry entry)
     {
-        // The URL list of an opaque filtered response is empty: the URL is the one of the request
+        // The URL list of an opaque filtered response is empty: the URL is the one of the request. The policy applies to the last
+        // URL, and a violation is reported with the first one (https://fetch.spec.whatwg.org/#serialize-a-response-url-for-reporting)
         var response = entry.Response;
         if (response.Type != "opaque" || Urls.UrlParser.Parse(response.UrlList.Count > 0 ? response.UrlList[^1] : entry.Request.Url, baseUrl: null) is not { } url)
             return;
 
+        var reportedUrl = response.UrlList.Count > 0 ? Urls.UrlParser.Parse(response.UrlList[0], baseUrl: null) ?? url : url;
         var document = GlobalScope.EnvironmentDocument;
         List<KeyValuePair<string, string>> headers = response.CrossOriginResourcePolicy is { } policy ? [new("Cross-Origin-Resource-Policy", policy)] : [];
-        if (Dom.CrossOriginResourcePolicy.IsBlocked(document, document.SubresourceEmbedderPolicy, "", url, url, headers, forNavigation: false, response.RequestIncludesCredentials))
+        if (Dom.CrossOriginResourcePolicy.IsBlocked(document, document.SubresourceEmbedderPolicy, "", reportedUrl, url, headers, forNavigation: false, response.RequestIncludesCredentials))
             throw new TypeErrorException("The response is blocked by the cross-origin resource policy");
     }
 

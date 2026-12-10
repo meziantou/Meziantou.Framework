@@ -1411,7 +1411,8 @@ internal sealed partial class ComputedStyle
             longhands = ParseSubstitutedValue(name, substituted.Trim() + "px");
         }
 
-        return longhands is [var longhand] && longhand.ShorthandName is null ? longhand.Value : null;
+        // (the value the computed value is computed from, as for a declaration without substitution functions)
+        return longhands is [var longhand] && longhand.ShorthandName is null ? longhand.ComputationValue ?? longhand.Value : null;
     }
 
     /// <summary>Parses the value of a property (a longhand or a shorthand) after substitution.</summary>
@@ -1487,7 +1488,7 @@ internal sealed partial class ComputedStyle
         foreach (var value in longhands)
         {
             if (value.Name == longhand)
-                return value.ShorthandName is null ? value.Value : null;
+                return value.ShorthandName is null ? value.ComputationValue ?? value.Value : null;
         }
 
         return null;

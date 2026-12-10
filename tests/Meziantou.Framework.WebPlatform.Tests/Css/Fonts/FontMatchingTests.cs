@@ -467,6 +467,8 @@ public sealed class FontMatchingTests : IDisposable
             </style>
             <div id=oblique style='font-family: F; font-style: oblique 0deg'>x</div><div id=normal style='font-family: F'>x</div>
             <div id=shorthand style='font: oblique 0rad 16px F'>x</div>
+            <div id=variable style='--s: oblique 0deg; font-family: F; font-style: var(--s)'>x</div>
+            <div id=shorthandVariable style='--s: oblique 0deg; font: var(--s) 16px F'>x</div>
             """);
         foreach (var face in document.Fonts)
         {
@@ -481,6 +483,14 @@ public sealed class FontMatchingTests : IDisposable
         Assert.Equal("normal", ((HtmlElement)document.GetElementById("oblique")!).Style.GetPropertyValue("font-style"));
         Assert.Equal("normal", Get(document, "font-style", "#shorthand"));
         Assert.Equal("Tinos Regular", GetStyle(document, "#shorthand").Fonts.PrimaryFont.Font.FullName);
+
+        // The substitution functions keep the oblique style (the value is computed from the oblique angle, not from its serialization)
+        foreach (var selector in (ReadOnlySpan<string>)["#variable", "#shorthandVariable"])
+        {
+            Assert.Equal("normal", Get(document, "font-style", selector));
+            Assert.Equal("oblique 0deg", GetStyle(document, selector).GetComputedValue("font-style"));
+            Assert.Equal("Tinos Regular", GetStyle(document, selector).Fonts.PrimaryFont.Font.FullName);
+        }
     }
 
     [Fact]

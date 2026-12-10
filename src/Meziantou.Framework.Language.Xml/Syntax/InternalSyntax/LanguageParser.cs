@@ -35,6 +35,14 @@ internal sealed class LanguageParser : ICharacterDataReporter
     private readonly List<Diagnostic> _diagnostics = [];
     private readonly List<GreenNode?> _documentNodes = [];
     private readonly Stack<ElementBuilder> _elementStack = new();
+
+    // Reused by every tag: the syntax list copies the attributes, and nothing keeps either list once the tag is built.
+    private readonly List<GreenNode?> _attributes = [];
+    private readonly List<AttributeInfo> _attributeInfos = [];
+
+    // The content lists of the elements closed so far, cleared, for the elements opened next.
+    private readonly Stack<List<GreenNode?>> _contentPool = new();
+
     private int _position;
 
     private bool _hasRootElement;
@@ -252,8 +260,10 @@ internal sealed class LanguageParser : ICharacterDataReporter
             AddDiagnostic(start, startText.Length, MisplacedDeclaration);
         }
 
-        var attributes = new List<GreenNode?>();
-        var infos = new List<AttributeInfo>();
+        var attributes = _attributes;
+        var infos = _attributeInfos;
+        attributes.Clear();
+        infos.Clear();
         GreenToken endToken;
         while (true)
         {
@@ -650,7 +660,9 @@ internal sealed class LanguageParser : ICharacterDataReporter
 
         var element = _elementStack.Pop();
         var endTag = new XmlElementEndTagSyntax(lessThanSlashToken, nameToken, skippedTokens, greaterThanToken);
-        AddNode(new XmlElementSyntax(element.StartTag, SyntaxFactory.List(CollectionsMarshal.AsSpan(element.Content)), endTag), element.Start);
+        var node = new XmlElementSyntax(element.StartTag, SyntaxFactory.List(CollectionsMarshal.AsSpan(element.Content)), endTag);
+        ReturnContent(element.Content);
+        AddNode(node, element.Start);
     }
 
     /// <summary>Returns how many open elements stand above the innermost one called <paramref name="name"/>, or -1.</summary>
@@ -672,7 +684,18 @@ internal sealed class LanguageParser : ICharacterDataReporter
     {
         var unclosed = _elementStack.Pop();
         AddDiagnostic(unclosed.Start, unclosed.StartTag.FullWidth, MissingEndTag, unclosed.Name);
-        AddNode(new XmlElementSyntax(unclosed.StartTag, SyntaxFactory.List(CollectionsMarshal.AsSpan(unclosed.Content)), endTag: null), unclosed.Start);
+        var node = new XmlElementSyntax(unclosed.StartTag, SyntaxFactory.List(CollectionsMarshal.AsSpan(unclosed.Content)), endTag: null);
+        ReturnContent(unclosed.Content);
+        AddNode(node, unclosed.Start);
+    }
+
+    private List<GreenNode?> RentContent() => _contentPool.TryPop(out var content) ? content : [];
+
+    /// <summary>Puts back the content list of an element whose syntax is built: the syntax list copied what it held.</summary>
+    private void ReturnContent(List<GreenNode?> content)
+    {
+        content.Clear();
+        _contentPool.Push(content);
     }
 
     private void ParseStartTagOrSkippedText()
@@ -705,8 +728,10 @@ internal sealed class LanguageParser : ICharacterDataReporter
 
         var name = _text[nameStart.._position];
         var nameToken = SyntaxFactory.Token(leading: null, SyntaxKind.IdentifierToken, name);
-        var attributes = new List<GreenNode?>();
-        var infos = new List<AttributeInfo>();
+        var attributes = _attributes;
+        var infos = _attributeInfos;
+        attributes.Clear();
+        infos.Clear();
 
         while (true)
         {
@@ -738,7 +763,7 @@ internal sealed class LanguageParser : ICharacterDataReporter
 
                 var scope = ValidateElement(nameStart, name, infos);
                 var startTag = new XmlElementStartTagSyntax(lessThanToken, nameToken, SyntaxFactory.List(CollectionsMarshal.AsSpan(attributes)), greaterThanToken);
-                _elementStack.Push(new ElementBuilder(start, name, startTag, scope));
+                _elementStack.Push(new ElementBuilder(start, name, startTag, scope, RentContent()));
 
                 return;
             }
@@ -1263,12 +1288,12 @@ internal sealed class LanguageParser : ICharacterDataReporter
         }
     }
 
-    private sealed class ElementBuilder(int start, string name, GreenNode startTag, NamespaceScope? scope)
+    private readonly struct ElementBuilder(int start, string name, GreenNode startTag, NamespaceScope? scope, List<GreenNode?> content)
     {
         public int Start { get; } = start;
         public string Name { get; } = name;
         public GreenNode StartTag { get; } = startTag;
         public NamespaceScope? Scope { get; } = scope;
-        public List<GreenNode?> Content { get; } = [];
+        public List<GreenNode?> Content { get; } = content;
     }
 }

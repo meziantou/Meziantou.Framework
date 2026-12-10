@@ -109,7 +109,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Adler32 is only available from 11.0 -->
-    <PackageReference Include="System.IO.Hashing" Version="11.0.0" />
+    <PackageReference Include="System.IO.Hashing" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\tools\Meziantou.Framework.WebPlatform.Analyzers\Meziantou.Framework.WebPlatform.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" SetTargetFramework="TargetFramework=netstandard2.0" />

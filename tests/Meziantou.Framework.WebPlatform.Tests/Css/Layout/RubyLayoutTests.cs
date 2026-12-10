@@ -51,6 +51,18 @@ public sealed class RubyLayoutTests : IDisposable
         Assert.Equal(new PhysicalRect(10, 10, 40, 20), GetTextFragments(document, "r")[0].GetRectInRoot());
     }
 
+    [Theory]
+    [InlineData("Y", 10)] // the content area of the text (line-height does not apply)
+    [InlineData("<span><div>Y</div></span>", 10)] // the content area of the inline box that contains the inlinified block
+    [InlineData("<div>Y</div>", 5)] // the margin box of the inline-block of the inlinified block, whose line is 5px tall
+    public void Annotation_ExtentIsTheExtentOfItsContent(string annotation, double baseY)
+    {
+        // The annotation (line-height: 0.5) extends the first line over its base (its text is not the one of the base: it is not hidden)
+        var document = Parse($"<div id=d><ruby id=r><span id=b>X</span><rt style='line-height: 0.5'>{annotation}</rt></ruby></div>");
+        Assert.Equal(baseY, GetRect(document, "b").Y);
+        Assert.Equal(20 + baseY, GetRect(document, "d").Height);
+    }
+
     [Fact]
     public void Annotation_SpaceAround_WordSeparatorsExpandOnBothSides()
     {

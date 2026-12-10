@@ -26,7 +26,7 @@ internal sealed partial class LanguageParser
 
     private CssSelectorListSyntax? ParseSelectorList(SelectorListMode mode)
     {
-        var items = new List<GreenNode?>();
+        var items = RentList();
         while (true)
         {
             if (mode == SelectorListMode.Forgiving)
@@ -54,7 +54,7 @@ internal sealed partial class LanguageParser
             items.Add(EatToken());
         }
 
-        return new CssSelectorListSyntax(SyntaxFactory.List(items));
+        return new CssSelectorListSyntax(PooledList(items));
     }
 
     /// <summary>Parses an item of a forgiving selector list, keeping it as an invalid selector when it does not parse.</summary>
@@ -89,12 +89,12 @@ internal sealed partial class LanguageParser
         var reason = failure is { } pending ? Diagnostic.FormatMessage(pending.Descriptor.MessageFormat, pending.Arguments) : "Unexpected '" + _tokens[_index].Text + "'.";
         AddErrorSpan(start, end, CssDiagnosticDescriptors.IgnoredForgivingSelector, reason);
         var values = ParseComponentValues(end);
-        return Finish(new CssInvalidSelectorSyntax(SyntaxFactory.List(values)), _starts[start], mark);
+        return Finish(new CssInvalidSelectorSyntax(PooledList(values)), _starts[start], mark);
     }
 
     private CssComplexSelectorSyntax? ParseComplexSelector(bool relative)
     {
-        var parts = new List<GreenNode?>();
+        var parts = RentList();
         GreenNode? combinator = null;
         if (IsCombinatorStart())
         {
@@ -128,7 +128,7 @@ internal sealed partial class LanguageParser
             parts.Add(new CssComplexSelectorPartSyntax(combinator, compound));
         }
 
-        return new CssComplexSelectorSyntax(SyntaxFactory.List(parts));
+        return new CssComplexSelectorSyntax(PooledList(parts));
     }
 
     private bool IsCombinatorStart() => CurrentKind switch
@@ -152,7 +152,7 @@ internal sealed partial class LanguageParser
 
     private CssCompoundSelectorSyntax? ParseCompoundSelector()
     {
-        var selectors = new List<GreenNode?>();
+        var selectors = RentList();
         var afterPseudoElement = false;
         while (!AtEnd && (selectors.Count == 0 || !HasWhitespaceBefore(_index)))
         {
@@ -217,7 +217,7 @@ internal sealed partial class LanguageParser
         if (selectors.Count == 0)
             return AtEnd ? Fail<CssCompoundSelectorSyntax>(_index, CssDiagnosticDescriptors.ExpectedSelector) : Fail<CssCompoundSelectorSyntax>(_index, CssDiagnosticDescriptors.UnexpectedSelectorToken, Current.Text);
 
-        return new CssCompoundSelectorSyntax(SyntaxFactory.List(selectors));
+        return new CssCompoundSelectorSyntax(PooledList(selectors));
     }
 
     /// <summary>Parses a type selector or the universal selector, with its namespace prefix: <c>a</c>, <c>*</c>, <c>svg|a</c>, <c>*|*</c>, <c>|a</c>.</summary>
@@ -449,7 +449,7 @@ internal sealed partial class LanguageParser
     /// <param name="maxCount">How many there may be at most.</param>
     private CssNameListSyntax? ParseNameList(string displayName, Func<SyntaxKind, bool> isName, SyntaxKind separator, int minCount, int maxCount)
     {
-        var tokens = new List<GreenNode?>();
+        var tokens = RentList();
         var count = 0;
         while (!AtEnd)
         {
@@ -476,7 +476,7 @@ internal sealed partial class LanguageParser
         if (count < minCount)
             return Fail<CssNameListSyntax>(_index, CssDiagnosticDescriptors.InvalidPseudoArgument, displayName, "expected a name");
 
-        return new CssNameListSyntax(SyntaxFactory.TokenList(tokens));
+        return new CssNameListSyntax(PooledTokenList(tokens));
     }
 
     /// <summary>Parses the argument of <c>:nth-child()</c> and the like: An+B, followed by <c>of</c> and a selector list where <paramref name="allowOf"/> says.</summary>
@@ -496,13 +496,13 @@ internal sealed partial class LanguageParser
         if (!TryReadAnPlusB(start, anPlusBEnd, out _, out _))
             return Fail<CssNthArgumentSyntax>(start, CssDiagnosticDescriptors.InvalidAnPlusB, TextOf(start, anPlusBEnd));
 
-        var tokens = new List<GreenNode?>();
+        var tokens = RentList();
         while (_index < anPlusBEnd)
         {
             tokens.Add(EatToken());
         }
 
-        var anPlusB = new CssAnPlusBSyntax(SyntaxFactory.TokenList(tokens));
+        var anPlusB = new CssAnPlusBSyntax(PooledTokenList(tokens));
         if (AtEnd)
             return new CssNthArgumentSyntax(anPlusB, ofKeyword: null, selectors: null);
 
@@ -544,7 +544,7 @@ internal sealed partial class LanguageParser
             name = EatToken();
         }
 
-        var classes = new List<GreenNode?>();
+        var classes = RentList();
         while (!AtEnd && CurrentKind == SyntaxKind.DotToken && (name is null && classes.Count == 0 || !HasWhitespaceBefore(_index)))
         {
             if (KindAt(_index + 1) != SyntaxKind.IdentToken || HasWhitespaceBefore(_index + 1))
@@ -556,6 +556,6 @@ internal sealed partial class LanguageParser
         if (name is null && classes.Count == 0)
             return Fail<CssViewTransitionPartSelectorSyntax>(_index, CssDiagnosticDescriptors.InvalidPseudoArgument, displayName, "expected '*', a name, or a class");
 
-        return new CssViewTransitionPartSelectorSyntax(name, SyntaxFactory.List(classes));
+        return new CssViewTransitionPartSelectorSyntax(name, PooledList(classes));
     }
 }

@@ -77,6 +77,143 @@ public static class YamlFuzzTargets
         new("yaml-model-preserving-formatting", ModelPreservingFormatting) { Seeds = GetSeeds, Dictionary = Tokens },
         new("yaml-utf8-writer", Utf8Writer) { Seeds = GetSeeds, Dictionary = Tokens },
         new("yaml-deserialize-typed", YamlTypedFuzzTarget.Run) { Seeds = YamlTypedFuzzTarget.GetSeeds, Dictionary = YamlTypedFuzzTarget.Tokens },
+        new("yaml-buffered-node", BufferedNode) { Seeds = GetBufferedNodeSeeds, Dictionary = [.. Tokens, "$type", "$TYPE", "$type: "] },
+    ];
+
+    /// <summary>
+    /// The reader of the events of a buffered node, which polymorphic values are read from, reads the tokens that the reader
+    /// of the node written back to text reads, finds the same discriminator and reports the same errors. Its positions
+    /// are positions of the input. The node written back to text cannot have a key that is not a scalar: the events keep
+    /// it.
+    /// </summary>
+    private static void BufferedNode(ReadOnlySpan<byte> data)
+    {
+        var flags = FuzzInput.ReadByte(ref data);
+        var options = new YamlSerializerOptions
+        {
+            MaxDepth = 64,
+            ReferenceHandling = (flags & 1) != 0 ? YamlReferenceHandling.Preserve : YamlReferenceHandling.None,
+            PropertyNameCaseInsensitive = (flags & 2) != 0,
+        };
+        var removeTag = (flags & 4) != 0;
+        var discriminatorPropertyName = (flags & 8) != 0 ? null : "$type";
+        var yaml = FuzzText.Decode(data);
+
+        var fromText = YamlReader.Create(yaml, options);
+        var fromEvents = YamlReader.Create(yaml, options);
+        try
+        {
+            if (!fromText.Read())
+                return;
+        }
+        catch (YamlException)
+        {
+            return;
+        }
+
+        fromEvents.Read();
+
+        // The items of a root sequence are buffered one by one, after the anchors of the items before them
+        var readsItems = fromText.TokenType is YamlTokenType.StartSequence;
+        if (readsItems)
+        {
+            try
+            {
+                if (!fromText.Read())
+                    return;
+            }
+            catch (YamlException)
+            {
+                return;
+            }
+
+            fromEvents.Read();
+        }
+
+        do
+        {
+            string expected;
+            try
+            {
+                var buffered = YamlReader.BufferCurrentNodeToStringAndRemoveDiscriminator(fromText, discriminatorPropertyName, removeTag, out var expectedDiscriminator);
+                expected = expectedDiscriminator + "\n" + ReadBufferedTokens(fromText.CreateReader(buffered), yaml.Length, checkPositions: false);
+            }
+            catch (YamlException exception)
+            {
+                string? actualMessage = null;
+                try
+                {
+                    fromEvents.BufferCurrentNodeAndRemoveDiscriminator(discriminatorPropertyName, removeTag, out _);
+                }
+                catch (YamlException actualException)
+                {
+                    actualMessage = actualException.Message;
+                }
+
+                if (actualMessage != exception.Message)
+                {
+                    FuzzAssert.True(exception.Message.Contains(NonScalarKeyMessage, StringComparison.Ordinal), $"The buffered node reports another error: {actualMessage ?? "no error"} instead of {exception.Message}");
+                }
+
+                return;
+            }
+
+            var reader = fromEvents.BufferCurrentNodeAndRemoveDiscriminator(discriminatorPropertyName, removeTag, out var discriminator);
+            FuzzAssert.Equal(expected, discriminator + "\n" + ReadBufferedTokens(reader, yaml.Length, checkPositions: true), "The events of the node and the node written back to text read different tokens");
+            FuzzAssert.Equal(fromText.TokenType, fromEvents.TokenType, "The readers are not after the node");
+        }
+        while (readsItems && fromText.TokenType is not (YamlTokenType.EndSequence or YamlTokenType.None));
+
+        static string ReadBufferedTokens(YamlReader reader, int length, bool checkPositions)
+        {
+            var tokens = new StringBuilder();
+            while (reader.Read())
+            {
+                tokens.Append(CultureInfo.InvariantCulture, $"{reader.TokenType}|{reader.ScalarValue}|{reader.Tag}|{reader.Anchor}|{reader.Alias}\n");
+                if (checkPositions)
+                {
+                    FuzzAssert.True(reader.Start.Index >= 0 && reader.Start.Index <= reader.End.Index && reader.End.Index <= length, $"The token {reader.TokenType} is at {reader.Start.Index}..{reader.End.Index}, outside of the input");
+                }
+            }
+
+            return tokens.ToString();
+        }
+    }
+
+    // The error of the node written back to text when it has a key that is not a scalar, such as "? [a]: b" or "*a : b"
+    private const string NonScalarKeyMessage = "Expected a scalar key token but found '";
+
+    private static IEnumerable<FuzzSeed> GetBufferedNodeSeeds()
+    {
+        var index = 0;
+        foreach (var (id, yaml) in GetSuiteCases())
+        {
+            yield return FuzzSeed.FromText(id, [(byte)(index % 16)], yaml);
+            index++;
+        }
+
+        foreach (var (id, yaml) in BufferedNodeCases)
+        {
+            for (var flags = 0; flags < 16; flags++)
+            {
+                yield return FuzzSeed.FromText(id + "-" + flags.ToString(CultureInfo.InvariantCulture), [(byte)flags], yaml);
+            }
+        }
+    }
+
+    // The polymorphic values of the tests of the buffered node reader
+    private static readonly (string Id, string Yaml)[] BufferedNodeCases =
+    [
+        ("discriminators", "- $type: dog\n  Name: Rex\n- $type: cat\n  Name: Mittens\n"),
+        ("discriminator-last", "- Name: Rex\n  $type: dog\n  Tags: [a, b, {c: d}]\n  Notes: |\n    line 1\n    line 2\n  Folded: >\n    a\n    b\n"),
+        ("anchors-between-items", "- &a {$type: dog, Name: &n Rex}\n- {$type: cat, Friend: *a, Name: *n}\n- *a\n"),
+        ("anchor-redefined-in-item", "- &x [1, 2]\n- $type: dog\n  Values: *x\n  Other: &y {k: v}\n  Again: *y\n  Name: &x again\n- *x\n"),
+        ("alias-before-redefinition", "- &s one\n- {$type: dog, A: *s, B: &s two, C: *s}\n"),
+        ("scalar-styles", "- $type: dog\n  Nothing: ~\n  Empty:\n  Text: 'single'\n  More: \"double\\n\"\n  Tagged: !!str 12\n  Number: 0x1F\n"),
+        ("tags", "- !dog\n  $type: dog\n- &a !cat {$type: cat}\n- !!str\n- [1, [2, [3]]]\n"),
+        ("discriminator-not-a-scalar", "- Name: Rex\n  $type: [not, a, scalar]\n"),
+        ("nested-and-duplicate-discriminators", "Nested:\n  $type: cat\n$TYPE: dog\n$type: second\n? {$type: key}\n: value\n"),
+        ("merge-keys", "- &d {Age: 5}\n- {$type: cat, <<: *d, Lives: 9}\n- $type: dog\n  <<: &e {Friends: [{$type: cat}]}\n"),
     ];
 
     /// <summary>
@@ -2214,6 +2351,7 @@ public static class YamlFuzzTargets
                 (Yaml.Serialization.YamlScalar.TryParseBool(text, out _) ||
                  Yaml.Serialization.YamlScalar.TryParseInt64(text, out _) ||
                  Yaml.Serialization.YamlScalar.TryParseDouble(text, out _) ||
+                 Yaml.Serialization.YamlScalar.TryParseBigInteger(text, out _) ||
                  Yaml.Serialization.YamlScalar.ResolvesToNonString(text, kinds[i]) ||
                  (char.IsAsciiLetter(text[^1]) && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out _)));
             FuzzAssert.Equal(readsAsOtherValue, writer.ReadsAsBooleanOrNumber(text), $"The writer and the parsers disagree on {FuzzAssert.Format(text)} with the {kinds[i]} schema");
@@ -2331,6 +2469,7 @@ public static class YamlFuzzTargets
             "null", "True", "yes", "off", "1_000", "250m", "768Mi", "--port=8080", "3.18.7", "2001-12-14", "2001-12-14t21:59:43.10-05:00",
             "12:30", "1,000", "0.5%", "name", "a b", "app.kubernetes.io/name", "a: b", "a #b", "a:b", "tier", "a ", "a\tb",
             "\ud83d\ude00", "\ud800", "a\udc00", "a\ud800b", "\ude00\ud83d", "a\u0001", "1.5\0", "1.5 \0", "a\u0085b", "k" + new string('x', 1024), "k" + new string('\t', 512),
+            "0b" + new string('1', 65), "-0x10000000000000000", "0x_1_0000_0000_0000_0000", "0o7777777777777777777777777", "0xFFFFFFFFFFFFFFFF",
         ];
 
         for (var i = 0; i < texts.Length; i++)

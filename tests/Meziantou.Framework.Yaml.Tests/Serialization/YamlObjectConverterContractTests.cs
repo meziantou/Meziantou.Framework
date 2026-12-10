@@ -649,9 +649,10 @@ public sealed class YamlObjectConverterContractTests
     [InlineData(true)]
     public void PopulateReadOnlyValueTypeMember_ThrowsTheSameMessage(bool useSourceGeneration)
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => Deserialize<ContractPopulateReadOnlyStructModel>("Inner: {A: 5}\n", useSourceGeneration));
+        var exception = Assert.Throws<YamlException>(() => Deserialize<ContractPopulateReadOnlyStructModel>("Inner: {A: 5}\n", useSourceGeneration));
+        Assert.IsType<InvalidOperationException>(exception.InnerException);
 
-        Assert.Equal("Property 'Inner' on type 'Meziantou.Framework.Yaml.Tests.Serialization.ContractPopulateReadOnlyStructModel' is marked with YamlObjectCreationHandling.Populate but is a value type that doesn't have a setter.", exception.Message);
+        Assert.Equal("Property 'Inner' on type 'Meziantou.Framework.Yaml.Tests.Serialization.ContractPopulateReadOnlyStructModel' is marked with YamlObjectCreationHandling.Populate but is a value type that doesn't have a setter.", exception.InnerException!.Message);
     }
 
     [Theory]

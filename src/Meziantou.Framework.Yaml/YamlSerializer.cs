@@ -1489,7 +1489,14 @@ public static class YamlSerializer
                 return null;
             }
 
-            return typeInfo.ReadAsObject(yamlReader);
+            try
+            {
+                return typeInfo.ReadAsObject(yamlReader);
+            }
+            catch (Exception exception) when (IsWrappedReadException(exception))
+            {
+                throw CreateReadException(yamlReader, exception);
+            }
         }
         catch (DecoderFallbackException exception)
         {
@@ -1511,7 +1518,14 @@ public static class YamlSerializer
                 return default;
             }
 
-            return typeInfo.Read(yamlReader);
+            try
+            {
+                return typeInfo.Read(yamlReader);
+            }
+            catch (Exception exception) when (IsWrappedReadException(exception))
+            {
+                throw CreateReadException(yamlReader, exception);
+            }
         }
         catch (DecoderFallbackException exception)
         {
@@ -1522,6 +1536,18 @@ public static class YamlSerializer
             source.ReturnPooledBuffers();
         }
     }
+
+    // An exception thrown while a value is read, by a custom converter, a callback or generated code, surfaces as a
+    // YamlException at the position of the reader, as the object converters already report the exceptions of their
+    // members: the root value and the elements of a root collection are reported alike, and TryDeserialize returns false.
+    // These exceptions propagate unchanged: NotSupportedException reports a configuration error, such as a type without
+    // a converter, IOException a failure of the source, and OperationCanceledException a cancellation. A
+    // DecoderFallbackException is mapped to the invalid encoding error by the caller.
+    private static bool IsWrappedReadException(Exception exception)
+        => exception is not (YamlException or NotSupportedException or IOException or DecoderFallbackException or OperationCanceledException);
+
+    private static YamlException CreateReadException(YamlReader reader, Exception exception)
+        => new(reader.SourceName, reader.Start, reader.End, exception.Message, exception);
 
     // The first block of the text is read and decoded when the source is created
     private static Utf8YamlTokenSource CreateSource(TextReader reader, YamlSerializerOptions options)

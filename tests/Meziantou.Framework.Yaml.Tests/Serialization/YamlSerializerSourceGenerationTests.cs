@@ -1366,6 +1366,53 @@ internal sealed partial class TestYamlSerializerContextWithPopulate : YamlSerial
 {
 }
 
+internal abstract class RuntimeConverterBaseYamlSerializerContext(YamlSerializerOptions options)
+    : YamlSerializerContext(options with
+    {
+        Converters =
+        [
+            new RuntimeGuidConverter("base:id", Guid.Parse("77777777-7777-7777-7777-777777777777")),
+            .. options.Converters,
+        ],
+    })
+{
+    protected RuntimeConverterBaseYamlSerializerContext()
+        : this(new YamlSerializerOptions())
+    {
+    }
+}
+
+[YamlSerializable(typeof(GeneratedRuntimeConverterHolder))]
+internal sealed partial class RuntimeConverterBaseYamlSerializerContextImpl : RuntimeConverterBaseYamlSerializerContext
+{
+}
+
+/// <summary>A factory that asks the resolver for type metadata, which for <c>Default</c> is the context it initializes.</summary>
+internal sealed class ResolvingGuidConverterFactory : YamlConverterFactory
+{
+    public override bool CanConvert(Type typeToConvert) => typeToConvert == typeof(Guid);
+
+    public override YamlConverter CreateConverter(Type typeToConvert, YamlSerializerOptions options)
+    {
+        _ = options.TypeInfoResolver?.GetTypeInfo(typeof(Uri), options);
+        return new RuntimeGuidConverter("factory:id", Guid.Parse("88888888-8888-8888-8888-888888888888"));
+    }
+}
+
+internal abstract class ResolvingFactoryBaseYamlSerializerContext(YamlSerializerOptions options)
+    : YamlSerializerContext(options with { Converters = [new ResolvingGuidConverterFactory(), .. options.Converters] })
+{
+    protected ResolvingFactoryBaseYamlSerializerContext()
+        : this(new YamlSerializerOptions())
+    {
+    }
+}
+
+[YamlSerializable(typeof(GeneratedRuntimeConverterHolder))]
+internal sealed partial class ResolvingFactoryBaseYamlSerializerContextImpl : ResolvingFactoryBaseYamlSerializerContext
+{
+}
+
 [YamlSerializable(typeof(GeneratedTransitiveConfig))]
 internal sealed partial class TransitiveYamlSerializerContext : YamlSerializerContext
 {
@@ -1806,7 +1853,8 @@ public class YamlSerializerSourceGenerationTests
               Added: 2
             """;
 
-        var exception = Assert.Throws<InvalidOperationException>(() => YamlSerializer.Deserialize(yaml, context.GeneratedReadOnlyPopulateStructContainer));
+        var exception = Assert.Throws<YamlException>(() => YamlSerializer.Deserialize(yaml, context.GeneratedReadOnlyPopulateStructContainer));
+        Assert.IsType<InvalidOperationException>(exception.InnerException);
 
         Assert.Contains("value type", exception.Message);
         Assert.Contains("doesn't have a setter", exception.Message);
@@ -3916,6 +3964,31 @@ extra_list:
         Assert.Equal(optionalId, value.OptionalId);
         Assert.Contains("Id: ref:id", yaml);
         Assert.Contains("OptionalId: ref:optional-id", yaml);
+    }
+
+    [Fact]
+    public void GeneratedContextDefaultUsesRuntimeConvertersAddedByBaseConstructor()
+    {
+        var id = Guid.Parse("77777777-7777-7777-7777-777777777777");
+        var context = RuntimeConverterBaseYamlSerializerContextImpl.Default;
+
+        var value = YamlSerializer.Deserialize<GeneratedRuntimeConverterHolder>("Id: base:id\n", context);
+        var yaml = YamlSerializer.Serialize(new GeneratedRuntimeConverterHolder { Id = id }, context);
+
+        Assert.NotNull(value);
+        Assert.Equal(id, value.Id);
+        Assert.Contains("Id: base:id", yaml);
+    }
+
+    [Fact]
+    public void GeneratedContextDefaultLetsABaseConverterFactoryResolveTypeInfo()
+    {
+        var context = ResolvingFactoryBaseYamlSerializerContextImpl.Default;
+
+        var value = YamlSerializer.Deserialize<GeneratedRuntimeConverterHolder>("Id: factory:id\n", context);
+
+        Assert.NotNull(value);
+        Assert.Equal(Guid.Parse("88888888-8888-8888-8888-888888888888"), value.Id);
     }
 
     [Fact]

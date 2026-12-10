@@ -156,7 +156,8 @@ public sealed class YamlObjectCreationHandlingTests
               Added: 2
             """;
 
-        var exception = Assert.Throws<InvalidOperationException>(() => YamlSerializer.Deserialize<ReadOnlyPopulateStructModel>(yaml));
+        var exception = Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<ReadOnlyPopulateStructModel>(yaml));
+        Assert.IsType<InvalidOperationException>(exception.InnerException);
 
         Assert.Contains("value type", exception.Message);
         Assert.Contains("doesn't have a setter", exception.Message);

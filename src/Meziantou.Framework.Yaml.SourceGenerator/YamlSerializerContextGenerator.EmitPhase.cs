@@ -71,8 +71,6 @@ public sealed partial class YamlSerializerContextGenerator
         EmitSourceGenerationConverterFields(builder, model.SourceGenerationOptions);
         EmitRuntimeCustomConverterHelpers(builder, model.SourceGenerationOptions, runtimeCustomConverterTypes);
         builder.AppendLine();
-        builder.Append("    public static ").Append(contextTypeName).AppendLine(" Default { get; } = new(CreateDefaultOptions(), isDefault: true);");
-        builder.AppendLine();
         if (!model.ContextSymbol.InstanceConstructors.Any(static ctor => ctor.Parameters.Length == 0 && !ctor.IsImplicitlyDeclared))
         {
             builder.Append("    public ").Append(contextTypeName).AppendLine("() : base() { }");
@@ -81,7 +79,7 @@ public sealed partial class YamlSerializerContextGenerator
 
         builder.Append("    private ").Append(contextTypeName).AppendLine("(global::Meziantou.Framework.Yaml.YamlSerializerOptions options, bool isDefault) : base(options)");
         builder.AppendLine("    {");
-        builder.AppendLine("        _runtimeConverters = new RuntimeCustomConverterCache(options);");
+        builder.AppendLine("        _runtimeConverters = new RuntimeCustomConverterCache(Options);");
         builder.AppendLine("    }");
         builder.AppendLine();
         builder.AppendLine("    private RuntimeCustomConverterCache? _runtimeConverters;");
@@ -127,6 +125,11 @@ public sealed partial class YamlSerializerContextGenerator
             builder.Append("            [typeof(").Append(serializableType).Append(")] = ").Append(index).AppendLine(",");
         }
         builder.AppendLine("        }.ToFrozenDictionary();");
+        builder.AppendLine();
+
+        // Static fields initialize in declaration order: Default comes after the tables because its constructor runs
+        // the converter factories of its options, which may ask this context for type metadata.
+        builder.Append("    public static ").Append(contextTypeName).AppendLine(" Default { get; } = new(CreateDefaultOptions(), isDefault: true);");
         builder.AppendLine();
         builder.AppendLine("    public override global::Meziantou.Framework.Yaml.YamlTypeInfo? GetTypeInfo(global::System.Type type, global::Meziantou.Framework.Yaml.YamlSerializerOptions options)");
         builder.AppendLine("    {");
@@ -1096,7 +1099,7 @@ public sealed partial class YamlSerializerContextGenerator
         var contextMethodName = "GetPolymorphicClassifierContext" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var contextFieldName = "s_polymorphicClassifierContext" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-        builder.Append("        var classifiedType = global::Meziantou.Framework.Yaml.Serialization.YamlTypeClassification.ClassifyBufferedNode(reader, buffered, ").Append(contextMethodName).AppendLine("(acceptedDiscriminatorPropertyName));");
+        builder.Append("        var classifiedType = global::Meziantou.Framework.Yaml.Serialization.YamlTypeClassification.ClassifyBufferedNode(bufferedReader, ").Append(contextMethodName).AppendLine("(acceptedDiscriminatorPropertyName));");
         builder.AppendLine("        if (classifiedType is not null)");
         builder.AppendLine("        {");
         foreach (var derived in derivedIndexes)
@@ -1203,16 +1206,15 @@ public sealed partial class YamlSerializerContextGenerator
         if (hasDiscriminatorStyleOverride)
         {
             builder.Append("        string? acceptedDiscriminatorPropertyName = ").Append(readPropertyDiscriminatorForOverride ? "discriminatorPropertyName" : "null").AppendLine(";");
-            builder.Append("        var buffered = global::Meziantou.Framework.Yaml.Serialization.YamlReader.BufferCurrentNodeToStringAndRemoveDiscriminator(reader, acceptedDiscriminatorPropertyName, ")
+            builder.Append("        var bufferedReader = reader.BufferCurrentNodeAndRemoveDiscriminator(acceptedDiscriminatorPropertyName, ")
                 .Append(readTagDiscriminatorForOverride ? "true" : "false").AppendLine(", out var discriminatorValue);");
         }
         else
         {
             builder.AppendLine("        var acceptedDiscriminatorPropertyName = discriminatorStyle is global::Meziantou.Framework.Yaml.YamlTypeDiscriminatorStyle.Tag ? null : discriminatorPropertyName;");
-            builder.AppendLine("        var buffered = global::Meziantou.Framework.Yaml.Serialization.YamlReader.BufferCurrentNodeToStringAndRemoveDiscriminator(reader, acceptedDiscriminatorPropertyName, discriminatorStyle is not global::Meziantou.Framework.Yaml.YamlTypeDiscriminatorStyle.Property, out var discriminatorValue);");
+            builder.AppendLine("        var bufferedReader = reader.BufferCurrentNodeAndRemoveDiscriminator(acceptedDiscriminatorPropertyName, discriminatorStyle is not global::Meziantou.Framework.Yaml.YamlTypeDiscriminatorStyle.Property, out var discriminatorValue);");
         }
 
-        builder.AppendLine("        var bufferedReader = reader.CreateReader(buffered);");
         builder.AppendLine("        if (!bufferedReader.Read()) { return default; }");
 
         if (mayReadDiscriminatorProperty)

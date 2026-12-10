@@ -11,7 +11,7 @@ available are reproduced below.
 - Project: SharpYaml
 - Source: <https://github.com/xoofx/SharpYaml>
 - License: <https://github.com/xoofx/SharpYaml/blob/main/LICENSE.txt>
-- Commit: 99fb455e15457eb04e65c3f65bd14f0291c4b5d8
+- Commit: 61d56bdafe7e448e3bb6a2af6ee7f1858cd09f81
 
 ```
 Copyright (c) 2013-2026 SharpYaml - Alexandre Mutel

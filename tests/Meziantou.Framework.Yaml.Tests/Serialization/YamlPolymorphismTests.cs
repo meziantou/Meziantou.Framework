@@ -228,8 +228,127 @@ internal sealed partial class PolymorphismEdgeCaseYamlContext : YamlSerializerCo
     }
 }
 
+internal sealed class BufferedZoo
+{
+    public List<BufferedAnimal> Animals { get; set; } = [];
+}
+
+[YamlPolymorphic]
+[YamlDerivedType(typeof(BufferedDog), "dog")]
+[YamlDerivedType(typeof(BufferedCat), "cat")]
+internal abstract class BufferedAnimal
+{
+    public string Name { get; set; } = string.Empty;
+
+    public int? Age { get; set; }
+
+    public List<BufferedAnimal> Friends { get; set; } = [];
+}
+
+internal sealed class BufferedDog : BufferedAnimal
+{
+}
+
+internal sealed class BufferedCat : BufferedAnimal
+{
+    public int Lives { get; set; }
+}
+
+[YamlSerializable(typeof(BufferedZoo))]
+internal sealed partial class BufferedNodeYamlContext : YamlSerializerContext
+{
+    public BufferedNodeYamlContext()
+    {
+    }
+
+    public BufferedNodeYamlContext(YamlSerializerOptions options)
+        : base(options)
+    {
+    }
+}
+
 public class YamlPolymorphismTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PolymorphicValues_AreReadWithTheirNestedValuesAndAliases(bool useSourceGeneration)
+    {
+        const string Yaml =
+            "Animals:\n" +
+            "  - $type: dog\n    Name: &rex Rex\n    Age: 3\n    Friends:\n      - {$type: cat, Name: Tom, Age: ~, Lives: 9}\n      - $type: dog\n        Name: *rex\n" +
+            "  - Lives: &lives 7\n    Name: 'Kit'\n    $type: cat\n    Friends: []\n" +
+            "  - &anchored\n    $type: dog\n    Name: Anchored\n    Friends:\n      - &inner {$type: cat, Name: Inner, Lives: *lives}\n";
+        var options = new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve };
+
+        var zoo = useSourceGeneration
+            ? YamlSerializer.Deserialize<BufferedZoo>(Yaml, new BufferedNodeYamlContext(options))
+            : YamlSerializer.Deserialize<BufferedZoo>(Yaml, options);
+
+        Assert.NotNull(zoo);
+        Assert.HasCount(3, zoo.Animals);
+        var rex = Assert.IsType<BufferedDog>(zoo.Animals[0]);
+        Assert.Equal("Rex", rex.Name);
+        Assert.Equal(3, rex.Age);
+        Assert.HasCount(2, rex.Friends);
+        var tom = Assert.IsType<BufferedCat>(rex.Friends[0]);
+        Assert.Equal("Tom", tom.Name);
+        Assert.Null(tom.Age);
+        Assert.Equal(9, tom.Lives);
+        Assert.Equal("Rex", Assert.IsType<BufferedDog>(rex.Friends[1]).Name);
+        var kit = Assert.IsType<BufferedCat>(zoo.Animals[1]);
+        Assert.Equal("Kit", kit.Name);
+        Assert.Equal(7, kit.Lives);
+        var anchored = Assert.IsType<BufferedDog>(zoo.Animals[2]);
+        Assert.Equal("Anchored", anchored.Name);
+        Assert.Equal(7, Assert.IsType<BufferedCat>(anchored.Friends[0]).Lives);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PolymorphicValue_InvalidValueIsReportedWhereItIsInTheDocument(bool useSourceGeneration)
+    {
+        const string Yaml = "Animals:\n  - $type: dog\n    Name: Rex\n  - $type: cat\n    Name: Tom\n    Lives: many\n";
+
+        var exception = Assert.Throws<YamlException>(() => useSourceGeneration
+            ? YamlSerializer.Deserialize<BufferedZoo>(Yaml, BufferedNodeYamlContext.Default)
+            : YamlSerializer.Deserialize<BufferedZoo>(Yaml));
+
+        Assert.Equal(5, exception.Start.Line);
+        Assert.Equal(11, exception.Start.Column);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PolymorphicValue_MergedMappingIsReadFromItsDocument(bool useSourceGeneration)
+    {
+        const string Yaml =
+            "Animals:\n  - $type: dog\n    Name: Rex\n    <<: &defaults {Age: 5, Friends: [{$type: cat, Lives: 3}]}\n  - {$type: cat, <<: *defaults, Lives: 9}\n" +
+            "  - $type: dog\n    Friends:\n      - &inner {$type: cat, Name: Inner, Age: 2}\n      - {$type: dog, <<: *inner}\n";
+        var options = new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve };
+
+        var zoo = useSourceGeneration
+            ? YamlSerializer.Deserialize<BufferedZoo>(Yaml, new BufferedNodeYamlContext(options))
+            : YamlSerializer.Deserialize<BufferedZoo>(Yaml, options);
+
+        Assert.NotNull(zoo);
+        var rex = Assert.IsType<BufferedDog>(zoo.Animals[0]);
+        Assert.Equal(5, rex.Age);
+        Assert.Equal(3, Assert.IsType<BufferedCat>(Assert.Single(rex.Friends)).Lives);
+        var cat = Assert.IsType<BufferedCat>(zoo.Animals[1]);
+        Assert.Equal(5, cat.Age);
+        Assert.Equal(9, cat.Lives);
+
+        // A mapping anchored in the polymorphic value merged into another value of it, whose own discriminator wins
+        var friends = Assert.IsType<BufferedDog>(zoo.Animals[2]).Friends;
+        Assert.HasCount(2, friends);
+        var merged = Assert.IsType<BufferedDog>(friends[1]);
+        Assert.Equal("Inner", merged.Name);
+        Assert.Equal(2, merged.Age);
+    }
+
     [Fact]
     public void ReadmeExample_OpenGenericDerivedType()
     {

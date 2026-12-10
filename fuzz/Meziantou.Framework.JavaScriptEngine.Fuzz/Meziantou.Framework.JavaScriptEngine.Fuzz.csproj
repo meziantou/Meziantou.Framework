@@ -7,8 +7,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The patterns and inputs of the V8 regular expression corpus are the seeds of the RegExp target -->
+    <!-- The patterns and subjects of the regular expression corpora of the tests are the seeds of the RegExp target -->
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.JavaScriptEngine.Tests\Corpus\RegExpV8.jsonl" LogicalName="RegExpV8.jsonl" Link="Seeds\RegExpV8.jsonl" />
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.JavaScriptEngine.Tests\Corpus\RegExpPcre.jsonl" LogicalName="RegExpPcre.jsonl" Link="Seeds\RegExpPcre.jsonl" />
     <!-- The patterns of the conformance corpus of Meziantou.Framework.Language.Regex are the seeds of the RegExp parser target -->
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Language.Regex.Tests\Corpus\JavaScriptConformance.jsonl" LogicalName="JavaScriptConformance.jsonl" Link="Seeds\JavaScriptConformance.jsonl" />
     <!-- The test_parsing files of JSONTestSuite are the seeds of the JSON module target; the two structures of 100 KB and more are too large to start from -->

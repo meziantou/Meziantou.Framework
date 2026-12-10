@@ -10,9 +10,11 @@ namespace Meziantou.Framework.JavaScriptEngine.Fuzz;
 /// source, and parses the same source the same way twice. The scripts and the modules that run may throw a
 /// <see cref="JsException"/> (an uncaught JavaScript error) or be stopped by a limit (<see cref="JsTerminationException"/>),
 /// nothing else: any other exception is an internal error of the engine. A regular expression either is rejected with a
-/// SyntaxError or matches without any other error. A script gives the same result run as a string, as a prepared script and
-/// (for its syntax errors) as an indirect eval; the line and column offsets of a source only shift its error positions. A
-/// JSON module exports the value of JSON.parse, and the text and bytes modules export their content unchanged.
+/// SyntaxError or matches without any other error; exec, test, search, matchAll and replace agree with each other, and the
+/// program without the shortcuts of the matchers finds the same matches. A script gives the same result run as a string,
+/// as a prepared script and (for its syntax errors) as an indirect eval; the line and column offsets of a source only
+/// shift its error positions. A JSON module exports the value of JSON.parse, and the text and bytes modules export their
+/// content unchanged.
 /// </summary>
 public static partial class JavaScriptEngineFuzzTargets
 {
@@ -52,7 +54,9 @@ public static partial class JavaScriptEngineFuzzTargets
         "en-US", "fr-FR", "de", "ja-JP-u-ca-japanese", "zh-Hant-TW", "ar-EG-u-nu-arab", "und", "root", "i-klingon", "x-private", "en-u-hc-h23", "-u-", "-t-", "-x-", "en_US", "C", "POSIX", "tr", "az-Latn", "sr-Cyrl-RS", "en-GB-oed", "art-lojban",
     ];
 
-    private static readonly string[] RegExpFlags = ["", "g", "i", "m", "s", "u", "v", "y", "d", "gi", "gu", "iu", "gy", "gv", "iv", "ms", "dgimsuy", "dgimsvy"];
+    // The flags of a RegExp input are a byte: one bit for each of these flags, and the two high bits for the mode (none,
+    // "u", "v", or both, a SyntaxError)
+    private const string RegExpFlagBits = "dgimsy";
 
     // The imports of the fuzzed modules resolve to these modules; any other specifier fails
     private static readonly Dictionary<string, string> ModuleSources = new(StringComparer.Ordinal)
@@ -280,11 +284,13 @@ public static partial class JavaScriptEngineFuzzTargets
         FuzzAssert.True(sorted.IsBoolean && sorted.AsBoolean(), "The keys of the namespace object are not sorted or contain duplicates");
     }
 
-    // The input is a pattern, the flags (an index into RegExpFlags), and the subject, separated by NUL
+    // The input is a pattern, NUL, the flags (see RegExpFlagBits), and the subject. An invalid pattern is a SyntaxError,
+    // and the results of the methods of RegExp agree with each other; the program without the shortcuts of the matchers
+    // finds the same matches as the program the engine runs
     private static void RegExpMatch(ReadOnlySpan<byte> data)
     {
         var pattern = FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator));
-        var flags = FuzzInput.Pick(RegExpFlags, FuzzInput.ReadByte(ref data));
+        var flags = DecodeRegExpFlags(FuzzInput.ReadByte(ref data));
         var subject = FuzzText.Decode(data);
 
         using var engine = CreateEngine(loader: null);
@@ -298,21 +304,64 @@ public static partial class JavaScriptEngineFuzzTargets
 
         try
         {
-            // An invalid pattern must be a SyntaxError. Any other error, thrown by the match, is a bug
+            // An invalid pattern must be a SyntaxError. Any other error, thrown by the match or by a failed check, is a bug
             realm.Execute(
                 """
+                const check = (condition, message) => { if (!condition) throw new Error("Inconsistent match result: " + message); };
+                const sameMatch = (a, b) => a.index === b.index && a.length === b.length && Array.prototype.every.call(a, (value, i) => value === b[i]);
                 let re;
                 try { re = new RegExp(pattern, flags); }
                 catch (e) { if (!(e instanceof SyntaxError)) throw e; }
                 if (re) {
-                    re.exec(subject);
-                    re.test(subject);
+                    const updatesLastIndex = re.global || re.sticky;
+                    const match = re.exec(subject);
+                    if (match === null) {
+                        check(!updatesLastIndex || re.lastIndex === 0, "a failed match does not reset lastIndex");
+                    } else {
+                        const end = match.index + match[0].length;
+                        check(match.index >= 0 && end <= subject.length, "the match is outside the subject");
+                        check(subject.slice(match.index, end) === match[0], "the match is not the text at its index");
+                        check(!re.sticky || match.index === 0, "a sticky match does not start at lastIndex");
+                        check(!updatesLastIndex || re.lastIndex === end, "lastIndex is not the end of the match");
+                        if (re.hasIndices) {
+                            for (let i = 0; i < match.length; i++) {
+                                const pair = match.indices[i];
+                                check(match[i] === undefined ? pair === undefined : pair !== undefined && subject.slice(pair[0], pair[1]) === match[i], "the indices of capture " + i + " are not its text");
+                            }
+
+                            for (const name in match.groups ?? {}) {
+                                const pair = match.indices.groups[name];
+                                const value = match.groups[name];
+                                check(value === undefined ? pair === undefined : pair !== undefined && subject.slice(pair[0], pair[1]) === value, "the indices of group " + name + " are not its text");
+                            }
+                        }
+                    }
+
+                    re.lastIndex = 0;
+                    check(re.test(subject) === (match !== null), "test does not agree with exec");
+                    re.lastIndex = 1;
+                    check(subject.search(re) === (match === null ? -1 : match.index), "search does not agree with exec");
+                    check(re.lastIndex === 1, "search does not restore lastIndex");
                     subject.replace(re, "[$&|$1|$<n>]");
                     subject.split(re);
-                    subject.search(re);
+
                     const global = new RegExp(pattern, flags.includes("g") ? flags : flags + "g");
-                    for (const match of subject.matchAll(global)) { match.index; }
-                    subject.replaceAll(global, (m) => m);
+                    let previous = null;
+                    for (const m of subject.matchAll(global)) {
+                        check(subject.slice(m.index, m.index + m[0].length) === m[0], "a match of matchAll is not the text at its index");
+                        if (previous === null) {
+                            check(match !== null && sameMatch(m, match), "the first match of matchAll is not the match of exec");
+                        } else {
+                            const previousEnd = previous.index + previous[0].length;
+                            check(m.index >= previousEnd && (previous[0] !== "" || m.index > previous.index), "the matches of matchAll overlap or do not advance");
+                        }
+
+                        previous = m;
+                    }
+
+                    check(previous !== null || match === null, "matchAll does not find the match of exec");
+                    check(subject.replace(global, "$&") === subject, "replace with $& changes the subject");
+                    check(subject.replaceAll(global, (m) => m) === subject, "replaceAll with the match changes the subject");
 
                     // The match result has the properties of RegExpBuiltinExec, and its groups object agrees with the one of
                     // the indices and with the one the replacer function gets
@@ -345,6 +394,7 @@ public static partial class JavaScriptEngineFuzzTargets
         catch (JsTerminationException)
         {
             // A match that exceeds a limit (catastrophic backtracking) stops the script
+            return;
         }
         catch (JsException exception) when (exception.Message.Contains("Inconsistent match result", StringComparison.Ordinal))
         {
@@ -354,6 +404,93 @@ public static partial class JavaScriptEngineFuzzTargets
         {
             FuzzAssert.Fail("The regular expression threw an error that is not a SyntaxError of the pattern: " + exception.Message);
         }
+
+        CompareWithUnoptimizedProgram(engine, pattern, flags, subject);
+    }
+
+    // The shortcuts of the matchers (the search for a prefix or a first character, the string literals, the loops of one
+    // character, the loops that do not give characters back) must not change the matches: compare with the program that
+    // runs the algorithms of the specification, from several positions, with and without the sticky mode
+    private static void CompareWithUnoptimizedProgram(JsEngine engine, string pattern, string flags, string subject)
+    {
+        if (!RegExpFlagsExtensions.TryParse(flags, out var parsedFlags))
+            return;
+
+        var optimized = RegExpProgram.Compile(pattern, parsedFlags, out _);
+        var unoptimized = RegExpProgram.CompileUnoptimized(pattern, parsedFlags, out _);
+        FuzzAssert.True((optimized is null) == (unoptimized is null), "The pattern compiles in only one of the two modes");
+        if (optimized is null || unoptimized is null)
+            return;
+
+        int[] starts = [0, 1, subject.Length / 2, subject.Length - 1, subject.Length];
+        foreach (var start in starts)
+        {
+            if (start < 0 || start > subject.Length)
+                continue;
+
+            foreach (var sticky in (ReadOnlySpan<bool>)[false, true])
+            {
+                int[]? expected;
+                int[]? actual;
+                try
+                {
+                    expected = unoptimized.Exec(subject, start, sticky, engine);
+                    actual = optimized.Exec(subject, start, sticky, engine);
+                }
+                catch (JsTerminationException)
+                {
+                    return; // a match that exceeds the time limit
+                }
+
+                if (expected is null ? actual is not null : actual is null || !expected.AsSpan().SequenceEqual(actual))
+                {
+                    FuzzAssert.Fail($"The optimized program finds {Format(actual)} from {start} (sticky: {sticky}), the unoptimized program {Format(expected)}");
+                }
+            }
+        }
+
+        static string Format(int[]? slots) => slots is null ? "no match" : "[" + string.Join(", ", slots) + "]";
+    }
+
+    private static string DecodeRegExpFlags(byte value)
+    {
+        var builder = new StringBuilder(8);
+        for (var i = 0; i < RegExpFlagBits.Length; i++)
+        {
+            if ((value & (1 << i)) != 0)
+            {
+                builder.Append(RegExpFlagBits[i]);
+            }
+        }
+
+        var mode = value >> 6;
+        if ((mode & 1) != 0)
+        {
+            builder.Append('u');
+        }
+
+        if ((mode & 2) != 0)
+        {
+            builder.Append('v');
+        }
+
+        return builder.ToString();
+    }
+
+    private static byte EncodeRegExpFlags(string flags)
+    {
+        var value = 0;
+        foreach (var flag in flags)
+        {
+            value |= flag switch
+            {
+                'u' => 1 << 6,
+                'v' => 2 << 6,
+                _ => RegExpFlagBits.Contains(flag, StringComparison.Ordinal) ? 1 << RegExpFlagBits.IndexOf(flag, StringComparison.Ordinal) : 0,
+            };
+        }
+
+        return (byte)value;
     }
 
     // The input is a JSON text: the default export of its JSON module is the value JSON.parse returns, and its text and bytes
@@ -617,29 +754,34 @@ public static partial class JavaScriptEngineFuzzTargets
         }
     }
 
+    // The patterns of the regular expression corpora of the tests (tests/Meziantou.Framework.JavaScriptEngine.Tests/Corpus),
+    // each with one of its subjects
     private static IEnumerable<FuzzSeed> GetRegExpSeeds()
     {
-        using var stream = FuzzResources.Open(typeof(JavaScriptEngineFuzzTargets).Assembly, "RegExpV8.jsonl");
-        using var reader = new StreamReader(stream);
-        var index = 0;
-        while (reader.ReadLine() is { Length: > 0 } line)
+        // The V8 corpus holds 6,000 random patterns and the PCRE corpus 1,189 written by hand: about a thousand are enough
+        // to start from
+        foreach (var (resource, name, step) in new[] { ("RegExpV8.jsonl", "v8", 8), ("RegExpPcre.jsonl", "pcre", 4) })
         {
-            // The corpus holds 3000 random cases: a few hundred are enough to start from
-            if (index++ % 8 != 0)
-                continue;
-
-            using var document = JsonDocument.Parse(line);
-            var root = document.RootElement;
-            var pattern = DecodeUnits(root.GetProperty("p").GetString()!);
-            var flags = root.GetProperty("f").GetString()!;
-            var subject = "";
-            if (root.TryGetProperty("t", out var tests) && tests.GetArrayLength() > 0)
+            using var stream = FuzzResources.Open(typeof(JavaScriptEngineFuzzTargets).Assembly, resource);
+            using var reader = new StreamReader(stream);
+            var index = 0;
+            while (reader.ReadLine() is { Length: > 0 } line)
             {
-                subject = DecodeUnits(tests[0].GetProperty("s").GetString()!);
-            }
+                if (index++ % step != 0)
+                    continue;
 
-            var flagsIndex = Math.Max(0, Array.IndexOf(RegExpFlags, flags));
-            yield return new FuzzSeed($"v8-{index}", (byte[])[.. FuzzText.Encode(pattern), Separator, (byte)flagsIndex, .. FuzzText.Encode(subject)]);
+                using var document = JsonDocument.Parse(line);
+                var root = document.RootElement;
+                var pattern = DecodeUnits(root.GetProperty("p").GetString()!);
+                var flags = root.GetProperty("f").GetString()!;
+                var subject = "";
+                if (root.TryGetProperty("t", out var tests) && tests.GetArrayLength() > 0)
+                {
+                    subject = DecodeUnits(tests[index % tests.GetArrayLength()].GetProperty("s").GetString()!);
+                }
+
+                yield return new FuzzSeed($"{name}-{index}", (byte[])[.. FuzzText.Encode(pattern), Separator, EncodeRegExpFlags(flags), .. FuzzText.Encode(subject)]);
+            }
         }
     }
 

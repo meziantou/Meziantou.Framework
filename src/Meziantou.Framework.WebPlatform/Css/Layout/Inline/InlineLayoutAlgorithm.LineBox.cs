@@ -838,6 +838,27 @@ internal sealed partial class InlineLayoutAlgorithm
     }
 
     /// <summary>
+    /// Gives the soft hyphen (and the other boundary neutrals) that ends a hyphenated line the level of the text before it, as in
+    /// Gecko: rule L1 of UAX #9 resets it to the paragraph level, but the hyphen displayed there is part of the text
+    /// that it follows (it takes the level of the leaf before it, see <see cref="ResolveLineLevels"/>), so it stays in the
+    /// direction of that text, e.g. on the left of the Hebrew letters before it in a left-to-right paragraph (WPT
+    /// css/css-text/letter-spacing/letter-spacing-trim-end-007.html) and after the Latin letters before it in a right-to-left
+    /// paragraph (letter-spacing-trim-end-005.html).
+    /// </summary>
+    private void KeepHyphenatedTextLevels(int lineStart, Span<byte> lineLevels)
+    {
+        var hyphen = _leaves.FindLastIndex(static leaf => leaf.Kind == LineLeafKind.Hyphen);
+        if (hyphen < 0)
+            return;
+
+        var levels = _bidi.Levels;
+        for (var position = _leaves[hyphen].Start - 1; position >= lineStart && position - lineStart < lineLevels.Length && _bidi.IsRemovedByRuleX9(position); position--)
+        {
+            lineLevels[position - lineStart] = levels[position];
+        }
+    }
+
+    /// <summary>
     /// Applies rule L1 of UAX #9 to the line (the trailing white space gets the paragraph level), splits the text leaves at the
     /// level changes and sets the level of each leaf. Returns whether the line is reordered (rule L2 changes the order).
     /// </summary>
@@ -851,6 +872,7 @@ internal sealed partial class InlineLayoutAlgorithm
 
         var lineLevels = _lineLevels.AsSpan(0, length);
         _bidi.GetLineLevels(lineStart, lineEnd, lineLevels, GetBreakSpacesTrailingLength(lineStart, lineEnd));
+        KeepHyphenatedTextLevels(lineStart, lineLevels);
         var paragraphLevel = GetParagraphLevel(Math.Min(lineStart, _length - 1));
 
         _splitLeaves.Clear();

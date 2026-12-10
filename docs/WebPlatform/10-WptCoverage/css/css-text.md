@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-text, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 351 | 360 | 0 | 98% |
 | [Tentative](#tentative-tests) | 18 | 18 | 0 | 100% |
-| [Reftests](#reftests) | 1,545 | 1,595 | 0 | 97% |
+| [Reftests](#reftests) | 1,549 | 1,595 | 0 | 97% |
 | [Crash tests](#crash-tests) | 43 | 43 | 0 | 100% |
-| **All** | **1,957** | **2,016** | **0** | **97%** |
+| **All** | **1,961** | **2,016** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 6 (4 passed by two browsers or more)
+- **BUG**: 2 (2 passed by two browsers or more)
 - **TEST BUG**: 46 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 - **TEST RUNNER**: 3 (1 passed by two browsers or more)
@@ -712,10 +712,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`letter-spacing/letter-spacing-trim-end-002.html`](https://wpt.fyi/results/css/css-text/letter-spacing/letter-spacing-trim-end-002.html) | Pass | 1 / 1 | F |  |  |
 | [`letter-spacing/letter-spacing-trim-end-003.html`](https://wpt.fyi/results/css/css-text/letter-spacing/letter-spacing-trim-end-003.html) | Pass | 1 / 1 | F |  |  |
 | [`letter-spacing/letter-spacing-trim-end-004.html`](https://wpt.fyi/results/css/css-text/letter-spacing/letter-spacing-trim-end-004.html) | Pass | 1 / 1 | CFS |  |  |
-| [`letter-spacing/letter-spacing-trim-end-005.html`](https://wpt.fyi/results/css/css-text/letter-spacing/letter-spacing-trim-end-005.html) | Fail | 0 / 1 | F | BUG | in a right-to-left line broken at a soft hyphen, the letter spacing of the letters is on their right (the start side of the line): `c` touches the hyphen on its left and 20px remain empty at the right edge of the line, where the test (from the Gecko change that trims the letter spacing at the end of a line) expects every character, the hyphen included, to be separated from the previous one by the full `letter-spacing` and the spacing after the hyphen to be trimmed (the reference spaces `a`, `b`, `c` and `-` with 20px margins); the hyphen is shaped left-to-right without letter spacing (`InlineLayoutAlgorithm.LineBreaking.cs:990`) (min-content container) |
-| [`letter-spacing/letter-spacing-trim-end-006.html`](https://wpt.fyi/results/css/css-text/letter-spacing/letter-spacing-trim-end-006.html) | Fail | 0 / 1 | F | BUG | in a right-to-left line broken at a soft hyphen, the letter spacing of the letters is on their right (the start side of the line): `c` touches the hyphen on its left and 20px remain empty at the right edge of the line, where the test (from the Gecko change that trims the letter spacing at the end of a line) expects every character, the hyphen included, to be separated from the previous one by the full `letter-spacing` and the spacing after the hyphen to be trimmed (the reference spaces `a`, `b`, `c` and `-` with 20px margins); the hyphen is shaped left-to-right without letter spacing (`InlineLayoutAlgorithm.LineBreaking.cs:990`) |
-| [`letter-spacing/letter-spacing-trim-end-007.html`](https://wpt.fyi/results/css/css-text/letter-spacing/letter-spacing-trim-end-007.html) | Fail | 0 / 1 | FS | BUG | the hyphen inserted at a soft hyphen after Hebrew letters in a left-to-right paragraph is placed after the right-to-left run in the direction of the paragraph (on its right, at the end of the line), where the test expects it to be part of the right-to-left run (the reference writes `-&rlm;`): on the left of the letters, separated from the last one by the full `letter-spacing` (the Hebrew letters are not painted in either rendering; only the hyphen differs) |
-| [`letter-spacing/letter-spacing-trim-end-008.html`](https://wpt.fyi/results/css/css-text/letter-spacing/letter-spacing-trim-end-008.html) | Fail | 0 / 1 | FS | BUG | the hyphen inserted at a soft hyphen after Hebrew letters in a left-to-right paragraph is placed after the right-to-left run in the direction of the paragraph (on its right, at the end of the line), where the test expects it to be part of the right-to-left run (the reference writes `-&rlm;`): on the left of the letters, separated from the last one by the full `letter-spacing` (the Hebrew letters are not painted in either rendering; only the hyphen differs) (min-content container) |
+| [`letter-spacing/letter-spacing-trim-end-005.html`](https://wpt.fyi/results/css/css-text/letter-spacing/letter-spacing-trim-end-005.html) | Pass | 1 / 1 | F |  |  |
+| [`letter-spacing/letter-spacing-trim-end-006.html`](https://wpt.fyi/results/css/css-text/letter-spacing/letter-spacing-trim-end-006.html) | Pass | 1 / 1 | F |  |  |
+| [`letter-spacing/letter-spacing-trim-end-007.html`](https://wpt.fyi/results/css/css-text/letter-spacing/letter-spacing-trim-end-007.html) | Pass | 1 / 1 | FS |  |  |
+| [`letter-spacing/letter-spacing-trim-end-008.html`](https://wpt.fyi/results/css/css-text/letter-spacing/letter-spacing-trim-end-008.html) | Pass | 1 / 1 | FS |  |  |
 | [`letter-spacing/letter-spacing-trim-end-009.html`](https://wpt.fyi/results/css/css-text/letter-spacing/letter-spacing-trim-end-009.html) | Pass | 1 / 1 | F |  |  |
 | [`letter-spacing/letter-spacing-trim-end-010.html`](https://wpt.fyi/results/css/css-text/letter-spacing/letter-spacing-trim-end-010.html) | Pass | 1 / 1 | CFS |  |  |
 | [`letter-spacing/letter-spacing-trim-start-001.html`](https://wpt.fyi/results/css/css-text/letter-spacing/letter-spacing-trim-start-001.html) | Pass | 1 / 1 | CFS |  |  |

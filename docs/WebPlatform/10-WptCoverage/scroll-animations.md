@@ -19,319 +19,320 @@ description: "The results of the web-platform-tests of scroll-animations, and wh
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 3
-- **NOT IMPLEMENTED**: 44
-- **OUT OF SCOPE**: 1
+- **BUG**: 2 (2 passed by two browsers or more)
+- **TEST BUG**: 1 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 44 (2 passed by two browsers or more)
+- **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`animation-trigger/parsing/timeline-trigger-name-parsing.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-name-parsing.html) | Fail | 24 / 28 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`css/animation-events.html`](https://wpt.fyi/results/scroll-animations/css/animation-events.html) | Pass | 1 / 1 |  |  |
-| [`css/animation-range-ignored.html`](https://wpt.fyi/results/scroll-animations/css/animation-range-ignored.html) | Pass | 2 / 2 |  |  |
-| [`css/animation-range-normal-matches-cover.html`](https://wpt.fyi/results/scroll-animations/css/animation-range-normal-matches-cover.html) | Pass | 1 / 1 |  |  |
-| [`css/animation-range-scroll-timeline.html`](https://wpt.fyi/results/scroll-animations/css/animation-range-scroll-timeline.html) | Pass | 4 / 4 |  |  |
-| [`css/animation-shorthand.html`](https://wpt.fyi/results/scroll-animations/css/animation-shorthand.html) | Pass | 27 / 27 |  |  |
-| [`css/animation-timeline-computed.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-computed.html) | Pass | 44 / 44 |  |  |
-| [`css/animation-timeline-deferred.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-deferred.html) | Pass | 3 / 3 |  |  |
-| [`css/animation-timeline-in-keyframe.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-in-keyframe.html) | Pass | 1 / 1 |  |  |
-| [`css/animation-timeline-multiple.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-multiple.html) | Pass | 1 / 1 |  |  |
-| [`css/animation-timeline-none.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-none.html) | Pass | 2 / 2 |  |  |
-| [`css/animation-timeline-parsing.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-parsing.html) | Pass | 69 / 69 |  |  |
-| [`css/animation-timeline-shared-name-removal.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-shared-name-removal.html) | Pass | 2 / 2 |  |  |
-| [`css/chrome-40925697.html`](https://wpt.fyi/results/scroll-animations/css/chrome-40925697.html) | Pass | 1 / 1 |  |  |
-| [`css/get-animations-inactive-timeline.html`](https://wpt.fyi/results/scroll-animations/css/get-animations-inactive-timeline.html) | Pass | 1 / 1 |  |  |
-| [`css/merge-timeline-offset-keyframes.html`](https://wpt.fyi/results/scroll-animations/css/merge-timeline-offset-keyframes.html) | Pass | 2 / 2 |  |  |
-| [`css/progress-based-animation-timeline.html`](https://wpt.fyi/results/scroll-animations/css/progress-based-animation-timeline.html) | Pass | 1 / 1 |  |  |
-| [`css/pseudo-on-scroller-named-timeline.html`](https://wpt.fyi/results/scroll-animations/css/pseudo-on-scroller-named-timeline.html) | Pass | 1 / 1 |  |  |
-| [`css/pseudo-on-scroller.html`](https://wpt.fyi/results/scroll-animations/css/pseudo-on-scroller.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-anonymous-reuse.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-anonymous-reuse.html) | Pass | 8 / 8 |  |  |
-| [`css/scroll-timeline-anonymous-source-quirks-mode.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-anonymous-source-quirks-mode.html) | Pass | 3 / 3 |  |  |
-| [`css/scroll-timeline-anonymous-source-scrollable-body-quirks-mode.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-anonymous-source-scrollable-body-quirks-mode.html) | Pass | 3 / 3 |  |  |
-| [`css/scroll-timeline-anonymous-source-scrollable-body.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-anonymous-source-scrollable-body.html) | Pass | 3 / 3 |  |  |
-| [`css/scroll-timeline-anonymous-source.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-anonymous-source.html) | Pass | 3 / 3 |  |  |
-| [`css/scroll-timeline-axis-computed.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-axis-computed.html) | Pass | 14 / 14 |  |  |
-| [`css/scroll-timeline-axis-parsing.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-axis-parsing.html) | Pass | 18 / 18 |  |  |
-| [`css/scroll-timeline-axis-writing-mode.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-axis-writing-mode.html) | Pass | 7 / 7 |  |  |
-| [`css/scroll-timeline-document-scroller-quirks.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-document-scroller-quirks.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-in-container-query.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-in-container-query.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-inactive.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-inactive.html) | Pass | 2 / 2 |  |  |
-| [`css/scroll-timeline-name-computed.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-name-computed.html) | Pass | 13 / 13 |  |  |
-| [`css/scroll-timeline-name-parsing.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-name-parsing.html) | Pass | 20 / 20 |  |  |
-| [`css/scroll-timeline-name-shadow.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-name-shadow.html) | Pass | 4 / 4 |  |  |
-| [`css/scroll-timeline-nearest-dirty.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-nearest-dirty.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-nearest-with-absolute-positioned-element.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-nearest-with-absolute-positioned-element.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-on-pseudo-like-part.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-on-pseudo-like-part.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the named scroll progress timelines declared by pseudo-elements (a pseudo-element has no scrolling box) |
-| [`css/scroll-timeline-on-pseudo.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-on-pseudo.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-paused-animations.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-paused-animations.html) | Pass | 2 / 2 |  |  |
-| [`css/scroll-timeline-range-animation.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-range-animation.html) | Pass | 8 / 8 |  |  |
-| [`css/scroll-timeline-responsiveness-from-endpoint.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-responsiveness-from-endpoint.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-root-dirty.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-root-dirty.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-sampling.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-sampling.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-shorthand.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-shorthand.html) | Pass | 51 / 51 |  |  |
-| [`css/scroll-timeline-source-removal.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-source-removal.html) | Pass | 2 / 2 |  |  |
-| [`css/siblings-with-anonymous-timelines.html`](https://wpt.fyi/results/scroll-animations/css/siblings-with-anonymous-timelines.html) | Pass | 2 / 2 |  |  |
-| [`css/timeline-name-conflict-same-element-outside-hierarchy.html`](https://wpt.fyi/results/scroll-animations/css/timeline-name-conflict-same-element-outside-hierarchy.html) | Pass | 2 / 2 |  |  |
-| [`css/timeline-names-ident-function.html`](https://wpt.fyi/results/scroll-animations/css/timeline-names-ident-function.html) | Pass | 12 / 12 |  |  |
-| [`css/timeline-offset-keyframes-hidden-subject.html`](https://wpt.fyi/results/scroll-animations/css/timeline-offset-keyframes-hidden-subject.html) | Pass | 1 / 1 |  |  |
-| [`css/timeline-offset-keyframes-with-document-timeline.html`](https://wpt.fyi/results/scroll-animations/css/timeline-offset-keyframes-with-document-timeline.html) | Pass | 1 / 1 |  |  |
-| [`css/timeline-offset-keyframes-with-scroll-timeline.html`](https://wpt.fyi/results/scroll-animations/css/timeline-offset-keyframes-with-scroll-timeline.html) | Pass | 1 / 1 |  |  |
-| [`css/timeline-offset-keyframes-zero-length-attachment-range.html`](https://wpt.fyi/results/scroll-animations/css/timeline-offset-keyframes-zero-length-attachment-range.html) | Pass | 2 / 2 |  |  |
-| [`css/timeline-scope-all.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope-all.html) | Pass | 3 / 3 |  |  |
-| [`css/timeline-scope-computed.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope-computed.html) | Pass | 12 / 12 |  |  |
-| [`css/timeline-scope-nested-self-declared.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope-nested-self-declared.html) | Pass | 2 / 2 |  |  |
-| [`css/timeline-scope-on-declaring-element.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope-on-declaring-element.html) | Pass | 2 / 2 |  |  |
-| [`css/timeline-scope-on-pseudo.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope-on-pseudo.html) | Pass | 3 / 3 |  |  |
-| [`css/timeline-scope-parsing.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope-parsing.html) | Pass | 25 / 25 |  |  |
-| [`css/timeline-scope.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope.html) | Pass | 12 / 12 |  |  |
-| [`css/view-timeline-animation.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-animation.html) | Fail | 0 / 3 | TEST BUG | the last step expects a `fill: none` animation to apply its effect when its view progress timeline is at 100% (the end of the cover range, `scrollTop` 200 of 250): the scroller is not at its maximum scroll offset, so the active-after boundary is not "at timeline boundary" (https://drafts.csswg.org/web-animations-2/#at-timeline-boundary: the minimum and maximum timeline times are the ones of the minimum and maximum scroll offsets) and it is exclusive, as `view-timelines/block-view-timeline-current-time.tentative.html` and `range-boundary.tentative.html` expect ("Effect is in the after phase at effect end time"); Chromium fails it too |
-| [`css/view-timeline-axis-computed.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-axis-computed.html) | Pass | 14 / 14 |  |  |
-| [`css/view-timeline-axis-parsing.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-axis-parsing.html) | Pass | 18 / 18 |  |  |
-| [`css/view-timeline-dynamic.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-dynamic.html) | Pass | 4 / 4 |  |  |
-| [`css/view-timeline-inset-animation.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-inset-animation.html) | Pass | 25 / 25 |  |  |
-| [`css/view-timeline-inset-computed.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-inset-computed.html) | Pass | 17 / 17 |  |  |
-| [`css/view-timeline-inset-parsing.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-inset-parsing.html) | Pass | 26 / 26 |  |  |
-| [`css/view-timeline-keyframe-boundary-interpolation.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-keyframe-boundary-interpolation.html) | Pass | 1 / 1 |  |  |
-| [`css/view-timeline-lookup.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-lookup.html) | Pass | 7 / 7 |  |  |
-| [`css/view-timeline-name-computed.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-name-computed.html) | Pass | 13 / 13 |  |  |
-| [`css/view-timeline-name-parsing.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-name-parsing.html) | Pass | 20 / 20 |  |  |
-| [`css/view-timeline-name-shadow.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-name-shadow.html) | Pass | 4 / 4 |  |  |
-| [`css/view-timeline-on-pseudo.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-on-pseudo.html) | Pass | 1 / 1 |  |  |
-| [`css/view-timeline-paused-animations.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-paused-animations.html) | Pass | 1 / 1 |  |  |
-| [`css/view-timeline-pseudo-on-scroller.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-pseudo-on-scroller.html) | Fail | 0 / 1 | TEST BUG | the `::before` pseudo-element is at the start of the horizontal scroller, so the end of its cover range (100%) is the minimum scroll offset: at `scrollLeft` 0, the local time of the `fill: none` animation is its active-after boundary, which is exclusive when playing forwards because the end of the range is not aligned with the maximum scroll offset (https://drafts.csswg.org/web-animations-2/#at-timeline-boundary, `range-boundary.tentative.html` expects no effect when the end of the range is at the minimum offset), so the background stays red; Chromium fails it too |
-| [`css/view-timeline-range-animation.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-range-animation.html) | Pass | 17 / 17 |  |  |
-| [`css/view-timeline-scroll-range-source-content-resize.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-scroll-range-source-content-resize.html) | Pass | 1 / 1 |  |  |
-| [`css/view-timeline-shorthand.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-shorthand.html) | Pass | 84 / 84 |  |  |
-| [`css/view-timeline-subject-in-shadow-root-with-timeline-scope.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-subject-in-shadow-root-with-timeline-scope.html) | Pass | 1 / 1 |  |  |
-| [`css/view-timeline-unresolved-current-time-at-effect-end.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-unresolved-current-time-at-effect-end.html) | Pass | 1 / 1 |  |  |
-| [`css/view-timeline-used-values.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-used-values.html) | Pass | 2 / 2 |  |  |
-| [`css/view-timeline-with-transform-on-subject.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-with-transform-on-subject.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/cancel-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/cancel-animation.html) | Pass | 10 / 10 |  |  |
-| [`scroll-timelines/constructor-no-document.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/constructor-no-document.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/constructor.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/constructor.html) | Pass | 10 / 10 |  |  |
-| [`scroll-timelines/current-time-nan.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/current-time-nan.html) | Pass | 4 / 4 |  |  |
-| [`scroll-timelines/current-time-root-scroller.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/current-time-root-scroller.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/current-time-writing-modes.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/current-time-writing-modes.html) | Pass | 5 / 5 |  |  |
-| [`scroll-timelines/duration.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/duration.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/effect-updateTiming.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/effect-updateTiming.html) | Pass | 67 / 67 |  |  |
-| [`scroll-timelines/finish-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/finish-animation.html) | Pass | 21 / 21 |  |  |
-| [`scroll-timelines/idlharness.window.js`](https://wpt.fyi/results/scroll-animations/scroll-timelines/idlharness.window.js) | Pass | 29 / 29 |  |  |
-| [`scroll-timelines/pause-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/pause-animation.html) | Pass | 7 / 7 |  |  |
-| [`scroll-timelines/play-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/play-animation.html) | Pass | 16 / 16 |  |  |
-| [`scroll-timelines/pseudo-element-scroll-source.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/pseudo-element-scroll-source.html) | Fail | 0 / 4 | NOT IMPLEMENTED | a scroll progress timeline whose scroller is a pseudo-element scroll container (`scroll(self x)` and `scroll-timeline` on a `::before` or `::after` with `overflow-x: auto`): the source of a `ScrollTimeline` is an element (`ScrollTimelineSource`), so the timeline reads the scrolling box of the originating element, which is not a scroll container, and stays inactive (`currentTime` is null); the scrolling boxes of the pseudo-elements of the layout (`LayoutEngine.TryGetScrollState(element, pseudoElement)`) are not used by the timelines |
-| [`scroll-timelines/reverse-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/reverse-animation.html) | Pass | 11 / 11 |  |  |
-| [`scroll-timelines/scroll-animation-inactive-timeline.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-animation-inactive-timeline.html) | Pass | 4 / 4 |  |  |
-| [`scroll-timelines/scroll-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-animation.html) | Pass | 4 / 4 |  |  |
-| [`scroll-timelines/scroll-timeline-invalidation-002.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-invalidation-002.html) | Pass | 6 / 6 |  |  |
-| [`scroll-timelines/scroll-timeline-invalidation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-invalidation.html) | Pass | 3 / 3 |  |  |
-| [`scroll-timelines/scroll-timeline-range-with-zoom.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-range-with-zoom.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/scroll-timeline-range.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-range.html) | Pass | 8 / 8 |  |  |
-| [`scroll-timelines/scroll-timeline-snapshot-elementsFromPoint.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-snapshot-elementsFromPoint.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/scroll-timeline-snapshotting.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-snapshotting.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/scroll-timeline-source-single-axis-inactive.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-source-single-axis-inactive.html) | Pass | 3 / 3 |  |  |
-| [`scroll-timelines/scroll-timeline-source-single-axis-inner.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-source-single-axis-inner.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/scroll-timeline-source-single-axis-outer.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-source-single-axis-outer.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/scroll-timeline-source-single-axis-progress.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-source-single-axis-progress.html) | Pass | 2 / 2 |  |  |
-| [`scroll-timelines/scroll-timeline-source-single-axis-viewport-writing-mode.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-source-single-axis-viewport-writing-mode.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/setting-current-time.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/setting-current-time.html) | Pass | 11 / 11 |  |  |
-| [`scroll-timelines/setting-effect.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/setting-effect.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/setting-playback-rate.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/setting-playback-rate.html) | Pass | 14 / 14 |  |  |
-| [`scroll-timelines/setting-start-time.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/setting-start-time.html) | Pass | 14 / 14 |  |  |
-| [`scroll-timelines/source-quirks-mode.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/source-quirks-mode.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/update-playback-rate.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/update-playback-rate.html) | Pass | 9 / 9 |  |  |
-| [`scroll-timelines/updating-the-finished-state.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/updating-the-finished-state.html) | Pass | 25 / 25 |  |  |
-| [`view-timelines/animation-events.html`](https://wpt.fyi/results/scroll-animations/view-timelines/animation-events.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/change-animation-range-updates-play-state.html`](https://wpt.fyi/results/scroll-animations/view-timelines/change-animation-range-updates-play-state.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/contain-alignment.html`](https://wpt.fyi/results/scroll-animations/view-timelines/contain-alignment.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/duration.html`](https://wpt.fyi/results/scroll-animations/view-timelines/duration.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/fieldset-source.html`](https://wpt.fyi/results/scroll-animations/view-timelines/fieldset-source.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/get-keyframes-with-timeline-offset.html`](https://wpt.fyi/results/scroll-animations/view-timelines/get-keyframes-with-timeline-offset.html) | Pass | 6 / 6 |  |  |
-| [`view-timelines/inline-subject.html`](https://wpt.fyi/results/scroll-animations/view-timelines/inline-subject.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/intermediate-transform.html`](https://wpt.fyi/results/scroll-animations/view-timelines/intermediate-transform.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/sticky/view-timeline-sticky-containing-block-clamp.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-containing-block-clamp.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/sticky/view-timeline-sticky-offscreen-1.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-1.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/sticky/view-timeline-sticky-offscreen-2.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-2.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/sticky/view-timeline-sticky-offscreen-3.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-3.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/sticky/view-timeline-sticky-offscreen-4.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-4.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/sticky/view-timeline-sticky-offscreen-5.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-5.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/sticky/view-timeline-sticky-offscreen-6.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-6.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/sticky/view-timeline-sticky-offscreen-7.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-7.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/sticky/view-timeline-sticky-orthogonal-axis-only.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-orthogonal-axis-only.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/svg-graphics-element-001.html`](https://wpt.fyi/results/scroll-animations/view-timelines/svg-graphics-element-001.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/svg-graphics-element-002.html`](https://wpt.fyi/results/scroll-animations/view-timelines/svg-graphics-element-002.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/svg-graphics-element-003.html`](https://wpt.fyi/results/scroll-animations/view-timelines/svg-graphics-element-003.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/timeline-offset-in-keyframe.html`](https://wpt.fyi/results/scroll-animations/view-timelines/timeline-offset-in-keyframe.html) | Pass | 5 / 5 |  |  |
-| [`view-timelines/unattached-subject-inset.html`](https://wpt.fyi/results/scroll-animations/view-timelines/unattached-subject-inset.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/view-timeline-abspos-outside-scroll-range.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-abspos-outside-scroll-range.html) | Pass | 2 / 2 |  |  |
-| [`view-timelines/view-timeline-abspos-subject.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-abspos-subject.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/view-timeline-get-set-range.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-get-set-range.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/view-timeline-inset.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-inset.html) | Fail | 4 / 5 | TEST BUG | the test passes strings ("auto") in the `inset` sequence, whose type is `sequence<(CSSNumericValue or CSSKeywordValue)>` |
-| [`view-timelines/view-timeline-on-display-none-element.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-on-display-none-element.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/view-timeline-range-large-subject.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-range-large-subject.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/view-timeline-range.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-range.html) | Pass | 7 / 7 |  |  |
-| [`view-timelines/view-timeline-relative-ancestor.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-relative-ancestor.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/view-timeline-relative-subject.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-relative-subject.html) | Pass | 2 / 2 |  |  |
-| [`view-timelines/view-timeline-root-source.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-root-source.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/view-timeline-snapport.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-snapport.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/view-timeline-source-single-axis-inner.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-source-single-axis-inner.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/view-timeline-source-single-axis-outer.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-source-single-axis-outer.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/view-timeline-sticky-block.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-sticky-block.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/view-timeline-sticky-inline-ancestor.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-sticky-inline-ancestor.html) | Pass | 3 / 3 |  |  |
-| [`view-timelines/view-timeline-sticky-inline.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-sticky-inline.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/view-timeline-sticky-subpixel-adjustment.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-sticky-subpixel-adjustment.html) | Pass | 2 / 2 |  |  |
-| [`view-timelines/view-timeline-subject-size-changes.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-subject-size-changes.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`animation-trigger/parsing/timeline-trigger-name-parsing.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-name-parsing.html) | Fail | 24 / 28 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`css/animation-events.html`](https://wpt.fyi/results/scroll-animations/css/animation-events.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/animation-range-ignored.html`](https://wpt.fyi/results/scroll-animations/css/animation-range-ignored.html) | Pass | 2 / 2 | CFS |  |  |
+| [`css/animation-range-normal-matches-cover.html`](https://wpt.fyi/results/scroll-animations/css/animation-range-normal-matches-cover.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/animation-range-scroll-timeline.html`](https://wpt.fyi/results/scroll-animations/css/animation-range-scroll-timeline.html) | Pass | 4 / 4 | CFS |  |  |
+| [`css/animation-shorthand.html`](https://wpt.fyi/results/scroll-animations/css/animation-shorthand.html) | Pass | 27 / 27 | CFS |  |  |
+| [`css/animation-timeline-computed.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-computed.html) | Pass | 44 / 44 | CFS |  |  |
+| [`css/animation-timeline-deferred.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-deferred.html) | Pass | 3 / 3 | CFS |  |  |
+| [`css/animation-timeline-in-keyframe.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-in-keyframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/animation-timeline-multiple.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-multiple.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/animation-timeline-none.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-none.html) | Pass | 2 / 2 | CFS |  |  |
+| [`css/animation-timeline-parsing.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-parsing.html) | Pass | 69 / 69 | CFS |  |  |
+| [`css/animation-timeline-shared-name-removal.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-shared-name-removal.html) | Pass | 2 / 2 | CFS |  |  |
+| [`css/chrome-40925697.html`](https://wpt.fyi/results/scroll-animations/css/chrome-40925697.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/get-animations-inactive-timeline.html`](https://wpt.fyi/results/scroll-animations/css/get-animations-inactive-timeline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/merge-timeline-offset-keyframes.html`](https://wpt.fyi/results/scroll-animations/css/merge-timeline-offset-keyframes.html) | Pass | 2 / 2 | CFS |  |  |
+| [`css/progress-based-animation-timeline.html`](https://wpt.fyi/results/scroll-animations/css/progress-based-animation-timeline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/pseudo-on-scroller-named-timeline.html`](https://wpt.fyi/results/scroll-animations/css/pseudo-on-scroller-named-timeline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/pseudo-on-scroller.html`](https://wpt.fyi/results/scroll-animations/css/pseudo-on-scroller.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-anonymous-reuse.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-anonymous-reuse.html) | Pass | 8 / 8 | CFS |  |  |
+| [`css/scroll-timeline-anonymous-source-quirks-mode.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-anonymous-source-quirks-mode.html) | Pass | 3 / 3 | CFS |  |  |
+| [`css/scroll-timeline-anonymous-source-scrollable-body-quirks-mode.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-anonymous-source-scrollable-body-quirks-mode.html) | Pass | 3 / 3 | CFS |  |  |
+| [`css/scroll-timeline-anonymous-source-scrollable-body.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-anonymous-source-scrollable-body.html) | Pass | 3 / 3 | CFS |  |  |
+| [`css/scroll-timeline-anonymous-source.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-anonymous-source.html) | Pass | 3 / 3 | CFS |  |  |
+| [`css/scroll-timeline-axis-computed.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-axis-computed.html) | Pass | 14 / 14 | CFS |  |  |
+| [`css/scroll-timeline-axis-parsing.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-axis-parsing.html) | Pass | 18 / 18 | CFS |  |  |
+| [`css/scroll-timeline-axis-writing-mode.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-axis-writing-mode.html) | Pass | 7 / 7 | CFS |  |  |
+| [`css/scroll-timeline-document-scroller-quirks.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-document-scroller-quirks.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-in-container-query.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-in-container-query.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-inactive.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-inactive.html) | Pass | 2 / 2 | CFS |  |  |
+| [`css/scroll-timeline-name-computed.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-name-computed.html) | Pass | 13 / 13 | CFS |  |  |
+| [`css/scroll-timeline-name-parsing.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-name-parsing.html) | Pass | 20 / 20 | CFS |  |  |
+| [`css/scroll-timeline-name-shadow.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-name-shadow.html) | Pass | 4 / 4 | CFS |  |  |
+| [`css/scroll-timeline-nearest-dirty.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-nearest-dirty.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-nearest-with-absolute-positioned-element.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-nearest-with-absolute-positioned-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-on-pseudo-like-part.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-on-pseudo-like-part.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the named scroll progress timelines declared by pseudo-elements (a pseudo-element has no scrolling box) |
+| [`css/scroll-timeline-on-pseudo.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-on-pseudo.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-paused-animations.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-paused-animations.html) | Pass | 2 / 2 | CFS |  |  |
+| [`css/scroll-timeline-range-animation.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-range-animation.html) | Pass | 8 / 8 | CFS |  |  |
+| [`css/scroll-timeline-responsiveness-from-endpoint.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-responsiveness-from-endpoint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-root-dirty.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-root-dirty.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-sampling.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-sampling.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-shorthand.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-shorthand.html) | Pass | 51 / 51 | CFS |  |  |
+| [`css/scroll-timeline-source-removal.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-source-removal.html) | Pass | 2 / 2 | CFS |  |  |
+| [`css/siblings-with-anonymous-timelines.html`](https://wpt.fyi/results/scroll-animations/css/siblings-with-anonymous-timelines.html) | Pass | 2 / 2 | CFS |  |  |
+| [`css/timeline-name-conflict-same-element-outside-hierarchy.html`](https://wpt.fyi/results/scroll-animations/css/timeline-name-conflict-same-element-outside-hierarchy.html) | Pass | 2 / 2 | F |  |  |
+| [`css/timeline-names-ident-function.html`](https://wpt.fyi/results/scroll-animations/css/timeline-names-ident-function.html) | Pass | 12 / 12 | CF |  |  |
+| [`css/timeline-offset-keyframes-hidden-subject.html`](https://wpt.fyi/results/scroll-animations/css/timeline-offset-keyframes-hidden-subject.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/timeline-offset-keyframes-with-document-timeline.html`](https://wpt.fyi/results/scroll-animations/css/timeline-offset-keyframes-with-document-timeline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/timeline-offset-keyframes-with-scroll-timeline.html`](https://wpt.fyi/results/scroll-animations/css/timeline-offset-keyframes-with-scroll-timeline.html) | Pass | 1 / 1 | CS |  |  |
+| [`css/timeline-offset-keyframes-zero-length-attachment-range.html`](https://wpt.fyi/results/scroll-animations/css/timeline-offset-keyframes-zero-length-attachment-range.html) | Pass | 2 / 2 | CFS |  |  |
+| [`css/timeline-scope-all.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope-all.html) | Pass | 3 / 3 | CFS |  |  |
+| [`css/timeline-scope-computed.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope-computed.html) | Pass | 12 / 12 | CFS |  |  |
+| [`css/timeline-scope-nested-self-declared.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope-nested-self-declared.html) | Pass | 2 / 2 | CF |  |  |
+| [`css/timeline-scope-on-declaring-element.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope-on-declaring-element.html) | Pass | 2 / 2 | CF |  |  |
+| [`css/timeline-scope-on-pseudo.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope-on-pseudo.html) | Pass | 3 / 3 | CF |  |  |
+| [`css/timeline-scope-parsing.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope-parsing.html) | Pass | 25 / 25 | CFS |  |  |
+| [`css/timeline-scope.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope.html) | Pass | 12 / 12 | CFS |  |  |
+| [`css/view-timeline-animation.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-animation.html) | Fail | 0 / 3 | FS | TEST BUG | the last step expects a `fill: none` animation to apply its effect when its view progress timeline is at 100% (the end of the cover range, `scrollTop` 200 of 250): the scroller is not at its maximum scroll offset, so the active-after boundary is not "at timeline boundary" (https://drafts.csswg.org/web-animations-2/#at-timeline-boundary: the minimum and maximum timeline times are the ones of the minimum and maximum scroll offsets) and it is exclusive, as `view-timelines/block-view-timeline-current-time.tentative.html` and `range-boundary.tentative.html` expect ("Effect is in the after phase at effect end time"); Chromium fails it too. Firefox and Safari pass because they implement the previous definition ("at progress timeline boundary": the timeline progress is 0 or 1, so 100% of a view timeline is a boundary), replaced in August 2026 (https://github.com/w3c/csswg-drafts/pull/13819, https://github.com/w3c/csswg-drafts/issues/12134); WebKit added these steps (WebKit bug 287694), and both fail `block-view-timeline-current-time.tentative.html` |
+| [`css/view-timeline-axis-computed.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-axis-computed.html) | Pass | 14 / 14 | CFS |  |  |
+| [`css/view-timeline-axis-parsing.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-axis-parsing.html) | Pass | 18 / 18 | CFS |  |  |
+| [`css/view-timeline-dynamic.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-dynamic.html) | Pass | 4 / 4 | CFS |  |  |
+| [`css/view-timeline-inset-animation.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-inset-animation.html) | Pass | 25 / 25 | CFS |  |  |
+| [`css/view-timeline-inset-computed.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-inset-computed.html) | Pass | 17 / 17 | CFS |  |  |
+| [`css/view-timeline-inset-parsing.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-inset-parsing.html) | Pass | 26 / 26 | CFS |  |  |
+| [`css/view-timeline-keyframe-boundary-interpolation.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-keyframe-boundary-interpolation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/view-timeline-lookup.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-lookup.html) | Pass | 7 / 7 | CFS |  |  |
+| [`css/view-timeline-name-computed.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-name-computed.html) | Pass | 13 / 13 | CFS |  |  |
+| [`css/view-timeline-name-parsing.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-name-parsing.html) | Pass | 20 / 20 | CFS |  |  |
+| [`css/view-timeline-name-shadow.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-name-shadow.html) | Pass | 4 / 4 | CFS |  |  |
+| [`css/view-timeline-on-pseudo.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-on-pseudo.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/view-timeline-paused-animations.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-paused-animations.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/view-timeline-pseudo-on-scroller.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-pseudo-on-scroller.html) | Fail | 0 / 1 | FS | BUG | at `scrollLeft` 0 the view progress timeline of the `::before` is at 100% (the end of its cover range) and at the minimum scroll offset, so the timeline current time matches the minimum timeline time: it is at timeline boundary (https://drafts.csswg.org/web-animations-2/#at-timeline-boundary checks both limits, whatever the playback direction), the `fill: none` effect is not in the after phase and the background must be blue, as in Firefox and Safari; the library only makes the active-after boundary inclusive at the maximum scroll offset, as Chromium and `range-boundary.tentative.html` (second scroller) do |
+| [`css/view-timeline-range-animation.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-range-animation.html) | Pass | 17 / 17 | CFS |  |  |
+| [`css/view-timeline-scroll-range-source-content-resize.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-scroll-range-source-content-resize.html) | Pass | 1 / 1 | FS |  |  |
+| [`css/view-timeline-shorthand.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-shorthand.html) | Pass | 84 / 84 | CFS |  |  |
+| [`css/view-timeline-subject-in-shadow-root-with-timeline-scope.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-subject-in-shadow-root-with-timeline-scope.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/view-timeline-unresolved-current-time-at-effect-end.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-unresolved-current-time-at-effect-end.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/view-timeline-used-values.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-used-values.html) | Pass | 2 / 2 | CFS |  |  |
+| [`css/view-timeline-with-transform-on-subject.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-with-transform-on-subject.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/cancel-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/cancel-animation.html) | Pass | 10 / 10 | CFS |  |  |
+| [`scroll-timelines/constructor-no-document.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/constructor-no-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/constructor.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/constructor.html) | Pass | 10 / 10 | CFS |  |  |
+| [`scroll-timelines/current-time-nan.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/current-time-nan.html) | Pass | 4 / 4 | CFS |  |  |
+| [`scroll-timelines/current-time-root-scroller.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/current-time-root-scroller.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/current-time-writing-modes.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/current-time-writing-modes.html) | Pass | 5 / 5 | CFS |  |  |
+| [`scroll-timelines/duration.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/duration.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/effect-updateTiming.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/effect-updateTiming.html) | Pass | 67 / 67 | CFS |  |  |
+| [`scroll-timelines/finish-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/finish-animation.html) | Pass | 21 / 21 | CFS |  |  |
+| [`scroll-timelines/idlharness.window.js`](https://wpt.fyi/results/scroll-animations/scroll-timelines/idlharness.window.js) | Pass | 29 / 29 | CFS |  |  |
+| [`scroll-timelines/pause-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/pause-animation.html) | Pass | 7 / 7 | CFS |  |  |
+| [`scroll-timelines/play-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/play-animation.html) | Pass | 16 / 16 | CFS |  |  |
+| [`scroll-timelines/pseudo-element-scroll-source.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/pseudo-element-scroll-source.html) | Fail | 0 / 4 | none | NOT IMPLEMENTED | a scroll progress timeline whose scroller is a pseudo-element scroll container (`scroll(self x)` and `scroll-timeline` on a `::before` or `::after` with `overflow-x: auto`): the source of a `ScrollTimeline` is an element (`ScrollTimelineSource`), so the timeline reads the scrolling box of the originating element, which is not a scroll container, and stays inactive (`currentTime` is null); the scrolling boxes of the pseudo-elements of the layout (`LayoutEngine.TryGetScrollState(element, pseudoElement)`) are not used by the timelines |
+| [`scroll-timelines/reverse-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/reverse-animation.html) | Pass | 11 / 11 | CFS |  |  |
+| [`scroll-timelines/scroll-animation-inactive-timeline.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-animation-inactive-timeline.html) | Pass | 4 / 4 | CFS |  |  |
+| [`scroll-timelines/scroll-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-animation.html) | Pass | 4 / 4 | CFS |  |  |
+| [`scroll-timelines/scroll-timeline-invalidation-002.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-invalidation-002.html) | Pass | 6 / 6 | CFS |  |  |
+| [`scroll-timelines/scroll-timeline-invalidation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-invalidation.html) | Pass | 3 / 3 | S |  |  |
+| [`scroll-timelines/scroll-timeline-range-with-zoom.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-range-with-zoom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/scroll-timeline-range.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-range.html) | Pass | 8 / 8 | CFS |  |  |
+| [`scroll-timelines/scroll-timeline-snapshot-elementsFromPoint.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-snapshot-elementsFromPoint.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/scroll-timeline-snapshotting.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-snapshotting.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/scroll-timeline-source-single-axis-inactive.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-source-single-axis-inactive.html) | Pass | 3 / 3 | C |  |  |
+| [`scroll-timelines/scroll-timeline-source-single-axis-inner.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-source-single-axis-inner.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/scroll-timeline-source-single-axis-outer.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-source-single-axis-outer.html) | Pass | 1 / 1 | C |  |  |
+| [`scroll-timelines/scroll-timeline-source-single-axis-progress.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-source-single-axis-progress.html) | Pass | 2 / 2 | C |  |  |
+| [`scroll-timelines/scroll-timeline-source-single-axis-viewport-writing-mode.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-source-single-axis-viewport-writing-mode.html) | Pass | 1 / 1 | C |  |  |
+| [`scroll-timelines/setting-current-time.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/setting-current-time.html) | Pass | 11 / 11 | CFS |  |  |
+| [`scroll-timelines/setting-effect.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/setting-effect.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/setting-playback-rate.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/setting-playback-rate.html) | Pass | 14 / 14 | CFS |  |  |
+| [`scroll-timelines/setting-start-time.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/setting-start-time.html) | Pass | 14 / 14 | CFS |  |  |
+| [`scroll-timelines/source-quirks-mode.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/source-quirks-mode.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/update-playback-rate.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/update-playback-rate.html) | Pass | 9 / 9 | CFS |  |  |
+| [`scroll-timelines/updating-the-finished-state.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/updating-the-finished-state.html) | Pass | 25 / 25 | CFS |  |  |
+| [`view-timelines/animation-events.html`](https://wpt.fyi/results/scroll-animations/view-timelines/animation-events.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/change-animation-range-updates-play-state.html`](https://wpt.fyi/results/scroll-animations/view-timelines/change-animation-range-updates-play-state.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/contain-alignment.html`](https://wpt.fyi/results/scroll-animations/view-timelines/contain-alignment.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/duration.html`](https://wpt.fyi/results/scroll-animations/view-timelines/duration.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/fieldset-source.html`](https://wpt.fyi/results/scroll-animations/view-timelines/fieldset-source.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/get-keyframes-with-timeline-offset.html`](https://wpt.fyi/results/scroll-animations/view-timelines/get-keyframes-with-timeline-offset.html) | Pass | 6 / 6 | CFS |  |  |
+| [`view-timelines/inline-subject.html`](https://wpt.fyi/results/scroll-animations/view-timelines/inline-subject.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/intermediate-transform.html`](https://wpt.fyi/results/scroll-animations/view-timelines/intermediate-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/sticky/view-timeline-sticky-containing-block-clamp.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-containing-block-clamp.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/sticky/view-timeline-sticky-offscreen-1.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/sticky/view-timeline-sticky-offscreen-2.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/sticky/view-timeline-sticky-offscreen-3.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/sticky/view-timeline-sticky-offscreen-4.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-4.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/sticky/view-timeline-sticky-offscreen-5.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-5.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/sticky/view-timeline-sticky-offscreen-6.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-6.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/sticky/view-timeline-sticky-offscreen-7.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-offscreen-7.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/sticky/view-timeline-sticky-orthogonal-axis-only.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-orthogonal-axis-only.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/svg-graphics-element-001.html`](https://wpt.fyi/results/scroll-animations/view-timelines/svg-graphics-element-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/svg-graphics-element-002.html`](https://wpt.fyi/results/scroll-animations/view-timelines/svg-graphics-element-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/svg-graphics-element-003.html`](https://wpt.fyi/results/scroll-animations/view-timelines/svg-graphics-element-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`view-timelines/timeline-offset-in-keyframe.html`](https://wpt.fyi/results/scroll-animations/view-timelines/timeline-offset-in-keyframe.html) | Pass | 5 / 5 | CFS |  |  |
+| [`view-timelines/unattached-subject-inset.html`](https://wpt.fyi/results/scroll-animations/view-timelines/unattached-subject-inset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/view-timeline-abspos-outside-scroll-range.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-abspos-outside-scroll-range.html) | Pass | 2 / 2 | CFS |  |  |
+| [`view-timelines/view-timeline-abspos-subject.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-abspos-subject.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/view-timeline-get-set-range.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-get-set-range.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/view-timeline-inset.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-inset.html) | Fail | 4 / 5 | CFS | BUG | the `inset` sequence of `ViewTimelineOptions` rejects the string "auto": the CSSWG resolved in November 2026 to type its items `CSSKeywordish` instead of `CSSKeywordValue` (https://github.com/w3c/csswg-drafts/issues/11477), as Chrome, Firefox and Safari already do (a string in the sequence is parsed as a keyword) |
+| [`view-timelines/view-timeline-on-display-none-element.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-on-display-none-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/view-timeline-range-large-subject.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-range-large-subject.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/view-timeline-range.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-range.html) | Pass | 7 / 7 | CFS |  |  |
+| [`view-timelines/view-timeline-relative-ancestor.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-relative-ancestor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/view-timeline-relative-subject.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-relative-subject.html) | Pass | 2 / 2 | CFS |  |  |
+| [`view-timelines/view-timeline-root-source.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-root-source.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/view-timeline-snapport.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-snapport.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/view-timeline-source-single-axis-inner.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-source-single-axis-inner.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/view-timeline-source-single-axis-outer.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-source-single-axis-outer.html) | Pass | 1 / 1 | C |  |  |
+| [`view-timelines/view-timeline-sticky-block.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-sticky-block.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/view-timeline-sticky-inline-ancestor.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-sticky-inline-ancestor.html) | Pass | 3 / 3 | CFS |  |  |
+| [`view-timelines/view-timeline-sticky-inline.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-sticky-inline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/view-timeline-sticky-subpixel-adjustment.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-sticky-subpixel-adjustment.html) | Pass | 2 / 2 | CFS |  |  |
+| [`view-timelines/view-timeline-subject-size-changes.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-subject-size-changes.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`animation-trigger/animation-trigger-addAnimation.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-addAnimation.tentative.html) | Fail | 0 / 3 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-alternate.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-alternate.tentative.html) | Fail | 0 / 3 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-animation-target-removed-listener.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-animation-target-removed-listener.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-calc-with-zoom.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-calc-with-zoom.tentative.html) | Fail | 1 / 2 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-cancel.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-cancel.tentative.html) | Fail | 0 / 4 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-disarmed-by-apis.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-disarmed-by-apis.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-late-attached-timeline.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-late-attached-timeline.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-multiple-animations.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-multiple-animations.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-multiple-triggers.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-multiple-triggers.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-once-play-state.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-once-play-state.tentative.html) | Pass | 1 / 1 |  |  |
-| [`animation-trigger/animation-trigger-once.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-once.tentative.html) | Fail | 0 / 3 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-play-forwards-backwards.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-play-forwards-backwards.tentative.html) | Fail | 0 / 2 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-play.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-play.tentative.html) | Fail | 0 / 2 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-range-px-roundtrip.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-range-px-roundtrip.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-removed-during-snapshot.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-removed-during-snapshot.tentative.html) | Fail | 0 / 3 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-repeat.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-repeat.tentative.html) | Fail | 0 / 3 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-replay.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-replay.tentative.html) | Fail | 0 / 2 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-state.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-state.tentative.html) | Fail | 0 / 3 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-timeline-subject-removed.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-timeline-subject-removed.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/animation-trigger-untriggered-animations-exposed.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-untriggered-animations-exposed.tentative.html) | Pass | 1 / 1 |  |  |
-| [`animation-trigger/parsing/animation-trigger-parsing.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/animation-trigger-parsing.tentative.html) | Fail | 46 / 58 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/parsing/timeline-trigger-active-range-end-invalid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end-invalid.tentative.html) | Pass | 13 / 13 |  |  |
-| [`animation-trigger/parsing/timeline-trigger-active-range-end-valid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end-valid.tentative.html) | Pass | 25 / 25 |  |  |
-| [`animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html) | Pass | 28 / 28 |  |  |
-| [`animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html) | Fail | 143 / 144 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html) | Pass | 28 / 28 |  |  |
-| [`animation-trigger/parsing/timeline-trigger-active-range-start-invalid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-invalid.tentative.html) | Pass | 10 / 10 |  |  |
-| [`animation-trigger/parsing/timeline-trigger-active-range-start-valid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-valid.tentative.html) | Pass | 26 / 26 |  |  |
-| [`animation-trigger/parsing/timeline-trigger-empty-shorthand.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-empty-shorthand.tentative.html) | Pass | 2 / 2 |  |  |
-| [`animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html) | Pass | 27 / 27 |  |  |
-| [`animation-trigger/parsing/timeline-trigger-entry-range-end-invalid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-invalid.tentative.html) | Pass | 12 / 12 |  |  |
-| [`animation-trigger/parsing/timeline-trigger-entry-range-end-valid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-valid.tentative.html) | Pass | 23 / 23 |  |  |
-| [`animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html) | Fail | 128 / 129 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html) | Pass | 27 / 27 |  |  |
-| [`animation-trigger/parsing/timeline-trigger-entry-range-start-invalid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-invalid.tentative.html) | Pass | 9 / 9 |  |  |
-| [`animation-trigger/parsing/timeline-trigger-entry-range-start-valid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-valid.tentative.html) | Pass | 25 / 25 |  |  |
-| [`animation-trigger/parsing/timeline-trigger-shorthand.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html) | Fail | 154 / 196 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/parsing/timeline-trigger-source-parsing.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-source-parsing.tentative.html) | Fail | 53 / 69 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/parsing/trigger-scope.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/trigger-scope.tentative.html) | Pass | 25 / 25 |  |  |
-| [`animation-trigger/timeline-trigger-none-auto.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/timeline-trigger-none-auto.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/timeline-trigger-source-starts-in-trigger-range.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/timeline-trigger-source-starts-in-trigger-range.tentative.html) | Pass | 1 / 1 |  |  |
-| [`animation-trigger/timeline-trigger-toggle.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/timeline-trigger-toggle.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/trigger-scope-add.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-add.tentative.html) | Fail | 0 / 2 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/trigger-scope-in-scope-source.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-in-scope-source.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/trigger-scope-named.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-named.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/trigger-scope-oof.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-oof.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/trigger-scope-out-of-scope-source.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-out-of-scope-source.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/trigger-scope-scoped-tree-order.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-scoped-tree-order.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/trigger-scope-tree-order-ancestor-chain.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-tree-order-ancestor-chain.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/trigger-scope-unscoped-tree-order.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-unscoped-tree-order.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
-| [`css/animation-duration-auto.tentative.html`](https://wpt.fyi/results/scroll-animations/css/animation-duration-auto.tentative.html) | Pass | 5 / 5 |  |  |
-| [`css/animation-timeline-ignored.tentative.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-ignored.tentative.html) | Pass | 5 / 5 |  |  |
-| [`css/animation-timeline-named-scroll-progress-timeline.tentative.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-named-scroll-progress-timeline.tentative.html) | Pass | 12 / 12 |  |  |
-| [`css/animation-timeline-scroll-functional-notation.tentative.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-scroll-functional-notation.tentative.html) | Pass | 7 / 7 |  |  |
-| [`css/animation-timeline-view-functional-notation.tentative.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-view-functional-notation.tentative.html) | Pass | 18 / 18 |  |  |
-| [`css/named-range-keyframes-with-document-timeline.tentative.html`](https://wpt.fyi/results/scroll-animations/css/named-range-keyframes-with-document-timeline.tentative.html) | Pass | 1 / 1 |  |  |
-| [`css/progress-based-animation-animation-longhand-properties.tentative.html`](https://wpt.fyi/results/scroll-animations/css/progress-based-animation-animation-longhand-properties.tentative.html) | Pass | 12 / 12 |  |  |
-| [`css/scroll-timeline-dynamic.tentative.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-dynamic.tentative.html) | Pass | 14 / 14 |  |  |
-| [`css/scroll-timeline-multi-pass.tentative.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-multi-pass.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the stale timelines created by the resize observers (after the first style and layout update of the frame) are not updated by an additional style and layout pass (whatwg/html#11613) |
-| [`css/scroll-timeline-with-percent-delay.tentative.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-with-percent-delay.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the percentage delays of the effects (`delay: CSS.percent()`), a proposal of Web Animations 2 |
-| [`css/timeline-offset-in-keyframe-change-timeline.tentative.html`](https://wpt.fyi/results/scroll-animations/css/timeline-offset-in-keyframe-change-timeline.tentative.html) | Pass | 1 / 1 |  |  |
-| [`css/timeline-range-name-offset-in-keyframes.tentative.html`](https://wpt.fyi/results/scroll-animations/css/timeline-range-name-offset-in-keyframes.tentative.html) | Pass | 1 / 1 |  |  |
-| [`css/view-timeline-animation-range-update.tentative.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-animation-range-update.tentative.html) | Pass | 1 / 1 |  |  |
-| [`css/view-timeline-with-delay-and-range.tentative.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-with-delay-and-range.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the percentage delays of the effects (`delay: CSS.percent()`), a proposal of Web Animations 2 |
-| [`scroll-timelines/effect-updateTiming.tentative.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/effect-updateTiming.tentative.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/intrinsic-iteration-duration.tentative.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/intrinsic-iteration-duration.tentative.html) | Pass | 6 / 6 |  |  |
-| [`scroll-timelines/play-state-unresolved-timeline.tentative.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/play-state-unresolved-timeline.tentative.html) | Pass | 4 / 4 |  |  |
-| [`scroll-timelines/scroll-animation-effect-fill-modes.tentative.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-animation-effect-fill-modes.tentative.html) | Pass | 26 / 26 |  |  |
-| [`scroll-timelines/scroll-animation-effect-phases.tentative.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-animation-effect-phases.tentative.html) | Pass | 30 / 30 |  |  |
-| [`scroll-timelines/setting-timeline.tentative.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/setting-timeline.tentative.html) | Pass | 16 / 16 |  |  |
-| [`view-timelines/block-view-timeline-current-time-vertical-rl.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/block-view-timeline-current-time-vertical-rl.tentative.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/block-view-timeline-current-time.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/block-view-timeline-current-time.tentative.html) | Pass | 3 / 3 |  |  |
-| [`view-timelines/block-view-timeline-nested-subject.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/block-view-timeline-nested-subject.tentative.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/inline-view-timeline-current-time.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/inline-view-timeline-current-time.tentative.html) | Pass | 4 / 4 |  |  |
-| [`view-timelines/sticky/view-timeline-sticky-zero-size-subject.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-zero-size-subject.tentative.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/view-timeline-abspos-containing-block-outside-scroller.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-abspos-containing-block-outside-scroller.tentative.html) | Pass | 2 / 2 |  |  |
-| [`view-timelines/view-timeline-get-current-time-range-name.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-get-current-time-range-name.tentative.html) | Fail | 0 / 1 | OUT OF SCOPE | `ViewTimeline.getCurrentTime(rangeName)` was removed from the specification (w3c/csswg-drafts#8765) |
-| [`view-timelines/view-timeline-source.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-source.tentative.html) | Pass | 3 / 3 |  |  |
-| [`view-timelines/zero-intrinsic-iteration-duration.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/zero-intrinsic-iteration-duration.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the percentage delays of the effects (`delay: CSS.percent()`), a proposal of Web Animations 2 |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`animation-trigger/animation-trigger-addAnimation.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-addAnimation.tentative.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-alternate.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-alternate.tentative.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-animation-target-removed-listener.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-animation-target-removed-listener.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-calc-with-zoom.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-calc-with-zoom.tentative.html) | Fail | 1 / 2 | none | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-cancel.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-cancel.tentative.html) | Fail | 0 / 4 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-disarmed-by-apis.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-disarmed-by-apis.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-late-attached-timeline.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-late-attached-timeline.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-multiple-animations.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-multiple-animations.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-multiple-triggers.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-multiple-triggers.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-once-play-state.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-once-play-state.tentative.html) | Pass | 1 / 1 | C |  |  |
+| [`animation-trigger/animation-trigger-once.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-once.tentative.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-play-forwards-backwards.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-play-forwards-backwards.tentative.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-play.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-play.tentative.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-range-px-roundtrip.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-range-px-roundtrip.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-removed-during-snapshot.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-removed-during-snapshot.tentative.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-repeat.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-repeat.tentative.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-replay.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-replay.tentative.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-state.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-state.tentative.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-timeline-subject-removed.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-timeline-subject-removed.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/animation-trigger-untriggered-animations-exposed.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-untriggered-animations-exposed.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation-trigger/parsing/animation-trigger-parsing.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/animation-trigger-parsing.tentative.html) | Fail | 46 / 58 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/parsing/timeline-trigger-active-range-end-invalid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end-invalid.tentative.html) | Pass | 13 / 13 | CFS |  |  |
+| [`animation-trigger/parsing/timeline-trigger-active-range-end-valid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end-valid.tentative.html) | Pass | 25 / 25 | C |  |  |
+| [`animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html) | Pass | 28 / 28 | C |  |  |
+| [`animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html) | Fail | 143 / 144 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html) | Pass | 28 / 28 | C |  |  |
+| [`animation-trigger/parsing/timeline-trigger-active-range-start-invalid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-invalid.tentative.html) | Pass | 10 / 10 | CFS |  |  |
+| [`animation-trigger/parsing/timeline-trigger-active-range-start-valid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-valid.tentative.html) | Pass | 26 / 26 | C |  |  |
+| [`animation-trigger/parsing/timeline-trigger-empty-shorthand.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-empty-shorthand.tentative.html) | Pass | 2 / 2 | C |  |  |
+| [`animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html) | Pass | 27 / 27 | C |  |  |
+| [`animation-trigger/parsing/timeline-trigger-entry-range-end-invalid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-invalid.tentative.html) | Pass | 12 / 12 | CFS |  |  |
+| [`animation-trigger/parsing/timeline-trigger-entry-range-end-valid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-valid.tentative.html) | Pass | 23 / 23 | C |  |  |
+| [`animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html) | Fail | 128 / 129 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html) | Pass | 27 / 27 | C |  |  |
+| [`animation-trigger/parsing/timeline-trigger-entry-range-start-invalid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-invalid.tentative.html) | Pass | 9 / 9 | CFS |  |  |
+| [`animation-trigger/parsing/timeline-trigger-entry-range-start-valid.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-valid.tentative.html) | Pass | 25 / 25 | C |  |  |
+| [`animation-trigger/parsing/timeline-trigger-shorthand.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html) | Fail | 154 / 196 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/parsing/timeline-trigger-source-parsing.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-source-parsing.tentative.html) | Fail | 53 / 69 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/parsing/trigger-scope.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/trigger-scope.tentative.html) | Pass | 25 / 25 | C |  |  |
+| [`animation-trigger/timeline-trigger-none-auto.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/timeline-trigger-none-auto.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/timeline-trigger-source-starts-in-trigger-range.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/timeline-trigger-source-starts-in-trigger-range.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation-trigger/timeline-trigger-toggle.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/timeline-trigger-toggle.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/trigger-scope-add.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-add.tentative.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/trigger-scope-in-scope-source.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-in-scope-source.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/trigger-scope-named.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-named.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/trigger-scope-oof.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-oof.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/trigger-scope-out-of-scope-source.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-out-of-scope-source.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/trigger-scope-scoped-tree-order.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-scoped-tree-order.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/trigger-scope-tree-order-ancestor-chain.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-tree-order-ancestor-chain.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`animation-trigger/trigger-scope-unscoped-tree-order.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/trigger-scope-unscoped-tree-order.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
+| [`css/animation-duration-auto.tentative.html`](https://wpt.fyi/results/scroll-animations/css/animation-duration-auto.tentative.html) | Pass | 5 / 5 | FS |  |  |
+| [`css/animation-timeline-ignored.tentative.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-ignored.tentative.html) | Pass | 5 / 5 | CFS |  |  |
+| [`css/animation-timeline-named-scroll-progress-timeline.tentative.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-named-scroll-progress-timeline.tentative.html) | Pass | 12 / 12 | FS |  |  |
+| [`css/animation-timeline-scroll-functional-notation.tentative.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-scroll-functional-notation.tentative.html) | Pass | 7 / 7 | CFS |  |  |
+| [`css/animation-timeline-view-functional-notation.tentative.html`](https://wpt.fyi/results/scroll-animations/css/animation-timeline-view-functional-notation.tentative.html) | Pass | 18 / 18 | CFS |  |  |
+| [`css/named-range-keyframes-with-document-timeline.tentative.html`](https://wpt.fyi/results/scroll-animations/css/named-range-keyframes-with-document-timeline.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/progress-based-animation-animation-longhand-properties.tentative.html`](https://wpt.fyi/results/scroll-animations/css/progress-based-animation-animation-longhand-properties.tentative.html) | Pass | 12 / 12 | CFS |  |  |
+| [`css/scroll-timeline-dynamic.tentative.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-dynamic.tentative.html) | Pass | 14 / 14 | F |  |  |
+| [`css/scroll-timeline-multi-pass.tentative.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-multi-pass.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the stale timelines created by the resize observers (after the first style and layout update of the frame) are not updated by an additional style and layout pass (whatwg/html#11613) |
+| [`css/scroll-timeline-with-percent-delay.tentative.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-with-percent-delay.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the percentage delays of the effects (`delay: CSS.percent()`), a proposal of Web Animations 2 |
+| [`css/timeline-offset-in-keyframe-change-timeline.tentative.html`](https://wpt.fyi/results/scroll-animations/css/timeline-offset-in-keyframe-change-timeline.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/timeline-range-name-offset-in-keyframes.tentative.html`](https://wpt.fyi/results/scroll-animations/css/timeline-range-name-offset-in-keyframes.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/view-timeline-animation-range-update.tentative.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-animation-range-update.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/view-timeline-with-delay-and-range.tentative.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-with-delay-and-range.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the percentage delays of the effects (`delay: CSS.percent()`), a proposal of Web Animations 2 |
+| [`scroll-timelines/effect-updateTiming.tentative.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/effect-updateTiming.tentative.html) | Pass | 1 / 1 | F |  |  |
+| [`scroll-timelines/intrinsic-iteration-duration.tentative.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/intrinsic-iteration-duration.tentative.html) | Pass | 6 / 6 | CFS |  |  |
+| [`scroll-timelines/play-state-unresolved-timeline.tentative.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/play-state-unresolved-timeline.tentative.html) | Pass | 4 / 4 | CFS |  |  |
+| [`scroll-timelines/scroll-animation-effect-fill-modes.tentative.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-animation-effect-fill-modes.tentative.html) | Pass | 26 / 26 | CFS |  |  |
+| [`scroll-timelines/scroll-animation-effect-phases.tentative.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-animation-effect-phases.tentative.html) | Pass | 30 / 30 | C |  |  |
+| [`scroll-timelines/setting-timeline.tentative.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/setting-timeline.tentative.html) | Pass | 16 / 16 | CF |  |  |
+| [`view-timelines/block-view-timeline-current-time-vertical-rl.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/block-view-timeline-current-time-vertical-rl.tentative.html) | Pass | 1 / 1 | C |  |  |
+| [`view-timelines/block-view-timeline-current-time.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/block-view-timeline-current-time.tentative.html) | Pass | 3 / 3 | C |  |  |
+| [`view-timelines/block-view-timeline-nested-subject.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/block-view-timeline-nested-subject.tentative.html) | Pass | 1 / 1 | C |  |  |
+| [`view-timelines/inline-view-timeline-current-time.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/inline-view-timeline-current-time.tentative.html) | Pass | 4 / 4 | C |  |  |
+| [`view-timelines/sticky/view-timeline-sticky-zero-size-subject.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/sticky/view-timeline-sticky-zero-size-subject.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/view-timeline-abspos-containing-block-outside-scroller.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-abspos-containing-block-outside-scroller.tentative.html) | Pass | 2 / 2 | CFS |  |  |
+| [`view-timelines/view-timeline-get-current-time-range-name.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-get-current-time-range-name.tentative.html) | Fail | 0 / 1 | C | OUT OF SCOPE | `ViewTimeline.getCurrentTime(rangeName)` was removed from the specification (w3c/csswg-drafts#8765) |
+| [`view-timelines/view-timeline-source.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-source.tentative.html) | Pass | 3 / 3 | CS |  |  |
+| [`view-timelines/zero-intrinsic-iteration-duration.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/zero-intrinsic-iteration-duration.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the percentage delays of the effects (`delay: CSS.percent()`), a proposal of Web Animations 2 |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`animation-trigger/animation-trigger-fill-mode-both.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-fill-mode-both.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, Web Animations 2): the properties are parsed but have no effect, so the animation plays immediately instead of staying at its first keyframe until its trigger is activated (the screenshot shows it a frame after its start, slightly blue instead of green) |
-| [`animation-trigger/animation-trigger-fill-mode-none.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-fill-mode-none.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, Web Animations 2): the properties are parsed but have no effect, so the animation plays immediately instead of waiting for its trigger (its first keyframe, red and translated, is displayed); only Chrome passes |
-| [`css/animation-fill-outside-range-test.html`](https://wpt.fyi/results/scroll-animations/css/animation-fill-outside-range-test.html) | Pass | 1 / 1 |  |  |
-| [`css/animation-inactive-outside-range-test.html`](https://wpt.fyi/results/scroll-animations/css/animation-inactive-outside-range-test.html) | Pass | 1 / 1 |  |  |
-| [`css/animation-range-smooth-scroll.html`](https://wpt.fyi/results/scroll-animations/css/animation-range-smooth-scroll.html) | Pass | 1 / 1 |  |  |
-| [`css/animation-range-visual-test.html`](https://wpt.fyi/results/scroll-animations/css/animation-range-visual-test.html) | Pass | 1 / 1 |  |  |
-| [`css/deferred-timeline-composited.html`](https://wpt.fyi/results/scroll-animations/css/deferred-timeline-composited.html) | Pass | 1 / 1 |  |  |
-| [`css/printing/animation-timeline-none-with-progress-print.tentative.html`](https://wpt.fyi/results/scroll-animations/css/printing/animation-timeline-none-with-progress-print.tentative.html) | Pass | 1 / 1 |  |  |
-| [`css/printing/scroll-timeline-default-iframe-print.html`](https://wpt.fyi/results/scroll-animations/css/printing/scroll-timeline-default-iframe-print.html) | Pass | 1 / 1 |  |  |
-| [`css/printing/scroll-timeline-default-print.tentative.html`](https://wpt.fyi/results/scroll-animations/css/printing/scroll-timeline-default-print.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the scroll-driven animations of the printing (tentative): the printed page uses the current values of the animations of the screen, where the test expects the scroll timeline to be inactive (the animation removed) in the printed page |
-| [`css/printing/scroll-timeline-specified-scroller-print.html`](https://wpt.fyi/results/scroll-animations/css/printing/scroll-timeline-specified-scroller-print.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-animation-initial-offset.html`](https://wpt.fyi/results/scroll-animations/css/scroll-animation-initial-offset.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-default-iframe.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-default-iframe.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-default-quirks-mode.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-default-quirks-mode.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-default-writing-mode-rl.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-default-writing-mode-rl.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-default.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-default.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-frame-size-changed.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-frame-size-changed.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-inline-orientation.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-inline-orientation.html) | Pass | 1 / 1 |  |  |
-| [`css/scroll-timeline-on-pseudo-002.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-on-pseudo-002.html) | Fail | 0 / 1 | NOT IMPLEMENTED | a scroll progress timeline whose source is a pseudo-element (`scroll-timeline: --foo` on an `::after` scroll container): the named timeline of the pseudo-element is found, but a pseudo-element has no scrolling box for the timeline (the source is its originating element, which is not a scroll container), so the timeline is inactive; only Chrome passes |
-| [`css/scroll-timeline-update-reversed-animation.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-update-reversed-animation.html) | Pass | 1 / 1 |  |  |
-| [`css/view-timeline-pseudo-on-scroller-002.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-pseudo-on-scroller-002.html) | Pass | 1 / 1 |  |  |
-| [`css/view-timeline-range-update-reversed-animation.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-range-update-reversed-animation.html) | Pass | 1 / 1 |  |  |
-| [`css/view-timeline-range-update.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-range-update.html) | Pass | 1 / 1 |  |  |
-| [`css/view-timeline-subject-bounds-update.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-subject-bounds-update.html) | Pass | 1 / 1 |  |  |
-| [`responsive/repaint-after-finished.html`](https://wpt.fyi/results/scroll-animations/responsive/repaint-after-finished.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/animation-with-animatable-interface.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/animation-with-animatable-interface.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/animation-with-display-none.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/animation-with-display-none.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/animation-with-overflow-hidden.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/animation-with-overflow-hidden.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/animation-with-root-scroller.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/animation-with-root-scroller.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/animation-with-transform.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/animation-with-transform.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/custom-property.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/custom-property.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/layout-changes-on-percentage-based-timeline.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/layout-changes-on-percentage-based-timeline.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/progress-based-effect-delay.tentative.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/progress-based-effect-delay.tentative.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/set-current-time-before-play.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/set-current-time-before-play.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/two-animations-attach-to-same-scroll-timeline-cancel-one.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/two-animations-attach-to-same-scroll-timeline-cancel-one.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/two-animations-attach-to-same-scroll-timeline.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/two-animations-attach-to-same-scroll-timeline.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/range-boundary.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/range-boundary.tentative.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`animation-trigger/animation-trigger-fill-mode-both.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-fill-mode-both.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, Web Animations 2): the properties are parsed but have no effect, so the animation plays immediately instead of staying at its first keyframe until its trigger is activated (the screenshot shows it a frame after its start, slightly blue instead of green) |
+| [`animation-trigger/animation-trigger-fill-mode-none.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-fill-mode-none.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, Web Animations 2): the properties are parsed but have no effect, so the animation plays immediately instead of waiting for its trigger (its first keyframe, red and translated, is displayed); only Chrome passes |
+| [`css/animation-fill-outside-range-test.html`](https://wpt.fyi/results/scroll-animations/css/animation-fill-outside-range-test.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/animation-inactive-outside-range-test.html`](https://wpt.fyi/results/scroll-animations/css/animation-inactive-outside-range-test.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/animation-range-smooth-scroll.html`](https://wpt.fyi/results/scroll-animations/css/animation-range-smooth-scroll.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/animation-range-visual-test.html`](https://wpt.fyi/results/scroll-animations/css/animation-range-visual-test.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/deferred-timeline-composited.html`](https://wpt.fyi/results/scroll-animations/css/deferred-timeline-composited.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/printing/animation-timeline-none-with-progress-print.tentative.html`](https://wpt.fyi/results/scroll-animations/css/printing/animation-timeline-none-with-progress-print.tentative.html) | Pass | 1 / 1 | FS? |  |  |
+| [`css/printing/scroll-timeline-default-iframe-print.html`](https://wpt.fyi/results/scroll-animations/css/printing/scroll-timeline-default-iframe-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`css/printing/scroll-timeline-default-print.tentative.html`](https://wpt.fyi/results/scroll-animations/css/printing/scroll-timeline-default-print.tentative.html) | Fail | 0 / 1 | CFS? | NOT IMPLEMENTED | the scroll-driven animations of the printing (tentative): the printed page uses the current values of the animations of the screen, where the test expects the scroll timeline to be inactive (the animation removed) in the printed page |
+| [`css/printing/scroll-timeline-specified-scroller-print.html`](https://wpt.fyi/results/scroll-animations/css/printing/scroll-timeline-specified-scroller-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`css/scroll-animation-initial-offset.html`](https://wpt.fyi/results/scroll-animations/css/scroll-animation-initial-offset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-default-iframe.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-default-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-default-quirks-mode.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-default-quirks-mode.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-default-writing-mode-rl.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-default-writing-mode-rl.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-default.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-default.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-frame-size-changed.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-frame-size-changed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-inline-orientation.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-inline-orientation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/scroll-timeline-on-pseudo-002.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-on-pseudo-002.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | a scroll progress timeline whose source is a pseudo-element (`scroll-timeline: --foo` on an `::after` scroll container): the named timeline of the pseudo-element is found, but a pseudo-element has no scrolling box for the timeline (the source is its originating element, which is not a scroll container), so the timeline is inactive; only Chrome passes |
+| [`css/scroll-timeline-update-reversed-animation.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-update-reversed-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/view-timeline-pseudo-on-scroller-002.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-pseudo-on-scroller-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/view-timeline-range-update-reversed-animation.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-range-update-reversed-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/view-timeline-range-update.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-range-update.html) | Pass | 1 / 1 | CFS |  |  |
+| [`css/view-timeline-subject-bounds-update.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-subject-bounds-update.html) | Pass | 1 / 1 | CFS |  |  |
+| [`responsive/repaint-after-finished.html`](https://wpt.fyi/results/scroll-animations/responsive/repaint-after-finished.html) | Pass | 1 / 1 | C |  |  |
+| [`scroll-timelines/animation-with-animatable-interface.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/animation-with-animatable-interface.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/animation-with-display-none.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/animation-with-display-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/animation-with-overflow-hidden.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/animation-with-overflow-hidden.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/animation-with-root-scroller.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/animation-with-root-scroller.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/animation-with-transform.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/animation-with-transform.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/custom-property.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/custom-property.html) | Pass | 1 / 1 | CF |  |  |
+| [`scroll-timelines/layout-changes-on-percentage-based-timeline.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/layout-changes-on-percentage-based-timeline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/progress-based-effect-delay.tentative.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/progress-based-effect-delay.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/set-current-time-before-play.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/set-current-time-before-play.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/two-animations-attach-to-same-scroll-timeline-cancel-one.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/two-animations-attach-to-same-scroll-timeline-cancel-one.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/two-animations-attach-to-same-scroll-timeline.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/two-animations-attach-to-same-scroll-timeline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/range-boundary.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/range-boundary.tentative.html) | Pass | 1 / 1 | C |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`animation-trigger/crashtests/selection-pseudo-crash.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/crashtests/selection-pseudo-crash.html) | Pass | 1 / 1 |  |  |
-| [`animation-trigger/crashtests/starting-style-declares-timeline-trigger.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/crashtests/starting-style-declares-timeline-trigger.html) | Pass | 1 / 1 |  |  |
-| [`animation-trigger/crashtests/starting-style-omits-timeline-trigger.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/crashtests/starting-style-omits-timeline-trigger.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/change-timeline-from-finite-to-monotonic-crash-002.html`](https://wpt.fyi/results/scroll-animations/crashtests/change-timeline-from-finite-to-monotonic-crash-002.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/change-timeline-from-finite-to-monotonic-crash.html`](https://wpt.fyi/results/scroll-animations/crashtests/change-timeline-from-finite-to-monotonic-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/clip-path-with-view-timeline.html`](https://wpt.fyi/results/scroll-animations/crashtests/clip-path-with-view-timeline.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/effect-target-set-to-null.html`](https://wpt.fyi/results/scroll-animations/crashtests/effect-target-set-to-null.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/invalid-animation-range.html`](https://wpt.fyi/results/scroll-animations/crashtests/invalid-animation-range.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/keyframe-offset-out-of-range-crash.html`](https://wpt.fyi/results/scroll-animations/crashtests/keyframe-offset-out-of-range-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/remove-pseudo-element-subject.html`](https://wpt.fyi/results/scroll-animations/crashtests/remove-pseudo-element-subject.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/scroll-and-view-timeline-same-name-same-element-crash.html`](https://wpt.fyi/results/scroll-animations/crashtests/scroll-and-view-timeline-same-name-same-element-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/scroll-timeline-becomes-scrollable-after-sampling.html`](https://wpt.fyi/results/scroll-animations/crashtests/scroll-timeline-becomes-scrollable-after-sampling.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/scroll-timeline-completion-crash.html`](https://wpt.fyi/results/scroll-animations/crashtests/scroll-timeline-completion-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/scroll-timeline-resize.html`](https://wpt.fyi/results/scroll-animations/crashtests/scroll-timeline-resize.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/scroll-timeline-with-long-duration.html`](https://wpt.fyi/results/scroll-animations/crashtests/scroll-timeline-with-long-duration.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/view-timeline-on-view-transition-pseudo-element-crash.html`](https://wpt.fyi/results/scroll-animations/crashtests/view-timeline-on-view-transition-pseudo-element-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/viewport-100vh.html`](https://wpt.fyi/results/scroll-animations/crashtests/viewport-100vh.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/animation-with-delay-crash.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/animation-with-delay-crash.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/animation-with-offsets-crash.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/animation-with-offsets-crash.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/null-scroll-source-crash.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/null-scroll-source-crash.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/scroll-timeline-in-removed-iframe-crash.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-in-removed-iframe-crash.html) | Pass | 1 / 1 |  |  |
-| [`scroll-timelines/setting-scroll-timeline-with-null-source-crash.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/setting-scroll-timeline-with-null-source-crash.html) | Pass | 1 / 1 |  |  |
-| [`view-timelines/subject-br-crash.html`](https://wpt.fyi/results/scroll-animations/view-timelines/subject-br-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`animation-trigger/crashtests/selection-pseudo-crash.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/crashtests/selection-pseudo-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation-trigger/crashtests/starting-style-declares-timeline-trigger.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/crashtests/starting-style-declares-timeline-trigger.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animation-trigger/crashtests/starting-style-omits-timeline-trigger.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/crashtests/starting-style-omits-timeline-trigger.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/change-timeline-from-finite-to-monotonic-crash-002.html`](https://wpt.fyi/results/scroll-animations/crashtests/change-timeline-from-finite-to-monotonic-crash-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/change-timeline-from-finite-to-monotonic-crash.html`](https://wpt.fyi/results/scroll-animations/crashtests/change-timeline-from-finite-to-monotonic-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/clip-path-with-view-timeline.html`](https://wpt.fyi/results/scroll-animations/crashtests/clip-path-with-view-timeline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/effect-target-set-to-null.html`](https://wpt.fyi/results/scroll-animations/crashtests/effect-target-set-to-null.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/invalid-animation-range.html`](https://wpt.fyi/results/scroll-animations/crashtests/invalid-animation-range.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/keyframe-offset-out-of-range-crash.html`](https://wpt.fyi/results/scroll-animations/crashtests/keyframe-offset-out-of-range-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/remove-pseudo-element-subject.html`](https://wpt.fyi/results/scroll-animations/crashtests/remove-pseudo-element-subject.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/scroll-and-view-timeline-same-name-same-element-crash.html`](https://wpt.fyi/results/scroll-animations/crashtests/scroll-and-view-timeline-same-name-same-element-crash.html) | Pass | 1 / 1 | CF |  |  |
+| [`crashtests/scroll-timeline-becomes-scrollable-after-sampling.html`](https://wpt.fyi/results/scroll-animations/crashtests/scroll-timeline-becomes-scrollable-after-sampling.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/scroll-timeline-completion-crash.html`](https://wpt.fyi/results/scroll-animations/crashtests/scroll-timeline-completion-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/scroll-timeline-resize.html`](https://wpt.fyi/results/scroll-animations/crashtests/scroll-timeline-resize.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/scroll-timeline-with-long-duration.html`](https://wpt.fyi/results/scroll-animations/crashtests/scroll-timeline-with-long-duration.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/view-timeline-on-view-transition-pseudo-element-crash.html`](https://wpt.fyi/results/scroll-animations/crashtests/view-timeline-on-view-transition-pseudo-element-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/viewport-100vh.html`](https://wpt.fyi/results/scroll-animations/crashtests/viewport-100vh.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/animation-with-delay-crash.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/animation-with-delay-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/animation-with-offsets-crash.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/animation-with-offsets-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/null-scroll-source-crash.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/null-scroll-source-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/scroll-timeline-in-removed-iframe-crash.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-timeline-in-removed-iframe-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-timelines/setting-scroll-timeline-with-null-source-crash.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/setting-scroll-timeline-with-null-source-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`view-timelines/subject-br-crash.html`](https://wpt.fyi/results/scroll-animations/view-timelines/subject-br-crash.html) | Pass | 1 / 1 | CFS |  |  |

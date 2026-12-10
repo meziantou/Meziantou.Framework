@@ -54,11 +54,14 @@ public sealed class AdfToMarkdownOptions
     /// </summary>
     public string MentionFormat { get; set; } = "@{text}";
 
+    internal const string DefaultStatusFormat = "`{text}`";
+
     /// <summary>
     /// Gets or sets the format used for status lozenges. The <c>{text}</c> placeholder is replaced
-    /// with the text of the lozenge, and <c>{color}</c> with its color.
+    /// with the text of the lozenge, and <c>{color}</c> with its color, both escaped as Markdown text.
+    /// The default format, <c>`{text}`</c>, writes the text in a code span instead, without escaping it.
     /// </summary>
-    public string StatusFormat { get; set; } = "`{text}`";
+    public string StatusFormat { get; set; } = DefaultStatusFormat;
 
     /// <summary>
     /// Gets or sets the format used for dates. The value is a standard or custom

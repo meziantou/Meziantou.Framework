@@ -17,9 +17,9 @@ description: "The results of the web-platform-tests of css/css-forced-color-adju
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`inheritance.html`](https://wpt.fyi/results/css/css-forced-color-adjust/inheritance.html) | Pass | 2 / 2 |  |  |
-| [`parsing/forced-color-adjust-computed.html`](https://wpt.fyi/results/css/css-forced-color-adjust/parsing/forced-color-adjust-computed.html) | Pass | 3 / 3 |  |  |
-| [`parsing/forced-color-adjust-invalid.html`](https://wpt.fyi/results/css/css-forced-color-adjust/parsing/forced-color-adjust-invalid.html) | Pass | 6 / 6 |  |  |
-| [`parsing/forced-color-adjust-valid.html`](https://wpt.fyi/results/css/css-forced-color-adjust/parsing/forced-color-adjust-valid.html) | Pass | 3 / 3 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`inheritance.html`](https://wpt.fyi/results/css/css-forced-color-adjust/inheritance.html) | Pass | 2 / 2 | CF |  |  |
+| [`parsing/forced-color-adjust-computed.html`](https://wpt.fyi/results/css/css-forced-color-adjust/parsing/forced-color-adjust-computed.html) | Pass | 3 / 3 | C |  |  |
+| [`parsing/forced-color-adjust-invalid.html`](https://wpt.fyi/results/css/css-forced-color-adjust/parsing/forced-color-adjust-invalid.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/forced-color-adjust-valid.html`](https://wpt.fyi/results/css/css-forced-color-adjust/parsing/forced-color-adjust-valid.html) | Pass | 3 / 3 | C |  |  |

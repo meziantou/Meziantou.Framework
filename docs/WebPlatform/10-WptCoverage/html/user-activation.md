@@ -19,71 +19,71 @@ description: "The results of the web-platform-tests of html/user-activation, and
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 3
-- **OUT OF SCOPE**: 7
+- **TEST BUG**: 1 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
+- **OUT OF SCOPE**: 7 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`activation-trigger-keyboard-enter.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-keyboard-enter.html) | Pass | 1 / 1 |  |  |
-| [`activation-trigger-keyboard-escape.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-keyboard-escape.html) | Pass | 1 / 1 |  |  |
-| [`activation-trigger-mouse-left.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-mouse-left.html) | Pass | 1 / 1 |  |  |
-| [`activation-trigger-mouse-right.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-mouse-right.html) | Pass | 1 / 1 |  |  |
-| [`activation-trigger-pointerevent.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-pointerevent.html) | Fail | 1 / 3 | TEST BUG | the `?pen` and `?touch` variants consume the activation once the whole action sequence was performed (`await actions.send()`), so the check made for `pointerdown` consumes the activation of `pointerup` (fails in every browser) |
-| [`chained-setTimeout.html`](https://wpt.fyi/results/html/user-activation/chained-setTimeout.html) | Pass | 7 / 7 |  |  |
-| [`consumption-crossorigin.sub.html`](https://wpt.fyi/results/html/user-activation/consumption-crossorigin.sub.html) | Pass | 9 / 9 |  |  |
-| [`consumption-sameorigin.html`](https://wpt.fyi/results/html/user-activation/consumption-sameorigin.html) | Pass | 9 / 9 |  |  |
-| [`detached-iframe.html`](https://wpt.fyi/results/html/user-activation/detached-iframe.html) | Pass | 1 / 1 |  |  |
-| [`iframe-clicked-after-navigation-started.html`](https://wpt.fyi/results/html/user-activation/iframe-clicked-after-navigation-started.html) | Pass | 1 / 1 |  |  |
-| [`iframe-navigated-by-crossorigin-parent.html`](https://wpt.fyi/results/html/user-activation/iframe-navigated-by-crossorigin-parent.html) | Pass | 1 / 1 |  |  |
-| [`iframe-navigated-by-itself-in-crossorigin-parent.html`](https://wpt.fyi/results/html/user-activation/iframe-navigated-by-itself-in-crossorigin-parent.html) | Pass | 1 / 1 |  |  |
-| [`iframe-navigated-to-inherited-origin.html`](https://wpt.fyi/results/html/user-activation/iframe-navigated-to-inherited-origin.html) | Pass | 3 / 3 |  |  |
-| [`iframe-recreated-by-traversal.https.html`](https://wpt.fyi/results/html/user-activation/iframe-recreated-by-traversal.https.html) | Fail | 1 / 2 | OUT OF SCOPE | the `?store` variant opens the window with `window.open()` without `noopener`: its opener can script it, so the back/forward cache does not keep its documents (as in Chromium), and `assert_bfcached()` fails with PRECONDITION_FAILED ("Could have been BFCached but actually wasn't"). The sticky activation is carried over to a document restored from the cache (the variant passes when the cache keeps the documents of such a popup) |
-| [`iframe-sandboxed-navigated-by-itself.html`](https://wpt.fyi/results/html/user-activation/iframe-sandboxed-navigated-by-itself.html) | Pass | 1 / 1 |  |  |
-| [`iframe-traverse-to-entry-initiated-by-crossorigin-parent.html`](https://wpt.fyi/results/html/user-activation/iframe-traverse-to-entry-initiated-by-crossorigin-parent.html) | Pass | 1 / 1 |  |  |
-| [`navigate-initiated-by-crossorigin.html`](https://wpt.fyi/results/html/user-activation/navigate-initiated-by-crossorigin.html) | Pass | 1 / 1 |  |  |
-| [`navigate-sameorigin-chain.html`](https://wpt.fyi/results/html/user-activation/navigate-sameorigin-chain.html) | Pass | 1 / 1 |  |  |
-| [`navigate-to-crossorigin-redirect.html`](https://wpt.fyi/results/html/user-activation/navigate-to-crossorigin-redirect.html) | Pass | 3 / 3 |  |  |
-| [`navigate-to-crossorigin.html`](https://wpt.fyi/results/html/user-activation/navigate-to-crossorigin.html) | Pass | 1 / 1 |  |  |
-| [`navigate-to-csp-sandboxed-document.html`](https://wpt.fyi/results/html/user-activation/navigate-to-csp-sandboxed-document.html) | Pass | 1 / 1 |  |  |
-| [`navigate-to-javascript-url.html`](https://wpt.fyi/results/html/user-activation/navigate-to-javascript-url.html) | Pass | 1 / 1 |  |  |
-| [`navigate-to-sameorigin-redirect.html`](https://wpt.fyi/results/html/user-activation/navigate-to-sameorigin-redirect.html) | Pass | 1 / 1 |  |  |
-| [`navigate-to-sameorigin.html`](https://wpt.fyi/results/html/user-activation/navigate-to-sameorigin.html) | Pass | 1 / 1 |  |  |
-| [`navigate-top-initiated-by-crossorigin-iframe.html`](https://wpt.fyi/results/html/user-activation/navigate-top-initiated-by-crossorigin-iframe.html) | Pass | 1 / 1 |  |  |
-| [`navigate-with-coop-group-switch.https.html`](https://wpt.fyi/results/html/user-activation/navigate-with-coop-group-switch.https.html) | Pass | 1 / 1 |  |  |
-| [`navigation-api-entry-points.html`](https://wpt.fyi/results/html/user-activation/navigation-api-entry-points.html) | Pass | 5 / 5 |  |  |
-| [`navigation-state-reset-crossorigin.sub.html`](https://wpt.fyi/results/html/user-activation/navigation-state-reset-crossorigin.sub.html) | Pass | 1 / 1 |  |  |
-| [`navigation-state-reset-sameorigin.html`](https://wpt.fyi/results/html/user-activation/navigation-state-reset-sameorigin.html) | Pass | 1 / 1 |  |  |
-| [`no-activation-thru-escape-key.html`](https://wpt.fyi/results/html/user-activation/no-activation-thru-escape-key.html) | Pass | 1 / 1 |  |  |
-| [`propagation-crossorigin.sub.html`](https://wpt.fyi/results/html/user-activation/propagation-crossorigin.sub.html) | Pass | 9 / 9 |  |  |
-| [`propagation-same-and-cross-origin.sub.html`](https://wpt.fyi/results/html/user-activation/propagation-same-and-cross-origin.sub.html) | Pass | 3 / 3 |  |  |
-| [`propagation-sameorigin.html`](https://wpt.fyi/results/html/user-activation/propagation-sameorigin.html) | Pass | 9 / 9 |  |  |
-| [`reload-of-crossorigin-initiated-entry.html`](https://wpt.fyi/results/html/user-activation/reload-of-crossorigin-initiated-entry.html) | Pass | 2 / 2 |  |  |
-| [`reload-of-crossorigin-redirected-entry.html`](https://wpt.fyi/results/html/user-activation/reload-of-crossorigin-redirected-entry.html) | Pass | 1 / 1 |  |  |
-| [`reload-sameorigin.html`](https://wpt.fyi/results/html/user-activation/reload-sameorigin.html) | Pass | 1 / 1 |  |  |
-| [`reload-through-crossorigin-redirect.html`](https://wpt.fyi/results/html/user-activation/reload-through-crossorigin-redirect.html) | Pass | 1 / 1 |  |  |
-| [`reload-to-crossorigin.html`](https://wpt.fyi/results/html/user-activation/reload-to-crossorigin.html) | Pass | 1 / 1 |  |  |
-| [`replace-sameorigin.html`](https://wpt.fyi/results/html/user-activation/replace-sameorigin.html) | Pass | 1 / 1 |  |  |
-| [`traverse-aborted-by-204.https.html`](https://wpt.fyi/results/html/user-activation/traverse-aborted-by-204.https.html) | Pass | 1 / 1 |  |  |
-| [`traverse-after-crossorigin-redirect.https.html`](https://wpt.fyi/results/html/user-activation/traverse-after-crossorigin-redirect.https.html) | Fail | 1 / 2 | OUT OF SCOPE | the `?store` variant opens the window with `window.open()` without `noopener`: its opener can script it, so the back/forward cache does not keep its documents (as in Chromium), and `assert_bfcached()` fails with PRECONDITION_FAILED ("Could have been BFCached but actually wasn't"). The sticky activation is carried over to a document restored from the cache (the variant passes when the cache keeps the documents of such a popup) |
-| [`traverse-carry-over-before-pageshow.https.html`](https://wpt.fyi/results/html/user-activation/traverse-carry-over-before-pageshow.https.html) | Fail | 1 / 2 | OUT OF SCOPE | the `?store` variant opens the window with `window.open()` without `noopener`: its opener can script it, so the back/forward cache does not keep its documents (as in Chromium), and `assert_bfcached()` fails with PRECONDITION_FAILED ("Could have been BFCached but actually wasn't"). The sticky activation is carried over to a document restored from the cache (the variant passes when the cache keeps the documents of such a popup) |
-| [`traverse-forward-to-entry-initiated-by-crossorigin.html`](https://wpt.fyi/results/html/user-activation/traverse-forward-to-entry-initiated-by-crossorigin.html) | Pass | 1 / 1 |  |  |
-| [`traverse-keeps-own-activation.https.html`](https://wpt.fyi/results/html/user-activation/traverse-keeps-own-activation.https.html) | Fail | 1 / 2 | OUT OF SCOPE | the `?store` variant opens the window with `window.open()` without `noopener`: its opener can script it, so the back/forward cache does not keep its documents (as in Chromium), and `assert_bfcached()` fails with PRECONDITION_FAILED ("Could have been BFCached but actually wasn't"). The sticky activation is carried over to a document restored from the cache (the variant passes when the cache keeps the documents of such a popup) |
-| [`traverse-refetch-through-crossorigin-redirect.https.html`](https://wpt.fyi/results/html/user-activation/traverse-refetch-through-crossorigin-redirect.https.html) | Pass | 1 / 1 |  |  |
-| [`traverse-same-document-keeps-activation.html`](https://wpt.fyi/results/html/user-activation/traverse-same-document-keeps-activation.html) | Pass | 1 / 1 |  |  |
-| [`traverse-started-by-crossorigin-iframe.html`](https://wpt.fyi/results/html/user-activation/traverse-started-by-crossorigin-iframe.html) | Pass | 1 / 1 |  |  |
-| [`traverse-to-crossorigin.html`](https://wpt.fyi/results/html/user-activation/traverse-to-crossorigin.html) | Pass | 1 / 1 |  |  |
-| [`traverse-to-entry-initiated-by-crossorigin.https.html`](https://wpt.fyi/results/html/user-activation/traverse-to-entry-initiated-by-crossorigin.https.html) | Fail | 1 / 2 | OUT OF SCOPE | the `?store` variant opens the window with `window.open()` without `noopener`: its opener can script it, so the back/forward cache does not keep its documents (as in Chromium), and `assert_bfcached()` fails with PRECONDITION_FAILED ("Could have been BFCached but actually wasn't"). The sticky activation is carried over to a document restored from the cache (the variant passes when the cache keeps the documents of such a popup) |
-| [`traverse-to-pushed-entry.https.html`](https://wpt.fyi/results/html/user-activation/traverse-to-pushed-entry.https.html) | Fail | 1 / 2 | OUT OF SCOPE | the `?store` variant opens the window with `window.open()` without `noopener`: its opener can script it, so the back/forward cache does not keep its documents (as in Chromium), and `assert_bfcached()` fails with PRECONDITION_FAILED ("Could have been BFCached but actually wasn't"). The sticky activation is carried over to a document restored from the cache (the variant passes when the cache keeps the documents of such a popup) |
-| [`traverse-to-sameorigin.https.html`](https://wpt.fyi/results/html/user-activation/traverse-to-sameorigin.https.html) | Fail | 1 / 2 | OUT OF SCOPE | the `?store` variant opens the window with `window.open()` without `noopener`: its opener can script it, so the back/forward cache does not keep its documents (as in Chromium), and `assert_bfcached()` fails with PRECONDITION_FAILED ("Could have been BFCached but actually wasn't"). The sticky activation is carried over to a document restored from the cache (the variant passes when the cache keeps the documents of such a popup) |
-| [`user-activation-interface.html`](https://wpt.fyi/results/html/user-activation/user-activation-interface.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`activation-trigger-keyboard-enter.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-keyboard-enter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`activation-trigger-keyboard-escape.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-keyboard-escape.html) | Pass | 1 / 1 | CF |  |  |
+| [`activation-trigger-mouse-left.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-mouse-left.html) | Pass | 1 / 1 | CFS |  |  |
+| [`activation-trigger-mouse-right.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-mouse-right.html) | Pass | 1 / 1 | C |  |  |
+| [`activation-trigger-pointerevent.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-pointerevent.html) | Fail | 1 / 3 | none | TEST BUG | the `?pen` and `?touch` variants consume the activation once the whole action sequence was performed (`await actions.send()`), so the check made for `pointerdown` consumes the activation of `pointerup` (fails in every browser) |
+| [`chained-setTimeout.html`](https://wpt.fyi/results/html/user-activation/chained-setTimeout.html) | Pass | 7 / 7 | CFS |  |  |
+| [`consumption-crossorigin.sub.html`](https://wpt.fyi/results/html/user-activation/consumption-crossorigin.sub.html) | Pass | 9 / 9 | CS |  |  |
+| [`consumption-sameorigin.html`](https://wpt.fyi/results/html/user-activation/consumption-sameorigin.html) | Pass | 9 / 9 | FS |  |  |
+| [`detached-iframe.html`](https://wpt.fyi/results/html/user-activation/detached-iframe.html) | Pass | 1 / 1 | FS |  |  |
+| [`iframe-clicked-after-navigation-started.html`](https://wpt.fyi/results/html/user-activation/iframe-clicked-after-navigation-started.html) | Pass | 1 / 1 | C |  |  |
+| [`iframe-navigated-by-crossorigin-parent.html`](https://wpt.fyi/results/html/user-activation/iframe-navigated-by-crossorigin-parent.html) | Pass | 1 / 1 | FS |  |  |
+| [`iframe-navigated-by-itself-in-crossorigin-parent.html`](https://wpt.fyi/results/html/user-activation/iframe-navigated-by-itself-in-crossorigin-parent.html) | Pass | 1 / 1 | C |  |  |
+| [`iframe-navigated-to-inherited-origin.html`](https://wpt.fyi/results/html/user-activation/iframe-navigated-to-inherited-origin.html) | Pass | 3 / 3 | C |  |  |
+| [`iframe-recreated-by-traversal.https.html`](https://wpt.fyi/results/html/user-activation/iframe-recreated-by-traversal.https.html) | Fail | 1 / 2 | none | OUT OF SCOPE | the `?store` variant opens the window with `window.open()` without `noopener`: its opener can script it, so the back/forward cache does not keep its documents (as in Chromium), and `assert_bfcached()` fails with PRECONDITION_FAILED ("Could have been BFCached but actually wasn't"). The sticky activation is carried over to a document restored from the cache (the variant passes when the cache keeps the documents of such a popup) |
+| [`iframe-sandboxed-navigated-by-itself.html`](https://wpt.fyi/results/html/user-activation/iframe-sandboxed-navigated-by-itself.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-traverse-to-entry-initiated-by-crossorigin-parent.html`](https://wpt.fyi/results/html/user-activation/iframe-traverse-to-entry-initiated-by-crossorigin-parent.html) | Pass | 1 / 1 | FS |  |  |
+| [`navigate-initiated-by-crossorigin.html`](https://wpt.fyi/results/html/user-activation/navigate-initiated-by-crossorigin.html) | Pass | 1 / 1 | FS |  |  |
+| [`navigate-sameorigin-chain.html`](https://wpt.fyi/results/html/user-activation/navigate-sameorigin-chain.html) | Pass | 1 / 1 | C |  |  |
+| [`navigate-to-crossorigin-redirect.html`](https://wpt.fyi/results/html/user-activation/navigate-to-crossorigin-redirect.html) | Pass | 3 / 3 | FS |  |  |
+| [`navigate-to-crossorigin.html`](https://wpt.fyi/results/html/user-activation/navigate-to-crossorigin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigate-to-csp-sandboxed-document.html`](https://wpt.fyi/results/html/user-activation/navigate-to-csp-sandboxed-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigate-to-javascript-url.html`](https://wpt.fyi/results/html/user-activation/navigate-to-javascript-url.html) | Pass | 1 / 1 | none |  |  |
+| [`navigate-to-sameorigin-redirect.html`](https://wpt.fyi/results/html/user-activation/navigate-to-sameorigin-redirect.html) | Pass | 1 / 1 | C |  |  |
+| [`navigate-to-sameorigin.html`](https://wpt.fyi/results/html/user-activation/navigate-to-sameorigin.html) | Pass | 1 / 1 | C |  |  |
+| [`navigate-top-initiated-by-crossorigin-iframe.html`](https://wpt.fyi/results/html/user-activation/navigate-top-initiated-by-crossorigin-iframe.html) | Pass | 1 / 1 | FS |  |  |
+| [`navigate-with-coop-group-switch.https.html`](https://wpt.fyi/results/html/user-activation/navigate-with-coop-group-switch.https.html) | Pass | 1 / 1 | C |  |  |
+| [`navigation-api-entry-points.html`](https://wpt.fyi/results/html/user-activation/navigation-api-entry-points.html) | Pass | 5 / 5 | C |  |  |
+| [`navigation-state-reset-crossorigin.sub.html`](https://wpt.fyi/results/html/user-activation/navigation-state-reset-crossorigin.sub.html) | Pass | 1 / 1 | S |  |  |
+| [`navigation-state-reset-sameorigin.html`](https://wpt.fyi/results/html/user-activation/navigation-state-reset-sameorigin.html) | Pass | 1 / 1 | C |  |  |
+| [`no-activation-thru-escape-key.html`](https://wpt.fyi/results/html/user-activation/no-activation-thru-escape-key.html) | Pass | 1 / 1 | CF |  |  |
+| [`propagation-crossorigin.sub.html`](https://wpt.fyi/results/html/user-activation/propagation-crossorigin.sub.html) | Pass | 9 / 9 | CS |  |  |
+| [`propagation-same-and-cross-origin.sub.html`](https://wpt.fyi/results/html/user-activation/propagation-same-and-cross-origin.sub.html) | Pass | 3 / 3 | CS |  |  |
+| [`propagation-sameorigin.html`](https://wpt.fyi/results/html/user-activation/propagation-sameorigin.html) | Pass | 9 / 9 | FS |  |  |
+| [`reload-of-crossorigin-initiated-entry.html`](https://wpt.fyi/results/html/user-activation/reload-of-crossorigin-initiated-entry.html) | Pass | 2 / 2 | none |  |  |
+| [`reload-of-crossorigin-redirected-entry.html`](https://wpt.fyi/results/html/user-activation/reload-of-crossorigin-redirected-entry.html) | Pass | 1 / 1 | C |  |  |
+| [`reload-sameorigin.html`](https://wpt.fyi/results/html/user-activation/reload-sameorigin.html) | Pass | 1 / 1 | C |  |  |
+| [`reload-through-crossorigin-redirect.html`](https://wpt.fyi/results/html/user-activation/reload-through-crossorigin-redirect.html) | Pass | 1 / 1 | FS |  |  |
+| [`reload-to-crossorigin.html`](https://wpt.fyi/results/html/user-activation/reload-to-crossorigin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`replace-sameorigin.html`](https://wpt.fyi/results/html/user-activation/replace-sameorigin.html) | Pass | 1 / 1 | C |  |  |
+| [`traverse-aborted-by-204.https.html`](https://wpt.fyi/results/html/user-activation/traverse-aborted-by-204.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`traverse-after-crossorigin-redirect.https.html`](https://wpt.fyi/results/html/user-activation/traverse-after-crossorigin-redirect.https.html) | Fail | 1 / 2 | S | OUT OF SCOPE | the `?store` variant opens the window with `window.open()` without `noopener`: its opener can script it, so the back/forward cache does not keep its documents (as in Chromium), and `assert_bfcached()` fails with PRECONDITION_FAILED ("Could have been BFCached but actually wasn't"). The sticky activation is carried over to a document restored from the cache (the variant passes when the cache keeps the documents of such a popup) |
+| [`traverse-carry-over-before-pageshow.https.html`](https://wpt.fyi/results/html/user-activation/traverse-carry-over-before-pageshow.https.html) | Fail | 1 / 2 | none | OUT OF SCOPE | the `?store` variant opens the window with `window.open()` without `noopener`: its opener can script it, so the back/forward cache does not keep its documents (as in Chromium), and `assert_bfcached()` fails with PRECONDITION_FAILED ("Could have been BFCached but actually wasn't"). The sticky activation is carried over to a document restored from the cache (the variant passes when the cache keeps the documents of such a popup) |
+| [`traverse-forward-to-entry-initiated-by-crossorigin.html`](https://wpt.fyi/results/html/user-activation/traverse-forward-to-entry-initiated-by-crossorigin.html) | Pass | 1 / 1 | FS |  |  |
+| [`traverse-keeps-own-activation.https.html`](https://wpt.fyi/results/html/user-activation/traverse-keeps-own-activation.https.html) | Fail | 1 / 2 | S | OUT OF SCOPE | the `?store` variant opens the window with `window.open()` without `noopener`: its opener can script it, so the back/forward cache does not keep its documents (as in Chromium), and `assert_bfcached()` fails with PRECONDITION_FAILED ("Could have been BFCached but actually wasn't"). The sticky activation is carried over to a document restored from the cache (the variant passes when the cache keeps the documents of such a popup) |
+| [`traverse-refetch-through-crossorigin-redirect.https.html`](https://wpt.fyi/results/html/user-activation/traverse-refetch-through-crossorigin-redirect.https.html) | Pass | 1 / 1 | FS |  |  |
+| [`traverse-same-document-keeps-activation.html`](https://wpt.fyi/results/html/user-activation/traverse-same-document-keeps-activation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`traverse-started-by-crossorigin-iframe.html`](https://wpt.fyi/results/html/user-activation/traverse-started-by-crossorigin-iframe.html) | Pass | 1 / 1 | C |  |  |
+| [`traverse-to-crossorigin.html`](https://wpt.fyi/results/html/user-activation/traverse-to-crossorigin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`traverse-to-entry-initiated-by-crossorigin.https.html`](https://wpt.fyi/results/html/user-activation/traverse-to-entry-initiated-by-crossorigin.https.html) | Fail | 1 / 2 | S | OUT OF SCOPE | the `?store` variant opens the window with `window.open()` without `noopener`: its opener can script it, so the back/forward cache does not keep its documents (as in Chromium), and `assert_bfcached()` fails with PRECONDITION_FAILED ("Could have been BFCached but actually wasn't"). The sticky activation is carried over to a document restored from the cache (the variant passes when the cache keeps the documents of such a popup) |
+| [`traverse-to-pushed-entry.https.html`](https://wpt.fyi/results/html/user-activation/traverse-to-pushed-entry.https.html) | Fail | 1 / 2 | none | OUT OF SCOPE | the `?store` variant opens the window with `window.open()` without `noopener`: its opener can script it, so the back/forward cache does not keep its documents (as in Chromium), and `assert_bfcached()` fails with PRECONDITION_FAILED ("Could have been BFCached but actually wasn't"). The sticky activation is carried over to a document restored from the cache (the variant passes when the cache keeps the documents of such a popup) |
+| [`traverse-to-sameorigin.https.html`](https://wpt.fyi/results/html/user-activation/traverse-to-sameorigin.https.html) | Fail | 1 / 2 | none | OUT OF SCOPE | the `?store` variant opens the window with `window.open()` without `noopener`: its opener can script it, so the back/forward cache does not keep its documents (as in Chromium), and `assert_bfcached()` fails with PRECONDITION_FAILED ("Could have been BFCached but actually wasn't"). The sticky activation is carried over to a document restored from the cache (the variant passes when the cache keeps the documents of such a popup) |
+| [`user-activation-interface.html`](https://wpt.fyi/results/html/user-activation/user-activation-interface.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`activation-trigger-touch.tentative.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-touch.tentative.html) | Error | 2 / 2 | NOT IMPLEMENTED | the tentative rule that the `touchend` of a touch that scrolled does not trigger the activation: `touchend` is always an activation triggering input event, as in the HTML Standard (`navigator.userActivation.isActive` is true after the scroll gesture) |
-| [`message-event-activation-api-iframe-cross-origin.sub.tentative.html`](https://wpt.fyi/results/html/user-activation/message-event-activation-api-iframe-cross-origin.sub.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the tentative `MessageEvent.userActivation` (the `includeUserActivation` option of `postMessage()`) |
-| [`message-event-init.tentative.html`](https://wpt.fyi/results/html/user-activation/message-event-init.tentative.html) | Fail | 0 / 2 | NOT IMPLEMENTED | the tentative `MessageEvent.userActivation` (the `includeUserActivation` option of `postMessage()`) |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`activation-trigger-touch.tentative.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-touch.tentative.html) | Error | 2 / 2 | C | NOT IMPLEMENTED | the tentative rule that the `touchend` of a touch that scrolled does not trigger the activation: `touchend` is always an activation triggering input event, as in the HTML Standard (`navigator.userActivation.isActive` is true after the scroll gesture) |
+| [`message-event-activation-api-iframe-cross-origin.sub.tentative.html`](https://wpt.fyi/results/html/user-activation/message-event-activation-api-iframe-cross-origin.sub.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the tentative `MessageEvent.userActivation` (the `includeUserActivation` option of `postMessage()`) |
+| [`message-event-init.tentative.html`](https://wpt.fyi/results/html/user-activation/message-event-init.tentative.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the tentative `MessageEvent.userActivation` (the `includeUserActivation` option of `postMessage()`) |

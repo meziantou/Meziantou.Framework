@@ -19,46 +19,46 @@ description: "The results of the web-platform-tests of css/css-navigation, and w
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 21
+- **NOT IMPLEMENTED**: 21 (0 passed by two browsers or more)
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`tentative/crossdoc-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/crossdoc-001.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/crossdoc-002.html`](https://wpt.fyi/results/css/css-navigation/tentative/crossdoc-002.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/function-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/function-001.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/function-002.html`](https://wpt.fyi/results/css/css-navigation/tentative/function-002.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/if-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/if-001.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/link-to-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/link-to-001.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/navigation-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-001.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/navigation-002.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-002.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/navigation-003.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-003.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/navigation-004.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-004.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/navigation-source-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-source-001.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/navigation-source-nested-navigation.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-source-nested-navigation.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/parsing/link-to-invalid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/link-to-invalid.html) | Pass | 8 / 8 |  |  |
-| [`tentative/parsing/link-to-valid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/link-to-valid.html) | Fail | 3 / 9 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/parsing/location-invalid-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/location-invalid-001.html) | Pass | 6 / 6 |  |  |
-| [`tentative/parsing/location-invalid-002.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/location-invalid-002.html) | Pass | 1 / 1 |  |  |
-| [`tentative/parsing/location-valid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/location-valid.html) | Fail | 8 / 21 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/parsing/navigation-rule-invalid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/navigation-rule-invalid.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/parsing/navigation-rule-location-valid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/navigation-rule-location-valid.html) | Fail | 6 / 18 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/parsing/url-pattern-valid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/url-pattern-valid.html) | Fail | 1 / 3 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/parsing/url-valid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/url-valid.html) | Fail | 1 / 4 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`tentative/crossdoc-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/crossdoc-001.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/crossdoc-002.html`](https://wpt.fyi/results/css/css-navigation/tentative/crossdoc-002.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/function-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/function-001.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/function-002.html`](https://wpt.fyi/results/css/css-navigation/tentative/function-002.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/if-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/if-001.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/link-to-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/link-to-001.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/navigation-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-001.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/navigation-002.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-002.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/navigation-003.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-003.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/navigation-004.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-004.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/navigation-source-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-source-001.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/navigation-source-nested-navigation.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-source-nested-navigation.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/parsing/link-to-invalid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/link-to-invalid.html) | Pass | 8 / 8 | CFS |  |  |
+| [`tentative/parsing/link-to-valid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/link-to-valid.html) | Fail | 3 / 9 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/parsing/location-invalid-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/location-invalid-001.html) | Pass | 6 / 6 | CFS |  |  |
+| [`tentative/parsing/location-invalid-002.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/location-invalid-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`tentative/parsing/location-valid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/location-valid.html) | Fail | 8 / 21 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/parsing/navigation-rule-invalid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/navigation-rule-invalid.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/parsing/navigation-rule-location-valid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/navigation-rule-location-valid.html) | Fail | 6 / 18 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/parsing/url-pattern-valid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/url-pattern-valid.html) | Fail | 1 / 3 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/parsing/url-valid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/url-valid.html) | Fail | 1 / 4 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`tentative/link-to-002.html`](https://wpt.fyi/results/css/css-navigation/tentative/link-to-002.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/link-to-003.html`](https://wpt.fyi/results/css/css-navigation/tentative/link-to-003.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/link-to-004.html`](https://wpt.fyi/results/css/css-navigation/tentative/link-to-004.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`tentative/link-to-002.html`](https://wpt.fyi/results/css/css-navigation/tentative/link-to-002.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/link-to-003.html`](https://wpt.fyi/results/css/css-navigation/tentative/link-to-003.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
+| [`tentative/link-to-004.html`](https://wpt.fyi/results/css/css-navigation/tentative/link-to-004.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`crashtests/invalid-location-descriptor-value.html`](https://wpt.fyi/results/css/css-navigation/crashtests/invalid-location-descriptor-value.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/invalid-url-pattern-argument.html`](https://wpt.fyi/results/css/css-navigation/crashtests/invalid-url-pattern-argument.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/url-pattern-null-document.html`](https://wpt.fyi/results/css/css-navigation/crashtests/url-pattern-null-document.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`crashtests/invalid-location-descriptor-value.html`](https://wpt.fyi/results/css/css-navigation/crashtests/invalid-location-descriptor-value.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/invalid-url-pattern-argument.html`](https://wpt.fyi/results/css/css-navigation/crashtests/invalid-url-pattern-argument.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/url-pattern-null-document.html`](https://wpt.fyi/results/css/css-navigation/crashtests/url-pattern-null-document.html) | Pass | 1 / 1 | CFS |  |  |

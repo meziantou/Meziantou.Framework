@@ -19,11 +19,11 @@ description: "The results of the web-platform-tests of periodic-background-sync,
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 2
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`idlharness.https.any.js`](https://wpt.fyi/results/periodic-background-sync/idlharness.https.any.js) | Fail | 20 / 66 | NOT IMPLEMENTED | Periodic Background Sync |
-| [`periodicsync.https.window.js`](https://wpt.fyi/results/periodic-background-sync/periodicsync.https.window.js) | Fail | 0 / 2 | NOT IMPLEMENTED | Periodic Background Sync |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`idlharness.https.any.js`](https://wpt.fyi/results/periodic-background-sync/idlharness.https.any.js) | Fail | 20 / 66 | none | NOT IMPLEMENTED | Periodic Background Sync |
+| [`periodicsync.https.window.js`](https://wpt.fyi/results/periodic-background-sync/periodicsync.https.window.js) | Fail | 0 / 2 | C | NOT IMPLEMENTED | Periodic Background Sync |

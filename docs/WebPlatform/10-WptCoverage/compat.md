@@ -19,64 +19,64 @@ description: "The results of the web-platform-tests of compat, and why the tests
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 1
-- **OUT OF SCOPE**: 1
+- **TEST BUG**: 1 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
+- **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`css-style-declaration-alias-enumeration.html`](https://wpt.fyi/results/compat/css-style-declaration-alias-enumeration.html) | Pass | 51 / 51 |  |  |
-| [`historical.html`](https://wpt.fyi/results/compat/historical.html) | Pass | 3 / 3 |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/compat/idlharness.window.js) | Fail | 23 / 29 | OUT OF SCOPE | `window.orientation` and the `orientationchange` event handlers must not be exposed on non-mobile user agents (https://compat.spec.whatwg.org/#windoworientation-api); fails in the desktop browsers |
-| [`webkit-box-item-shrink-001.html`](https://wpt.fyi/results/compat/webkit-box-item-shrink-001.html) | Pass | 20 / 20 |  |  |
-| [`webkit-box-item-shrink-002.html`](https://wpt.fyi/results/compat/webkit-box-item-shrink-002.html) | Pass | 18 / 18 |  |  |
-| [`webkit-box-removing-triggering-anonymous-merge.html`](https://wpt.fyi/results/compat/webkit-box-removing-triggering-anonymous-merge.html) | Pass | 1 / 1 |  |  |
-| [`webkit-box-vertically-centered.html`](https://wpt.fyi/results/compat/webkit-box-vertically-centered.html) | Pass | 1 / 1 |  |  |
-| [`webkit-device-pixel-ratio-serialization.html`](https://wpt.fyi/results/compat/webkit-device-pixel-ratio-serialization.html) | Pass | 5 / 5 |  |  |
-| [`webkit-gradient-comma.html`](https://wpt.fyi/results/compat/webkit-gradient-comma.html) | Pass | 2 / 2 |  |  |
-| [`webkit-gradient-sign.html`](https://wpt.fyi/results/compat/webkit-gradient-sign.html) | Pass | 2 / 2 |  |  |
-| [`webkit-mask-box-enumeration.html`](https://wpt.fyi/results/compat/webkit-mask-box-enumeration.html) | Pass | 6 / 6 |  |  |
-| [`webkit-radial-gradient-radii.html`](https://wpt.fyi/results/compat/webkit-radial-gradient-radii.html) | Pass | 3 / 3 |  |  |
-| [`webkit-scrollbar-parse.html`](https://wpt.fyi/results/compat/webkit-scrollbar-parse.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-fill-color-currentColor.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-currentColor.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`css-style-declaration-alias-enumeration.html`](https://wpt.fyi/results/compat/css-style-declaration-alias-enumeration.html) | Pass | 51 / 51 | CFS |  |  |
+| [`historical.html`](https://wpt.fyi/results/compat/historical.html) | Pass | 3 / 3 | CFS |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/compat/idlharness.window.js) | Fail | 23 / 29 | none | OUT OF SCOPE | `window.orientation` and the `orientationchange` event handlers must not be exposed on non-mobile user agents (https://compat.spec.whatwg.org/#windoworientation-api); fails in the desktop browsers |
+| [`webkit-box-item-shrink-001.html`](https://wpt.fyi/results/compat/webkit-box-item-shrink-001.html) | Pass | 20 / 20 | CFS |  |  |
+| [`webkit-box-item-shrink-002.html`](https://wpt.fyi/results/compat/webkit-box-item-shrink-002.html) | Pass | 18 / 18 | CFS |  |  |
+| [`webkit-box-removing-triggering-anonymous-merge.html`](https://wpt.fyi/results/compat/webkit-box-removing-triggering-anonymous-merge.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-box-vertically-centered.html`](https://wpt.fyi/results/compat/webkit-box-vertically-centered.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-device-pixel-ratio-serialization.html`](https://wpt.fyi/results/compat/webkit-device-pixel-ratio-serialization.html) | Pass | 5 / 5 | CFS |  |  |
+| [`webkit-gradient-comma.html`](https://wpt.fyi/results/compat/webkit-gradient-comma.html) | Pass | 2 / 2 | FS |  |  |
+| [`webkit-gradient-sign.html`](https://wpt.fyi/results/compat/webkit-gradient-sign.html) | Pass | 2 / 2 | CS |  |  |
+| [`webkit-mask-box-enumeration.html`](https://wpt.fyi/results/compat/webkit-mask-box-enumeration.html) | Pass | 6 / 6 | CS |  |  |
+| [`webkit-radial-gradient-radii.html`](https://wpt.fyi/results/compat/webkit-radial-gradient-radii.html) | Pass | 3 / 3 | CFS |  |  |
+| [`webkit-scrollbar-parse.html`](https://wpt.fyi/results/compat/webkit-scrollbar-parse.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-text-fill-color-currentColor.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-currentColor.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`webkit-background-origin-text.html`](https://wpt.fyi/results/compat/webkit-background-origin-text.html) | Pass | 1 / 1 |  |  |
-| [`webkit-box-align-001.html`](https://wpt.fyi/results/compat/webkit-box-align-001.html) | Pass | 1 / 1 |  |  |
-| [`webkit-box-blockify.html`](https://wpt.fyi/results/compat/webkit-box-blockify.html) | Pass | 1 / 1 |  |  |
-| [`webkit-box-clamp-bottom-border.html`](https://wpt.fyi/results/compat/webkit-box-clamp-bottom-border.html) | Pass | 1 / 1 |  |  |
-| [`webkit-box-clamp-visibility-change.html`](https://wpt.fyi/results/compat/webkit-box-clamp-visibility-change.html) | Pass | 1 / 1 |  |  |
-| [`webkit-box-fieldset.html`](https://wpt.fyi/results/compat/webkit-box-fieldset.html) | Pass | 1 / 1 |  |  |
-| [`webkit-box-horizontal-reverse-variants.html`](https://wpt.fyi/results/compat/webkit-box-horizontal-reverse-variants.html) | Pass | 1 / 1 |  |  |
-| [`webkit-box-horizontal-rtl-variants.html`](https://wpt.fyi/results/compat/webkit-box-horizontal-rtl-variants.html) | Pass | 1 / 1 |  |  |
-| [`webkit-box-ignores-flex-wrap.tentative.html`](https://wpt.fyi/results/compat/webkit-box-ignores-flex-wrap.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webkit-box-rtl-flex.html`](https://wpt.fyi/results/compat/webkit-box-rtl-flex.html) | Fail | 0 / 1 | TEST BUG | the reference is not equivalent: `-webkit-box-flex: 1` distributes the free space from the content widths of the boxes (their flex basis is `auto`, as in Blink), where the `flex: 1` of the reference has a flex basis of 0: the green box is 249.56px wide (250px in the reference) and its `B`, aligned to the right (`direction: rtl`), is drawn 0.44px to the left (x=246.89 instead of 247.33), so 72 antialiased pixels of the glyph differ by up to 47. The backgrounds of the boxes are snapped to the same pixels, and the browsers that place the glyphs on whole pixels hide the offset |
-| [`webkit-box-z-index-002.html`](https://wpt.fyi/results/compat/webkit-box-z-index-002.html) | Pass | 1 / 1 |  |  |
-| [`webkit-box-z-index.html`](https://wpt.fyi/results/compat/webkit-box-z-index.html) | Pass | 1 / 1 |  |  |
-| [`webkit-input-placeholder.html`](https://wpt.fyi/results/compat/webkit-input-placeholder.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the legacy `::-webkit-input-placeholder` alias of `::placeholder` (https://github.com/whatwg/compat/issues/65): the selector parses, like every `-webkit-` pseudo-element, but matches nothing |
-| [`webkit-linear-gradient-diff-unprefixed.html`](https://wpt.fyi/results/compat/webkit-linear-gradient-diff-unprefixed.html) | Pass | 1 / 1 |  |  |
-| [`webkit-linear-gradient-line-bottom.html`](https://wpt.fyi/results/compat/webkit-linear-gradient-line-bottom.html) | Pass | 1 / 1 |  |  |
-| [`webkit-linear-gradient-line-left.html`](https://wpt.fyi/results/compat/webkit-linear-gradient-line-left.html) | Pass | 1 / 1 |  |  |
-| [`webkit-linear-gradient-line-right.html`](https://wpt.fyi/results/compat/webkit-linear-gradient-line-right.html) | Pass | 1 / 1 |  |  |
-| [`webkit-linear-gradient-line-top.html`](https://wpt.fyi/results/compat/webkit-linear-gradient-line-top.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-fill-color-property-001a.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-001a.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-fill-color-property-001b.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-001b.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-fill-color-property-001c.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-001c.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-fill-color-property-001d.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-001d.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-fill-color-property-002.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-002.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-fill-color-property-003.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-003.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-fill-color-property-004.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-004.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-fill-color-property-005.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-005.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-fill-color-property-006.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-006.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-stroke-colr-foreground-color-001.html`](https://wpt.fyi/results/compat/webkit-text-stroke-colr-foreground-color-001.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-stroke-colr-foreground-color-002.html`](https://wpt.fyi/results/compat/webkit-text-stroke-colr-foreground-color-002.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-stroke-colr-foreground-color-003.html`](https://wpt.fyi/results/compat/webkit-text-stroke-colr-foreground-color-003.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-stroke-colr-foreground-color-004.html`](https://wpt.fyi/results/compat/webkit-text-stroke-colr-foreground-color-004.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-stroke-colr-foreground-color-005.html`](https://wpt.fyi/results/compat/webkit-text-stroke-colr-foreground-color-005.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-stroke-colr-foreground-color-006.html`](https://wpt.fyi/results/compat/webkit-text-stroke-colr-foreground-color-006.html) | Pass | 1 / 1 |  |  |
-| [`webkit-text-stroke-colr-foreground-color-007.html`](https://wpt.fyi/results/compat/webkit-text-stroke-colr-foreground-color-007.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`webkit-background-origin-text.html`](https://wpt.fyi/results/compat/webkit-background-origin-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-box-align-001.html`](https://wpt.fyi/results/compat/webkit-box-align-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-box-blockify.html`](https://wpt.fyi/results/compat/webkit-box-blockify.html) | Pass | 1 / 1 | none |  |  |
+| [`webkit-box-clamp-bottom-border.html`](https://wpt.fyi/results/compat/webkit-box-clamp-bottom-border.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-box-clamp-visibility-change.html`](https://wpt.fyi/results/compat/webkit-box-clamp-visibility-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-box-fieldset.html`](https://wpt.fyi/results/compat/webkit-box-fieldset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-box-horizontal-reverse-variants.html`](https://wpt.fyi/results/compat/webkit-box-horizontal-reverse-variants.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-box-horizontal-rtl-variants.html`](https://wpt.fyi/results/compat/webkit-box-horizontal-rtl-variants.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-box-ignores-flex-wrap.tentative.html`](https://wpt.fyi/results/compat/webkit-box-ignores-flex-wrap.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-box-rtl-flex.html`](https://wpt.fyi/results/compat/webkit-box-rtl-flex.html) | Fail | 0 / 1 | F | TEST BUG | the reference is not equivalent: `-webkit-box-flex: 1` distributes the free space from the content widths of the boxes (their flex basis is `auto`, as in Blink), where the `flex: 1` of the reference has a flex basis of 0: the green box is 249.56px wide (250px in the reference) and its `B`, aligned to the right (`direction: rtl`), is drawn 0.44px to the left (x=246.89 instead of 247.33), so 72 antialiased pixels of the glyph differ by up to 47. The backgrounds of the boxes are snapped to the same pixels, and the browsers that place the glyphs on whole pixels hide the offset |
+| [`webkit-box-z-index-002.html`](https://wpt.fyi/results/compat/webkit-box-z-index-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-box-z-index.html`](https://wpt.fyi/results/compat/webkit-box-z-index.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-input-placeholder.html`](https://wpt.fyi/results/compat/webkit-input-placeholder.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the legacy `::-webkit-input-placeholder` alias of `::placeholder` (https://github.com/whatwg/compat/issues/65): the selector parses, like every `-webkit-` pseudo-element, but matches nothing |
+| [`webkit-linear-gradient-diff-unprefixed.html`](https://wpt.fyi/results/compat/webkit-linear-gradient-diff-unprefixed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-linear-gradient-line-bottom.html`](https://wpt.fyi/results/compat/webkit-linear-gradient-line-bottom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-linear-gradient-line-left.html`](https://wpt.fyi/results/compat/webkit-linear-gradient-line-left.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-linear-gradient-line-right.html`](https://wpt.fyi/results/compat/webkit-linear-gradient-line-right.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-linear-gradient-line-top.html`](https://wpt.fyi/results/compat/webkit-linear-gradient-line-top.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-text-fill-color-property-001a.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-001a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-text-fill-color-property-001b.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-001b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-text-fill-color-property-001c.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-001c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-text-fill-color-property-001d.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-001d.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-text-fill-color-property-002.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-text-fill-color-property-003.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-text-fill-color-property-004.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-text-fill-color-property-005.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-text-fill-color-property-006.html`](https://wpt.fyi/results/compat/webkit-text-fill-color-property-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-text-stroke-colr-foreground-color-001.html`](https://wpt.fyi/results/compat/webkit-text-stroke-colr-foreground-color-001.html) | Pass | 1 / 1 | FS |  |  |
+| [`webkit-text-stroke-colr-foreground-color-002.html`](https://wpt.fyi/results/compat/webkit-text-stroke-colr-foreground-color-002.html) | Pass | 1 / 1 | FS |  |  |
+| [`webkit-text-stroke-colr-foreground-color-003.html`](https://wpt.fyi/results/compat/webkit-text-stroke-colr-foreground-color-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-text-stroke-colr-foreground-color-004.html`](https://wpt.fyi/results/compat/webkit-text-stroke-colr-foreground-color-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-text-stroke-colr-foreground-color-005.html`](https://wpt.fyi/results/compat/webkit-text-stroke-colr-foreground-color-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webkit-text-stroke-colr-foreground-color-006.html`](https://wpt.fyi/results/compat/webkit-text-stroke-colr-foreground-color-006.html) | Pass | 1 / 1 | FS |  |  |
+| [`webkit-text-stroke-colr-foreground-color-007.html`](https://wpt.fyi/results/compat/webkit-text-stroke-colr-foreground-color-007.html) | Pass | 1 / 1 | FS |  |  |

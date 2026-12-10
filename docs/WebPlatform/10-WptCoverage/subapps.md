@@ -19,17 +19,17 @@ description: "The results of the web-platform-tests of subapps, and why the test
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 8
+- **NOT IMPLEMENTED**: 8 (0 passed by two browsers or more)
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`add-error.tentative.https.html`](https://wpt.fyi/results/subapps/add-error.tentative.https.html) | Error | 0 / 6 | NOT IMPLEMENTED | Sub Apps API |
-| [`add-success.tentative.https.html`](https://wpt.fyi/results/subapps/add-success.tentative.https.html) | Error | 0 / 2 | NOT IMPLEMENTED | Sub Apps API |
-| [`disabled-by-permissions-policy.tentative.https.html`](https://wpt.fyi/results/subapps/disabled-by-permissions-policy.tentative.https.html) | Fail | 0 / 3 | NOT IMPLEMENTED | Sub Apps API |
-| [`idlharness.tentative.https.window.js`](https://wpt.fyi/results/subapps/idlharness.tentative.https.window.js) | Fail | 11 / 29 | NOT IMPLEMENTED | Sub Apps API |
-| [`list-error.tentative.https.html`](https://wpt.fyi/results/subapps/list-error.tentative.https.html) | Fail | 0 / 2 | NOT IMPLEMENTED | Sub Apps API |
-| [`list-success.tentative.https.html`](https://wpt.fyi/results/subapps/list-success.tentative.https.html) | Error | 0 / 2 | NOT IMPLEMENTED | Sub Apps API |
-| [`remove-error.tentative.https.html`](https://wpt.fyi/results/subapps/remove-error.tentative.https.html) | Error | 0 / 5 | NOT IMPLEMENTED | Sub Apps API |
-| [`remove-success.tentative.https.html`](https://wpt.fyi/results/subapps/remove-success.tentative.https.html) | Error | 0 / 2 | NOT IMPLEMENTED | Sub Apps API |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`add-error.tentative.https.html`](https://wpt.fyi/results/subapps/add-error.tentative.https.html) | Error | 0 / 6 | none | NOT IMPLEMENTED | Sub Apps API |
+| [`add-success.tentative.https.html`](https://wpt.fyi/results/subapps/add-success.tentative.https.html) | Error | 0 / 2 | none | NOT IMPLEMENTED | Sub Apps API |
+| [`disabled-by-permissions-policy.tentative.https.html`](https://wpt.fyi/results/subapps/disabled-by-permissions-policy.tentative.https.html) | Fail | 0 / 3 | none | NOT IMPLEMENTED | Sub Apps API |
+| [`idlharness.tentative.https.window.js`](https://wpt.fyi/results/subapps/idlharness.tentative.https.window.js) | Fail | 11 / 29 | none | NOT IMPLEMENTED | Sub Apps API |
+| [`list-error.tentative.https.html`](https://wpt.fyi/results/subapps/list-error.tentative.https.html) | Fail | 0 / 2 | none | NOT IMPLEMENTED | Sub Apps API |
+| [`list-success.tentative.https.html`](https://wpt.fyi/results/subapps/list-success.tentative.https.html) | Error | 0 / 2 | none | NOT IMPLEMENTED | Sub Apps API |
+| [`remove-error.tentative.https.html`](https://wpt.fyi/results/subapps/remove-error.tentative.https.html) | Error | 0 / 5 | none | NOT IMPLEMENTED | Sub Apps API |
+| [`remove-success.tentative.https.html`](https://wpt.fyi/results/subapps/remove-success.tentative.https.html) | Error | 0 / 2 | none | NOT IMPLEMENTED | Sub Apps API |

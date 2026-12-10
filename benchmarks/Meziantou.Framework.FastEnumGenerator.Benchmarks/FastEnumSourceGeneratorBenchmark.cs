@@ -24,6 +24,10 @@ public class FastEnumSourceGeneratorBenchmark
     [Params(false, true)]
     public bool Interceptors { get; set; }
 
+    /// <summary>Decorates the enum members with attributes that give a metadata name, and with one that does not.</summary>
+    [Params(false, true)]
+    public bool MemberAttributes { get; set; }
+
     [GlobalSetup]
     public void Setup()
     {
@@ -33,13 +37,13 @@ public class FastEnumSourceGeneratorBenchmark
             parseOptions = parseOptions.WithFeatures([new KeyValuePair<string, string>("InterceptorsNamespaces", "Meziantou.Framework.Annotations.FastEnumInterceptors")]);
         }
 
-        var trees = Enumerable.Range(0, FileCount).Select(index => CSharpSyntaxTree.ParseText(CreateFile(index, edited: false), parseOptions, path: $"File{index}.cs")).ToArray();
+        var trees = Enumerable.Range(0, FileCount).Select(index => CSharpSyntaxTree.ParseText(CreateFile(index, edited: false, MemberAttributes), parseOptions, path: $"File{index}.cs")).ToArray();
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
-            .Where(static path => Path.GetFileName(path) is "System.Runtime.dll" or "System.Private.CoreLib.dll")
+            .Where(static path => Path.GetFileName(path) is "System.Runtime.dll" or "System.Private.CoreLib.dll" or "System.ComponentModel.Annotations.dll" or "System.ComponentModel.Primitives.dll" or "System.Runtime.Serialization.Primitives.dll")
             .Select(static path => MetadataReference.CreateFromFile(path));
         _compilation = CSharpCompilation.Create("Benchmark", trees, references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        _editedCompilation = _compilation.ReplaceSyntaxTree(trees[0], CSharpSyntaxTree.ParseText(CreateFile(0, edited: true), parseOptions, path: trees[0].FilePath));
+        _editedCompilation = _compilation.ReplaceSyntaxTree(trees[0], CSharpSyntaxTree.ParseText(CreateFile(0, edited: true, MemberAttributes), parseOptions, path: trees[0].FilePath));
 
         var globalOptions = new Dictionary<string, string>(StringComparer.Ordinal);
         if (Interceptors)
@@ -62,13 +66,20 @@ public class FastEnumSourceGeneratorBenchmark
         return _driver;
     }
 
-    private static string CreateFile(int index, bool edited)
+    private static string CreateFile(int index, bool edited, bool memberAttributes)
     {
         var sb = new StringBuilder();
         sb.AppendLine("using System;");
         sb.AppendLine(CultureInfo.InvariantCulture, $"[assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Sample.Color{index}))]");
         sb.AppendLine("namespace Sample;");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"[Flags] public enum Color{index} {{ None = 0, A = 1, B = 2, C = 4 }}");
+        if (memberAttributes)
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"[Flags] public enum Color{index} {{ None = 0, [System.ComponentModel.DataAnnotations.Display(Name = \"a\")] A = 1, [System.Runtime.Serialization.EnumMember(Value = \"b\")] B = 2, [System.ComponentModel.Description(\"c\")] C = 4 }}");
+        }
+        else
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"[Flags] public enum Color{index} {{ None = 0, A = 1, B = 2, C = 4 }}");
+        }
         sb.AppendLine(CultureInfo.InvariantCulture, $"public static class Class{index}");
         sb.AppendLine("{");
         for (var i = 0; i < MethodsPerFile; i++)

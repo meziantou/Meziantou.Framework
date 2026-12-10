@@ -19,429 +19,429 @@ description: "The results of the web-platform-tests of wasm, and why the tests t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 3
-- **NOT IMPLEMENTED**: 3
+- **TEST BUG**: 3 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`core/address.wast.js.html`](https://wpt.fyi/results/wasm/core/address.wast.js.html) | Pass | 373 / 373 |  |  |
-| [`core/align.wast.js.html`](https://wpt.fyi/results/wasm/core/align.wast.js.html) | Pass | 336 / 336 |  |  |
-| [`core/annotations.wast.js.html`](https://wpt.fyi/results/wasm/core/annotations.wast.js.html) | Pass | 162 / 162 |  |  |
-| [`core/binary-leb128.wast.js.html`](https://wpt.fyi/results/wasm/core/binary-leb128.wast.js.html) | Pass | 217 / 217 |  |  |
-| [`core/binary.wast.js.html`](https://wpt.fyi/results/wasm/core/binary.wast.js.html) | Pass | 280 / 280 |  |  |
-| [`core/block.wast.js.html`](https://wpt.fyi/results/wasm/core/block.wast.js.html) | Pass | 397 / 397 |  |  |
-| [`core/br.wast.js.html`](https://wpt.fyi/results/wasm/core/br.wast.js.html) | Pass | 138 / 138 |  |  |
-| [`core/br_if.wast.js.html`](https://wpt.fyi/results/wasm/core/br_if.wast.js.html) | Pass | 162 / 162 |  |  |
-| [`core/br_on_non_null.wast.js.html`](https://wpt.fyi/results/wasm/core/br_on_non_null.wast.js.html) | Pass | 21 / 21 |  |  |
-| [`core/br_on_null.wast.js.html`](https://wpt.fyi/results/wasm/core/br_on_null.wast.js.html) | Pass | 19 / 19 |  |  |
-| [`core/br_table.wast.js.html`](https://wpt.fyi/results/wasm/core/br_table.wast.js.html) | Pass | 230 / 230 |  |  |
-| [`core/bulk-memory/bulk.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/bulk.wast.js.html) | Pass | 145 / 145 |  |  |
-| [`core/bulk-memory/memory_copy.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/memory_copy.wast.js.html) | Pass | 4,582 / 4,582 |  |  |
-| [`core/bulk-memory/memory_fill.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/memory_fill.wast.js.html) | Pass | 188 / 188 |  |  |
-| [`core/bulk-memory/memory_init.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/memory_init.wast.js.html) | Pass | 377 / 377 |  |  |
-| [`core/bulk-memory/table-sub.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/table-sub.wast.js.html) | Pass | 9 / 9 |  |  |
-| [`core/bulk-memory/table_copy.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/table_copy.wast.js.html) | Pass | 1,833 / 1,833 |  |  |
-| [`core/bulk-memory/table_fill.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/table_fill.wast.js.html) | Pass | 58 / 58 |  |  |
-| [`core/bulk-memory/table_init.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/table_init.wast.js.html) | Pass | 942 / 942 |  |  |
-| [`core/call.wast.js.html`](https://wpt.fyi/results/wasm/core/call.wast.js.html) | Pass | 149 / 149 |  |  |
-| [`core/call_indirect.wast.js.html`](https://wpt.fyi/results/wasm/core/call_indirect.wast.js.html) | Pass | 350 / 350 |  |  |
-| [`core/call_ref.wast.js.html`](https://wpt.fyi/results/wasm/core/call_ref.wast.js.html) | Pass | 49 / 49 |  |  |
-| [`core/comments.wast.js.html`](https://wpt.fyi/results/wasm/core/comments.wast.js.html) | Pass | 38 / 38 |  |  |
-| [`core/const.wast.js.html`](https://wpt.fyi/results/wasm/core/const.wast.js.html) | Pass | 2,560 / 2,560 |  |  |
-| [`core/conversions.wast.js.html`](https://wpt.fyi/results/wasm/core/conversions.wast.js.html) | Pass | 2,355 / 2,355 |  |  |
-| [`core/custom.wast.js.html`](https://wpt.fyi/results/wasm/core/custom.wast.js.html) | Pass | 27 / 27 |  |  |
-| [`core/data.wast.js.html`](https://wpt.fyi/results/wasm/core/data.wast.js.html) | Pass | 198 / 198 |  |  |
-| [`core/elem.wast.js.html`](https://wpt.fyi/results/wasm/core/elem.wast.js.html) | Pass | 379 / 379 |  |  |
-| [`core/endianness.wast.js.html`](https://wpt.fyi/results/wasm/core/endianness.wast.js.html) | Pass | 121 / 121 |  |  |
-| [`core/exceptions/cast.wast.js.html`](https://wpt.fyi/results/wasm/core/exceptions/cast.wast.js.html) | Pass | 9 / 9 |  |  |
-| [`core/exceptions/tag.wast.js.html`](https://wpt.fyi/results/wasm/core/exceptions/tag.wast.js.html) | Pass | 26 / 26 |  |  |
-| [`core/exceptions/throw.wast.js.html`](https://wpt.fyi/results/wasm/core/exceptions/throw.wast.js.html) | Pass | 26 / 26 |  |  |
-| [`core/exceptions/throw_ref.wast.js.html`](https://wpt.fyi/results/wasm/core/exceptions/throw_ref.wast.js.html) | Pass | 21 / 21 |  |  |
-| [`core/exceptions/try_table.wast.js.html`](https://wpt.fyi/results/wasm/core/exceptions/try_table.wast.js.html) | Pass | 115 / 115 |  |  |
-| [`core/exports.wast.js.html`](https://wpt.fyi/results/wasm/core/exports.wast.js.html) | Pass | 245 / 245 |  |  |
-| [`core/f32.wast.js.html`](https://wpt.fyi/results/wasm/core/f32.wast.js.html) | Pass | 10,031 / 10,031 |  |  |
-| [`core/f32_bitwise.wast.js.html`](https://wpt.fyi/results/wasm/core/f32_bitwise.wast.js.html) | Pass | 1,451 / 1,451 |  |  |
-| [`core/f32_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/f32_cmp.wast.js.html) | Pass | 9,617 / 9,617 |  |  |
-| [`core/f64.wast.js.html`](https://wpt.fyi/results/wasm/core/f64.wast.js.html) | Pass | 10,031 / 10,031 |  |  |
-| [`core/f64_bitwise.wast.js.html`](https://wpt.fyi/results/wasm/core/f64_bitwise.wast.js.html) | Pass | 1,451 / 1,451 |  |  |
-| [`core/f64_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/f64_cmp.wast.js.html) | Pass | 9,617 / 9,617 |  |  |
-| [`core/fac.wast.js.html`](https://wpt.fyi/results/wasm/core/fac.wast.js.html) | Pass | 12 / 12 |  |  |
-| [`core/float_exprs.wast.js.html`](https://wpt.fyi/results/wasm/core/float_exprs.wast.js.html) | Pass | 3,471 / 3,471 |  |  |
-| [`core/float_literals.wast.js.html`](https://wpt.fyi/results/wasm/core/float_literals.wast.js.html) | Pass | 326 / 326 |  |  |
-| [`core/float_memory.wast.js.html`](https://wpt.fyi/results/wasm/core/float_memory.wast.js.html) | Pass | 194 / 194 |  |  |
-| [`core/float_misc.wast.js.html`](https://wpt.fyi/results/wasm/core/float_misc.wast.js.html) | Pass | 1,885 / 1,885 |  |  |
-| [`core/forward.wast.js.html`](https://wpt.fyi/results/wasm/core/forward.wast.js.html) | Pass | 9 / 9 |  |  |
-| [`core/func.wast.js.html`](https://wpt.fyi/results/wasm/core/func.wast.js.html) | Pass | 368 / 368 |  |  |
-| [`core/func_ptrs.wast.js.html`](https://wpt.fyi/results/wasm/core/func_ptrs.wast.js.html) | Pass | 51 / 51 |  |  |
-| [`core/gc/array.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/array.wast.js.html) | Pass | 102 / 102 |  |  |
-| [`core/gc/array_copy.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/array_copy.wast.js.html) | Pass | 54 / 54 |  |  |
-| [`core/gc/array_fill.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/array_fill.wast.js.html) | Pass | 37 / 37 |  |  |
-| [`core/gc/array_init_data.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/array_init_data.wast.js.html) | Pass | 58 / 58 |  |  |
-| [`core/gc/array_init_elem.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/array_init_elem.wast.js.html) | Pass | 47 / 47 |  |  |
-| [`core/gc/array_new_data.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/array_new_data.wast.js.html) | Pass | 44 / 44 |  |  |
-| [`core/gc/array_new_elem.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/array_new_elem.wast.js.html) | Pass | 36 / 36 |  |  |
-| [`core/gc/binary-gc.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/binary-gc.wast.js.html) | Pass | 4 / 4 |  |  |
-| [`core/gc/br_on_cast.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/br_on_cast.wast.js.html) | Pass | 51 / 51 |  |  |
-| [`core/gc/br_on_cast_fail.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/br_on_cast_fail.wast.js.html) | Pass | 51 / 51 |  |  |
-| [`core/gc/extern.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/extern.wast.js.html) | Pass | 22 / 22 |  |  |
-| [`core/gc/i31.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/i31.wast.js.html) | Pass | 88 / 88 |  |  |
-| [`core/gc/ref_cast.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/ref_cast.wast.js.html) | Pass | 51 / 51 |  |  |
-| [`core/gc/ref_eq.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/ref_eq.wast.js.html) | Pass | 99 / 99 |  |  |
-| [`core/gc/ref_test.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/ref_test.wast.js.html) | Pass | 77 / 77 |  |  |
-| [`core/gc/struct.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/struct.wast.js.html) | Pass | 69 / 69 |  |  |
-| [`core/gc/type-subtyping.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/type-subtyping.wast.js.html) | Pass | 293 / 293 |  |  |
-| [`core/global.wast.js.html`](https://wpt.fyi/results/wasm/core/global.wast.js.html) | Pass | 226 / 226 |  |  |
-| [`core/i32.wast.js.html`](https://wpt.fyi/results/wasm/core/i32.wast.js.html) | Pass | 549 / 549 |  |  |
-| [`core/i64.wast.js.html`](https://wpt.fyi/results/wasm/core/i64.wast.js.html) | Pass | 451 / 451 |  |  |
-| [`core/id.wast.js.html`](https://wpt.fyi/results/wasm/core/id.wast.js.html) | Pass | 17 / 17 |  |  |
-| [`core/if.wast.js.html`](https://wpt.fyi/results/wasm/core/if.wast.js.html) | Pass | 369 / 369 |  |  |
-| [`core/imports.wast.js.html`](https://wpt.fyi/results/wasm/core/imports.wast.js.html) | Pass | 658 / 658 |  |  |
-| [`core/inline-module.wast.js.html`](https://wpt.fyi/results/wasm/core/inline-module.wast.js.html) | Pass | 4 / 4 |  |  |
-| [`core/instance.wast.js.html`](https://wpt.fyi/results/wasm/core/instance.wast.js.html) | Pass | 30 / 30 |  |  |
-| [`core/int_exprs.wast.js.html`](https://wpt.fyi/results/wasm/core/int_exprs.wast.js.html) | Pass | 148 / 148 |  |  |
-| [`core/int_literals.wast.js.html`](https://wpt.fyi/results/wasm/core/int_literals.wast.js.html) | Pass | 75 / 75 |  |  |
-| [`core/labels.wast.js.html`](https://wpt.fyi/results/wasm/core/labels.wast.js.html) | Pass | 36 / 36 |  |  |
-| [`core/left-to-right.wast.js.html`](https://wpt.fyi/results/wasm/core/left-to-right.wast.js.html) | Pass | 100 / 100 |  |  |
-| [`core/linking.wast.js.html`](https://wpt.fyi/results/wasm/core/linking.wast.js.html) | Pass | 360 / 360 |  |  |
-| [`core/load.wast.js.html`](https://wpt.fyi/results/wasm/core/load.wast.js.html) | Pass | 160 / 160 |  |  |
-| [`core/local_get.wast.js.html`](https://wpt.fyi/results/wasm/core/local_get.wast.js.html) | Pass | 74 / 74 |  |  |
-| [`core/local_init.wast.js.html`](https://wpt.fyi/results/wasm/core/local_init.wast.js.html) | Pass | 20 / 20 |  |  |
-| [`core/local_set.wast.js.html`](https://wpt.fyi/results/wasm/core/local_set.wast.js.html) | Pass | 102 / 102 |  |  |
-| [`core/local_tee.wast.js.html`](https://wpt.fyi/results/wasm/core/local_tee.wast.js.html) | Pass | 168 / 168 |  |  |
-| [`core/loop.wast.js.html`](https://wpt.fyi/results/wasm/core/loop.wast.js.html) | Pass | 215 / 215 |  |  |
-| [`core/memory.wast.js.html`](https://wpt.fyi/results/wasm/core/memory.wast.js.html) | Pass | 143 / 143 |  |  |
-| [`core/memory64/address64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/address64.wast.js.html) | Pass | 342 / 342 |  |  |
-| [`core/memory64/align64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/align64.wast.js.html) | Pass | 321 / 321 |  |  |
-| [`core/memory64/binary_leb128_64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/binary_leb128_64.wast.js.html) | Pass | 7 / 7 |  |  |
-| [`core/memory64/bulk64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/bulk64.wast.js.html) | Pass | 82 / 82 |  |  |
-| [`core/memory64/call_indirect64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/call_indirect64.wast.js.html) | Pass | 6 / 6 |  |  |
-| [`core/memory64/endianness64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/endianness64.wast.js.html) | Pass | 121 / 121 |  |  |
-| [`core/memory64/float_memory64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/float_memory64.wast.js.html) | Pass | 194 / 194 |  |  |
-| [`core/memory64/load64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/load64.wast.js.html) | Pass | 162 / 162 |  |  |
-| [`core/memory64/memory64-imports.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory64-imports.wast.js.html) | Pass | 242 / 242 |  |  |
-| [`core/memory64/memory64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory64.wast.js.html) | Pass | 107 / 107 |  |  |
-| [`core/memory64/memory_copy64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory_copy64.wast.js.html) | Pass | 4,582 / 4,582 |  |  |
-| [`core/memory64/memory_fill64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory_fill64.wast.js.html) | Pass | 188 / 188 |  |  |
-| [`core/memory64/memory_grow64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory_grow64.wast.js.html) | Fail | 64 / 66 | TEST BUG | the `(either …)` results of the wast (`memory_grow64.wast:105` and `:108`) are converted to arrays (`[-1n, 1n]`) that `assert_return` of the JS harness compares with `assert_equals`, so these two assertions fail in every engine |
-| [`core/memory64/memory_init64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory_init64.wast.js.html) | Pass | 377 / 377 |  |  |
-| [`core/memory64/memory_redundancy64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory_redundancy64.wast.js.html) | Pass | 15 / 15 |  |  |
-| [`core/memory64/memory_trap64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory_trap64.wast.js.html) | Pass | 322 / 322 |  |  |
-| [`core/memory64/table64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table64.wast.js.html) | Pass | 41 / 41 |  |  |
-| [`core/memory64/table_copy64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_copy64.wast.js.html) | Pass | 1,833 / 1,833 |  |  |
-| [`core/memory64/table_copy_mixed.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_copy_mixed.wast.js.html) | Pass | 11 / 11 |  |  |
-| [`core/memory64/table_fill64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_fill64.wast.js.html) | Pass | 93 / 93 |  |  |
-| [`core/memory64/table_get64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_get64.wast.js.html) | Pass | 15 / 15 |  |  |
-| [`core/memory64/table_grow64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_grow64.wast.js.html) | Fail | 31 / 33 | TEST BUG | the `(either …)` results of the wast (`table_grow64.wast:46` and `:49`) are converted to arrays (`[-1n, 1n]`) that `assert_return` of the JS harness compares with `assert_equals`, so these two assertions fail in every engine |
-| [`core/memory64/table_init64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_init64.wast.js.html) | Pass | 1,044 / 1,044 |  |  |
-| [`core/memory64/table_set64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_set64.wast.js.html) | Pass | 23 / 23 |  |  |
-| [`core/memory64/table_size64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_size64.wast.js.html) | Pass | 41 / 41 |  |  |
-| [`core/memory_grow.wast.js.html`](https://wpt.fyi/results/wasm/core/memory_grow.wast.js.html) | Pass | 136 / 136 |  |  |
-| [`core/memory_redundancy.wast.js.html`](https://wpt.fyi/results/wasm/core/memory_redundancy.wast.js.html) | Pass | 15 / 15 |  |  |
-| [`core/memory_size.wast.js.html`](https://wpt.fyi/results/wasm/core/memory_size.wast.js.html) | Pass | 54 / 54 |  |  |
-| [`core/memory_trap.wast.js.html`](https://wpt.fyi/results/wasm/core/memory_trap.wast.js.html) | Pass | 344 / 344 |  |  |
-| [`core/multi-memory/address0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/address0.wast.js.html) | Pass | 96 / 96 |  |  |
-| [`core/multi-memory/address1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/address1.wast.js.html) | Pass | 131 / 131 |  |  |
-| [`core/multi-memory/align0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/align0.wast.js.html) | Pass | 21 / 21 |  |  |
-| [`core/multi-memory/binary0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/binary0.wast.js.html) | Pass | 21 / 21 |  |  |
-| [`core/multi-memory/data0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/data0.wast.js.html) | Pass | 23 / 23 |  |  |
-| [`core/multi-memory/data1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/data1.wast.js.html) | Pass | 58 / 58 |  |  |
-| [`core/multi-memory/data_drop0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/data_drop0.wast.js.html) | Pass | 15 / 15 |  |  |
-| [`core/multi-memory/exports0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/exports0.wast.js.html) | Pass | 26 / 26 |  |  |
-| [`core/multi-memory/float_exprs0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/float_exprs0.wast.js.html) | Pass | 57 / 57 |  |  |
-| [`core/multi-memory/float_exprs1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/float_exprs1.wast.js.html) | Pass | 13 / 13 |  |  |
-| [`core/multi-memory/float_memory0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/float_memory0.wast.js.html) | Pass | 66 / 66 |  |  |
-| [`core/multi-memory/imports0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/imports0.wast.js.html) | Pass | 29 / 29 |  |  |
-| [`core/multi-memory/imports1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/imports1.wast.js.html) | Pass | 9 / 9 |  |  |
-| [`core/multi-memory/imports2.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/imports2.wast.js.html) | Pass | 49 / 49 |  |  |
-| [`core/multi-memory/imports3.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/imports3.wast.js.html) | Pass | 37 / 37 |  |  |
-| [`core/multi-memory/imports4.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/imports4.wast.js.html) | Pass | 25 / 25 |  |  |
-| [`core/multi-memory/linking0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/linking0.wast.js.html) | Pass | 15 / 15 |  |  |
-| [`core/multi-memory/linking1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/linking1.wast.js.html) | Pass | 29 / 29 |  |  |
-| [`core/multi-memory/linking2.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/linking2.wast.js.html) | Pass | 16 / 16 |  |  |
-| [`core/multi-memory/linking3.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/linking3.wast.js.html) | Pass | 30 / 30 |  |  |
-| [`core/multi-memory/load0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/load0.wast.js.html) | Pass | 7 / 7 |  |  |
-| [`core/multi-memory/load1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/load1.wast.js.html) | Pass | 23 / 23 |  |  |
-| [`core/multi-memory/load2.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/load2.wast.js.html) | Pass | 42 / 42 |  |  |
-| [`core/multi-memory/memory-multi.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory-multi.wast.js.html) | Pass | 12 / 12 |  |  |
-| [`core/multi-memory/memory_copy0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_copy0.wast.js.html) | Pass | 33 / 33 |  |  |
-| [`core/multi-memory/memory_copy1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_copy1.wast.js.html) | Pass | 18 / 18 |  |  |
-| [`core/multi-memory/memory_fill0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_fill0.wast.js.html) | Pass | 20 / 20 |  |  |
-| [`core/multi-memory/memory_grow.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_grow.wast.js.html) | Pass | 58 / 58 |  |  |
-| [`core/multi-memory/memory_init0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_init0.wast.js.html) | Pass | 17 / 17 |  |  |
-| [`core/multi-memory/memory_size0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_size0.wast.js.html) | Pass | 12 / 12 |  |  |
-| [`core/multi-memory/memory_size1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_size1.wast.js.html) | Pass | 19 / 19 |  |  |
-| [`core/multi-memory/memory_size2.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_size2.wast.js.html) | Pass | 25 / 25 |  |  |
-| [`core/multi-memory/memory_size3.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_size3.wast.js.html) | Pass | 6 / 6 |  |  |
-| [`core/multi-memory/memory_size_import.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_size_import.wast.js.html) | Pass | 12 / 12 |  |  |
-| [`core/multi-memory/memory_trap0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_trap0.wast.js.html) | Pass | 18 / 18 |  |  |
-| [`core/multi-memory/memory_trap1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_trap1.wast.js.html) | Pass | 328 / 328 |  |  |
-| [`core/multi-memory/start0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/start0.wast.js.html) | Pass | 13 / 13 |  |  |
-| [`core/multi-memory/store0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/store0.wast.js.html) | Pass | 9 / 9 |  |  |
-| [`core/multi-memory/store1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/store1.wast.js.html) | Pass | 19 / 19 |  |  |
-| [`core/multi-memory/store2.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/store2.wast.js.html) | Pass | 30 / 30 |  |  |
-| [`core/multi-memory/traps0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/traps0.wast.js.html) | Pass | 19 / 19 |  |  |
-| [`core/names.wast.js.html`](https://wpt.fyi/results/wasm/core/names.wast.js.html) | Pass | 502 / 502 |  |  |
-| [`core/nop.wast.js.html`](https://wpt.fyi/results/wasm/core/nop.wast.js.html) | Pass | 96 / 96 |  |  |
-| [`core/obsolete-keywords.wast.js.html`](https://wpt.fyi/results/wasm/core/obsolete-keywords.wast.js.html) | Pass | 24 / 24 |  |  |
-| [`core/ref.wast.js.html`](https://wpt.fyi/results/wasm/core/ref.wast.js.html) | Pass | 29 / 29 |  |  |
-| [`core/ref_as_non_null.wast.js.html`](https://wpt.fyi/results/wasm/core/ref_as_non_null.wast.js.html) | Pass | 14 / 14 |  |  |
-| [`core/ref_func.wast.js.html`](https://wpt.fyi/results/wasm/core/ref_func.wast.js.html) | Pass | 27 / 27 |  |  |
-| [`core/ref_is_null.wast.js.html`](https://wpt.fyi/results/wasm/core/ref_is_null.wast.js.html) | Pass | 30 / 30 |  |  |
-| [`core/ref_null.wast.js.html`](https://wpt.fyi/results/wasm/core/ref_null.wast.js.html) | Pass | 61 / 61 |  |  |
-| [`core/relaxed-simd/i16x8_relaxed_q15mulr_s.wast.js.html`](https://wpt.fyi/results/wasm/core/relaxed-simd/i16x8_relaxed_q15mulr_s.wast.js.html) | Pass | 13 / 13 |  |  |
-| [`core/relaxed-simd/i32x4_relaxed_trunc.wast.js.html`](https://wpt.fyi/results/wasm/core/relaxed-simd/i32x4_relaxed_trunc.wast.js.html) | Pass | 5 / 5 |  |  |
-| [`core/relaxed-simd/i8x16_relaxed_swizzle.wast.js.html`](https://wpt.fyi/results/wasm/core/relaxed-simd/i8x16_relaxed_swizzle.wast.js.html) | Pass | 25 / 25 |  |  |
-| [`core/relaxed-simd/relaxed_dot_product.wast.js.html`](https://wpt.fyi/results/wasm/core/relaxed-simd/relaxed_dot_product.wast.js.html) | Pass | 49 / 49 |  |  |
-| [`core/relaxed-simd/relaxed_laneselect.wast.js.html`](https://wpt.fyi/results/wasm/core/relaxed-simd/relaxed_laneselect.wast.js.html) | Pass | 49 / 49 |  |  |
-| [`core/relaxed-simd/relaxed_madd_nmadd.wast.js.html`](https://wpt.fyi/results/wasm/core/relaxed-simd/relaxed_madd_nmadd.wast.js.html) | Pass | 80 / 80 |  |  |
-| [`core/relaxed-simd/relaxed_min_max.wast.js.html`](https://wpt.fyi/results/wasm/core/relaxed-simd/relaxed_min_max.wast.js.html) | Pass | 101 / 101 |  |  |
-| [`core/return.wast.js.html`](https://wpt.fyi/results/wasm/core/return.wast.js.html) | Pass | 123 / 123 |  |  |
-| [`core/return_call.wast.js.html`](https://wpt.fyi/results/wasm/core/return_call.wast.js.html) | Pass | 97 / 97 |  |  |
-| [`core/return_call_indirect.wast.js.html`](https://wpt.fyi/results/wasm/core/return_call_indirect.wast.js.html) | Pass | 145 / 145 |  |  |
-| [`core/return_call_ref.wast.js.html`](https://wpt.fyi/results/wasm/core/return_call_ref.wast.js.html) | Pass | 96 / 96 |  |  |
-| [`core/select.wast.js.html`](https://wpt.fyi/results/wasm/core/select.wast.js.html) | Pass | 303 / 303 |  |  |
-| [`core/simd/simd_address.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_address.wast.js.html) | Pass | 175 / 175 |  |  |
-| [`core/simd/simd_align.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_align.wast.js.html) | Pass | 264 / 264 |  |  |
-| [`core/simd/simd_bit_shift.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_bit_shift.wast.js.html) | Pass | 858 / 858 |  |  |
-| [`core/simd/simd_bitwise.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_bitwise.wast.js.html) | Pass | 581 / 581 |  |  |
-| [`core/simd/simd_boolean.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_boolean.wast.js.html) | Pass | 1,076 / 1,076 |  |  |
-| [`core/simd/simd_const.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_const.wast.js.html) | Pass | 2,354 / 2,354 |  |  |
-| [`core/simd/simd_conversions.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_conversions.wast.js.html) | Pass | 1,032 / 1,032 |  |  |
-| [`core/simd/simd_f32x4.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f32x4.wast.js.html) | Pass | 3,128 / 3,128 |  |  |
-| [`core/simd/simd_f32x4_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f32x4_arith.wast.js.html) | Pass | 7,255 / 7,255 |  |  |
-| [`core/simd/simd_f32x4_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f32x4_cmp.wast.js.html) | Pass | 10,341 / 10,341 |  |  |
-| [`core/simd/simd_f32x4_pmin_pmax.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f32x4_pmin_pmax.wast.js.html) | Pass | 15,521 / 15,521 |  |  |
-| [`core/simd/simd_f32x4_rounding.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f32x4_rounding.wast.js.html) | Pass | 757 / 757 |  |  |
-| [`core/simd/simd_f64x2.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f64x2.wast.js.html) | Pass | 3,196 / 3,196 |  |  |
-| [`core/simd/simd_f64x2_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f64x2_arith.wast.js.html) | Pass | 7,267 / 7,267 |  |  |
-| [`core/simd/simd_f64x2_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f64x2_cmp.wast.js.html) | Pass | 10,653 / 10,653 |  |  |
-| [`core/simd/simd_f64x2_pmin_pmax.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f64x2_pmin_pmax.wast.js.html) | Pass | 15,521 / 15,521 |  |  |
-| [`core/simd/simd_f64x2_rounding.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f64x2_rounding.wast.js.html) | Pass | 757 / 757 |  |  |
-| [`core/simd/simd_i16x8_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i16x8_arith.wast.js.html) | Pass | 754 / 754 |  |  |
-| [`core/simd/simd_i16x8_arith2.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i16x8_arith2.wast.js.html) | Pass | 650 / 650 |  |  |
-| [`core/simd/simd_i16x8_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i16x8_cmp.wast.js.html) | Pass | 1,761 / 1,761 |  |  |
-| [`core/simd/simd_i16x8_extadd_pairwise_i8x16.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i16x8_extadd_pairwise_i8x16.wast.js.html) | Pass | 77 / 77 |  |  |
-| [`core/simd/simd_i16x8_extmul_i8x16.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i16x8_extmul_i8x16.wast.js.html) | Pass | 445 / 445 |  |  |
-| [`core/simd/simd_i16x8_q15mulr_sat_s.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i16x8_q15mulr_sat_s.wast.js.html) | Pass | 115 / 115 |  |  |
-| [`core/simd/simd_i16x8_sat_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i16x8_sat_arith.wast.js.html) | Pass | 856 / 856 |  |  |
-| [`core/simd/simd_i32x4_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_arith.wast.js.html) | Pass | 754 / 754 |  |  |
-| [`core/simd/simd_i32x4_arith2.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_arith2.wast.js.html) | Pass | 544 / 544 |  |  |
-| [`core/simd/simd_i32x4_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_cmp.wast.js.html) | Pass | 1,781 / 1,781 |  |  |
-| [`core/simd/simd_i32x4_dot_i16x8.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_dot_i16x8.wast.js.html) | Pass | 123 / 123 |  |  |
-| [`core/simd/simd_i32x4_extadd_pairwise_i16x8.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_extadd_pairwise_i16x8.wast.js.html) | Pass | 77 / 77 |  |  |
-| [`core/simd/simd_i32x4_extmul_i16x8.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_extmul_i16x8.wast.js.html) | Pass | 445 / 445 |  |  |
-| [`core/simd/simd_i32x4_trunc_sat_f32x4.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_trunc_sat_f32x4.wast.js.html) | Pass | 421 / 421 |  |  |
-| [`core/simd/simd_i32x4_trunc_sat_f64x2.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_trunc_sat_f64x2.wast.js.html) | Pass | 421 / 421 |  |  |
-| [`core/simd/simd_i64x2_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i64x2_arith.wast.js.html) | Pass | 778 / 778 |  |  |
-| [`core/simd/simd_i64x2_arith2.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i64x2_arith2.wast.js.html) | Pass | 96 / 96 |  |  |
-| [`core/simd/simd_i64x2_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i64x2_cmp.wast.js.html) | Pass | 433 / 433 |  |  |
-| [`core/simd/simd_i64x2_extmul_i32x4.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i64x2_extmul_i32x4.wast.js.html) | Pass | 445 / 445 |  |  |
-| [`core/simd/simd_i8x16_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i8x16_arith.wast.js.html) | Pass | 508 / 508 |  |  |
-| [`core/simd/simd_i8x16_arith2.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i8x16_arith2.wast.js.html) | Pass | 794 / 794 |  |  |
-| [`core/simd/simd_i8x16_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i8x16_cmp.wast.js.html) | Pass | 1,681 / 1,681 |  |  |
-| [`core/simd/simd_i8x16_sat_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i8x16_sat_arith.wast.js.html) | Pass | 808 / 808 |  |  |
-| [`core/simd/simd_int_to_int_extend.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_int_to_int_extend.wast.js.html) | Pass | 965 / 965 |  |  |
-| [`core/simd/simd_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_lane.wast.js.html) | Pass | 1,512 / 1,512 |  |  |
-| [`core/simd/simd_linking.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_linking.wast.js.html) | Pass | 8 / 8 |  |  |
-| [`core/simd/simd_load.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load.wast.js.html) | Pass | 122 / 122 |  |  |
-| [`core/simd/simd_load16_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load16_lane.wast.js.html) | Pass | 139 / 139 |  |  |
-| [`core/simd/simd_load32_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load32_lane.wast.js.html) | Pass | 91 / 91 |  |  |
-| [`core/simd/simd_load64_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load64_lane.wast.js.html) | Pass | 59 / 59 |  |  |
-| [`core/simd/simd_load8_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load8_lane.wast.js.html) | Pass | 203 / 203 |  |  |
-| [`core/simd/simd_load_extend.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load_extend.wast.js.html) | Pass | 362 / 362 |  |  |
-| [`core/simd/simd_load_splat.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load_splat.wast.js.html) | Pass | 468 / 468 |  |  |
-| [`core/simd/simd_load_zero.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load_zero.wast.js.html) | Pass | 130 / 130 |  |  |
-| [`core/simd/simd_memory-multi.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_memory-multi.wast.js.html) | Pass | 5 / 5 |  |  |
-| [`core/simd/simd_select.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_select.wast.js.html) | Pass | 29 / 29 |  |  |
-| [`core/simd/simd_splat.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_splat.wast.js.html) | Pass | 656 / 656 |  |  |
-| [`core/simd/simd_store.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_store.wast.js.html) | Pass | 67 / 67 |  |  |
-| [`core/simd/simd_store16_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_store16_lane.wast.js.html) | Pass | 143 / 143 |  |  |
-| [`core/simd/simd_store32_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_store32_lane.wast.js.html) | Pass | 95 / 95 |  |  |
-| [`core/simd/simd_store64_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_store64_lane.wast.js.html) | Pass | 63 / 63 |  |  |
-| [`core/simd/simd_store8_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_store8_lane.wast.js.html) | Pass | 207 / 207 |  |  |
-| [`core/skip-stack-guard-page.wast.js.html`](https://wpt.fyi/results/wasm/core/skip-stack-guard-page.wast.js.html) | Pass | 15 / 15 |  |  |
-| [`core/stack.wast.js.html`](https://wpt.fyi/results/wasm/core/stack.wast.js.html) | Pass | 13 / 13 |  |  |
-| [`core/start.wast.js.html`](https://wpt.fyi/results/wasm/core/start.wast.js.html) | Pass | 39 / 39 |  |  |
-| [`core/store.wast.js.html`](https://wpt.fyi/results/wasm/core/store.wast.js.html) | Pass | 130 / 130 |  |  |
-| [`core/switch.wast.js.html`](https://wpt.fyi/results/wasm/core/switch.wast.js.html) | Pass | 33 / 33 |  |  |
-| [`core/table.wast.js.html`](https://wpt.fyi/results/wasm/core/table.wast.js.html) | Pass | 104 / 104 |  |  |
-| [`core/table_get.wast.js.html`](https://wpt.fyi/results/wasm/core/table_get.wast.js.html) | Pass | 25 / 25 |  |  |
-| [`core/table_grow.wast.js.html`](https://wpt.fyi/results/wasm/core/table_grow.wast.js.html) | Pass | 86 / 86 |  |  |
-| [`core/table_set.wast.js.html`](https://wpt.fyi/results/wasm/core/table_set.wast.js.html) | Pass | 37 / 37 |  |  |
-| [`core/table_size.wast.js.html`](https://wpt.fyi/results/wasm/core/table_size.wast.js.html) | Pass | 45 / 45 |  |  |
-| [`core/token.wast.js.html`](https://wpt.fyi/results/wasm/core/token.wast.js.html) | Pass | 161 / 161 |  |  |
-| [`core/traps.wast.js.html`](https://wpt.fyi/results/wasm/core/traps.wast.js.html) | Pass | 70 / 70 |  |  |
-| [`core/type-canon.wast.js.html`](https://wpt.fyi/results/wasm/core/type-canon.wast.js.html) | Pass | 8 / 8 |  |  |
-| [`core/type-equivalence.wast.js.html`](https://wpt.fyi/results/wasm/core/type-equivalence.wast.js.html) | Pass | 71 / 71 |  |  |
-| [`core/type-rec.wast.js.html`](https://wpt.fyi/results/wasm/core/type-rec.wast.js.html) | Pass | 66 / 66 |  |  |
-| [`core/type.wast.js.html`](https://wpt.fyi/results/wasm/core/type.wast.js.html) | Pass | 9 / 9 |  |  |
-| [`core/unreachable.wast.js.html`](https://wpt.fyi/results/wasm/core/unreachable.wast.js.html) | Pass | 86 / 86 |  |  |
-| [`core/unreached-invalid.wast.js.html`](https://wpt.fyi/results/wasm/core/unreached-invalid.wast.js.html) | Pass | 244 / 244 |  |  |
-| [`core/unreached-valid.wast.js.html`](https://wpt.fyi/results/wasm/core/unreached-valid.wast.js.html) | Pass | 21 / 21 |  |  |
-| [`core/unwind.wast.js.html`](https://wpt.fyi/results/wasm/core/unwind.wast.js.html) | Pass | 54 / 54 |  |  |
-| [`core/utf8-custom-section-id.wast.js.html`](https://wpt.fyi/results/wasm/core/utf8-custom-section-id.wast.js.html) | Pass | 354 / 354 |  |  |
-| [`core/utf8-import-field.wast.js.html`](https://wpt.fyi/results/wasm/core/utf8-import-field.wast.js.html) | Pass | 354 / 354 |  |  |
-| [`core/utf8-import-module.wast.js.html`](https://wpt.fyi/results/wasm/core/utf8-import-module.wast.js.html) | Pass | 354 / 354 |  |  |
-| [`core/utf8-invalid-encoding.wast.js.html`](https://wpt.fyi/results/wasm/core/utf8-invalid-encoding.wast.js.html) | Pass | 377 / 377 |  |  |
-| [`create_multiple_memory.worker.js`](https://wpt.fyi/results/wasm/create_multiple_memory.worker.js) | Pass | 1 / 1 |  |  |
-| [`jsapi/constructor/compile.any.js`](https://wpt.fyi/results/wasm/jsapi/constructor/compile.any.js) | Pass | 18 / 18 |  |  |
-| [`jsapi/constructor/instantiate-bad-imports.any.js`](https://wpt.fyi/results/wasm/jsapi/constructor/instantiate-bad-imports.any.js) | Pass | 424 / 424 |  |  |
-| [`jsapi/constructor/instantiate.any.js`](https://wpt.fyi/results/wasm/jsapi/constructor/instantiate.any.js) | Pass | 114 / 114 |  |  |
-| [`jsapi/constructor/multi-value.any.js`](https://wpt.fyi/results/wasm/jsapi/constructor/multi-value.any.js) | Pass | 6 / 6 |  |  |
-| [`jsapi/constructor/toStringTag.any.js`](https://wpt.fyi/results/wasm/jsapi/constructor/toStringTag.any.js) | Pass | 8 / 8 |  |  |
-| [`jsapi/constructor/validate.any.js`](https://wpt.fyi/results/wasm/jsapi/constructor/validate.any.js) | Pass | 124 / 124 |  |  |
-| [`jsapi/functions/entry-different-function-realm.html`](https://wpt.fyi/results/wasm/jsapi/functions/entry-different-function-realm.html) | Pass | 1 / 1 |  |  |
-| [`jsapi/functions/entry.html`](https://wpt.fyi/results/wasm/jsapi/functions/entry.html) | Pass | 2 / 2 |  |  |
-| [`jsapi/functions/incumbent.html`](https://wpt.fyi/results/wasm/jsapi/functions/incumbent.html) | Pass | 2 / 2 |  |  |
-| [`jsapi/global/constructor.any.js`](https://wpt.fyi/results/wasm/jsapi/global/constructor.any.js) | Pass | 120 / 120 |  |  |
-| [`jsapi/global/toString.any.js`](https://wpt.fyi/results/wasm/jsapi/global/toString.any.js) | Pass | 4 / 4 |  |  |
-| [`jsapi/global/value-get-set.any.js`](https://wpt.fyi/results/wasm/jsapi/global/value-get-set.any.js) | Pass | 136 / 136 |  |  |
-| [`jsapi/global/valueOf.any.js`](https://wpt.fyi/results/wasm/jsapi/global/valueOf.any.js) | Pass | 4 / 4 |  |  |
-| [`jsapi/idlharness.any.js`](https://wpt.fyi/results/wasm/jsapi/idlharness.any.js) | Pass | 182 / 182 |  |  |
-| [`jsapi/instance/constructor-bad-imports.any.js`](https://wpt.fyi/results/wasm/jsapi/instance/constructor-bad-imports.any.js) | Pass | 212 / 212 |  |  |
-| [`jsapi/instance/constructor-caching.any.js`](https://wpt.fyi/results/wasm/jsapi/instance/constructor-caching.any.js) | Pass | 2 / 2 |  |  |
-| [`jsapi/instance/constructor.any.js`](https://wpt.fyi/results/wasm/jsapi/instance/constructor.any.js) | Pass | 58 / 58 |  |  |
-| [`jsapi/instance/exports.any.js`](https://wpt.fyi/results/wasm/jsapi/instance/exports.any.js) | Pass | 8 / 8 |  |  |
-| [`jsapi/instance/toString.any.js`](https://wpt.fyi/results/wasm/jsapi/instance/toString.any.js) | Pass | 4 / 4 |  |  |
-| [`jsapi/interface.any.js`](https://wpt.fyi/results/wasm/jsapi/interface.any.js) | Pass | 144 / 144 |  |  |
-| [`jsapi/js-string/basic.any.js`](https://wpt.fyi/results/wasm/jsapi/js-string/basic.any.js) | Pass | 10 / 10 |  |  |
-| [`jsapi/js-string/constants.any.js`](https://wpt.fyi/results/wasm/jsapi/js-string/constants.any.js) | Pass | 80 / 80 |  |  |
-| [`jsapi/js-string/imports.any.js`](https://wpt.fyi/results/wasm/jsapi/js-string/imports.any.js) | Pass | 2 / 2 |  |  |
-| [`jsapi/jspi/js-promise-integration.any.js`](https://wpt.fyi/results/wasm/jsapi/jspi/js-promise-integration.any.js) | Fail | 2 / 26 | NOT IMPLEMENTED | JavaScript Promise Integration (`WebAssembly.Suspending`, `WebAssembly.promising`): the engine does not suspend the running WebAssembly code. The interpreter keeps the frames of the calls between interpreted functions, but the calls of host functions and of the functions compiled to .NET code use the stack of .NET, which cannot be saved and resumed later |
-| [`jsapi/jspi/notraps.any.js`](https://wpt.fyi/results/wasm/jsapi/jspi/notraps.any.js) | Fail | 0 / 6 | NOT IMPLEMENTED | JavaScript Promise Integration (`WebAssembly.Suspending`, `WebAssembly.promising`): the engine does not suspend the running WebAssembly code. The interpreter keeps the frames of the calls between interpreted functions, but the calls of host functions and of the functions compiled to .NET code use the stack of .NET, which cannot be saved and resumed later |
-| [`jsapi/jspi/rejects.any.js`](https://wpt.fyi/results/wasm/jsapi/jspi/rejects.any.js) | Fail | 0 / 10 | NOT IMPLEMENTED | JavaScript Promise Integration (`WebAssembly.Suspending`, `WebAssembly.promising`): the engine does not suspend the running WebAssembly code. The interpreter keeps the frames of the calls between interpreted functions, but the calls of host functions and of the functions compiled to .NET code use the stack of .NET, which cannot be saved and resumed later |
-| [`jsapi/memory/buffer.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/buffer.any.js) | Pass | 8 / 8 |  |  |
-| [`jsapi/memory/constructor.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/constructor.any.js) | Pass | 48 / 48 |  |  |
-| [`jsapi/memory/grow.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/grow.any.js) | Pass | 38 / 38 |  |  |
-| [`jsapi/memory/to-fixed-length-buffer-shared.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/to-fixed-length-buffer-shared.any.js) | Pass | 2 / 2 |  |  |
-| [`jsapi/memory/to-fixed-length-buffer.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/to-fixed-length-buffer.any.js) | Pass | 4 / 4 |  |  |
-| [`jsapi/memory/to-resizable-buffer-shared.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/to-resizable-buffer-shared.any.js) | Pass | 6 / 6 |  |  |
-| [`jsapi/memory/to-resizable-buffer.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/to-resizable-buffer.any.js) | Pass | 10 / 10 |  |  |
-| [`jsapi/memory/toString.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/toString.any.js) | Pass | 4 / 4 |  |  |
-| [`jsapi/module/constructor.any.js`](https://wpt.fyi/results/wasm/jsapi/module/constructor.any.js) | Pass | 20 / 20 |  |  |
-| [`jsapi/module/customSections.any.js`](https://wpt.fyi/results/wasm/jsapi/module/customSections.any.js) | Pass | 22 / 22 |  |  |
-| [`jsapi/module/exports.any.js`](https://wpt.fyi/results/wasm/jsapi/module/exports.any.js) | Pass | 22 / 22 |  |  |
-| [`jsapi/module/imports.any.js`](https://wpt.fyi/results/wasm/jsapi/module/imports.any.js) | Pass | 22 / 22 |  |  |
-| [`jsapi/module/toString.any.js`](https://wpt.fyi/results/wasm/jsapi/module/toString.any.js) | Pass | 4 / 4 |  |  |
-| [`jsapi/proto-from-ctor-realm.html`](https://wpt.fyi/results/wasm/jsapi/proto-from-ctor-realm.html) | Pass | 120 / 120 |  |  |
-| [`jsapi/prototypes.any.js`](https://wpt.fyi/results/wasm/jsapi/prototypes.any.js) | Pass | 10 / 10 |  |  |
-| [`jsapi/table/constructor.any.js`](https://wpt.fyi/results/wasm/jsapi/table/constructor.any.js) | Pass | 64 / 64 |  |  |
-| [`jsapi/table/get-set.any.js`](https://wpt.fyi/results/wasm/jsapi/table/get-set.any.js) | Pass | 64 / 64 |  |  |
-| [`jsapi/table/grow.any.js`](https://wpt.fyi/results/wasm/jsapi/table/grow.any.js) | Pass | 36 / 36 |  |  |
-| [`jsapi/table/length.any.js`](https://wpt.fyi/results/wasm/jsapi/table/length.any.js) | Pass | 8 / 8 |  |  |
-| [`jsapi/table/toString.any.js`](https://wpt.fyi/results/wasm/jsapi/table/toString.any.js) | Pass | 4 / 4 |  |  |
-| [`serialization/arraybuffer/transfer.window.js`](https://wpt.fyi/results/wasm/serialization/arraybuffer/transfer.window.js) | Pass | 2 / 2 |  |  |
-| [`serialization/module/broadcastchannel-success-and-failure.html`](https://wpt.fyi/results/wasm/serialization/module/broadcastchannel-success-and-failure.html) | Pass | 1 / 1 |  |  |
-| [`serialization/module/broadcastchannel-success.html`](https://wpt.fyi/results/wasm/serialization/module/broadcastchannel-success.html) | Pass | 1 / 1 |  |  |
-| [`serialization/module/identity-not-preserved.html`](https://wpt.fyi/results/wasm/serialization/module/identity-not-preserved.html) | Pass | 3 / 3 |  |  |
-| [`serialization/module/nested-worker-success.any.js`](https://wpt.fyi/results/wasm/serialization/module/nested-worker-success.any.js) | Pass | 2 / 2 |  |  |
-| [`serialization/module/no-transferring.html`](https://wpt.fyi/results/wasm/serialization/module/no-transferring.html) | Pass | 3 / 3 |  |  |
-| [`serialization/module/serialization-via-history.html`](https://wpt.fyi/results/wasm/serialization/module/serialization-via-history.html) | Pass | 4 / 4 |  |  |
-| [`serialization/module/serialization-via-idb.any.js`](https://wpt.fyi/results/wasm/serialization/module/serialization-via-idb.any.js) | Pass | 4 / 4 |  |  |
-| [`serialization/module/serialization-via-notifications-api.any.js`](https://wpt.fyi/results/wasm/serialization/module/serialization-via-notifications-api.any.js) | Pass | 4 / 4 |  |  |
-| [`serialization/module/window-cross-origin-isolated.https.sub.html`](https://wpt.fyi/results/wasm/serialization/module/window-cross-origin-isolated.https.sub.html) | Pass | 3 / 3 |  |  |
-| [`serialization/module/window-cross-site-failure.html`](https://wpt.fyi/results/wasm/serialization/module/window-cross-site-failure.html) | Pass | 3 / 3 |  |  |
-| [`serialization/module/window-domain-success.sub.html`](https://wpt.fyi/results/wasm/serialization/module/window-domain-success.sub.html) | Pass | 1 / 1 |  |  |
-| [`serialization/module/window-messagechannel-success.html`](https://wpt.fyi/results/wasm/serialization/module/window-messagechannel-success.html) | Pass | 1 / 1 |  |  |
-| [`serialization/module/window-same-site-success.sub.html`](https://wpt.fyi/results/wasm/serialization/module/window-same-site-success.sub.html) | Pass | 2 / 2 |  |  |
-| [`serialization/module/window-serviceworker-failure.https.html`](https://wpt.fyi/results/wasm/serialization/module/window-serviceworker-failure.https.html) | Pass | 1 / 1 |  |  |
-| [`serialization/module/window-sharedworker-failure.html`](https://wpt.fyi/results/wasm/serialization/module/window-sharedworker-failure.html) | Pass | 1 / 1 |  |  |
-| [`serialization/module/window-similar-but-cross-origin-success.sub.html`](https://wpt.fyi/results/wasm/serialization/module/window-similar-but-cross-origin-success.sub.html) | Pass | 1 / 1 |  |  |
-| [`serialization/module/window-simple-success.html`](https://wpt.fyi/results/wasm/serialization/module/window-simple-success.html) | Pass | 4 / 4 |  |  |
-| [`webapi/abort.any.js`](https://wpt.fyi/results/wasm/webapi/abort.any.js) | Pass | 12 / 12 |  |  |
-| [`webapi/body.any.js`](https://wpt.fyi/results/wasm/webapi/body.any.js) | Pass | 12 / 12 |  |  |
-| [`webapi/contenttype.any.js`](https://wpt.fyi/results/wasm/webapi/contenttype.any.js) | Pass | 66 / 66 |  |  |
-| [`webapi/empty-body.any.js`](https://wpt.fyi/results/wasm/webapi/empty-body.any.js) | Pass | 24 / 24 |  |  |
-| [`webapi/historical.any.js`](https://wpt.fyi/results/wasm/webapi/historical.any.js) | Pass | 3 / 3 |  |  |
-| [`webapi/idlharness.any.js`](https://wpt.fyi/results/wasm/webapi/idlharness.any.js) | Pass | 24 / 24 |  |  |
-| [`webapi/instantiateStreaming-bad-imports.any.js`](https://wpt.fyi/results/wasm/webapi/instantiateStreaming-bad-imports.any.js) | Pass | 318 / 318 |  |  |
-| [`webapi/instantiateStreaming-omitted-imports.any.js`](https://wpt.fyi/results/wasm/webapi/instantiateStreaming-omitted-imports.any.js) | Pass | 6 / 6 |  |  |
-| [`webapi/instantiateStreaming.any.js`](https://wpt.fyi/results/wasm/webapi/instantiateStreaming.any.js) | Pass | 75 / 75 |  |  |
-| [`webapi/invalid-args.any.js`](https://wpt.fyi/results/wasm/webapi/invalid-args.any.js) | Pass | 132 / 132 |  |  |
-| [`webapi/invalid-code.any.js`](https://wpt.fyi/results/wasm/webapi/invalid-code.any.js) | Pass | 12 / 12 |  |  |
-| [`webapi/modified-contenttype.any.js`](https://wpt.fyi/results/wasm/webapi/modified-contenttype.any.js) | Pass | 12 / 12 |  |  |
-| [`webapi/origin.sub.any.js`](https://wpt.fyi/results/wasm/webapi/origin.sub.any.js) | Pass | 12 / 12 |  |  |
-| [`webapi/rejected-arg.any.js`](https://wpt.fyi/results/wasm/webapi/rejected-arg.any.js) | Pass | 6 / 6 |  |  |
-| [`webapi/status.any.js`](https://wpt.fyi/results/wasm/webapi/status.any.js) | Pass | 48 / 48 |  |  |
-| [`webapi/wasm_stream_compile_test.any.js`](https://wpt.fyi/results/wasm/webapi/wasm_stream_compile_test.any.js) | Pass | 26 / 26 |  |  |
-| [`webapi/wasm_stream_instantiate_test.any.js`](https://wpt.fyi/results/wasm/webapi/wasm_stream_instantiate_test.any.js) | Pass | 26 / 26 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`core/address.wast.js.html`](https://wpt.fyi/results/wasm/core/address.wast.js.html) | Pass | 373 / 373 | CFS |  |  |
+| [`core/align.wast.js.html`](https://wpt.fyi/results/wasm/core/align.wast.js.html) | Pass | 336 / 336 | CFS |  |  |
+| [`core/annotations.wast.js.html`](https://wpt.fyi/results/wasm/core/annotations.wast.js.html) | Pass | 162 / 162 | CFS |  |  |
+| [`core/binary-leb128.wast.js.html`](https://wpt.fyi/results/wasm/core/binary-leb128.wast.js.html) | Pass | 217 / 217 | CFS |  |  |
+| [`core/binary.wast.js.html`](https://wpt.fyi/results/wasm/core/binary.wast.js.html) | Pass | 280 / 280 | CFS |  |  |
+| [`core/block.wast.js.html`](https://wpt.fyi/results/wasm/core/block.wast.js.html) | Pass | 397 / 397 | CFS |  |  |
+| [`core/br.wast.js.html`](https://wpt.fyi/results/wasm/core/br.wast.js.html) | Pass | 138 / 138 | CFS |  |  |
+| [`core/br_if.wast.js.html`](https://wpt.fyi/results/wasm/core/br_if.wast.js.html) | Pass | 162 / 162 | CFS |  |  |
+| [`core/br_on_non_null.wast.js.html`](https://wpt.fyi/results/wasm/core/br_on_non_null.wast.js.html) | Pass | 21 / 21 | CFS |  |  |
+| [`core/br_on_null.wast.js.html`](https://wpt.fyi/results/wasm/core/br_on_null.wast.js.html) | Pass | 19 / 19 | CFS |  |  |
+| [`core/br_table.wast.js.html`](https://wpt.fyi/results/wasm/core/br_table.wast.js.html) | Pass | 230 / 230 | CFS |  |  |
+| [`core/bulk-memory/bulk.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/bulk.wast.js.html) | Pass | 145 / 145 | CFS |  |  |
+| [`core/bulk-memory/memory_copy.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/memory_copy.wast.js.html) | Pass | 4,582 / 4,582 | CFS |  |  |
+| [`core/bulk-memory/memory_fill.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/memory_fill.wast.js.html) | Pass | 188 / 188 | CFS |  |  |
+| [`core/bulk-memory/memory_init.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/memory_init.wast.js.html) | Pass | 377 / 377 | CFS |  |  |
+| [`core/bulk-memory/table-sub.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/table-sub.wast.js.html) | Pass | 9 / 9 | CFS |  |  |
+| [`core/bulk-memory/table_copy.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/table_copy.wast.js.html) | Pass | 1,833 / 1,833 | CFS |  |  |
+| [`core/bulk-memory/table_fill.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/table_fill.wast.js.html) | Pass | 58 / 58 | CFS |  |  |
+| [`core/bulk-memory/table_init.wast.js.html`](https://wpt.fyi/results/wasm/core/bulk-memory/table_init.wast.js.html) | Pass | 942 / 942 | CFS |  |  |
+| [`core/call.wast.js.html`](https://wpt.fyi/results/wasm/core/call.wast.js.html) | Pass | 149 / 149 | CFS |  |  |
+| [`core/call_indirect.wast.js.html`](https://wpt.fyi/results/wasm/core/call_indirect.wast.js.html) | Pass | 350 / 350 | CFS |  |  |
+| [`core/call_ref.wast.js.html`](https://wpt.fyi/results/wasm/core/call_ref.wast.js.html) | Pass | 49 / 49 | CF |  |  |
+| [`core/comments.wast.js.html`](https://wpt.fyi/results/wasm/core/comments.wast.js.html) | Pass | 38 / 38 | CFS |  |  |
+| [`core/const.wast.js.html`](https://wpt.fyi/results/wasm/core/const.wast.js.html) | Pass | 2,560 / 2,560 | CFS |  |  |
+| [`core/conversions.wast.js.html`](https://wpt.fyi/results/wasm/core/conversions.wast.js.html) | Pass | 2,355 / 2,355 | CFS |  |  |
+| [`core/custom.wast.js.html`](https://wpt.fyi/results/wasm/core/custom.wast.js.html) | Pass | 27 / 27 | CFS |  |  |
+| [`core/data.wast.js.html`](https://wpt.fyi/results/wasm/core/data.wast.js.html) | Pass | 198 / 198 | CFS |  |  |
+| [`core/elem.wast.js.html`](https://wpt.fyi/results/wasm/core/elem.wast.js.html) | Pass | 379 / 379 | CFS |  |  |
+| [`core/endianness.wast.js.html`](https://wpt.fyi/results/wasm/core/endianness.wast.js.html) | Pass | 121 / 121 | CFS |  |  |
+| [`core/exceptions/cast.wast.js.html`](https://wpt.fyi/results/wasm/core/exceptions/cast.wast.js.html) | Pass | 9 / 9 | CFS |  |  |
+| [`core/exceptions/tag.wast.js.html`](https://wpt.fyi/results/wasm/core/exceptions/tag.wast.js.html) | Pass | 26 / 26 | CFS |  |  |
+| [`core/exceptions/throw.wast.js.html`](https://wpt.fyi/results/wasm/core/exceptions/throw.wast.js.html) | Pass | 26 / 26 | CFS |  |  |
+| [`core/exceptions/throw_ref.wast.js.html`](https://wpt.fyi/results/wasm/core/exceptions/throw_ref.wast.js.html) | Pass | 21 / 21 | CFS |  |  |
+| [`core/exceptions/try_table.wast.js.html`](https://wpt.fyi/results/wasm/core/exceptions/try_table.wast.js.html) | Pass | 115 / 115 | CFS |  |  |
+| [`core/exports.wast.js.html`](https://wpt.fyi/results/wasm/core/exports.wast.js.html) | Pass | 245 / 245 | CFS |  |  |
+| [`core/f32.wast.js.html`](https://wpt.fyi/results/wasm/core/f32.wast.js.html) | Pass | 10,031 / 10,031 | CFS |  |  |
+| [`core/f32_bitwise.wast.js.html`](https://wpt.fyi/results/wasm/core/f32_bitwise.wast.js.html) | Pass | 1,451 / 1,451 | CFS |  |  |
+| [`core/f32_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/f32_cmp.wast.js.html) | Pass | 9,617 / 9,617 | CFS |  |  |
+| [`core/f64.wast.js.html`](https://wpt.fyi/results/wasm/core/f64.wast.js.html) | Pass | 10,031 / 10,031 | CFS |  |  |
+| [`core/f64_bitwise.wast.js.html`](https://wpt.fyi/results/wasm/core/f64_bitwise.wast.js.html) | Pass | 1,451 / 1,451 | CFS |  |  |
+| [`core/f64_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/f64_cmp.wast.js.html) | Pass | 9,617 / 9,617 | CFS |  |  |
+| [`core/fac.wast.js.html`](https://wpt.fyi/results/wasm/core/fac.wast.js.html) | Pass | 12 / 12 | CFS |  |  |
+| [`core/float_exprs.wast.js.html`](https://wpt.fyi/results/wasm/core/float_exprs.wast.js.html) | Pass | 3,471 / 3,471 | CFS |  |  |
+| [`core/float_literals.wast.js.html`](https://wpt.fyi/results/wasm/core/float_literals.wast.js.html) | Pass | 326 / 326 | CFS |  |  |
+| [`core/float_memory.wast.js.html`](https://wpt.fyi/results/wasm/core/float_memory.wast.js.html) | Pass | 194 / 194 | CFS |  |  |
+| [`core/float_misc.wast.js.html`](https://wpt.fyi/results/wasm/core/float_misc.wast.js.html) | Pass | 1,885 / 1,885 | CFS |  |  |
+| [`core/forward.wast.js.html`](https://wpt.fyi/results/wasm/core/forward.wast.js.html) | Pass | 9 / 9 | CFS |  |  |
+| [`core/func.wast.js.html`](https://wpt.fyi/results/wasm/core/func.wast.js.html) | Pass | 368 / 368 | CFS |  |  |
+| [`core/func_ptrs.wast.js.html`](https://wpt.fyi/results/wasm/core/func_ptrs.wast.js.html) | Pass | 51 / 51 | CFS |  |  |
+| [`core/gc/array.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/array.wast.js.html) | Pass | 102 / 102 | CFS |  |  |
+| [`core/gc/array_copy.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/array_copy.wast.js.html) | Pass | 54 / 54 | CFS |  |  |
+| [`core/gc/array_fill.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/array_fill.wast.js.html) | Pass | 37 / 37 | CFS |  |  |
+| [`core/gc/array_init_data.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/array_init_data.wast.js.html) | Pass | 58 / 58 | CFS |  |  |
+| [`core/gc/array_init_elem.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/array_init_elem.wast.js.html) | Pass | 47 / 47 | CFS |  |  |
+| [`core/gc/array_new_data.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/array_new_data.wast.js.html) | Pass | 44 / 44 | CFS |  |  |
+| [`core/gc/array_new_elem.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/array_new_elem.wast.js.html) | Pass | 36 / 36 | CFS |  |  |
+| [`core/gc/binary-gc.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/binary-gc.wast.js.html) | Pass | 4 / 4 | CFS |  |  |
+| [`core/gc/br_on_cast.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/br_on_cast.wast.js.html) | Pass | 51 / 51 | FS |  |  |
+| [`core/gc/br_on_cast_fail.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/br_on_cast_fail.wast.js.html) | Pass | 51 / 51 | FS |  |  |
+| [`core/gc/extern.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/extern.wast.js.html) | Pass | 22 / 22 | CFS |  |  |
+| [`core/gc/i31.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/i31.wast.js.html) | Pass | 88 / 88 | CFS |  |  |
+| [`core/gc/ref_cast.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/ref_cast.wast.js.html) | Pass | 51 / 51 | CFS |  |  |
+| [`core/gc/ref_eq.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/ref_eq.wast.js.html) | Pass | 99 / 99 | CFS |  |  |
+| [`core/gc/ref_test.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/ref_test.wast.js.html) | Pass | 77 / 77 | CFS |  |  |
+| [`core/gc/struct.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/struct.wast.js.html) | Pass | 69 / 69 | CFS |  |  |
+| [`core/gc/type-subtyping.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/type-subtyping.wast.js.html) | Pass | 293 / 293 | CFS |  |  |
+| [`core/global.wast.js.html`](https://wpt.fyi/results/wasm/core/global.wast.js.html) | Pass | 226 / 226 | CFS |  |  |
+| [`core/i32.wast.js.html`](https://wpt.fyi/results/wasm/core/i32.wast.js.html) | Pass | 549 / 549 | CFS |  |  |
+| [`core/i64.wast.js.html`](https://wpt.fyi/results/wasm/core/i64.wast.js.html) | Pass | 451 / 451 | CFS |  |  |
+| [`core/id.wast.js.html`](https://wpt.fyi/results/wasm/core/id.wast.js.html) | Pass | 17 / 17 | CFS |  |  |
+| [`core/if.wast.js.html`](https://wpt.fyi/results/wasm/core/if.wast.js.html) | Pass | 369 / 369 | CFS |  |  |
+| [`core/imports.wast.js.html`](https://wpt.fyi/results/wasm/core/imports.wast.js.html) | Pass | 658 / 658 | CFS |  |  |
+| [`core/inline-module.wast.js.html`](https://wpt.fyi/results/wasm/core/inline-module.wast.js.html) | Pass | 4 / 4 | CFS |  |  |
+| [`core/instance.wast.js.html`](https://wpt.fyi/results/wasm/core/instance.wast.js.html) | Pass | 30 / 30 | CFS |  |  |
+| [`core/int_exprs.wast.js.html`](https://wpt.fyi/results/wasm/core/int_exprs.wast.js.html) | Pass | 148 / 148 | CFS |  |  |
+| [`core/int_literals.wast.js.html`](https://wpt.fyi/results/wasm/core/int_literals.wast.js.html) | Pass | 75 / 75 | CFS |  |  |
+| [`core/labels.wast.js.html`](https://wpt.fyi/results/wasm/core/labels.wast.js.html) | Pass | 36 / 36 | CFS |  |  |
+| [`core/left-to-right.wast.js.html`](https://wpt.fyi/results/wasm/core/left-to-right.wast.js.html) | Pass | 100 / 100 | CFS |  |  |
+| [`core/linking.wast.js.html`](https://wpt.fyi/results/wasm/core/linking.wast.js.html) | Pass | 360 / 360 | CFS |  |  |
+| [`core/load.wast.js.html`](https://wpt.fyi/results/wasm/core/load.wast.js.html) | Pass | 160 / 160 | CFS |  |  |
+| [`core/local_get.wast.js.html`](https://wpt.fyi/results/wasm/core/local_get.wast.js.html) | Pass | 74 / 74 | CFS |  |  |
+| [`core/local_init.wast.js.html`](https://wpt.fyi/results/wasm/core/local_init.wast.js.html) | Pass | 20 / 20 | CFS |  |  |
+| [`core/local_set.wast.js.html`](https://wpt.fyi/results/wasm/core/local_set.wast.js.html) | Pass | 102 / 102 | CFS |  |  |
+| [`core/local_tee.wast.js.html`](https://wpt.fyi/results/wasm/core/local_tee.wast.js.html) | Pass | 168 / 168 | CFS |  |  |
+| [`core/loop.wast.js.html`](https://wpt.fyi/results/wasm/core/loop.wast.js.html) | Pass | 215 / 215 | CFS |  |  |
+| [`core/memory.wast.js.html`](https://wpt.fyi/results/wasm/core/memory.wast.js.html) | Pass | 143 / 143 | CFS |  |  |
+| [`core/memory64/address64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/address64.wast.js.html) | Pass | 342 / 342 | CFS |  |  |
+| [`core/memory64/align64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/align64.wast.js.html) | Pass | 321 / 321 | CFS |  |  |
+| [`core/memory64/binary_leb128_64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/binary_leb128_64.wast.js.html) | Pass | 7 / 7 | CFS |  |  |
+| [`core/memory64/bulk64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/bulk64.wast.js.html) | Pass | 82 / 82 | CFS |  |  |
+| [`core/memory64/call_indirect64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/call_indirect64.wast.js.html) | Pass | 6 / 6 | CFS |  |  |
+| [`core/memory64/endianness64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/endianness64.wast.js.html) | Pass | 121 / 121 | CFS |  |  |
+| [`core/memory64/float_memory64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/float_memory64.wast.js.html) | Pass | 194 / 194 | CFS |  |  |
+| [`core/memory64/load64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/load64.wast.js.html) | Pass | 162 / 162 | CFS |  |  |
+| [`core/memory64/memory64-imports.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory64-imports.wast.js.html) | Pass | 242 / 242 | CFS |  |  |
+| [`core/memory64/memory64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory64.wast.js.html) | Pass | 107 / 107 | S |  |  |
+| [`core/memory64/memory_copy64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory_copy64.wast.js.html) | Pass | 4,582 / 4,582 | CFS |  |  |
+| [`core/memory64/memory_fill64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory_fill64.wast.js.html) | Pass | 188 / 188 | CFS |  |  |
+| [`core/memory64/memory_grow64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory_grow64.wast.js.html) | Fail | 64 / 66 | none | TEST BUG | the `(either …)` results of the wast (`memory_grow64.wast:105` and `:108`) are converted to arrays (`[-1n, 1n]`) that `assert_return` of the JS harness compares with `assert_equals`, so these two assertions fail in every engine |
+| [`core/memory64/memory_init64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory_init64.wast.js.html) | Pass | 377 / 377 | CFS |  |  |
+| [`core/memory64/memory_redundancy64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory_redundancy64.wast.js.html) | Pass | 15 / 15 | CFS |  |  |
+| [`core/memory64/memory_trap64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/memory_trap64.wast.js.html) | Pass | 322 / 322 | CFS |  |  |
+| [`core/memory64/table64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table64.wast.js.html) | Pass | 41 / 41 | FS |  |  |
+| [`core/memory64/table_copy64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_copy64.wast.js.html) | Pass | 1,833 / 1,833 | CFS |  |  |
+| [`core/memory64/table_copy_mixed.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_copy_mixed.wast.js.html) | Pass | 11 / 11 | CFS |  |  |
+| [`core/memory64/table_fill64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_fill64.wast.js.html) | Pass | 93 / 93 | CFS |  |  |
+| [`core/memory64/table_get64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_get64.wast.js.html) | Pass | 15 / 15 | CFS |  |  |
+| [`core/memory64/table_grow64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_grow64.wast.js.html) | Fail | 31 / 33 | none | TEST BUG | the `(either …)` results of the wast (`table_grow64.wast:46` and `:49`) are converted to arrays (`[-1n, 1n]`) that `assert_return` of the JS harness compares with `assert_equals`, so these two assertions fail in every engine |
+| [`core/memory64/table_init64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_init64.wast.js.html) | Pass | 1,044 / 1,044 | CFS |  |  |
+| [`core/memory64/table_set64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_set64.wast.js.html) | Pass | 23 / 23 | CFS |  |  |
+| [`core/memory64/table_size64.wast.js.html`](https://wpt.fyi/results/wasm/core/memory64/table_size64.wast.js.html) | Pass | 41 / 41 | CFS |  |  |
+| [`core/memory_grow.wast.js.html`](https://wpt.fyi/results/wasm/core/memory_grow.wast.js.html) | Pass | 136 / 136 | CFS |  |  |
+| [`core/memory_redundancy.wast.js.html`](https://wpt.fyi/results/wasm/core/memory_redundancy.wast.js.html) | Pass | 15 / 15 | CFS |  |  |
+| [`core/memory_size.wast.js.html`](https://wpt.fyi/results/wasm/core/memory_size.wast.js.html) | Pass | 54 / 54 | CFS |  |  |
+| [`core/memory_trap.wast.js.html`](https://wpt.fyi/results/wasm/core/memory_trap.wast.js.html) | Pass | 344 / 344 | CFS |  |  |
+| [`core/multi-memory/address0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/address0.wast.js.html) | Pass | 96 / 96 | CFS |  |  |
+| [`core/multi-memory/address1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/address1.wast.js.html) | Pass | 131 / 131 | CFS |  |  |
+| [`core/multi-memory/align0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/align0.wast.js.html) | Pass | 21 / 21 | CFS |  |  |
+| [`core/multi-memory/binary0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/binary0.wast.js.html) | Pass | 21 / 21 | CFS |  |  |
+| [`core/multi-memory/data0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/data0.wast.js.html) | Pass | 23 / 23 | CFS |  |  |
+| [`core/multi-memory/data1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/data1.wast.js.html) | Pass | 58 / 58 | CFS |  |  |
+| [`core/multi-memory/data_drop0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/data_drop0.wast.js.html) | Pass | 15 / 15 | CFS |  |  |
+| [`core/multi-memory/exports0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/exports0.wast.js.html) | Pass | 26 / 26 | CFS |  |  |
+| [`core/multi-memory/float_exprs0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/float_exprs0.wast.js.html) | Pass | 57 / 57 | CFS |  |  |
+| [`core/multi-memory/float_exprs1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/float_exprs1.wast.js.html) | Pass | 13 / 13 | CFS |  |  |
+| [`core/multi-memory/float_memory0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/float_memory0.wast.js.html) | Pass | 66 / 66 | CFS |  |  |
+| [`core/multi-memory/imports0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/imports0.wast.js.html) | Pass | 29 / 29 | CFS |  |  |
+| [`core/multi-memory/imports1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/imports1.wast.js.html) | Pass | 9 / 9 | CFS |  |  |
+| [`core/multi-memory/imports2.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/imports2.wast.js.html) | Pass | 49 / 49 | CFS |  |  |
+| [`core/multi-memory/imports3.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/imports3.wast.js.html) | Pass | 37 / 37 | CFS |  |  |
+| [`core/multi-memory/imports4.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/imports4.wast.js.html) | Pass | 25 / 25 | CFS |  |  |
+| [`core/multi-memory/linking0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/linking0.wast.js.html) | Pass | 15 / 15 | CFS |  |  |
+| [`core/multi-memory/linking1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/linking1.wast.js.html) | Pass | 29 / 29 | CFS |  |  |
+| [`core/multi-memory/linking2.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/linking2.wast.js.html) | Pass | 16 / 16 | CFS |  |  |
+| [`core/multi-memory/linking3.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/linking3.wast.js.html) | Pass | 30 / 30 | CFS |  |  |
+| [`core/multi-memory/load0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/load0.wast.js.html) | Pass | 7 / 7 | CFS |  |  |
+| [`core/multi-memory/load1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/load1.wast.js.html) | Pass | 23 / 23 | CFS |  |  |
+| [`core/multi-memory/load2.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/load2.wast.js.html) | Pass | 42 / 42 | CFS |  |  |
+| [`core/multi-memory/memory-multi.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory-multi.wast.js.html) | Pass | 12 / 12 | CFS |  |  |
+| [`core/multi-memory/memory_copy0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_copy0.wast.js.html) | Pass | 33 / 33 | CFS |  |  |
+| [`core/multi-memory/memory_copy1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_copy1.wast.js.html) | Pass | 18 / 18 | CFS |  |  |
+| [`core/multi-memory/memory_fill0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_fill0.wast.js.html) | Pass | 20 / 20 | CFS |  |  |
+| [`core/multi-memory/memory_grow.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_grow.wast.js.html) | Pass | 58 / 58 | CFS |  |  |
+| [`core/multi-memory/memory_init0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_init0.wast.js.html) | Pass | 17 / 17 | CFS |  |  |
+| [`core/multi-memory/memory_size0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_size0.wast.js.html) | Pass | 12 / 12 | CFS |  |  |
+| [`core/multi-memory/memory_size1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_size1.wast.js.html) | Pass | 19 / 19 | CFS |  |  |
+| [`core/multi-memory/memory_size2.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_size2.wast.js.html) | Pass | 25 / 25 | CFS |  |  |
+| [`core/multi-memory/memory_size3.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_size3.wast.js.html) | Pass | 6 / 6 | CFS |  |  |
+| [`core/multi-memory/memory_size_import.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_size_import.wast.js.html) | Pass | 12 / 12 | CFS |  |  |
+| [`core/multi-memory/memory_trap0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_trap0.wast.js.html) | Pass | 18 / 18 | CFS |  |  |
+| [`core/multi-memory/memory_trap1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/memory_trap1.wast.js.html) | Pass | 328 / 328 | CFS |  |  |
+| [`core/multi-memory/start0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/start0.wast.js.html) | Pass | 13 / 13 | CFS |  |  |
+| [`core/multi-memory/store0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/store0.wast.js.html) | Pass | 9 / 9 | CFS |  |  |
+| [`core/multi-memory/store1.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/store1.wast.js.html) | Pass | 19 / 19 | CFS |  |  |
+| [`core/multi-memory/store2.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/store2.wast.js.html) | Pass | 30 / 30 | CFS |  |  |
+| [`core/multi-memory/traps0.wast.js.html`](https://wpt.fyi/results/wasm/core/multi-memory/traps0.wast.js.html) | Pass | 19 / 19 | CFS |  |  |
+| [`core/names.wast.js.html`](https://wpt.fyi/results/wasm/core/names.wast.js.html) | Pass | 502 / 502 | CFS |  |  |
+| [`core/nop.wast.js.html`](https://wpt.fyi/results/wasm/core/nop.wast.js.html) | Pass | 96 / 96 | CFS |  |  |
+| [`core/obsolete-keywords.wast.js.html`](https://wpt.fyi/results/wasm/core/obsolete-keywords.wast.js.html) | Pass | 24 / 24 | CFS |  |  |
+| [`core/ref.wast.js.html`](https://wpt.fyi/results/wasm/core/ref.wast.js.html) | Pass | 29 / 29 | CFS |  |  |
+| [`core/ref_as_non_null.wast.js.html`](https://wpt.fyi/results/wasm/core/ref_as_non_null.wast.js.html) | Pass | 14 / 14 | CFS |  |  |
+| [`core/ref_func.wast.js.html`](https://wpt.fyi/results/wasm/core/ref_func.wast.js.html) | Pass | 27 / 27 | CFS |  |  |
+| [`core/ref_is_null.wast.js.html`](https://wpt.fyi/results/wasm/core/ref_is_null.wast.js.html) | Pass | 30 / 30 | CFS |  |  |
+| [`core/ref_null.wast.js.html`](https://wpt.fyi/results/wasm/core/ref_null.wast.js.html) | Pass | 61 / 61 | CFS |  |  |
+| [`core/relaxed-simd/i16x8_relaxed_q15mulr_s.wast.js.html`](https://wpt.fyi/results/wasm/core/relaxed-simd/i16x8_relaxed_q15mulr_s.wast.js.html) | Pass | 13 / 13 | CFS |  |  |
+| [`core/relaxed-simd/i32x4_relaxed_trunc.wast.js.html`](https://wpt.fyi/results/wasm/core/relaxed-simd/i32x4_relaxed_trunc.wast.js.html) | Pass | 5 / 5 | CFS |  |  |
+| [`core/relaxed-simd/i8x16_relaxed_swizzle.wast.js.html`](https://wpt.fyi/results/wasm/core/relaxed-simd/i8x16_relaxed_swizzle.wast.js.html) | Pass | 25 / 25 | CFS |  |  |
+| [`core/relaxed-simd/relaxed_dot_product.wast.js.html`](https://wpt.fyi/results/wasm/core/relaxed-simd/relaxed_dot_product.wast.js.html) | Pass | 49 / 49 | CFS |  |  |
+| [`core/relaxed-simd/relaxed_laneselect.wast.js.html`](https://wpt.fyi/results/wasm/core/relaxed-simd/relaxed_laneselect.wast.js.html) | Pass | 49 / 49 | CFS |  |  |
+| [`core/relaxed-simd/relaxed_madd_nmadd.wast.js.html`](https://wpt.fyi/results/wasm/core/relaxed-simd/relaxed_madd_nmadd.wast.js.html) | Pass | 80 / 80 | CFS |  |  |
+| [`core/relaxed-simd/relaxed_min_max.wast.js.html`](https://wpt.fyi/results/wasm/core/relaxed-simd/relaxed_min_max.wast.js.html) | Pass | 101 / 101 | CFS |  |  |
+| [`core/return.wast.js.html`](https://wpt.fyi/results/wasm/core/return.wast.js.html) | Pass | 123 / 123 | CFS |  |  |
+| [`core/return_call.wast.js.html`](https://wpt.fyi/results/wasm/core/return_call.wast.js.html) | Pass | 97 / 97 | CFS |  |  |
+| [`core/return_call_indirect.wast.js.html`](https://wpt.fyi/results/wasm/core/return_call_indirect.wast.js.html) | Pass | 145 / 145 | CF |  |  |
+| [`core/return_call_ref.wast.js.html`](https://wpt.fyi/results/wasm/core/return_call_ref.wast.js.html) | Pass | 96 / 96 | CF |  |  |
+| [`core/select.wast.js.html`](https://wpt.fyi/results/wasm/core/select.wast.js.html) | Pass | 303 / 303 | CFS |  |  |
+| [`core/simd/simd_address.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_address.wast.js.html) | Pass | 175 / 175 | CFS |  |  |
+| [`core/simd/simd_align.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_align.wast.js.html) | Pass | 264 / 264 | CFS |  |  |
+| [`core/simd/simd_bit_shift.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_bit_shift.wast.js.html) | Pass | 858 / 858 | CFS |  |  |
+| [`core/simd/simd_bitwise.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_bitwise.wast.js.html) | Pass | 581 / 581 | CFS |  |  |
+| [`core/simd/simd_boolean.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_boolean.wast.js.html) | Pass | 1,076 / 1,076 | CFS |  |  |
+| [`core/simd/simd_const.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_const.wast.js.html) | Pass | 2,354 / 2,354 | CFS |  |  |
+| [`core/simd/simd_conversions.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_conversions.wast.js.html) | Pass | 1,032 / 1,032 | CFS |  |  |
+| [`core/simd/simd_f32x4.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f32x4.wast.js.html) | Pass | 3,128 / 3,128 | CFS |  |  |
+| [`core/simd/simd_f32x4_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f32x4_arith.wast.js.html) | Pass | 7,255 / 7,255 | CFS |  |  |
+| [`core/simd/simd_f32x4_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f32x4_cmp.wast.js.html) | Pass | 10,341 / 10,341 | CFS |  |  |
+| [`core/simd/simd_f32x4_pmin_pmax.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f32x4_pmin_pmax.wast.js.html) | Pass | 15,521 / 15,521 | CFS |  |  |
+| [`core/simd/simd_f32x4_rounding.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f32x4_rounding.wast.js.html) | Pass | 757 / 757 | CFS |  |  |
+| [`core/simd/simd_f64x2.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f64x2.wast.js.html) | Pass | 3,196 / 3,196 | CFS |  |  |
+| [`core/simd/simd_f64x2_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f64x2_arith.wast.js.html) | Pass | 7,267 / 7,267 | CFS |  |  |
+| [`core/simd/simd_f64x2_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f64x2_cmp.wast.js.html) | Pass | 10,653 / 10,653 | CFS |  |  |
+| [`core/simd/simd_f64x2_pmin_pmax.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f64x2_pmin_pmax.wast.js.html) | Pass | 15,521 / 15,521 | CFS |  |  |
+| [`core/simd/simd_f64x2_rounding.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_f64x2_rounding.wast.js.html) | Pass | 757 / 757 | CFS |  |  |
+| [`core/simd/simd_i16x8_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i16x8_arith.wast.js.html) | Pass | 754 / 754 | CFS |  |  |
+| [`core/simd/simd_i16x8_arith2.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i16x8_arith2.wast.js.html) | Pass | 650 / 650 | CFS |  |  |
+| [`core/simd/simd_i16x8_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i16x8_cmp.wast.js.html) | Pass | 1,761 / 1,761 | CFS |  |  |
+| [`core/simd/simd_i16x8_extadd_pairwise_i8x16.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i16x8_extadd_pairwise_i8x16.wast.js.html) | Pass | 77 / 77 | CFS |  |  |
+| [`core/simd/simd_i16x8_extmul_i8x16.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i16x8_extmul_i8x16.wast.js.html) | Pass | 445 / 445 | CFS |  |  |
+| [`core/simd/simd_i16x8_q15mulr_sat_s.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i16x8_q15mulr_sat_s.wast.js.html) | Pass | 115 / 115 | CFS |  |  |
+| [`core/simd/simd_i16x8_sat_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i16x8_sat_arith.wast.js.html) | Pass | 856 / 856 | CFS |  |  |
+| [`core/simd/simd_i32x4_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_arith.wast.js.html) | Pass | 754 / 754 | CFS |  |  |
+| [`core/simd/simd_i32x4_arith2.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_arith2.wast.js.html) | Pass | 544 / 544 | CFS |  |  |
+| [`core/simd/simd_i32x4_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_cmp.wast.js.html) | Pass | 1,781 / 1,781 | CFS |  |  |
+| [`core/simd/simd_i32x4_dot_i16x8.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_dot_i16x8.wast.js.html) | Pass | 123 / 123 | CFS |  |  |
+| [`core/simd/simd_i32x4_extadd_pairwise_i16x8.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_extadd_pairwise_i16x8.wast.js.html) | Pass | 77 / 77 | CFS |  |  |
+| [`core/simd/simd_i32x4_extmul_i16x8.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_extmul_i16x8.wast.js.html) | Pass | 445 / 445 | CFS |  |  |
+| [`core/simd/simd_i32x4_trunc_sat_f32x4.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_trunc_sat_f32x4.wast.js.html) | Pass | 421 / 421 | CFS |  |  |
+| [`core/simd/simd_i32x4_trunc_sat_f64x2.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i32x4_trunc_sat_f64x2.wast.js.html) | Pass | 421 / 421 | CFS |  |  |
+| [`core/simd/simd_i64x2_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i64x2_arith.wast.js.html) | Pass | 778 / 778 | CFS |  |  |
+| [`core/simd/simd_i64x2_arith2.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i64x2_arith2.wast.js.html) | Pass | 96 / 96 | CFS |  |  |
+| [`core/simd/simd_i64x2_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i64x2_cmp.wast.js.html) | Pass | 433 / 433 | CFS |  |  |
+| [`core/simd/simd_i64x2_extmul_i32x4.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i64x2_extmul_i32x4.wast.js.html) | Pass | 445 / 445 | CFS |  |  |
+| [`core/simd/simd_i8x16_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i8x16_arith.wast.js.html) | Pass | 508 / 508 | CFS |  |  |
+| [`core/simd/simd_i8x16_arith2.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i8x16_arith2.wast.js.html) | Pass | 794 / 794 | CFS |  |  |
+| [`core/simd/simd_i8x16_cmp.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i8x16_cmp.wast.js.html) | Pass | 1,681 / 1,681 | CFS |  |  |
+| [`core/simd/simd_i8x16_sat_arith.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_i8x16_sat_arith.wast.js.html) | Pass | 808 / 808 | CFS |  |  |
+| [`core/simd/simd_int_to_int_extend.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_int_to_int_extend.wast.js.html) | Pass | 965 / 965 | CFS |  |  |
+| [`core/simd/simd_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_lane.wast.js.html) | Pass | 1,512 / 1,512 | CFS |  |  |
+| [`core/simd/simd_linking.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_linking.wast.js.html) | Pass | 8 / 8 | CFS |  |  |
+| [`core/simd/simd_load.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load.wast.js.html) | Pass | 122 / 122 | CFS |  |  |
+| [`core/simd/simd_load16_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load16_lane.wast.js.html) | Pass | 139 / 139 | CFS |  |  |
+| [`core/simd/simd_load32_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load32_lane.wast.js.html) | Pass | 91 / 91 | CFS |  |  |
+| [`core/simd/simd_load64_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load64_lane.wast.js.html) | Pass | 59 / 59 | CFS |  |  |
+| [`core/simd/simd_load8_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load8_lane.wast.js.html) | Pass | 203 / 203 | CFS |  |  |
+| [`core/simd/simd_load_extend.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load_extend.wast.js.html) | Pass | 362 / 362 | CFS |  |  |
+| [`core/simd/simd_load_splat.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load_splat.wast.js.html) | Pass | 468 / 468 | CFS |  |  |
+| [`core/simd/simd_load_zero.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_load_zero.wast.js.html) | Pass | 130 / 130 | CFS |  |  |
+| [`core/simd/simd_memory-multi.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_memory-multi.wast.js.html) | Pass | 5 / 5 | CFS |  |  |
+| [`core/simd/simd_select.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_select.wast.js.html) | Pass | 29 / 29 | CFS |  |  |
+| [`core/simd/simd_splat.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_splat.wast.js.html) | Pass | 656 / 656 | CFS |  |  |
+| [`core/simd/simd_store.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_store.wast.js.html) | Pass | 67 / 67 | CFS |  |  |
+| [`core/simd/simd_store16_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_store16_lane.wast.js.html) | Pass | 143 / 143 | CFS |  |  |
+| [`core/simd/simd_store32_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_store32_lane.wast.js.html) | Pass | 95 / 95 | CFS |  |  |
+| [`core/simd/simd_store64_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_store64_lane.wast.js.html) | Pass | 63 / 63 | CFS |  |  |
+| [`core/simd/simd_store8_lane.wast.js.html`](https://wpt.fyi/results/wasm/core/simd/simd_store8_lane.wast.js.html) | Pass | 207 / 207 | CFS |  |  |
+| [`core/skip-stack-guard-page.wast.js.html`](https://wpt.fyi/results/wasm/core/skip-stack-guard-page.wast.js.html) | Pass | 15 / 15 | CFS |  |  |
+| [`core/stack.wast.js.html`](https://wpt.fyi/results/wasm/core/stack.wast.js.html) | Pass | 13 / 13 | CFS |  |  |
+| [`core/start.wast.js.html`](https://wpt.fyi/results/wasm/core/start.wast.js.html) | Pass | 39 / 39 | CFS |  |  |
+| [`core/store.wast.js.html`](https://wpt.fyi/results/wasm/core/store.wast.js.html) | Pass | 130 / 130 | CFS |  |  |
+| [`core/switch.wast.js.html`](https://wpt.fyi/results/wasm/core/switch.wast.js.html) | Pass | 33 / 33 | CFS |  |  |
+| [`core/table.wast.js.html`](https://wpt.fyi/results/wasm/core/table.wast.js.html) | Pass | 104 / 104 | FS |  |  |
+| [`core/table_get.wast.js.html`](https://wpt.fyi/results/wasm/core/table_get.wast.js.html) | Pass | 25 / 25 | CFS |  |  |
+| [`core/table_grow.wast.js.html`](https://wpt.fyi/results/wasm/core/table_grow.wast.js.html) | Pass | 86 / 86 | CFS |  |  |
+| [`core/table_set.wast.js.html`](https://wpt.fyi/results/wasm/core/table_set.wast.js.html) | Pass | 37 / 37 | CFS |  |  |
+| [`core/table_size.wast.js.html`](https://wpt.fyi/results/wasm/core/table_size.wast.js.html) | Pass | 45 / 45 | CFS |  |  |
+| [`core/token.wast.js.html`](https://wpt.fyi/results/wasm/core/token.wast.js.html) | Pass | 161 / 161 | CFS |  |  |
+| [`core/traps.wast.js.html`](https://wpt.fyi/results/wasm/core/traps.wast.js.html) | Pass | 70 / 70 | CFS |  |  |
+| [`core/type-canon.wast.js.html`](https://wpt.fyi/results/wasm/core/type-canon.wast.js.html) | Pass | 8 / 8 | CFS |  |  |
+| [`core/type-equivalence.wast.js.html`](https://wpt.fyi/results/wasm/core/type-equivalence.wast.js.html) | Pass | 71 / 71 | CFS |  |  |
+| [`core/type-rec.wast.js.html`](https://wpt.fyi/results/wasm/core/type-rec.wast.js.html) | Pass | 66 / 66 | CFS |  |  |
+| [`core/type.wast.js.html`](https://wpt.fyi/results/wasm/core/type.wast.js.html) | Pass | 9 / 9 | CFS |  |  |
+| [`core/unreachable.wast.js.html`](https://wpt.fyi/results/wasm/core/unreachable.wast.js.html) | Pass | 86 / 86 | CFS |  |  |
+| [`core/unreached-invalid.wast.js.html`](https://wpt.fyi/results/wasm/core/unreached-invalid.wast.js.html) | Pass | 244 / 244 | CF |  |  |
+| [`core/unreached-valid.wast.js.html`](https://wpt.fyi/results/wasm/core/unreached-valid.wast.js.html) | Pass | 21 / 21 | CFS |  |  |
+| [`core/unwind.wast.js.html`](https://wpt.fyi/results/wasm/core/unwind.wast.js.html) | Pass | 54 / 54 | CFS |  |  |
+| [`core/utf8-custom-section-id.wast.js.html`](https://wpt.fyi/results/wasm/core/utf8-custom-section-id.wast.js.html) | Pass | 354 / 354 | CFS |  |  |
+| [`core/utf8-import-field.wast.js.html`](https://wpt.fyi/results/wasm/core/utf8-import-field.wast.js.html) | Pass | 354 / 354 | CFS |  |  |
+| [`core/utf8-import-module.wast.js.html`](https://wpt.fyi/results/wasm/core/utf8-import-module.wast.js.html) | Pass | 354 / 354 | CFS |  |  |
+| [`core/utf8-invalid-encoding.wast.js.html`](https://wpt.fyi/results/wasm/core/utf8-invalid-encoding.wast.js.html) | Pass | 377 / 377 | CFS |  |  |
+| [`create_multiple_memory.worker.js`](https://wpt.fyi/results/wasm/create_multiple_memory.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`jsapi/constructor/compile.any.js`](https://wpt.fyi/results/wasm/jsapi/constructor/compile.any.js) | Pass | 18 / 18 | none |  |  |
+| [`jsapi/constructor/instantiate-bad-imports.any.js`](https://wpt.fyi/results/wasm/jsapi/constructor/instantiate-bad-imports.any.js) | Pass | 424 / 424 | none |  |  |
+| [`jsapi/constructor/instantiate.any.js`](https://wpt.fyi/results/wasm/jsapi/constructor/instantiate.any.js) | Pass | 114 / 114 | none |  |  |
+| [`jsapi/constructor/multi-value.any.js`](https://wpt.fyi/results/wasm/jsapi/constructor/multi-value.any.js) | Pass | 6 / 6 | none |  |  |
+| [`jsapi/constructor/toStringTag.any.js`](https://wpt.fyi/results/wasm/jsapi/constructor/toStringTag.any.js) | Pass | 8 / 8 | none |  |  |
+| [`jsapi/constructor/validate.any.js`](https://wpt.fyi/results/wasm/jsapi/constructor/validate.any.js) | Pass | 124 / 124 | none |  |  |
+| [`jsapi/functions/entry-different-function-realm.html`](https://wpt.fyi/results/wasm/jsapi/functions/entry-different-function-realm.html) | Pass | 1 / 1 | CS |  |  |
+| [`jsapi/functions/entry.html`](https://wpt.fyi/results/wasm/jsapi/functions/entry.html) | Pass | 2 / 2 | CS |  |  |
+| [`jsapi/functions/incumbent.html`](https://wpt.fyi/results/wasm/jsapi/functions/incumbent.html) | Pass | 2 / 2 | CF |  |  |
+| [`jsapi/global/constructor.any.js`](https://wpt.fyi/results/wasm/jsapi/global/constructor.any.js) | Pass | 120 / 120 | none |  |  |
+| [`jsapi/global/toString.any.js`](https://wpt.fyi/results/wasm/jsapi/global/toString.any.js) | Pass | 4 / 4 | none |  |  |
+| [`jsapi/global/value-get-set.any.js`](https://wpt.fyi/results/wasm/jsapi/global/value-get-set.any.js) | Pass | 136 / 136 | none |  |  |
+| [`jsapi/global/valueOf.any.js`](https://wpt.fyi/results/wasm/jsapi/global/valueOf.any.js) | Pass | 4 / 4 | none |  |  |
+| [`jsapi/idlharness.any.js`](https://wpt.fyi/results/wasm/jsapi/idlharness.any.js) | Pass | 182 / 182 | CS |  |  |
+| [`jsapi/instance/constructor-bad-imports.any.js`](https://wpt.fyi/results/wasm/jsapi/instance/constructor-bad-imports.any.js) | Pass | 212 / 212 | none |  |  |
+| [`jsapi/instance/constructor-caching.any.js`](https://wpt.fyi/results/wasm/jsapi/instance/constructor-caching.any.js) | Pass | 2 / 2 | none |  |  |
+| [`jsapi/instance/constructor.any.js`](https://wpt.fyi/results/wasm/jsapi/instance/constructor.any.js) | Pass | 58 / 58 | none |  |  |
+| [`jsapi/instance/exports.any.js`](https://wpt.fyi/results/wasm/jsapi/instance/exports.any.js) | Pass | 8 / 8 | none |  |  |
+| [`jsapi/instance/toString.any.js`](https://wpt.fyi/results/wasm/jsapi/instance/toString.any.js) | Pass | 4 / 4 | none |  |  |
+| [`jsapi/interface.any.js`](https://wpt.fyi/results/wasm/jsapi/interface.any.js) | Pass | 144 / 144 | none |  |  |
+| [`jsapi/js-string/basic.any.js`](https://wpt.fyi/results/wasm/jsapi/js-string/basic.any.js) | Pass | 10 / 10 | none |  |  |
+| [`jsapi/js-string/constants.any.js`](https://wpt.fyi/results/wasm/jsapi/js-string/constants.any.js) | Pass | 80 / 80 | none |  |  |
+| [`jsapi/js-string/imports.any.js`](https://wpt.fyi/results/wasm/jsapi/js-string/imports.any.js) | Pass | 2 / 2 | none |  |  |
+| [`jsapi/jspi/js-promise-integration.any.js`](https://wpt.fyi/results/wasm/jsapi/jspi/js-promise-integration.any.js) | Fail | 2 / 26 | none | NOT IMPLEMENTED | JavaScript Promise Integration (`WebAssembly.Suspending`, `WebAssembly.promising`): the engine does not suspend the running WebAssembly code. The interpreter keeps the frames of the calls between interpreted functions, but the calls of host functions and of the functions compiled to .NET code use the stack of .NET, which cannot be saved and resumed later |
+| [`jsapi/jspi/notraps.any.js`](https://wpt.fyi/results/wasm/jsapi/jspi/notraps.any.js) | Fail | 0 / 6 | none | NOT IMPLEMENTED | JavaScript Promise Integration (`WebAssembly.Suspending`, `WebAssembly.promising`): the engine does not suspend the running WebAssembly code. The interpreter keeps the frames of the calls between interpreted functions, but the calls of host functions and of the functions compiled to .NET code use the stack of .NET, which cannot be saved and resumed later |
+| [`jsapi/jspi/rejects.any.js`](https://wpt.fyi/results/wasm/jsapi/jspi/rejects.any.js) | Fail | 0 / 10 | none | NOT IMPLEMENTED | JavaScript Promise Integration (`WebAssembly.Suspending`, `WebAssembly.promising`): the engine does not suspend the running WebAssembly code. The interpreter keeps the frames of the calls between interpreted functions, but the calls of host functions and of the functions compiled to .NET code use the stack of .NET, which cannot be saved and resumed later |
+| [`jsapi/memory/buffer.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/buffer.any.js) | Pass | 8 / 8 | none |  |  |
+| [`jsapi/memory/constructor.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/constructor.any.js) | Pass | 48 / 48 | none |  |  |
+| [`jsapi/memory/grow.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/grow.any.js) | Pass | 38 / 38 | none |  |  |
+| [`jsapi/memory/to-fixed-length-buffer-shared.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/to-fixed-length-buffer-shared.any.js) | Pass | 2 / 2 | none |  |  |
+| [`jsapi/memory/to-fixed-length-buffer.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/to-fixed-length-buffer.any.js) | Pass | 4 / 4 | none |  |  |
+| [`jsapi/memory/to-resizable-buffer-shared.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/to-resizable-buffer-shared.any.js) | Pass | 6 / 6 | none |  |  |
+| [`jsapi/memory/to-resizable-buffer.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/to-resizable-buffer.any.js) | Pass | 10 / 10 | none |  |  |
+| [`jsapi/memory/toString.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/toString.any.js) | Pass | 4 / 4 | none |  |  |
+| [`jsapi/module/constructor.any.js`](https://wpt.fyi/results/wasm/jsapi/module/constructor.any.js) | Pass | 20 / 20 | none |  |  |
+| [`jsapi/module/customSections.any.js`](https://wpt.fyi/results/wasm/jsapi/module/customSections.any.js) | Pass | 22 / 22 | none |  |  |
+| [`jsapi/module/exports.any.js`](https://wpt.fyi/results/wasm/jsapi/module/exports.any.js) | Pass | 22 / 22 | none |  |  |
+| [`jsapi/module/imports.any.js`](https://wpt.fyi/results/wasm/jsapi/module/imports.any.js) | Pass | 22 / 22 | none |  |  |
+| [`jsapi/module/toString.any.js`](https://wpt.fyi/results/wasm/jsapi/module/toString.any.js) | Pass | 4 / 4 | none |  |  |
+| [`jsapi/proto-from-ctor-realm.html`](https://wpt.fyi/results/wasm/jsapi/proto-from-ctor-realm.html) | Pass | 120 / 120 | CFS |  |  |
+| [`jsapi/prototypes.any.js`](https://wpt.fyi/results/wasm/jsapi/prototypes.any.js) | Pass | 10 / 10 | none |  |  |
+| [`jsapi/table/constructor.any.js`](https://wpt.fyi/results/wasm/jsapi/table/constructor.any.js) | Pass | 64 / 64 | none |  |  |
+| [`jsapi/table/get-set.any.js`](https://wpt.fyi/results/wasm/jsapi/table/get-set.any.js) | Pass | 64 / 64 | none |  |  |
+| [`jsapi/table/grow.any.js`](https://wpt.fyi/results/wasm/jsapi/table/grow.any.js) | Pass | 36 / 36 | none |  |  |
+| [`jsapi/table/length.any.js`](https://wpt.fyi/results/wasm/jsapi/table/length.any.js) | Pass | 8 / 8 | none |  |  |
+| [`jsapi/table/toString.any.js`](https://wpt.fyi/results/wasm/jsapi/table/toString.any.js) | Pass | 4 / 4 | none |  |  |
+| [`serialization/arraybuffer/transfer.window.js`](https://wpt.fyi/results/wasm/serialization/arraybuffer/transfer.window.js) | Pass | 2 / 2 | CFS |  |  |
+| [`serialization/module/broadcastchannel-success-and-failure.html`](https://wpt.fyi/results/wasm/serialization/module/broadcastchannel-success-and-failure.html) | Pass | 1 / 1 | FS |  |  |
+| [`serialization/module/broadcastchannel-success.html`](https://wpt.fyi/results/wasm/serialization/module/broadcastchannel-success.html) | Pass | 1 / 1 | FS |  |  |
+| [`serialization/module/identity-not-preserved.html`](https://wpt.fyi/results/wasm/serialization/module/identity-not-preserved.html) | Pass | 3 / 3 | CFS |  |  |
+| [`serialization/module/nested-worker-success.any.js`](https://wpt.fyi/results/wasm/serialization/module/nested-worker-success.any.js) | Pass | 2 / 2 | FS |  |  |
+| [`serialization/module/no-transferring.html`](https://wpt.fyi/results/wasm/serialization/module/no-transferring.html) | Pass | 3 / 3 | CFS |  |  |
+| [`serialization/module/serialization-via-history.html`](https://wpt.fyi/results/wasm/serialization/module/serialization-via-history.html) | Pass | 4 / 4 | CFS |  |  |
+| [`serialization/module/serialization-via-idb.any.js`](https://wpt.fyi/results/wasm/serialization/module/serialization-via-idb.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`serialization/module/serialization-via-notifications-api.any.js`](https://wpt.fyi/results/wasm/serialization/module/serialization-via-notifications-api.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`serialization/module/window-cross-origin-isolated.https.sub.html`](https://wpt.fyi/results/wasm/serialization/module/window-cross-origin-isolated.https.sub.html) | Pass | 3 / 3 | CFS |  |  |
+| [`serialization/module/window-cross-site-failure.html`](https://wpt.fyi/results/wasm/serialization/module/window-cross-site-failure.html) | Pass | 3 / 3 | CFS |  |  |
+| [`serialization/module/window-domain-success.sub.html`](https://wpt.fyi/results/wasm/serialization/module/window-domain-success.sub.html) | Pass | 1 / 1 | FS |  |  |
+| [`serialization/module/window-messagechannel-success.html`](https://wpt.fyi/results/wasm/serialization/module/window-messagechannel-success.html) | Pass | 1 / 1 | CFS |  |  |
+| [`serialization/module/window-same-site-success.sub.html`](https://wpt.fyi/results/wasm/serialization/module/window-same-site-success.sub.html) | Pass | 2 / 2 | FS |  |  |
+| [`serialization/module/window-serviceworker-failure.https.html`](https://wpt.fyi/results/wasm/serialization/module/window-serviceworker-failure.https.html) | Pass | 1 / 1 | CS |  |  |
+| [`serialization/module/window-sharedworker-failure.html`](https://wpt.fyi/results/wasm/serialization/module/window-sharedworker-failure.html) | Pass | 1 / 1 | CFS |  |  |
+| [`serialization/module/window-similar-but-cross-origin-success.sub.html`](https://wpt.fyi/results/wasm/serialization/module/window-similar-but-cross-origin-success.sub.html) | Pass | 1 / 1 | FS |  |  |
+| [`serialization/module/window-simple-success.html`](https://wpt.fyi/results/wasm/serialization/module/window-simple-success.html) | Pass | 4 / 4 | CFS |  |  |
+| [`webapi/abort.any.js`](https://wpt.fyi/results/wasm/webapi/abort.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`webapi/body.any.js`](https://wpt.fyi/results/wasm/webapi/body.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`webapi/contenttype.any.js`](https://wpt.fyi/results/wasm/webapi/contenttype.any.js) | Pass | 66 / 66 | CFS |  |  |
+| [`webapi/empty-body.any.js`](https://wpt.fyi/results/wasm/webapi/empty-body.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`webapi/historical.any.js`](https://wpt.fyi/results/wasm/webapi/historical.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`webapi/idlharness.any.js`](https://wpt.fyi/results/wasm/webapi/idlharness.any.js) | Pass | 24 / 24 | CFS |  |  |
+| [`webapi/instantiateStreaming-bad-imports.any.js`](https://wpt.fyi/results/wasm/webapi/instantiateStreaming-bad-imports.any.js) | Pass | 318 / 318 | CFS |  |  |
+| [`webapi/instantiateStreaming-omitted-imports.any.js`](https://wpt.fyi/results/wasm/webapi/instantiateStreaming-omitted-imports.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`webapi/instantiateStreaming.any.js`](https://wpt.fyi/results/wasm/webapi/instantiateStreaming.any.js) | Pass | 75 / 75 | CFS |  |  |
+| [`webapi/invalid-args.any.js`](https://wpt.fyi/results/wasm/webapi/invalid-args.any.js) | Pass | 132 / 132 | CFS |  |  |
+| [`webapi/invalid-code.any.js`](https://wpt.fyi/results/wasm/webapi/invalid-code.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`webapi/modified-contenttype.any.js`](https://wpt.fyi/results/wasm/webapi/modified-contenttype.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`webapi/origin.sub.any.js`](https://wpt.fyi/results/wasm/webapi/origin.sub.any.js) | Pass | 12 / 12 | CFS |  |  |
+| [`webapi/rejected-arg.any.js`](https://wpt.fyi/results/wasm/webapi/rejected-arg.any.js) | Pass | 6 / 6 | CFS |  |  |
+| [`webapi/status.any.js`](https://wpt.fyi/results/wasm/webapi/status.any.js) | Pass | 48 / 48 | CFS |  |  |
+| [`webapi/wasm_stream_compile_test.any.js`](https://wpt.fyi/results/wasm/webapi/wasm_stream_compile_test.any.js) | Pass | 26 / 26 | CS |  |  |
+| [`webapi/wasm_stream_instantiate_test.any.js`](https://wpt.fyi/results/wasm/webapi/wasm_stream_instantiate_test.any.js) | Pass | 26 / 26 | CS |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`jsapi/esm-integration/exports.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/exports.tentative.any.js) | Pass | 2 / 2 |  |  |
-| [`jsapi/esm-integration/global-exports-live-bindings.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/global-exports-live-bindings.tentative.any.js) | Pass | 4 / 4 |  |  |
-| [`jsapi/esm-integration/global-exports.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/global-exports.tentative.any.js) | Pass | 10 / 10 |  |  |
-| [`jsapi/esm-integration/js-wasm-cycle.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/js-wasm-cycle.tentative.any.js) | Pass | 2 / 2 |  |  |
-| [`jsapi/esm-integration/mutable-global-sharing.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/mutable-global-sharing.tentative.any.js) | Pass | 10 / 10 |  |  |
-| [`jsapi/esm-integration/namespace-import.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/namespace-import.tentative.any.js) | Pass | 2 / 2 |  |  |
-| [`jsapi/esm-integration/namespace-instance.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/namespace-instance.tentative.any.js) | Pass | 6 / 6 |  |  |
-| [`jsapi/esm-integration/reserved-import-names.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/reserved-import-names.tentative.any.js) | Pass | 10 / 10 |  |  |
-| [`jsapi/esm-integration/resolve-export.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/resolve-export.tentative.any.js) | Pass | 8 / 8 |  |  |
-| [`jsapi/esm-integration/source-phase-string-builtins.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/source-phase-string-builtins.tentative.any.js) | Pass | 6 / 6 |  |  |
-| [`jsapi/esm-integration/source-phase-string-constants.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/source-phase-string-constants.tentative.any.js) | Pass | 6 / 6 |  |  |
-| [`jsapi/esm-integration/source-phase.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/source-phase.tentative.any.js) | Pass | 4 / 4 |  |  |
-| [`jsapi/esm-integration/string-builtins.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/string-builtins.tentative.any.js) | Pass | 2 / 2 |  |  |
-| [`jsapi/esm-integration/string-constants.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/string-constants.tentative.any.js) | Pass | 2 / 2 |  |  |
-| [`jsapi/esm-integration/v128-tdz.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/v128-tdz.tentative.any.js) | Pass | 2 / 2 |  |  |
-| [`jsapi/esm-integration/wasm-import-wasm-export.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/wasm-import-wasm-export.tentative.any.js) | Pass | 2 / 2 |  |  |
-| [`jsapi/exception/basic.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/exception/basic.tentative.any.js) | Pass | 15 / 15 |  |  |
-| [`jsapi/exception/constructor.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/exception/constructor.tentative.any.js) | Pass | 12 / 12 |  |  |
-| [`jsapi/exception/getArg.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/exception/getArg.tentative.any.js) | Fail | 8 / 10 | TEST BUG | expects a `RangeError` for the indices that are not finite or out of the range of `unsigned long`, while `getArg()` converts the index with `[EnforceRange] unsigned long` (a `TypeError`) |
-| [`jsapi/exception/identity.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/exception/identity.tentative.any.js) | Pass | 2 / 2 |  |  |
-| [`jsapi/exception/is.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/exception/is.tentative.any.js) | Pass | 6 / 6 |  |  |
-| [`jsapi/exception/toString.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/exception/toString.tentative.any.js) | Pass | 4 / 4 |  |  |
-| [`jsapi/function/call.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/function/call.tentative.any.js) | Pass | 4 / 4 |  |  |
-| [`jsapi/function/constructor.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/function/constructor.tentative.any.js) | Pass | 22 / 22 |  |  |
-| [`jsapi/function/table.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/function/table.tentative.any.js) | Pass | 2 / 2 |  |  |
-| [`jsapi/function/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/function/type.tentative.any.js) | Pass | 4 / 4 |  |  |
-| [`jsapi/gc/casts.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/gc/casts.tentative.any.js) | Pass | 22 / 22 |  |  |
-| [`jsapi/gc/exported-object.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/gc/exported-object.tentative.any.js) | Pass | 38 / 38 |  |  |
-| [`jsapi/gc/i31.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/gc/i31.tentative.any.js) | Pass | 12 / 12 |  |  |
-| [`jsapi/global/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/global/type.tentative.any.js) | Pass | 26 / 26 |  |  |
-| [`jsapi/memory/constructor-shared.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/constructor-shared.tentative.any.js) | Pass | 6 / 6 |  |  |
-| [`jsapi/memory/constructor-types.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/constructor-types.tentative.any.js) | Pass | 6 / 6 |  |  |
-| [`jsapi/memory/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/type.tentative.any.js) | Pass | 12 / 12 |  |  |
-| [`jsapi/module/moduleSource.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/module/moduleSource.tentative.any.js) | Pass | 8 / 8 |  |  |
-| [`jsapi/table/constructor-types.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/table/constructor-types.tentative.any.js) | Pass | 6 / 6 |  |  |
-| [`jsapi/table/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/table/type.tentative.any.js) | Pass | 8 / 8 |  |  |
-| [`jsapi/tag/constructor.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/tag/constructor.tentative.any.js) | Pass | 12 / 12 |  |  |
-| [`jsapi/tag/identity.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/tag/identity.tentative.any.js) | Pass | 6 / 6 |  |  |
-| [`jsapi/tag/toString.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/tag/toString.tentative.any.js) | Pass | 4 / 4 |  |  |
-| [`jsapi/tag/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/tag/type.tentative.any.js) | Pass | 6 / 6 |  |  |
-| [`proposals/wide-arithmetic/core/wide-arithmetic.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/wide-arithmetic/core/wide-arithmetic.wast.js.tentative.html) | Pass | 123 / 123 |  |  |
-| [`serialization/memory/clone-error.tentative.https.any.js`](https://wpt.fyi/results/wasm/serialization/memory/clone-error.tentative.https.any.js) | Pass | 16 / 16 |  |  |
-| [`serialization/memory/messageport-via-sharedworker-success.tentative.https.html`](https://wpt.fyi/results/wasm/serialization/memory/messageport-via-sharedworker-success.tentative.https.html) | Pass | 1 / 1 |  |  |
-| [`serialization/memory/no-transferring.tentative.html`](https://wpt.fyi/results/wasm/serialization/memory/no-transferring.tentative.html) | Pass | 6 / 6 |  |  |
-| [`serialization/memory/window-nested-dedicated-worker-failure.tentative.https.html`](https://wpt.fyi/results/wasm/serialization/memory/window-nested-dedicated-worker-failure.tentative.https.html) | Pass | 1 / 1 |  |  |
-| [`serialization/memory/window-sharedworker-failure.tentative.https.html`](https://wpt.fyi/results/wasm/serialization/memory/window-sharedworker-failure.tentative.https.html) | Pass | 3 / 3 |  |  |
-| [`serialization/memory/window-success.tentative.https.html`](https://wpt.fyi/results/wasm/serialization/memory/window-success.tentative.https.html) | Pass | 3 / 3 |  |  |
-| [`webapi/esm-integration/execute-start.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/execute-start.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/exported-names.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/exported-names.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/importscripts-wasm-mime.tentative.any.js`](https://wpt.fyi/results/wasm/webapi/esm-integration/importscripts-wasm-mime.tentative.any.js) | Pass | 4 / 4 |  |  |
-| [`webapi/esm-integration/invalid-bytecode.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/invalid-bytecode.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/js-wasm-cycle-errors.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/js-wasm-cycle-errors.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/js-wasm-cycle.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/js-wasm-cycle.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/module-parse-error.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/module-parse-error.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/resolve-export.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/resolve-export.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/reuse-wasm-loaded-as-classic-script.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/reuse-wasm-loaded-as-classic-script.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/script-src-allows-source-phase-wasm.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/script-src-allows-source-phase-wasm.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/script-src-allows-wasm.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/script-src-allows-wasm.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/script-src-blocks-wasm.tentative.sub.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/script-src-blocks-wasm.tentative.sub.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/scripting-disabled.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/scripting-disabled.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/source-phase-blocked-by-csp.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/source-phase-blocked-by-csp.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/source-phase-import-non-UTF8.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/source-phase-import-non-UTF8.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/source-phase-js-string.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/source-phase-js-string.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/source-phase-preload.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/source-phase-preload.tentative.html) | Pass | 2 / 2 |  |  |
-| [`webapi/esm-integration/source-phase.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/source-phase.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/wasm-import-wasm-export.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/wasm-import-wasm-export.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/wasm-import.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/wasm-import.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/wasm-js-cycle.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/wasm-js-cycle.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/wasm-to-wasm-link-error.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/wasm-to-wasm-link-error.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/worker-import-source-phase.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/worker-import-source-phase.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/worker-import.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/worker-import.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/worker.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/worker.tentative.html) | Pass | 1 / 1 |  |  |
-| [`webapi/esm-integration/worklet-import-source-phase.tentative.https.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/worklet-import-source-phase.tentative.https.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`jsapi/esm-integration/exports.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/exports.tentative.any.js) | Pass | 2 / 2 | none |  |  |
+| [`jsapi/esm-integration/global-exports-live-bindings.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/global-exports-live-bindings.tentative.any.js) | Pass | 4 / 4 | none |  |  |
+| [`jsapi/esm-integration/global-exports.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/global-exports.tentative.any.js) | Pass | 10 / 10 | none |  |  |
+| [`jsapi/esm-integration/js-wasm-cycle.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/js-wasm-cycle.tentative.any.js) | Pass | 2 / 2 | none |  |  |
+| [`jsapi/esm-integration/mutable-global-sharing.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/mutable-global-sharing.tentative.any.js) | Pass | 10 / 10 | none |  |  |
+| [`jsapi/esm-integration/namespace-import.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/namespace-import.tentative.any.js) | Pass | 2 / 2 | none |  |  |
+| [`jsapi/esm-integration/namespace-instance.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/namespace-instance.tentative.any.js) | Pass | 6 / 6 | none |  |  |
+| [`jsapi/esm-integration/reserved-import-names.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/reserved-import-names.tentative.any.js) | Pass | 10 / 10 | none |  |  |
+| [`jsapi/esm-integration/resolve-export.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/resolve-export.tentative.any.js) | Pass | 8 / 8 | none |  |  |
+| [`jsapi/esm-integration/source-phase-string-builtins.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/source-phase-string-builtins.tentative.any.js) | Pass | 6 / 6 | none |  |  |
+| [`jsapi/esm-integration/source-phase-string-constants.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/source-phase-string-constants.tentative.any.js) | Pass | 6 / 6 | none |  |  |
+| [`jsapi/esm-integration/source-phase.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/source-phase.tentative.any.js) | Pass | 4 / 4 | none |  |  |
+| [`jsapi/esm-integration/string-builtins.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/string-builtins.tentative.any.js) | Pass | 2 / 2 | none |  |  |
+| [`jsapi/esm-integration/string-constants.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/string-constants.tentative.any.js) | Pass | 2 / 2 | none |  |  |
+| [`jsapi/esm-integration/v128-tdz.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/v128-tdz.tentative.any.js) | Pass | 2 / 2 | none |  |  |
+| [`jsapi/esm-integration/wasm-import-wasm-export.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/wasm-import-wasm-export.tentative.any.js) | Pass | 2 / 2 | none |  |  |
+| [`jsapi/exception/basic.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/exception/basic.tentative.any.js) | Pass | 15 / 15 | none |  |  |
+| [`jsapi/exception/constructor.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/exception/constructor.tentative.any.js) | Pass | 12 / 12 | none |  |  |
+| [`jsapi/exception/getArg.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/exception/getArg.tentative.any.js) | Fail | 8 / 10 | none | TEST BUG | expects a `RangeError` for the indices that are not finite or out of the range of `unsigned long`, while `getArg()` converts the index with `[EnforceRange] unsigned long` (a `TypeError`) |
+| [`jsapi/exception/identity.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/exception/identity.tentative.any.js) | Pass | 2 / 2 | none |  |  |
+| [`jsapi/exception/is.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/exception/is.tentative.any.js) | Pass | 6 / 6 | none |  |  |
+| [`jsapi/exception/toString.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/exception/toString.tentative.any.js) | Pass | 4 / 4 | none |  |  |
+| [`jsapi/function/call.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/function/call.tentative.any.js) | Pass | 4 / 4 | none |  |  |
+| [`jsapi/function/constructor.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/function/constructor.tentative.any.js) | Pass | 22 / 22 | none |  |  |
+| [`jsapi/function/table.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/function/table.tentative.any.js) | Pass | 2 / 2 | none |  |  |
+| [`jsapi/function/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/function/type.tentative.any.js) | Pass | 4 / 4 | none |  |  |
+| [`jsapi/gc/casts.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/gc/casts.tentative.any.js) | Pass | 22 / 22 | none |  |  |
+| [`jsapi/gc/exported-object.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/gc/exported-object.tentative.any.js) | Pass | 38 / 38 | none |  |  |
+| [`jsapi/gc/i31.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/gc/i31.tentative.any.js) | Pass | 12 / 12 | none |  |  |
+| [`jsapi/global/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/global/type.tentative.any.js) | Pass | 26 / 26 | none |  |  |
+| [`jsapi/memory/constructor-shared.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/constructor-shared.tentative.any.js) | Pass | 6 / 6 | none |  |  |
+| [`jsapi/memory/constructor-types.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/constructor-types.tentative.any.js) | Pass | 6 / 6 | none |  |  |
+| [`jsapi/memory/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/type.tentative.any.js) | Pass | 12 / 12 | none |  |  |
+| [`jsapi/module/moduleSource.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/module/moduleSource.tentative.any.js) | Pass | 8 / 8 | none |  |  |
+| [`jsapi/table/constructor-types.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/table/constructor-types.tentative.any.js) | Pass | 6 / 6 | none |  |  |
+| [`jsapi/table/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/table/type.tentative.any.js) | Pass | 8 / 8 | none |  |  |
+| [`jsapi/tag/constructor.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/tag/constructor.tentative.any.js) | Pass | 12 / 12 | none |  |  |
+| [`jsapi/tag/identity.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/tag/identity.tentative.any.js) | Pass | 6 / 6 | none |  |  |
+| [`jsapi/tag/toString.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/tag/toString.tentative.any.js) | Pass | 4 / 4 | none |  |  |
+| [`jsapi/tag/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/tag/type.tentative.any.js) | Pass | 6 / 6 | none |  |  |
+| [`proposals/wide-arithmetic/core/wide-arithmetic.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/wide-arithmetic/core/wide-arithmetic.wast.js.tentative.html) | Pass | 123 / 123 | FS |  |  |
+| [`serialization/memory/clone-error.tentative.https.any.js`](https://wpt.fyi/results/wasm/serialization/memory/clone-error.tentative.https.any.js) | Pass | 16 / 16 | CFS |  |  |
+| [`serialization/memory/messageport-via-sharedworker-success.tentative.https.html`](https://wpt.fyi/results/wasm/serialization/memory/messageport-via-sharedworker-success.tentative.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`serialization/memory/no-transferring.tentative.html`](https://wpt.fyi/results/wasm/serialization/memory/no-transferring.tentative.html) | Pass | 6 / 6 | CFS |  |  |
+| [`serialization/memory/window-nested-dedicated-worker-failure.tentative.https.html`](https://wpt.fyi/results/wasm/serialization/memory/window-nested-dedicated-worker-failure.tentative.https.html) | Pass | 1 / 1 | FS |  |  |
+| [`serialization/memory/window-sharedworker-failure.tentative.https.html`](https://wpt.fyi/results/wasm/serialization/memory/window-sharedworker-failure.tentative.https.html) | Pass | 3 / 3 | S |  |  |
+| [`serialization/memory/window-success.tentative.https.html`](https://wpt.fyi/results/wasm/serialization/memory/window-success.tentative.https.html) | Pass | 3 / 3 | CFS |  |  |
+| [`webapi/esm-integration/execute-start.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/execute-start.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/exported-names.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/exported-names.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/importscripts-wasm-mime.tentative.any.js`](https://wpt.fyi/results/wasm/webapi/esm-integration/importscripts-wasm-mime.tentative.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`webapi/esm-integration/invalid-bytecode.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/invalid-bytecode.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/js-wasm-cycle-errors.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/js-wasm-cycle-errors.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/js-wasm-cycle.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/js-wasm-cycle.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/module-parse-error.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/module-parse-error.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/resolve-export.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/resolve-export.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/reuse-wasm-loaded-as-classic-script.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/reuse-wasm-loaded-as-classic-script.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/script-src-allows-source-phase-wasm.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/script-src-allows-source-phase-wasm.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/script-src-allows-wasm.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/script-src-allows-wasm.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/script-src-blocks-wasm.tentative.sub.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/script-src-blocks-wasm.tentative.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webapi/esm-integration/scripting-disabled.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/scripting-disabled.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webapi/esm-integration/source-phase-blocked-by-csp.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/source-phase-blocked-by-csp.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/source-phase-import-non-UTF8.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/source-phase-import-non-UTF8.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/source-phase-js-string.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/source-phase-js-string.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/source-phase-preload.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/source-phase-preload.tentative.html) | Pass | 2 / 2 | none |  |  |
+| [`webapi/esm-integration/source-phase.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/source-phase.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/wasm-import-wasm-export.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/wasm-import-wasm-export.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/wasm-import.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/wasm-import.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/wasm-js-cycle.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/wasm-js-cycle.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/wasm-to-wasm-link-error.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/wasm-to-wasm-link-error.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/worker-import-source-phase.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/worker-import-source-phase.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/worker-import.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/worker-import.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/worker.tentative.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/worker.tentative.html) | Pass | 1 / 1 | none |  |  |
+| [`webapi/esm-integration/worklet-import-source-phase.tentative.https.html`](https://wpt.fyi/results/wasm/webapi/esm-integration/worklet-import-source-phase.tentative.https.html) | Pass | 1 / 1 | none |  |  |

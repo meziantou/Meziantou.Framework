@@ -396,7 +396,7 @@ This is a [link](https://example.com) in text
 <!--@ marks/link_empty_text.json @-->
 
 <!--@ marks/link_literal_escape.json @-->
-[literal \[label\]](<https://example.com/docs_(v1)> "He said \"go\" \\ now")
+[literal \[label\]](https://example.com/docs_(v1) "He said \"go\" \\ now")
 
 <!--@ marks/link_missing_href.json @-->
 [not a link]()
@@ -660,7 +660,7 @@ Here is some text with a  node in between.
 <!--@ tables/table_codeblock_auto.json @-->
 |  |
 | --- |
-| ```<br>fmt.Println("Hello")<br>return<br>``` |
+| `fmt.Println("Hello")`<br>`return` |
 
 <!--@ tables/table_colspan_pandoc.json @-->
 | Name | Scores |  |
@@ -717,12 +717,12 @@ Here is some text with a  node in between.
 <!--@ tables/table_pipe_codeblock_hardbreakbackslash.json @-->
 |  |
 | --- |
-| ```<br>fmt.Println("Hello")<br>return<br>``` |
+| `fmt.Println("Hello")`<br>`return` |
 
 <!--@ tables/table_pipe_codeblock_hardbreakhtml.json @-->
 |  |
 | --- |
-| ```<br>fmt.Println("Hello")<br>return<br>``` |
+| `fmt.Println("Hello")`<br>`return` |
 
 <!--@ tables/table_pipe_escape.json @-->
 | Header \| with pipe |

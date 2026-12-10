@@ -610,6 +610,86 @@ public class CsvSerializerSourceGenerationTests
         Assert.Equal(unsupported, result.GeneratedSource.Contains("NotSupportedException", StringComparison.Ordinal));
     }
 
+    // On older frameworks, an assembly declares its own copy of the attributes the compiler recognizes by name. The generator
+    // matches them by name too, rather than with the type the compilation resolves.
+    [Fact]
+    public void Generator_ExperimentalAttributeDeclaredByAnotherAssembly()
+    {
+        var library = CreateLibraryReference("ExperimentalPolyfillLibrary", """
+            namespace System.Diagnostics.CodeAnalysis
+            {
+                [AttributeUsage(AttributeTargets.All, Inherited = false)]
+                internal sealed class ExperimentalAttribute(string diagnosticId) : Attribute
+                {
+                    public string DiagnosticId { get; } = diagnosticId;
+                }
+            }
+
+            namespace Library
+            {
+                public sealed class Item
+                {
+                    public int Id { get; set; }
+                    [System.Diagnostics.CodeAnalysis.Experimental("LIBEXP001")]
+                    public int Field;
+                }
+            }
+            """);
+
+        var result = RunGenerator("""
+            using Meziantou.Framework.Csv.Serialization;
+            [CsvSerializable(typeof(Library.Item))]
+            public partial class Context : CsvSerializerContext
+            {
+            }
+            """, library);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("NotSupportedException", result.GeneratedSource, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generator_SetsRequiredMembersAttributeDeclaredByAnotherAssembly()
+    {
+        var library = CreateLibraryReference("SetsRequiredMembersPolyfillLibrary", """
+            namespace System.Diagnostics.CodeAnalysis
+            {
+                [AttributeUsage(AttributeTargets.Constructor, AllowMultiple = false, Inherited = false)]
+                internal sealed class SetsRequiredMembersAttribute : Attribute
+                {
+                }
+            }
+
+            namespace Library
+            {
+                public sealed class Item
+                {
+                    [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
+                    public Item()
+                    {
+                        Name = "default";
+                    }
+
+                    public required string Name { get; set; }
+                }
+            }
+            """);
+
+        var result = RunGenerator("""
+            using Meziantou.Framework.Csv.Serialization;
+            [CsvSerializable(typeof(Library.Item))]
+            public partial class Context : CsvSerializerContext
+            {
+            }
+            """, library);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("new global::Library.Item()", result.GeneratedSource, StringComparison.Ordinal);
+        Assert.DoesNotContain("UnsafeAccessorKind.Constructor", result.GeneratedSource, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Generator_GeneratedCodeCompiles()
     {
@@ -937,13 +1017,27 @@ public class CsvSerializerSourceGenerationTests
             .ToArray();
     });
 
-    private static (Diagnostic[] GeneratorDiagnostics, Diagnostic[] Diagnostics, string GeneratedSource) RunGenerator([StringSyntax("c#-test")] string source)
+    // A library the generator tests reference, to test the types declared in another assembly
+    private static PortableExecutableReference CreateLibraryReference(string assemblyName, [StringSyntax("c#-test")] string source)
+    {
+        var library = CSharpCompilation.Create(
+            assemblyName,
+            [CSharpSyntaxTree.ParseText(source, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview))],
+            GeneratorReferences.Value,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        using var image = new MemoryStream();
+        var emitResult = library.Emit(image);
+        Assert.True(emitResult.Success, string.Join(Environment.NewLine, emitResult.Diagnostics));
+        return MetadataReference.CreateFromImage(image.ToArray());
+    }
+
+    private static (Diagnostic[] GeneratorDiagnostics, Diagnostic[] Diagnostics, string GeneratedSource) RunGenerator([StringSyntax("c#-test")] string source, params MetadataReference[] additionalReferences)
     {
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
         var compilation = CSharpCompilation.Create(
             "GeneratorTests",
             [CSharpSyntaxTree.ParseText(source, parseOptions)],
-            GeneratorReferences.Value,
+            [.. GeneratorReferences.Value, .. additionalReferences],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create([new CsvSerializerContextGenerator().AsSourceGenerator()], parseOptions: parseOptions);

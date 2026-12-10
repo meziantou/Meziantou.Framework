@@ -341,6 +341,12 @@ public sealed class BorderShapeTests : IDisposable
         Assert.Contains("clip-rounded-rect (40, 40, 118x118) radii=59,59,59,59", dump, StringComparison.Ordinal);
         Assert.Contains("draw-path M153 99L153 99", dump, StringComparison.Ordinal);
         Assert.Contains("stroke #008000 width=10 dashes=0,19.931 cap=round", dump, StringComparison.Ordinal);
+
+        // A negative offset that shrinks the middle of the outline to nothing leaves a solid outline (a circle of radius 4px)
+        document = Parse("<div style='margin: 50px; width: 40px; height: 40px; border-shape: circle(10px at 20px 20px); outline: 10px dotted rgb(0, 128, 0); outline-offset: -16px'></div>");
+        dump = document.GetDisplayList()!.Dump();
+        Assert.Contains("draw-rounded-rect (66, 66, 8x8) radii=4,4,4,4 fill #008000", dump, StringComparison.Ordinal);
+        Assert.DoesNotContain("stroke #008000", dump, StringComparison.Ordinal);
     }
 
     [Theory]

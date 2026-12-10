@@ -260,9 +260,19 @@ internal sealed partial class Painter
     /// </summary>
     private void PaintShapedDottedOrDashedOutline(BorderShapeGeometry shape, PhysicalOffset origin, double width, double outlineOffset, BorderStyle lineStyle, DisplayColor color, Dom.Node? source)
     {
+        var outer = PathOperations.Translate(shape.GetOuterPath(outlineOffset + width), origin);
+        if (outer.IsEmpty)
+            return;
+
+        var inner = PathOperations.Translate(shape.GetOuterPath(outlineOffset), origin);
         var center = shape.GetOuterPath(outlineOffset + (width / 2));
         if (center.IsEmpty)
+        {
+            // A negative outline-offset shrinks the middle of the outline to nothing while its outer edge still has an area:
+            // the outline is solid, as a dotted or dashed border too short for its dots
+            FillRing(outer, inner, new DisplayPaint(color), source);
             return;
+        }
 
         StrokeStyle stroke;
         if (center.RoundedRect is { Contour: null } rounded)
@@ -278,8 +288,6 @@ internal sealed partial class Painter
         }
 
         // The stroke is clipped to the outline (the stroke of an odd width dashed outline is wider, as in Blink)
-        var outer = PathOperations.Translate(shape.GetOuterPath(outlineOffset + width), origin);
-        var inner = PathOperations.Translate(shape.GetOuterPath(outlineOffset), origin);
         _builder.Save();
         ClipToPath(outer);
         if (!inner.IsEmpty)

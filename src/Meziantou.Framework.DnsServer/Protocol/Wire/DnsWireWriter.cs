@@ -32,7 +32,7 @@ internal ref struct DnsWireWriter : IDisposable
     private int _position;
 
     // The suffixes written so far, for name compression: an open-addressing table rented from the pool, whose entries
-    // are pairs of (case-insensitive hash of the text, (offset + 1) | NameTrailingDotFlag). A hit is confirmed by
+    // are pairs of (randomized case-insensitive hash of the text, (offset + 1) | NameTrailingDotFlag). A hit is confirmed by
     // comparing the text with the labels written at the offset, so the table holds no string.
     private int[]? _nameTable;
     private int _nameTableMask;
@@ -68,6 +68,9 @@ internal ref struct DnsWireWriter : IDisposable
     }
 
     public readonly int Position => _position;
+
+    /// <summary>The bytes written so far.</summary>
+    public readonly ReadOnlySpan<byte> WrittenSpan => _buffer.AsSpan(0, _position);
 
     public byte[] ToArray()
     {
@@ -196,18 +199,12 @@ internal ref struct DnsWireWriter : IDisposable
         WriteByte(0); // Root label
     }
 
-    /// <summary>Computes a hash of <paramref name="text"/> that ignores the case of ASCII letters (FNV-1a).</summary>
-    private static int GetNameHash(ReadOnlySpan<char> text)
-    {
-        var hash = 2166136261u;
-        foreach (var c in text)
-        {
-            var folded = char.IsAsciiLetterUpper(c) ? (char)(c | 0x20) : c;
-            hash = (hash ^ folded) * 16777619u;
-        }
-
-        return (int)hash;
-    }
+    /// <summary>
+    /// Computes a hash of <paramref name="text"/> that ignores case. The names come from the clients (the questions are
+    /// copied into the response), so the hash is randomized per process: a client cannot choose names whose hashes
+    /// collide to make the lookups walk long chains of entries.
+    /// </summary>
+    private static int GetNameHash(ReadOnlySpan<char> text) => string.GetHashCode(text, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Returns the offset of an earlier occurrence of <paramref name="text"/>, ignoring the case of ASCII letters, or -1.</summary>
     private readonly int FindName(ReadOnlySpan<char> text, int hash)
@@ -254,7 +251,7 @@ internal ref struct DnsWireWriter : IDisposable
     private readonly bool NameMatches(int offset, ReadOnlySpan<char> text)
     {
         // Only read what was written: the labels of the name being written are not followed by the root label yet
-        var written = _buffer.AsSpan(0, _position);
+        var written = WrittenSpan;
         while (true)
         {
             if ((uint)offset >= (uint)written.Length)

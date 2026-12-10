@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.DnsServer.Protocol;
 using Meziantou.Framework.DnsServer.Protocol.Wire;
 
@@ -33,7 +34,7 @@ internal sealed class DnsNameCompressionOracle
         }
     }
 
-    public byte[] ToArray() => [.. _buffer];
+    public ReadOnlySpan<byte> WrittenSpan => CollectionsMarshal.AsSpan(_buffer);
 
     public void WriteBytes(ReadOnlySpan<byte> data) => _buffer.AddRange(data);
 

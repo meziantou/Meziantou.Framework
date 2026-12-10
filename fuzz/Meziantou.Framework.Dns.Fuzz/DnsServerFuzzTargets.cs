@@ -162,6 +162,7 @@ internal static class DnsServerFuzzTargets
                     }
                 }
 
+                var start = writer.Position;
                 string? expectedError = null;
                 try
                 {
@@ -195,11 +196,13 @@ internal static class DnsServerFuzzTargets
                 if (expectedError is not null)
                     return;
 
+                // Compare the bytes of each step as it completes: a later step may throw and end the input
                 FuzzAssert.Equal(oracle.Position, writer.Position, $"Step {step} ({FuzzAssert.Format(name)}) must write as many bytes as the dictionary of suffixes");
+                FuzzAssert.True(oracle.WrittenSpan[start..].SequenceEqual(writer.WrittenSpan[start..]), $"Step {step} ({FuzzAssert.Format(name)}) must write the same bytes as the dictionary of suffixes");
                 step++;
             }
 
-            FuzzAssert.True(oracle.ToArray().AsSpan().SequenceEqual(writer.ToArray()), "The names must be written as with the dictionary of suffixes");
+            FuzzAssert.True(oracle.WrittenSpan.SequenceEqual(writer.WrittenSpan), "The names must be written as with the dictionary of suffixes");
         }
         finally
         {

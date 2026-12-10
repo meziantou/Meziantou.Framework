@@ -91,10 +91,18 @@ public abstract partial class CanvasRenderingContext2DBase
         var transform = _state.Transform;
 
         // With source-over and no filter, the layer over its shadow is one image, as the shadow of drawImage() (Chromium draws
-        // the layer with a drop shadow filter): the drawings of the layer are added once
-        if (ShadowsAreDrawn && _state.BlendMode == BlendMode.Normal && _state.Filter is "none")
+        // the layer with a drop shadow filter). The layer is drawn from an image of the layer filtered by its own filter, as the
+        // browsers draw the texture of the layer: the backend draws the layer twice when its shadow is cast from farther than
+        // the margin of the filter (once for the layer, once for the shadow), which would double the work at each nested
+        // layer. When the image cannot be created, the shadow is drawn on its own.
+        if (ShadowsAreDrawn && _state.BlendMode == BlendMode.Normal && _state.Filter is "none" && RasterizeLayer(builder => AddLayerFilters(builder, content)) is { } layerImage)
         {
-            DrawShape(builder => AddLayer(builder, content), mergeShadow: true);
+            DrawShape(builder =>
+            {
+                builder.SaveLayer(new SaveLayerItem(alpha, BlendMode.Normal, Filters: null));
+                builder.AddList(layerImage);
+                builder.Restore();
+            }, mergeShadow: true);
             return;
         }
 
@@ -120,6 +128,13 @@ public abstract partial class CanvasRenderingContext2DBase
         void AddLayer(DisplayListBuilder builder, DisplayList list)
         {
             builder.SaveLayer(new SaveLayerItem(alpha, BlendMode.Normal, Filters: null));
+            AddLayerFilters(builder, list);
+            builder.Restore();
+        }
+
+        // The drawings of the layer filtered by its own filter, in the coordinates of its transformation matrix
+        void AddLayerFilters(DisplayListBuilder builder, DisplayList list)
+        {
             if (layer.Filters is { } filters && Invert(transform) is { } inverse)
             {
                 builder.Save();
@@ -134,8 +149,6 @@ public abstract partial class CanvasRenderingContext2DBase
             {
                 builder.AddList(list);
             }
-
-            builder.Restore();
         }
     }
 
@@ -155,6 +168,19 @@ public abstract partial class CanvasRenderingContext2DBase
             return (image, false);
 
         return (Rasterize(target, addFilteredLayer), true);
+    }
+
+    /// <summary>
+    /// Returns an image of a layer drawn over its shadow as one image: the canvas and the area that the shadow moves onto it
+    /// (the backend filters the drawings beyond the edges of the image within the reach of the filters of the layer). Returns
+    /// null when the image cannot be created.
+    /// </summary>
+    private DisplayList? RasterizeLayer(Action<DisplayListBuilder> addLayer)
+    {
+        var reach = Math.Ceiling(_state.ShadowBlur * 1.5) + 1;
+        var canvas = new PhysicalRect(0, 0, Bitmap.Width, Bitmap.Height);
+        var target = canvas.Union(canvas.Translate(new PhysicalOffset(-_state.ShadowOffsetX, -_state.ShadowOffsetY)).Expand(new Sides<double>(reach, reach, reach, reach)));
+        return Rasterize(target, addLayer);
     }
 
     /// <summary>

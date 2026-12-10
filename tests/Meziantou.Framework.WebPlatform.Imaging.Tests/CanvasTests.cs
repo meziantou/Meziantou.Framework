@@ -1328,6 +1328,36 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal([0, 0, 0, 0], GetPixel(context, 18, 6));
     }
 
+    [Theory]
+    [InlineData("source-over")]
+    [InlineData("multiply")]
+    public void Layers_NestedLayersWithFarShadowsDoNotRepeatTheirContent(string compositeOperation)
+    {
+        var (_, _, context) = Create(20, 20);
+
+        // The shadows are cast from farther than the margin of a filter, which the backend draws in two passes: each layer is
+        // drawn from an image of its drawings, so the work does not double at each level. The rectangle is out of the canvas:
+        // only the shadow of the first layer brings it onto the canvas, and the next shadows move it out again
+        for (var i = 0; i < 40; i++)
+        {
+            context.GlobalCompositeOperation = compositeOperation;
+            context.ShadowColor = "#000";
+            context.ShadowOffsetX = 1000;
+            context.BeginLayer();
+        }
+
+        context.FillStyle = "#f00";
+        context.FillRect(-1000, 0, 4, 4);
+        for (var i = 0; i < 40; i++)
+        {
+            context.EndLayer();
+        }
+
+        Assert.Equal([0, 0, 0, 255], GetPixel(context, 0, 0));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 4, 0));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 0, 6));
+    }
+
     [Fact]
     public void Layers_ShadowIncludesTheDrawingsThatTheFiltersMoveOntoTheCanvas()
     {

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.Versioning;
 
 /// <summary>Implements Semantic Version 2.0.0.</summary>
@@ -157,43 +159,43 @@ public sealed class SemanticVersion : IFormattable, IComparable, IComparable<Sem
         if (!string.IsNullOrEmpty(format) && !format.Equals("G", StringComparison.OrdinalIgnoreCase))
             throw new FormatException($"The '{format}' format specifier is not supported");
 
-        var sb = new StringBuilder();
-        sb.Append(Major);
-        sb.Append('.');
-        sb.Append(Minor);
-        sb.Append('.');
-        sb.Append(Patch);
+        var handler = new DefaultInterpolatedStringHandler(literalLength: 2, formattedCount: 3, CultureInfo.InvariantCulture, stackalloc char[128]);
+        handler.AppendFormatted(Major);
+        handler.AppendLiteral(".");
+        handler.AppendFormatted(Minor);
+        handler.AppendLiteral(".");
+        handler.AppendFormatted(Patch);
         if (IsPrerelease)
         {
-            sb.Append('-');
+            handler.AppendLiteral("-");
             var labels = PrereleaseLabels;
             for (var i = 0; i < labels.Count; i++)
             {
                 if (i != 0)
                 {
-                    sb.Append('.');
+                    handler.AppendLiteral(".");
                 }
 
-                sb.Append(labels[i]);
+                handler.AppendLiteral(labels[i]);
             }
         }
 
         if (HasMetadata)
         {
-            sb.Append('+');
+            handler.AppendLiteral("+");
             var labels = Metadata;
             for (var i = 0; i < labels.Count; i++)
             {
                 if (i != 0)
                 {
-                    sb.Append('.');
+                    handler.AppendLiteral(".");
                 }
 
-                sb.Append(labels[i]);
+                handler.AppendLiteral(labels[i]);
             }
         }
 
-        return sb.ToString();
+        return handler.ToStringAndClear();
     }
 
     public override string ToString()

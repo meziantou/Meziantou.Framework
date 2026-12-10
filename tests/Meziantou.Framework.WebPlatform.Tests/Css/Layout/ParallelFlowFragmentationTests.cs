@@ -747,6 +747,99 @@ public sealed class ParallelFlowFragmentationTests : IDisposable
     }
 
     [Fact]
+    public void Grid_RowAfterAMonolithicItemThatOverflowsItsRowStartsTheNextColumn()
+    {
+        // WPT css/css-break/grid/grid-item-skipped-fragmentainer.html: the first row grows with its monolithic item, which
+        // overflows the first column; the break before the second row is after the overflow, not beside it
+        var document = Parse("""
+            <div style='display: grid; grid-template-rows: 110px 100px'>
+              <div style='contain: size; height: 150px'></div>
+              <div id=b style='height: 100px'></div>
+            </div>
+            """);
+        Assert.Equal([Rect(50, 0, 50, 100)], GetClientRects(document, "b"));
+    }
+
+    [Fact]
+    public void RowGridLanes_ForcedBreakInsideAnItemOfAFixedRowDoesNotBreakTheRow()
+    {
+        // WPT css/css-break/grid/grid-lanes/row-breaks-004.html: the rows are tracks of parallel flows, as in a grid; the item is as
+        // tall as its fixed row, its contents after the forced break overflow it in the next column
+        var document = Parse("""
+            <div style='display: grid-lanes; grid-template-rows: 60px 20px'>
+              <div style='grid-row: 1; width: 25px'><div style='height: 30px'></div><div id=a2 style='height: 30px; break-before: column'></div></div>
+              <div id=b style='grid-row: 1; width: 25px'></div>
+              <div id=c style='grid-row: 2; width: 25px'></div>
+            </div>
+            """);
+        Assert.Equal([Rect(50, 0, 25, 30)], GetClientRects(document, "a2"));
+        Assert.Equal([Rect(25, 0, 25, 60)], GetClientRects(document, "b"));
+        Assert.Equal([Rect(0, 60, 25, 20)], GetClientRects(document, "c"));
+    }
+
+    [Fact]
+    public void RowGridLanes_ItemWithANegativeMarginStartsWithItsRow()
+    {
+        // WPT css/css-break/grid/grid-lanes/row-breaks-017.html: the second row starts 50px down the second column, and its item
+        // starts 100px before it: it stays in the second column
+        var document = Parse("""
+            <div style='display: grid-lanes; grid-template-rows: 150px 20px'>
+              <div style='grid-row: 1; width: 50px'></div>
+              <div id=b style='grid-row: 2; width: 50px; height: 20px; margin-top: -100px; align-self: start'></div>
+            </div>
+            """);
+        Assert.Equal([Rect(50, -50, 50, 20)], GetClientRects(document, "b"));
+    }
+
+    [Fact]
+    public void RowGridLanes_ItemThatSpansRowsKeepsTheirBlockSize()
+    {
+        // WPT css/css-break/grid/grid-lanes/row-expansion-005.html: the second row is pushed to the next column by a forced break
+        // and grows there; the item that spans the two rows keeps their block size in the strip, in the first column
+        var document = Parse("""
+            <div style='display: grid-lanes; grid-template-rows: 40px auto'>
+              <div style='grid-row: 1; width: 10px'></div>
+              <div id=b style='grid-row: 1 / 3; width: 10px'></div>
+              <div id=c style='grid-row: 2; width: 10px; break-before: column'><div style='height: 20px'></div><div style='height: 20px; break-before: column'></div></div>
+            </div>
+            """);
+        Assert.Equal([Rect(10, 0, 10, 80)], GetClientRects(document, "b"));
+        Assert.Equal(Rect(70, 0, 10, 100), GetClientRects(document, "c")[0]);
+    }
+
+    [Fact]
+    public void RowGridLanes_ItemThatSpansARowThatBreaksInsideGrowsWithIt()
+    {
+        // WPT css/css-break/grid/grid-lanes/row-expansion-002.html: the forced break inside the first row makes it grow to the end of
+        // the first column; the item that spans the two rows grows with it
+        var document = Parse("""
+            <div style='display: grid-lanes; grid-template-rows: auto 20px'>
+              <div style='grid-row: 1; width: 10px'><div style='height: 20px'></div><div style='height: 20px; break-before: column'></div></div>
+              <div id=b style='grid-row: 1 / span 2; width: 10px'></div>
+              <div id=c style='grid-row: 2; width: 10px'></div>
+            </div>
+            """);
+        Assert.Equal([Rect(10, 0, 10, 100), Rect(60, 0, 10, 40)], GetClientRects(document, "b"));
+        Assert.Equal([Rect(70, 20, 10, 20)], GetClientRects(document, "c"));
+    }
+
+    [Fact]
+    public void RowGridLanes_RowIsPushedRatherThanBreakingAStretchedItemThatAvoidsBreaks()
+    {
+        // WPT css/css-break/grid/grid-lanes/row-expansion-007.html: the forced break inside the first item of the second row makes the
+        // row grow after the first column, which would break the stretched item with break-inside: avoid: the row is pushed
+        var document = Parse("""
+            <div style='display: grid-lanes; grid-template-rows: 40px auto'>
+              <div style='grid-row: 1; width: 10px'></div>
+              <div id=c style='grid-row: 2; width: 10px'><div style='height: 20px'></div><div style='height: 20px; break-before: column'></div></div>
+              <div id=d style='grid-row: 2; width: 10px; break-inside: avoid'></div>
+            </div>
+            """);
+        Assert.Equal([Rect(50, 0, 10, 100), Rect(100, 0, 10, 20)], GetClientRects(document, "c"));
+        Assert.Equal([Rect(60, 0, 10, 100), Rect(110, 0, 10, 20)], GetClientRects(document, "d"));
+    }
+
+    [Fact]
     public void Grid_ItemOffsetInItsRowIsNotPushedWhenItCanBeBroken()
     {
         // The item aligned to the end of its row is broken between its line boxes (which violates orphans and widows): as in

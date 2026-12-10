@@ -51,15 +51,15 @@ The features of `REQUIRES`:
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 28,609 | 30,392 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,822 | 3,153 | 173 | 61% |
-| [Reftests](#reftests) | 29,147 | 29,987 | 70 | 97% |
+| [Reftests](#reftests) | 29,154 | 29,987 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,189 | 2,201 | 2 | 99.5% |
-| **All** | **61,767** | **65,733** | **323** | **94%** |
+| **All** | **61,774** | **65,733** | **323** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 114 (38 passed by two browsers or more)
+- **BUG**: 107 (37 passed by two browsers or more)
 - **TEST BUG**: 1,163 (233 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2,512 (329 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
@@ -609,7 +609,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-backgrounds`](css/css-backgrounds.md#reftests) | 574 | 583 | 0 | 98% |
 | [`css/css-borders`](css/css-borders.md#reftests) | 254 | 271 | 0 | 94% |
 | [`css/css-box`](css/css-box.md#reftests) | 42 | 42 | 0 | 100% |
-| [`css/css-break`](css/css-break.md#reftests) | 1,203 | 1,221 | 0 | 99% |
+| [`css/css-break`](css/css-break.md#reftests) | 1,209 | 1,221 | 0 | 99% |
 | [`css/css-cascade`](css/css-cascade.md#reftests) | 52 | 52 | 0 | 100% |
 | [`css/css-color`](css/css-color.md#reftests) | 315 | 321 | 0 | 98% |
 | [`css/css-color-adjust`](css/css-color-adjust.md#reftests) | 25 | 25 | 0 | 100% |
@@ -633,7 +633,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-lists`](css/css-lists.md#reftests) | 197 | 205 | 0 | 96% |
 | [`css/css-logical`](css/css-logical.md#reftests) | 6 | 6 | 0 | 100% |
 | [`css/css-masking`](css/css-masking.md#reftests) | 511 | 519 | 1 | 99% |
-| [`css/css-multicol`](css/css-multicol.md#reftests) | 466 | 468 | 0 | 99.5% |
+| [`css/css-multicol`](css/css-multicol.md#reftests) | 467 | 468 | 0 | 99.7% |
 | [`css/css-namespaces`](css/css-namespaces.md#reftests) | 23 | 23 | 0 | 100% |
 | [`css/css-navigation`](css/css-navigation.md#reftests) | 0 | 3 | 0 | 0% |
 | [`css/css-nesting`](css/css-nesting.md#reftests) | 17 | 17 | 0 | 100% |
@@ -724,7 +724,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 194 | 254 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (130 sections)** | **29,147** | **29,987** | **70** | **97%** |
+| **Total (130 sections)** | **29,154** | **29,987** | **70** | **97%** |
 
 ## Crash tests
 

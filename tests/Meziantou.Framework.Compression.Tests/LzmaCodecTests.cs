@@ -390,6 +390,27 @@ public sealed class LzmaCodecTests
         Assert.Throws<InvalidDataException>(() => ReadAll(decoder));
     }
 
+    [Theory]
+    [InlineData(0xE8, false, -1)]
+    [InlineData(0xE8, false, 5)]
+    [InlineData(0xE8, true, -1)]
+    [InlineData(0xE8, true, 5)]
+    [InlineData(0xE9, true, -1)]
+    [InlineData(0xE9, true, 5)]
+    [InlineData(0x85, false, 5)]
+    [InlineData(0x85, true, -1)]
+    public void Bcj2_InstructionAtEndOfReadFailsInNextRead(int instruction, bool converted, long outputLength)
+    {
+        // The range coder is empty, or decodes a converted instruction whose address is missing from the call or jump stream
+        byte[] main = [0x90, 0x0F, (byte)instruction, 0x90, 0x90];
+        byte[] rangeCoder = converted ? [0x00, 0xFF, 0xFF, 0xFF, 0xFF] : [];
+        using var decoder = new Bcj2DecoderStream(new MemoryStream(main), new MemoryStream(), new MemoryStream(), new MemoryStream(rangeCoder), outputLength, leaveOpen: false);
+        var buffer = new byte[3];
+        Assert.Equal(3, decoder.Read(buffer));
+        Assert.Equal(main[..3], buffer);
+        Assert.Throws<InvalidDataException>(() => decoder.Read(buffer));
+    }
+
 #pragma warning disable CA5394 // Reproducible test data, not a secret
     [Theory]
     [InlineData(0)]

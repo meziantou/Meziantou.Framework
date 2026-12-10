@@ -1024,7 +1024,8 @@ public sealed class YamlWriter : YamlReaderWriterBase
     {
         if (value.Offset == TimeSpan.Zero)
         {
-            WriteFormattedPlainScalar(value.UtcDateTime, "yyyy-MM-ddTHH:mm:ss.fffffff'Z'");
+            // "O" on a UTC DateTime writes the same text as "yyyy-MM-ddTHH:mm:ss.fffffff'Z'", by a faster dedicated path
+            WriteFormattedPlainScalar(value.UtcDateTime, "O");
             return;
         }
 

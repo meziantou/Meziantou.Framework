@@ -80,8 +80,13 @@ internal abstract class RegexParser
     /// The pass is the real parser rather than a cut-down skipper. A skipper would have to agree with the parser on
     /// exactly how many characters every escape and every character class covers -- <c>[\x5D]</c> alone is enough to
     /// break one that does not -- and any disagreement would show up as a miscounted group somewhere far away. Running
-    /// the same code twice cannot disagree with itself, and a pattern is short enough that the second walk costs
-    /// nothing worth saving.
+    /// the same code twice cannot disagree with itself.
+    /// </para>
+    /// <para>
+    /// The second walk is not free: it builds a whole tree only to throw it away, which is close to half the time and
+    /// the memory of parsing a short pattern. So <see cref="RegexSyntaxTree"/> runs it only when the text contains a
+    /// <c>(</c>, the one character every dialect needs to declare a group. Without one, this pass would return a table
+    /// equal to <see cref="RegexCaptureTable.WithoutGroups"/>, which is used instead.
     /// </para>
     /// </remarks>
     public RegexCaptureTable CollectCaptureTable()

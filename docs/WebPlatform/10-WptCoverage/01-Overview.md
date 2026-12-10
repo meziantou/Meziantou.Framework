@@ -49,25 +49,25 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,609 | 30,392 | 78 | 94% |
+| [Stable](#stable-tests) | 28,612 | 30,392 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,822 | 3,153 | 173 | 61% |
 | [Reftests](#reftests) | 29,147 | 29,987 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,189 | 2,201 | 2 | 99.5% |
-| **All** | **61,767** | **65,733** | **323** | **94%** |
+| **All** | **61,770** | **65,733** | **323** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 114 (38 passed by two browsers or more)
-- **TEST BUG**: 1,163 (233 passed by two browsers or more)
+- **TEST BUG**: 1,159 (232 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2,512 (329 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
 - **TEST RUNNER**: 89 (23 passed by two browsers or more)
 - **OUT OF SCOPE**: 112 (13 passed by two browsers or more)
-- **FLAKY**: 1 (1 passed by two browsers or more)
+- **FLAKY**: 2 (2 passed by two browsers or more)
 
 ## Stable tests
 
@@ -236,9 +236,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`hr-time`](hr-time.md) | 15 | 17 | 0 | 88% |
 | [`html-aam`](html-aam.md) | 24 | 27 | 0 | 89% |
 | [`html-media-capture`](html-media-capture.md) | 2 | 2 | 0 | 100% |
-| [`html/browsers`](html/browsers.md) | 724 | 766 | 0 | 95% |
+| [`html/browsers`](html/browsers.md) | 725 | 766 | 0 | 95% |
 | [`html/canvas`](html/canvas.md) | 3,164 | 3,184 | 0 | 99% |
-| [`html/cross-origin-embedder-policy`](html/cross-origin-embedder-policy.md) | 71 | 77 | 0 | 92% |
+| [`html/cross-origin-embedder-policy`](html/cross-origin-embedder-policy.md) | 72 | 77 | 0 | 94% |
 | [`html/cross-origin-opener-policy`](html/cross-origin-opener-policy.md) | 115 | 115 | 0 | 100% |
 | [`html/dom`](html/dom.md) | 215 | 218 | 0 | 99% |
 | [`html/editing`](html/editing.md) | 134 | 141 | 0 | 95% |
@@ -248,7 +248,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`html/meta`](html/meta.md) | 1 | 1 | 0 | 100% |
 | [`html/obsolete`](html/obsolete.md) | 15 | 15 | 0 | 100% |
 | [`html/rendering`](html/rendering.md) | 147 | 154 | 0 | 95% |
-| [`html/semantics`](html/semantics.md) | 2,150 | 2,245 | 33 | 97% |
+| [`html/semantics`](html/semantics.md) | 2,151 | 2,245 | 33 | 97% |
 | [`html/syntax`](html/syntax.md) | 106 | 108 | 0 | 98% |
 | [`html/the-xhtml-syntax`](html/the-xhtml-syntax.md) | 13 | 13 | 0 | 100% |
 | [`html/user-activation`](html/user-activation.md) | 44 | 52 | 0 | 85% |
@@ -415,7 +415,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 329 | 332 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 13 | 0 | 92% |
-| **Total (342 sections)** | **28,609** | **30,392** | **78** | **94%** |
+| **Total (342 sections)** | **28,612** | **30,392** | **78** | **94%** |
 
 ## Tentative tests
 

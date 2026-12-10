@@ -51,21 +51,21 @@ The features of `REQUIRES`:
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 28,609 | 30,392 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,822 | 3,153 | 173 | 61% |
-| [Reftests](#reftests) | 29,147 | 29,987 | 70 | 97% |
+| [Reftests](#reftests) | 29,152 | 29,987 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,189 | 2,201 | 2 | 99.5% |
-| **All** | **61,767** | **65,733** | **323** | **94%** |
+| **All** | **61,772** | **65,733** | **323** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 113 (38 passed by two browsers or more)
-- **TEST BUG**: 1,162 (233 passed by two browsers or more)
+- **BUG**: 105 (33 passed by two browsers or more)
+- **TEST BUG**: 1,164 (234 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2,513 (329 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
-- **TEST RUNNER**: 89 (23 passed by two browsers or more)
+- **TEST RUNNER**: 90 (24 passed by two browsers or more)
 - **OUT OF SCOPE**: 112 (13 passed by two browsers or more)
 - **FLAKY**: 1 (1 passed by two browsers or more)
 
@@ -645,7 +645,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-properties-values-api`](css/css-properties-values-api.md#reftests) | 7 | 7 | 0 | 100% |
 | [`css/css-pseudo`](css/css-pseudo.md#reftests) | 264 | 280 | 0 | 94% |
 | [`css/css-rhythm`](css/css-rhythm.md#reftests) | 18 | 18 | 0 | 100% |
-| [`css/css-ruby`](css/css-ruby.md#reftests) | 126 | 143 | 0 | 88% |
+| [`css/css-ruby`](css/css-ruby.md#reftests) | 127 | 143 | 0 | 89% |
 | [`css/css-scroll-anchoring`](css/css-scroll-anchoring.md#reftests) | 4 | 4 | 0 | 100% |
 | [`css/css-scroll-snap`](css/css-scroll-snap.md#reftests) | 24 | 26 | 0 | 92% |
 | [`css/css-scrollbars`](css/css-scrollbars.md#reftests) | 31 | 31 | 0 | 100% |
@@ -655,7 +655,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-style-attr`](css/css-style-attr.md#reftests) | 16 | 16 | 0 | 100% |
 | [`css/css-syntax`](css/css-syntax.md#reftests) | 1 | 1 | 0 | 100% |
 | [`css/css-tables`](css/css-tables.md#reftests) | 175 | 178 | 0 | 98% |
-| [`css/css-text`](css/css-text.md#reftests) | 1,545 | 1,595 | 0 | 97% |
+| [`css/css-text`](css/css-text.md#reftests) | 1,549 | 1,595 | 0 | 97% |
 | [`css/css-text-decor`](css/css-text-decor.md#reftests) | 330 | 339 | 0 | 97% |
 | [`css/css-transforms`](css/css-transforms.md#reftests) | 794 | 797 | 0 | 99.6% |
 | [`css/css-transitions`](css/css-transitions.md#reftests) | 6 | 6 | 0 | 100% |
@@ -724,7 +724,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 194 | 254 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (130 sections)** | **29,147** | **29,987** | **70** | **97%** |
+| **Total (130 sections)** | **29,152** | **29,987** | **70** | **97%** |
 
 ## Crash tests
 

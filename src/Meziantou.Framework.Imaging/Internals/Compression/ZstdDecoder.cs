@@ -1,5 +1,9 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 // Compiled into Meziantou.Framework.Imaging, Meziantou.Framework.Geo.GeoParquet, Meziantou.Framework.WebPlatform and
 // Meziantou.Framework.Compression (before .NET 11), internal to each, in the namespace of each library.
@@ -28,6 +32,18 @@ internal sealed class ZstdDecoder
     private const int MaxOffsetSymbol = 31;
     private const int MaxHuffmanBits = 11;
 
+    // The bytes that the vector copies of a sequence may write after its match, and read after its literals
+    private const int WildcopyOverlength = 32;
+
+    // A sequence produces at least 3 bytes (its match)
+    private const int MaxSequenceCount = (MaxBlockSize / 3) + 1;
+
+    // The bits that a sequence decoded by ExecuteSequences may read: two 64-bit words, each holding at least 57 bits
+    private const int MinFastSequenceBits = 114;
+
+    // The largest numbers of bits of the states of the literals lengths, the offsets and the match lengths (section 4.1)
+    private const int MaxStateBits = 9 + 8 + 9;
+
     // Section 3.1.1.3.2.1.1: the baselines and the extra bits of the literals length codes and the match length codes
     private static ReadOnlySpan<int> LiteralsLengthBaselines => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 40, 48, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536];
 
@@ -44,17 +60,53 @@ internal sealed class ZstdDecoder
 
     private static ReadOnlySpan<short> DefaultOffsetDistribution => [1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1];
 
-    private readonly FseTable _literalsLengths = new(9);
-    private readonly FseTable _offsets = new(8);
-    private readonly FseTable _matchLengths = new(9);
-    private readonly FseTable _weights = new(6);
+    // Section 3.1.1.5: the vector copies of the overlapping matches. For an offset of 1 to 15, the indices of the bytes of
+    // the match that repeat its first offset bytes over 16 bytes
+    private static ReadOnlySpan<byte> PatternIndices =>
+    [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1,
+        0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0,
+        0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3,
+        0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0,
+        0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5, 0, 1, 2, 3,
+        0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1,
+        0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7,
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6,
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5,
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 1, 2, 3, 4,
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 2, 3,
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 1, 2,
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 0, 1,
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0,
+    ];
+
+    // For an offset of 1 to 15, the largest multiple of the offset up to 16: the step of the stores of its pattern
+    private static ReadOnlySpan<byte> PatternSteps => [16, 16, 16, 15, 16, 15, 12, 14, 16, 9, 10, 11, 12, 13, 14, 15];
+
+    // Section 3.1.1.3.2.2: the tables of the predefined distributions, which do not change
+    private static readonly FseTable PredefinedLiteralsLengths = FseTable.CreatePredefined(DefaultLiteralsLengthDistribution, 6, LiteralsLengthBaselines, LiteralsLengthBits);
+    private static readonly FseTable PredefinedOffsets = FseTable.CreatePredefined(DefaultOffsetDistribution, 5, [], []);
+    private static readonly FseTable PredefinedMatchLengths = FseTable.CreatePredefined(DefaultMatchLengthDistribution, 6, MatchLengthBaselines, MatchLengthBits);
+
+    // The tables that the RLE modes and the table descriptions of the sequences set up
+    private readonly FseTable _describedLiteralsLengths = new(9, hasSequenceSymbols: true);
+    private readonly FseTable _describedOffsets = new(8, hasSequenceSymbols: true);
+    private readonly FseTable _describedMatchLengths = new(9, hasSequenceSymbols: true);
+    private readonly FseTable _weights = new(6, hasSequenceSymbols: false);
     private readonly short[] _distribution = new short[256];
-    private readonly byte[] _huffmanSymbols = new byte[1 << MaxHuffmanBits];
-    private readonly byte[] _huffmanLengths = new byte[1 << MaxHuffmanBits];
+
+    // The Huffman decoding table: the symbol in the high byte, the number of bits in the low byte
+    private readonly ushort[] _huffmanTable = new ushort[1 << MaxHuffmanBits];
     private readonly byte[] _huffmanWeights = new byte[256];
-    private readonly byte[] _literals = new byte[MaxBlockSize + 8];
-    private readonly int[] _sequences = new int[3 * ((MaxBlockSize / 3) + 1)];
+    private readonly byte[] _literals = new byte[MaxBlockSize + WildcopyOverlength];
     private int _huffmanMaxBits = -1;
+
+    // The tables of the sequences of the previous block of the frame, which the Repeat_Mode uses: predefined or described
+    private FseTable? _literalsLengths;
+    private FseTable? _offsets;
+    private FseTable? _matchLengths;
 
     // The length of the raw content dictionary that precedes the content of the frame in the output (DecompressWithRawDictionary)
     private int _prefixLength;
@@ -281,9 +333,9 @@ internal sealed class ZstdDecoder
 
         // The state of the frame: the Huffman table and the FSE tables are repeated from earlier blocks of the frame only
         _huffmanMaxBits = -1;
-        _literalsLengths.IsDefined = false;
-        _offsets.IsDefined = false;
-        _matchLengths.IsDefined = false;
+        _literalsLengths = null;
+        _offsets = null;
+        _matchLengths = null;
         Span<int> repeatedOffsets = [1, 4, 8];
         while (true)
         {
@@ -367,100 +419,112 @@ internal sealed class ZstdDecoder
     private void DecodeCompressedBlock(ReadOnlySpan<byte> block, Span<byte> output, ref int written, int frameStart, long window, Span<int> repeatedOffsets)
     {
         var literalsSectionLength = DecodeLiterals(block, out var literalCount);
-        var literals = _literals.AsSpan(0, literalCount);
-        var sequences = block[literalsSectionLength..];
-        var sequenceCount = DecodeSequences(sequences);
+        var position = written;
+        var literalPosition = DecodeSequences(block[literalsSectionLength..], literalCount, output, ref position, frameStart, window, repeatedOffsets);
 
-        // Section 3.1.1.4: Sequence Execution
-        var literalPosition = 0;
-        var values = _sequences.AsSpan(0, 3 * sequenceCount);
-        for (var i = 0; i < values.Length; i += 3)
-        {
-            var literalLength = values[i];
-            var offsetValue = values[i + 1];
-            var matchLength = values[i + 2];
-            if (literalLength > literals.Length - literalPosition)
-                throw Corrupt("a sequence copies more literals than the block has.");
-
-            if (literalLength > output.Length - written)
-                throw Overflow();
-
-            literals.Slice(literalPosition, literalLength).CopyTo(output[written..]);
-            literalPosition += literalLength;
-            written += literalLength;
-
-            // Section 3.1.1.5: Repeat Offsets
-            int offset;
-            if (offsetValue > 3)
-            {
-                offset = offsetValue - 3;
-                repeatedOffsets[2] = repeatedOffsets[1];
-                repeatedOffsets[1] = repeatedOffsets[0];
-                repeatedOffsets[0] = offset;
-            }
-            else
-            {
-                var index = offsetValue - 1 + (literalLength == 0 ? 1 : 0);
-                switch (index)
-                {
-                    case 0:
-                        offset = repeatedOffsets[0];
-                        break;
-                    case 1:
-                        offset = repeatedOffsets[1];
-                        repeatedOffsets[1] = repeatedOffsets[0];
-                        repeatedOffsets[0] = offset;
-                        break;
-                    case 2:
-                        offset = repeatedOffsets[2];
-                        repeatedOffsets[2] = repeatedOffsets[1];
-                        repeatedOffsets[1] = repeatedOffsets[0];
-                        repeatedOffsets[0] = offset;
-                        break;
-                    default:
-                        offset = repeatedOffsets[0] - 1;
-                        repeatedOffsets[2] = repeatedOffsets[1];
-                        repeatedOffsets[1] = repeatedOffsets[0];
-                        repeatedOffsets[0] = offset;
-                        break;
-                }
-            }
-
-            // A match may copy the bytes of a raw content dictionary, which precede the content of the frame (section 5)
-            var frameContentLength = written - frameStart;
-            if (offset <= 0 || offset > frameContentLength + _prefixLength || (offset <= frameContentLength && offset > window))
-                throw Corrupt("a match copies bytes from before the start of the frame or the window.");
-
-            if (matchLength > output.Length - written)
-                throw Overflow();
-
-            var source = written - offset;
-            if (offset >= matchLength)
-            {
-                output.Slice(source, matchLength).CopyTo(output[written..]);
-            }
-            else
-            {
-                // The match overlaps the bytes it produces: the bytes copied so far repeat the pattern, so each copy
-                // can take twice as many bytes as the previous one
-                var copied = 0;
-                while (copied < matchLength)
-                {
-                    var length = Math.Min(offset + copied, matchLength - copied);
-                    output.Slice(source, length).CopyTo(output.Slice(written + copied, length));
-                    copied += length;
-                }
-            }
-
-            written += matchLength;
-        }
-
-        var rest = literals.Length - literalPosition;
-        if (rest > output.Length - written)
+        // Section 3.1.1.4: the literals after the last sequence
+        var rest = literalCount - literalPosition;
+        if (rest > output.Length - position)
             throw Overflow();
 
-        literals[literalPosition..].CopyTo(output[written..]);
-        written += rest;
+        _literals.AsSpan(literalPosition, rest).CopyTo(output[position..]);
+        written = position + rest;
+    }
+
+    /// <summary>Copies the literals of a sequence by vectors of 16 bytes, which may read 16 bytes after them and write 16 bytes after them.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void CopyLiterals(ref byte destination, ref byte source, int length)
+    {
+        unsafe
+        {
+            // Most literal runs are short: the first 16 bytes are copied without a branch
+            Vector128.LoadUnsafe(ref source).StoreUnsafe(ref destination);
+            for (nuint offset = 16; offset < (nuint)length; offset += 16)
+            {
+                Vector128.LoadUnsafe(ref source, offset).StoreUnsafe(ref destination, offset);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Copies a match by vectors, which may write 31 bytes after it. The same as
+    /// <c>DeflateInflater.CopyMatch</c> of Meziantou.Framework.Imaging.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void CopyMatch(ref byte destination, int offset, int length)
+    {
+        unsafe
+        {
+            ref var source = ref Unsafe.Subtract(ref destination, offset);
+            if (offset >= 32 && Vector256.IsHardwareAccelerated)
+            {
+                // Most matches are short: the first 32 bytes are copied without a branch
+                Vector256.LoadUnsafe(ref source).StoreUnsafe(ref destination);
+                for (nuint position = 32; position < (nuint)length; position += 32)
+                {
+                    Vector256.LoadUnsafe(ref source, position).StoreUnsafe(ref destination, position);
+                }
+            }
+            else if (offset >= 32)
+            {
+                // The 32 bytes of an iteration are read before the destination of its stores
+                Vector128.LoadUnsafe(ref source).StoreUnsafe(ref destination);
+                Vector128.LoadUnsafe(ref source, 16).StoreUnsafe(ref destination, 16);
+                for (nuint position = 32; position < (nuint)length; position += 32)
+                {
+                    var low = Vector128.LoadUnsafe(ref source, position);
+                    var high = Vector128.LoadUnsafe(ref source, position + 16);
+                    low.StoreUnsafe(ref destination, position);
+                    high.StoreUnsafe(ref destination, position + 16);
+                }
+            }
+            else if (offset >= 16)
+            {
+                // Each vector reads the bytes before the destination of its store (the previous stores wrote them)
+                Vector128.LoadUnsafe(ref source).StoreUnsafe(ref destination);
+                Vector128.LoadUnsafe(ref source, 16).StoreUnsafe(ref destination, 16);
+                for (nuint position = 32; position < (nuint)length; position += 16)
+                {
+                    Vector128.LoadUnsafe(ref source, position).StoreUnsafe(ref destination, position);
+                }
+            }
+            else
+            {
+                // The pattern of the offset (the bytes after it, not written yet, are not used), stored by multiples of the
+                // offset, two stores an iteration. The indices are below 16: the shuffle of the processor gives the same bytes
+                var indices = Vector128.LoadUnsafe(ref MemoryMarshal.GetReference(PatternIndices), (nuint)offset * 16);
+                var pattern = Vector128.ShuffleNative(Vector128.LoadUnsafe(ref source), indices);
+                var step = (nuint)Unsafe.Add(ref MemoryMarshal.GetReference(PatternSteps), offset);
+                pattern.StoreUnsafe(ref destination);
+                pattern.StoreUnsafe(ref destination, step);
+                for (var position = step * 2; position < (nuint)length; position += step * 2)
+                {
+                    pattern.StoreUnsafe(ref destination, position);
+                    pattern.StoreUnsafe(ref destination, position + step);
+                }
+            }
+        }
+    }
+
+    /// <summary>Copies a match without writing after it (the end of the output).</summary>
+    private static void CopyMatchExactly(Span<byte> output, int position, int offset, int matchLength)
+    {
+        var source = position - offset;
+        if (offset >= matchLength)
+        {
+            output.Slice(source, matchLength).CopyTo(output[position..]);
+            return;
+        }
+
+        // The match overlaps the bytes it produces: the bytes copied so far repeat the pattern, so each copy can take
+        // twice as many bytes as the previous one
+        var copied = 0;
+        while (copied < matchLength)
+        {
+            var length = Math.Min(offset + copied, matchLength - copied);
+            output.Slice(source, length).CopyTo(output.Slice(position + copied, length));
+            copied += length;
+        }
     }
 
     /// <summary>Decodes the literals section (section 3.1.1.3.1) into <see cref="_literals"/>.</summary>
@@ -597,13 +661,113 @@ internal sealed class ZstdDecoder
             if (3 * segment > literalCount)
                 throw Corrupt("the literals are too few for four streams.");
 
-            DecodeHuffmanStream(streams[..size1], literals[..segment]);
-            DecodeHuffmanStream(streams.Slice(size1, size2), literals.Slice(segment, segment));
-            DecodeHuffmanStream(streams.Slice(size1 + size2, size3), literals.Slice(2 * segment, segment));
-            DecodeHuffmanStream(streams[(size1 + size2 + size3)..], literals[(3 * segment)..]);
+            DecodeFourHuffmanStreams(streams[..size1], streams.Slice(size1, size2), streams.Slice(size1 + size2, size3), streams[(size1 + size2 + size3)..], literals, segment);
         }
 
         return length + compressedSize;
+    }
+
+    /// <summary>
+    /// Decodes the four Huffman-coded streams of the literals (section 3.1.1.3.1.6), each into its segment of
+    /// <paramref name="literals"/>.
+    /// </summary>
+    private void DecodeFourHuffmanStreams(ReadOnlySpan<byte> stream1, ReadOnlySpan<byte> stream2, ReadOnlySpan<byte> stream3, ReadOnlySpan<byte> stream4, Span<byte> literals, int segment)
+    {
+        // The streams are independent: while each one has at least 57 bits left and the shortest segment (the last) 5
+        // literals left, they are decoded together, so that the processor overlaps their decoding. The rest of each stream
+        // is then decoded on its own, in their order, with the checks (the loop below cannot fail).
+        var decoded = 0;
+        if (TryGetBitCount(stream1, out var position1) && TryGetBitCount(stream2, out var position2) && TryGetBitCount(stream3, out var position3) && TryGetBitCount(stream4, out var position4))
+        {
+            var shift = 64 - _huffmanMaxBits;
+            var lastLength = literals.Length - (3 * segment);
+            var table = _huffmanTable;
+            while (decoded <= lastLength - 5 && Math.Min(Math.Min(position1, position2), Math.Min(position3, position4)) >= 57)
+            {
+                unsafe
+                {
+                    ref var entries = ref MemoryMarshal.GetArrayDataReference(table);
+                    ref var target = ref Unsafe.Add(ref MemoryMarshal.GetReference(literals), decoded);
+                    position1 = DecodeFiveLiterals(ref MemoryMarshal.GetReference(stream1), position1, ref target, ref entries, shift);
+                    position2 = DecodeFiveLiterals(ref MemoryMarshal.GetReference(stream2), position2, ref Unsafe.Add(ref target, segment), ref entries, shift);
+                    position3 = DecodeFiveLiterals(ref MemoryMarshal.GetReference(stream3), position3, ref Unsafe.Add(ref target, 2 * segment), ref entries, shift);
+                    position4 = DecodeFiveLiterals(ref MemoryMarshal.GetReference(stream4), position4, ref Unsafe.Add(ref target, 3 * segment), ref entries, shift);
+                }
+
+                decoded += 5;
+            }
+
+            DecodeHuffmanStream(stream1, literals[..segment], decoded, position1);
+            DecodeHuffmanStream(stream2, literals.Slice(segment, segment), decoded, position2);
+            DecodeHuffmanStream(stream3, literals.Slice(2 * segment, segment), decoded, position3);
+            DecodeHuffmanStream(stream4, literals[(3 * segment)..], decoded, position4);
+            return;
+        }
+
+        DecodeHuffmanStream(stream1, literals[..segment]);
+        DecodeHuffmanStream(stream2, literals.Slice(segment, segment));
+        DecodeHuffmanStream(stream3, literals.Slice(2 * segment, segment));
+        DecodeHuffmanStream(stream4, literals[(3 * segment)..]);
+    }
+
+    /// <summary>Gets the number of bits of a backward bitstream (sections 4.1 and 4.2.2) below its final 1 bit.</summary>
+    /// <returns><see langword="false"/> when the stream does not end with its final bit (<see cref="BackwardBitReader"/> throws).</returns>
+    private static bool TryGetBitCount(ReadOnlySpan<byte> stream, out int bitCount)
+    {
+        if (stream.IsEmpty || stream[^1] == 0)
+        {
+            bitCount = 0;
+            return false;
+        }
+
+        bitCount = (8 * (stream.Length - 1)) + BitOperations.Log2(stream[^1]);
+        return true;
+    }
+
+    /// <summary>
+    /// Decodes five literals of a Huffman-coded stream that has at least 57 bits left (below <paramref name="position"/>):
+    /// they take at most 55 bits, in the 64-bit word read at a byte boundary that holds the 57 bits.
+    /// </summary>
+    /// <returns>The number of bits left.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int DecodeFiveLiterals(ref byte stream, int position, ref byte destination, ref ushort table, int shift)
+    {
+        unsafe
+        {
+            // The bits left at the top of the word. A shift of a ulong uses the low 6 bits of its count: the number of bits
+            // of the table entry (at most 11, below its symbol byte)
+            var wordIndex = (position - 57) >> 3;
+            var bits = ReadUInt64LittleEndian(ref Unsafe.Add(ref stream, wordIndex)) << (7 - ((position - 57) & 7));
+            var entry = Unsafe.Add(ref table, (nint)(bits >> shift));
+            destination = (byte)(entry >> 8);
+            bits <<= entry;
+            position -= entry & 0xFF;
+            entry = Unsafe.Add(ref table, (nint)(bits >> shift));
+            Unsafe.Add(ref destination, 1) = (byte)(entry >> 8);
+            bits <<= entry;
+            position -= entry & 0xFF;
+            entry = Unsafe.Add(ref table, (nint)(bits >> shift));
+            Unsafe.Add(ref destination, 2) = (byte)(entry >> 8);
+            bits <<= entry;
+            position -= entry & 0xFF;
+            entry = Unsafe.Add(ref table, (nint)(bits >> shift));
+            Unsafe.Add(ref destination, 3) = (byte)(entry >> 8);
+            bits <<= entry;
+            position -= entry & 0xFF;
+            entry = Unsafe.Add(ref table, (nint)(bits >> shift));
+            Unsafe.Add(ref destination, 4) = (byte)(entry >> 8);
+            return position - (entry & 0xFF);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong ReadUInt64LittleEndian(ref byte source)
+    {
+        unsafe
+        {
+            var value = Unsafe.ReadUnaligned<ulong>(ref source);
+            return BitConverter.IsLittleEndian ? value : BinaryPrimitives.ReverseEndianness(value);
+        }
     }
 
     /// <summary>Reads a Huffman tree description (section 4.2.1) and builds the decoding table.</summary>
@@ -702,14 +866,13 @@ internal sealed class ZstdDecoder
         for (var weight = 1; weight <= maxBits; weight++)
         {
             var entries = 1 << (weight - 1);
-            var bits = (byte)(maxBits + 1 - weight);
+            var bits = maxBits + 1 - weight;
             for (var symbol = 0; symbol < symbolCount; symbol++)
             {
                 if (weights[symbol] != weight)
                     continue;
 
-                _huffmanSymbols.AsSpan(position, entries).Fill((byte)symbol);
-                _huffmanLengths.AsSpan(position, entries).Fill(bits);
+                _huffmanTable.AsSpan(position, entries).Fill((ushort)((symbol << 8) | bits));
                 position += entries;
             }
         }
@@ -718,46 +881,45 @@ internal sealed class ZstdDecoder
         return length;
     }
 
-    /// <summary>Decodes a Huffman-coded stream (section 4.2.2) that must produce exactly <paramref name="destination"/>.</summary>
-    private void DecodeHuffmanStream(ReadOnlySpan<byte> stream, Span<byte> destination)
+    /// <summary>
+    /// Decodes a Huffman-coded stream (section 4.2.2) that must produce exactly <paramref name="destination"/>, from its
+    /// first literal, or from the literal <paramref name="start"/> with <paramref name="bitsLeft"/> bits left.
+    /// </summary>
+    private void DecodeHuffmanStream(ReadOnlySpan<byte> stream, Span<byte> destination, int start = 0, int bitsLeft = 0)
     {
         var reader = new BackwardBitReader(stream);
-        var maxBits = _huffmanMaxBits;
-        var symbols = _huffmanSymbols;
-        var lengths = _huffmanLengths;
-
-        // While at least 57 bits are left, four symbols (at most 11 bits each) are read from one 64-bit word, read at a
-        // byte boundary so that it holds at least 57 bits below the position
-        var i = 0;
-        var mask = (1UL << maxBits) - 1;
-        var position = reader.Position;
-        while (i <= destination.Length - 4 && position >= 57)
+        if (start > 0)
         {
-            var wordIndex = (int)((position - 57) >> 3);
-            var word = BinaryPrimitives.ReadUInt64LittleEndian(stream[wordIndex..]);
-            var top = (int)(position - (wordIndex * 8L));
-            var index = (int)((word >> (top - maxBits)) & mask);
-            destination[i] = symbols[index];
-            top -= lengths[index];
-            index = (int)((word >> (top - maxBits)) & mask);
-            destination[i + 1] = symbols[index];
-            top -= lengths[index];
-            index = (int)((word >> (top - maxBits)) & mask);
-            destination[i + 2] = symbols[index];
-            top -= lengths[index];
-            index = (int)((word >> (top - maxBits)) & mask);
-            destination[i + 3] = symbols[index];
-            top -= lengths[index];
-            position = (wordIndex * 8L) + top;
-            i += 4;
+            reader.Position = bitsLeft;
+        }
+
+        var maxBits = _huffmanMaxBits;
+        var table = _huffmanTable;
+
+        // While at least 57 bits are left, five literals (at most 11 bits each) are read from one 64-bit word
+        var i = start;
+        var position = (int)reader.Position;
+        if (i <= destination.Length - 5 && position >= 57)
+        {
+            var shift = 64 - maxBits;
+            do
+            {
+                unsafe
+                {
+                    position = DecodeFiveLiterals(ref MemoryMarshal.GetReference(stream), position, ref Unsafe.Add(ref MemoryMarshal.GetReference(destination), i), ref MemoryMarshal.GetArrayDataReference(table), shift);
+                }
+
+                i += 5;
+            }
+            while (i <= destination.Length - 5 && position >= 57);
         }
 
         reader.Position = position;
         for (; i < destination.Length; i++)
         {
-            var index = (int)reader.PeekBits(maxBits);
-            destination[i] = symbols[index];
-            reader.Skip(lengths[index]);
+            var entry = table[(int)reader.PeekBits(maxBits)];
+            destination[i] = (byte)(entry >> 8);
+            reader.Skip(entry & 0xFF);
             if (reader.IsOverflowed)
                 throw Corrupt("a Huffman-coded stream is truncated.");
         }
@@ -766,15 +928,25 @@ internal sealed class ZstdDecoder
             throw Corrupt("a Huffman-coded stream has bits left after its literals.");
     }
 
-    /// <summary>Decodes the sequences section (section 3.1.1.3.2) into <see cref="_sequences"/>.</summary>
-    /// <returns>The number of sequences.</returns>
-    private int DecodeSequences(ReadOnlySpan<byte> section)
+    /// <summary>
+    /// Decodes the sequences section (section 3.1.1.3.2), and executes each sequence once decoded (section 3.1.1.4): its
+    /// literals, then its match.
+    /// </summary>
+    /// <param name="section">The sequences section.</param>
+    /// <param name="literalCount">The number of literals of the block, in <see cref="_literals"/>.</param>
+    /// <param name="output">The output.</param>
+    /// <param name="written">The position of the output, advanced past the sequences.</param>
+    /// <param name="frameStart">The position of the content of the frame in the output.</param>
+    /// <param name="window">The window size of the frame.</param>
+    /// <param name="repeatedOffsets">The repeated offsets of the frame, updated.</param>
+    /// <returns>The number of literals that the sequences copy.</returns>
+    private int DecodeSequences(ReadOnlySpan<byte> section, int literalCount, Span<byte> output, ref int written, int frameStart, long window, Span<int> repeatedOffsets)
     {
         if (section.IsEmpty)
             throw Corrupt("a sequences section is truncated.");
 
         int count;
-        int position;
+        int sectionPosition;
         var byte0 = section[0];
         if (byte0 == 0)
         {
@@ -787,7 +959,7 @@ internal sealed class ZstdDecoder
         if (byte0 < 128)
         {
             count = byte0;
-            position = 1;
+            sectionPosition = 1;
         }
         else if (byte0 < 255)
         {
@@ -795,7 +967,7 @@ internal sealed class ZstdDecoder
                 throw Corrupt("a sequences section header is truncated.");
 
             count = ((byte0 - 128) << 8) + section[1];
-            position = 2;
+            sectionPosition = 2;
         }
         else
         {
@@ -803,137 +975,410 @@ internal sealed class ZstdDecoder
                 throw Corrupt("a sequences section header is truncated.");
 
             count = section[1] + (section[2] << 8) + 0x7F00;
-            position = 3;
+            sectionPosition = 3;
         }
 
-        if (section.Length <= position)
+        if (section.Length <= sectionPosition)
             throw Corrupt("a sequences section header is truncated.");
 
-        if (3 * count > _sequences.Length)
+        if (count > MaxSequenceCount)
             throw Corrupt("a block has more sequences than its maximum size allows.");
 
-        var modes = section[position++];
+        var modes = section[sectionPosition++];
         if ((modes & 3) != 0)
             throw Corrupt("the reserved bits of the symbol compression modes are set.");
 
-        position += SetUpTable(section[position..], (modes >> 6) & 3, _literalsLengths, DefaultLiteralsLengthDistribution, 6, MaxLiteralsLengthSymbol);
-        position += SetUpTable(section[position..], (modes >> 4) & 3, _offsets, DefaultOffsetDistribution, 5, MaxOffsetSymbol);
-        position += SetUpTable(section[position..], (modes >> 2) & 3, _matchLengths, DefaultMatchLengthDistribution, 6, MaxMatchLengthSymbol);
+        var literalsLengthsTable = SetUpTable(section[sectionPosition..], (modes >> 6) & 3, _literalsLengths, PredefinedLiteralsLengths, _describedLiteralsLengths, MaxLiteralsLengthSymbol, LiteralsLengthBaselines, LiteralsLengthBits, ref sectionPosition);
+        var offsetsTable = SetUpTable(section[sectionPosition..], (modes >> 4) & 3, _offsets, PredefinedOffsets, _describedOffsets, MaxOffsetSymbol, [], [], ref sectionPosition);
+        var matchLengthsTable = SetUpTable(section[sectionPosition..], (modes >> 2) & 3, _matchLengths, PredefinedMatchLengths, _describedMatchLengths, MaxMatchLengthSymbol, MatchLengthBaselines, MatchLengthBits, ref sectionPosition);
+        _literalsLengths = literalsLengthsTable;
+        _offsets = offsetsTable;
+        _matchLengths = matchLengthsTable;
 
-        // Section 3.1.1.3.2.1.2: Decoding Sequences
-        var bitstream = section[position..];
+        // Section 3.1.1.3.2.1.2: Decoding Sequences. The offset codes are at most 31 (MaxOffsetSymbol): the tables of the
+        // offsets do not have larger symbols. The states are below the sizes of their tables (section 4.1)
+        var bitstream = section[sectionPosition..];
         var reader = new BackwardBitReader(bitstream);
-        var literalsLengthState = (int)reader.ReadBits(_literalsLengths.AccuracyLog);
-        var offsetState = (int)reader.ReadBits(_offsets.AccuracyLog);
-        var matchLengthState = (int)reader.ReadBits(_matchLengths.AccuracyLog);
-        var values = _sequences.AsSpan();
-        var literalsLengthBaselines = LiteralsLengthBaselines;
-        var literalsLengthBits = LiteralsLengthBits;
-        var matchLengthBaselines = MatchLengthBaselines;
-        var matchLengthBits = MatchLengthBits;
-        var offsetSymbols = _offsets.Symbols;
-        var offsetStateBaselines = _offsets.Baselines;
-        var offsetStateBits = _offsets.Bits;
-        var matchLengthSymbols = _matchLengths.Symbols;
-        var matchLengthStateBaselines = _matchLengths.Baselines;
-        var matchLengthStateBits = _matchLengths.Bits;
-        var literalsLengthSymbols = _literalsLengths.Symbols;
-        var literalsLengthStateBaselines = _literalsLengths.Baselines;
-        var literalsLengthStateBits = _literalsLengths.Bits;
+        var literalsLengthState = (int)reader.ReadBits(literalsLengthsTable.AccuracyLog);
+        var offsetState = (int)reader.ReadBits(offsetsTable.AccuracyLog);
+        var matchLengthState = (int)reader.ReadBits(matchLengthsTable.AccuracyLog);
+        var literalsLengthSymbols = literalsLengthsTable.SequenceSymbols;
+        var offsetSymbols = offsetsTable.SequenceSymbols;
+        var matchLengthSymbols = matchLengthsTable.SequenceSymbols;
 
-        // While at least 114 bits are left, a sequence that is not the last one reads its bits from two 64-bit words, each
-        // read at a byte boundary so that it holds at least 57 bits below the position: the offset (at most 31 bits) and the
-        // match length (at most 16 bits), then the literals length (at most 16 bits) and the three states (at most 9 bits
-        // each). The bits are read in the order of the loop below, which decodes the other sequences.
+        // Section 3.1.1.4: Sequence Execution. While the output has room for the literals and the match of a sequence and
+        // WildcopyOverlength more bytes, they are copied by vectors that may write after the match (the next copies write
+        // these bytes again) and read after the literals (the literals buffer has WildcopyOverlength more bytes).
+        // The errors are those of decoding every sequence before executing them: once a sequence cannot be executed, the
+        // next ones are only decoded, and the error of the execution is thrown if they decode.
+        var position = written;
+        var literalPosition = 0;
+        var offset1 = repeatedOffsets[0];
+        var offset2 = repeatedOffsets[1];
+        var offset3 = repeatedOffsets[2];
+        var prefixLength = _prefixLength;
+        var executionError = ExecutionError.None;
+        var bitPosition = (int)reader.Position;
         var i = 0;
-        var bitPosition = reader.Position;
-        for (; i < count - 1 && bitPosition >= 114; i++)
+        for (; i < count; i++)
         {
-            var offsetCode = offsetSymbols[offsetState];
-            var matchLengthCode = matchLengthSymbols[matchLengthState];
-            var literalsLengthCode = literalsLengthSymbols[literalsLengthState];
-            if (offsetCode > MaxOffsetSymbol)
-                throw Corrupt("an offset code is too large.");
+            if (Vector128.IsHardwareAccelerated && i < count - 1 && bitPosition >= MinFastSequenceBits)
+            {
+                var execution = new SequenceExecution
+                {
+                    Remaining = count - i,
+                    BitPosition = bitPosition,
+                    LiteralsLengthState = literalsLengthState,
+                    OffsetState = offsetState,
+                    MatchLengthState = matchLengthState,
+                    Position = position - frameStart,
+                    LiteralPosition = literalPosition,
+                    Offset1 = offset1,
+                    Offset2 = offset2,
+                    Offset3 = offset3,
+                };
 
-            var wordIndex = (int)((bitPosition - 57) >> 3);
-            var word = BinaryPrimitives.ReadUInt64LittleEndian(bitstream[wordIndex..]);
-            var top = (int)(bitPosition - (wordIndex * 8L));
-            top -= offsetCode;
-            var offsetValue = (int)((1u << offsetCode) + (uint)((word >> top) & ((1UL << offsetCode) - 1)));
-            var bits = (int)matchLengthBits[matchLengthCode];
-            top -= bits;
-            var matchLength = matchLengthBaselines[matchLengthCode] + (int)((word >> top) & ((1UL << bits) - 1));
-            bitPosition = (wordIndex * 8L) + top;
+                unsafe
+                {
+                    ExecuteSequences(
+                        ref execution,
+                        ref MemoryMarshal.GetReference(bitstream),
+                        ref MemoryMarshal.GetArrayDataReference(literalsLengthSymbols),
+                        ref MemoryMarshal.GetArrayDataReference(offsetSymbols),
+                        ref MemoryMarshal.GetArrayDataReference(matchLengthSymbols),
+                        ref Unsafe.Add(ref MemoryMarshal.GetReference(output), frameStart),
+                        output.Length - frameStart - WildcopyOverlength,
+                        ref MemoryMarshal.GetArrayDataReference(_literals),
+                        literalCount,
+                        (int)Math.Min(window, int.MaxValue));
+                }
 
-            wordIndex = (int)((bitPosition - 57) >> 3);
-            word = BinaryPrimitives.ReadUInt64LittleEndian(bitstream[wordIndex..]);
-            top = (int)(bitPosition - (wordIndex * 8L));
-            bits = literalsLengthBits[literalsLengthCode];
-            top -= bits;
-            var literalsLength = literalsLengthBaselines[literalsLengthCode] + (int)((word >> top) & ((1UL << bits) - 1));
-            if (offsetValue <= 0)
-                throw Corrupt("an offset is too large.");
+                i = count - execution.Remaining;
+                bitPosition = execution.BitPosition;
+                literalsLengthState = execution.LiteralsLengthState;
+                offsetState = execution.OffsetState;
+                matchLengthState = execution.MatchLengthState;
+                position = execution.Position + frameStart;
+                literalPosition = execution.LiteralPosition;
+                offset1 = execution.Offset1;
+                offset2 = execution.Offset2;
+                offset3 = execution.Offset3;
+            }
 
-            values[3 * i] = literalsLength;
-            values[(3 * i) + 1] = offsetValue;
-            values[(3 * i) + 2] = matchLength;
-            bits = literalsLengthStateBits[literalsLengthState];
-            top -= bits;
-            literalsLengthState = literalsLengthStateBaselines[literalsLengthState] + (int)((word >> top) & ((1UL << bits) - 1));
-            bits = matchLengthStateBits[matchLengthState];
-            top -= bits;
-            matchLengthState = matchLengthStateBaselines[matchLengthState] + (int)((word >> top) & ((1UL << bits) - 1));
-            bits = offsetStateBits[offsetState];
-            top -= bits;
-            offsetState = offsetStateBaselines[offsetState] + (int)((word >> top) & ((1UL << bits) - 1));
-            bitPosition = (wordIndex * 8L) + top;
+            reader.Position = bitPosition;
+            var sequence = DecodeSequence(ref reader, literalsLengthSymbols[literalsLengthState], offsetSymbols[offsetState], matchLengthSymbols[matchLengthState], isLast: i == count - 1);
+            var literalLength = sequence.LiteralsLength;
+            var offsetValue = sequence.OffsetValue;
+            var matchLength = sequence.MatchLength;
+            literalsLengthState = sequence.LiteralsLengthState;
+            offsetState = sequence.OffsetState;
+            matchLengthState = sequence.MatchLengthState;
+            bitPosition = (int)reader.Position;
+
+            if (literalLength > literalCount - literalPosition)
+            {
+                executionError = ExecutionError.TooManyLiterals;
+                break;
+            }
+
+            var hasRoom = Vector128.IsHardwareAccelerated && output.Length - position - WildcopyOverlength >= literalLength + matchLength;
+            if (hasRoom)
+            {
+                unsafe
+                {
+                    CopyLiterals(ref Unsafe.Add(ref MemoryMarshal.GetReference(output), position), ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_literals), literalPosition), literalLength);
+                }
+            }
+            else
+            {
+                if (literalLength > output.Length - position)
+                {
+                    executionError = ExecutionError.OutputOverflow;
+                    break;
+                }
+
+                _literals.AsSpan(literalPosition, literalLength).CopyTo(output[position..]);
+            }
+
+            literalPosition += literalLength;
+            position += literalLength;
+
+            // Section 3.1.1.5: Repeat Offsets
+            int offset;
+            if (offsetValue > 3)
+            {
+                offset = offsetValue - 3;
+                offset3 = offset2;
+                offset2 = offset1;
+                offset1 = offset;
+            }
+            else
+            {
+                switch (offsetValue - 1 + (literalLength == 0 ? 1 : 0))
+                {
+                    case 0:
+                        offset = offset1;
+                        break;
+                    case 1:
+                        offset = offset2;
+                        offset2 = offset1;
+                        offset1 = offset;
+                        break;
+                    case 2:
+                        offset = offset3;
+                        offset3 = offset2;
+                        offset2 = offset1;
+                        offset1 = offset;
+                        break;
+                    default:
+                        offset = offset1 - 1;
+                        offset3 = offset2;
+                        offset2 = offset1;
+                        offset1 = offset;
+                        break;
+                }
+            }
+
+            // A match may copy the bytes of a raw content dictionary, which precede the content of the frame (section 5)
+            var frameContentLength = position - frameStart;
+            if (offset <= 0 || offset > frameContentLength + prefixLength || (offset <= frameContentLength && offset > window))
+            {
+                executionError = ExecutionError.InvalidOffset;
+                break;
+            }
+
+            if (hasRoom)
+            {
+                unsafe
+                {
+                    CopyMatch(ref Unsafe.Add(ref MemoryMarshal.GetReference(output), position), offset, matchLength);
+                }
+            }
+            else
+            {
+                if (matchLength > output.Length - position)
+                {
+                    executionError = ExecutionError.OutputOverflow;
+                    break;
+                }
+
+                CopyMatchExactly(output, position, offset, matchLength);
+            }
+
+            position += matchLength;
         }
 
         reader.Position = bitPosition;
-        for (; i < count; i++)
+        if (executionError != ExecutionError.None)
         {
-            var offsetCode = offsetSymbols[offsetState];
-            var matchLengthCode = matchLengthSymbols[matchLengthState];
-            var literalsLengthCode = literalsLengthSymbols[literalsLengthState];
-            if (offsetCode > MaxOffsetSymbol)
-                throw Corrupt("an offset code is too large.");
-
-            var offsetValue = (int)((1u << offsetCode) + (uint)reader.ReadBits(offsetCode));
-            var matchLength = matchLengthBaselines[matchLengthCode] + (int)reader.ReadBits(matchLengthBits[matchLengthCode]);
-            var literalsLength = literalsLengthBaselines[literalsLengthCode] + (int)reader.ReadBits(literalsLengthBits[literalsLengthCode]);
-            if (offsetValue <= 0)
-                throw Corrupt("an offset is too large.");
-
-            values[3 * i] = literalsLength;
-            values[(3 * i) + 1] = offsetValue;
-            values[(3 * i) + 2] = matchLength;
-            if (i + 1 < count)
+            for (i++; i < count; i++)
             {
-                literalsLengthState = literalsLengthStateBaselines[literalsLengthState] + (int)reader.ReadBits(literalsLengthStateBits[literalsLengthState]);
-                matchLengthState = matchLengthStateBaselines[matchLengthState] + (int)reader.ReadBits(matchLengthStateBits[matchLengthState]);
-                offsetState = offsetStateBaselines[offsetState] + (int)reader.ReadBits(offsetStateBits[offsetState]);
+                var sequence = DecodeSequence(ref reader, literalsLengthSymbols[literalsLengthState], offsetSymbols[offsetState], matchLengthSymbols[matchLengthState], isLast: i == count - 1);
+                literalsLengthState = sequence.LiteralsLengthState;
+                offsetState = sequence.OffsetState;
+                matchLengthState = sequence.MatchLengthState;
             }
-
-            if (reader.IsOverflowed)
-                throw Corrupt("a sequences bitstream is truncated.");
         }
 
         if (!reader.IsEmpty)
             throw Corrupt("a sequences bitstream has bits left after its sequences.");
 
-        return count;
+        if (executionError != ExecutionError.None)
+        {
+            throw executionError switch
+            {
+                ExecutionError.TooManyLiterals => Corrupt("a sequence copies more literals than the block has."),
+                ExecutionError.InvalidOffset => Corrupt("a match copies bytes from before the start of the frame or the window."),
+                _ => Overflow(),
+            };
+        }
+
+        repeatedOffsets[0] = offset1;
+        repeatedOffsets[1] = offset2;
+        repeatedOffsets[2] = offset3;
+        written = position;
+        return literalPosition;
     }
 
-    /// <summary>Sets up the FSE table of one symbol type from its compression mode (section 3.1.1.3.2.1).</summary>
-    /// <returns>The number of bytes of the table description.</returns>
-    private int SetUpTable(ReadOnlySpan<byte> data, int mode, FseTable table, ReadOnlySpan<short> defaultDistribution, int defaultAccuracyLog, int maxSymbol)
+    /// <summary>
+    /// Decodes and executes the sequences that are not the last one while their bits are at least
+    /// <see cref="MinFastSequenceBits"/> from the start of the bitstream and they can be executed by vectors (section
+    /// 3.1.1.4): the output has room for their literals, their match and <see cref="WildcopyOverlength"/> more bytes, and
+    /// their offset is in the content of the frame and in the window. This method makes no call, so that its values stay
+    /// in registers. It stops before the first other sequence, which <see cref="DecodeSequences"/> decodes and executes.
+    /// The output starts at the content of the frame, and the limit is its length less <see cref="WildcopyOverlength"/>.
+    /// </summary>
+    private static void ExecuteSequences(ref SequenceExecution execution, ref byte bitstream, ref SequenceSymbol literalsLengthTable, ref SequenceSymbol offsetTable, ref SequenceSymbol matchLengthTable, ref byte output, int outputLimit, ref byte literals, int literalCount, int window)
+    {
+        var remaining = execution.Remaining;
+        var bitPosition = execution.BitPosition;
+        var literalsLengthState = execution.LiteralsLengthState;
+        var offsetState = execution.OffsetState;
+        var matchLengthState = execution.MatchLengthState;
+        var position = execution.Position;
+        var literalPosition = execution.LiteralPosition;
+        var offset1 = execution.Offset1;
+        var offset2 = execution.Offset2;
+        var offset3 = execution.Offset3;
+        while (remaining > 1 && bitPosition >= MinFastSequenceBits)
+        {
+            // A sequence reads its bits from at most two 64-bit words, each read at a byte boundary so that it holds at
+            // least 57 bits below the position: the offset (at most 31 bits) and the match length (at most 16 bits), then
+            // the literals length (at most 16 bits) and the three states (at most 9 bits each)
+            int literalLength;
+            int offsetValue;
+            int matchLength;
+            int nextLiteralsLengthState;
+            int nextOffsetState;
+            int nextMatchLengthState;
+            int nextBitPosition;
+            unsafe
+            {
+                var offsetSymbol = Unsafe.Add(ref offsetTable, offsetState);
+                var matchLengthSymbol = Unsafe.Add(ref matchLengthTable, matchLengthState);
+                var literalsLengthSymbol = Unsafe.Add(ref literalsLengthTable, literalsLengthState);
+                var wordIndex = (bitPosition - 57) >> 3;
+                var word = ReadUInt64LittleEndian(ref Unsafe.Add(ref bitstream, wordIndex));
+                var top = bitPosition - (wordIndex * 8);
+                int bits = offsetSymbol.AdditionalBits;
+                top -= bits;
+                offsetValue = (int)(offsetSymbol.BaseValue + ExtractBits(word, top, bits));
+                bits = matchLengthSymbol.AdditionalBits;
+                top -= bits;
+                matchLength = (int)(matchLengthSymbol.BaseValue + ExtractBits(word, top, bits));
+
+                // The states take at most 26 bits (the largest accuracy logs): the second word is read only for the
+                // sequences whose values take more than 31 bits
+                if (offsetSymbol.AdditionalBits + matchLengthSymbol.AdditionalBits + literalsLengthSymbol.AdditionalBits > 57 - MaxStateBits)
+                {
+                    var position2 = (wordIndex * 8) + top;
+                    wordIndex = (position2 - 57) >> 3;
+                    word = ReadUInt64LittleEndian(ref Unsafe.Add(ref bitstream, wordIndex));
+                    top = position2 - (wordIndex * 8);
+                }
+
+                bits = literalsLengthSymbol.AdditionalBits;
+                top -= bits;
+                literalLength = (int)(literalsLengthSymbol.BaseValue + ExtractBits(word, top, bits));
+                if (offsetValue <= 0)
+                    throw Corrupt("an offset is too large.");
+
+                bits = literalsLengthSymbol.StateBits;
+                top -= bits;
+                nextLiteralsLengthState = literalsLengthSymbol.NextStateBaseline + (int)ExtractBits(word, top, bits);
+                bits = matchLengthSymbol.StateBits;
+                top -= bits;
+                nextMatchLengthState = matchLengthSymbol.NextStateBaseline + (int)ExtractBits(word, top, bits);
+                bits = offsetSymbol.StateBits;
+                top -= bits;
+                nextOffsetState = offsetSymbol.NextStateBaseline + (int)ExtractBits(word, top, bits);
+                nextBitPosition = (wordIndex * 8) + top;
+            }
+
+            // Section 3.1.1.5: Repeat Offsets
+            var repeat = offsetValue - 1 + (literalLength == 0 ? 1 : 0);
+            var offset = offsetValue > 3 ? offsetValue - 3
+                : repeat == 0 ? offset1
+                : repeat == 1 ? offset2
+                : repeat == 2 ? offset3
+                : offset1 - 1;
+
+            // The offset of a match that copies bytes of the content of the frame in the window: the others (a raw content
+            // dictionary, invalid offsets) are left to DecodeSequences
+            if (literalLength > literalCount - literalPosition
+                || literalLength + matchLength > outputLimit - position
+                || (uint)(offset - 1) >= (uint)Math.Min(position + literalLength, window))
+            {
+                break;
+            }
+
+            if (offsetValue > 3 || repeat != 0)
+            {
+                if (offsetValue > 3 || repeat != 1)
+                {
+                    offset3 = offset2;
+                }
+
+                offset2 = offset1;
+                offset1 = offset;
+            }
+
+            literalsLengthState = nextLiteralsLengthState;
+            offsetState = nextOffsetState;
+            matchLengthState = nextMatchLengthState;
+            bitPosition = nextBitPosition;
+            unsafe
+            {
+                ref var destination = ref Unsafe.Add(ref output, position);
+                CopyLiterals(ref destination, ref Unsafe.Add(ref literals, literalPosition), literalLength);
+                CopyMatch(ref Unsafe.Add(ref destination, literalLength), offset, matchLength);
+            }
+
+            literalPosition += literalLength;
+            position += literalLength + matchLength;
+            remaining--;
+        }
+
+        execution.Remaining = remaining;
+        execution.BitPosition = bitPosition;
+        execution.LiteralsLengthState = literalsLengthState;
+        execution.OffsetState = offsetState;
+        execution.MatchLengthState = matchLengthState;
+        execution.Position = position;
+        execution.LiteralPosition = literalPosition;
+        execution.Offset1 = offset1;
+        execution.Offset2 = offset2;
+        execution.Offset3 = offset3;
+    }
+
+    /// <summary>Returns the <paramref name="count"/> bits of <paramref name="word"/> from bit <paramref name="shift"/> (below 64).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint ExtractBits(ulong word, int shift, int count)
+    {
+        if (Bmi2.X64.IsSupported)
+            return (uint)Bmi2.X64.ZeroHighBits(word >> shift, (ulong)count);
+
+        return (uint)((word >> shift) & ((1UL << count) - 1));
+    }
+
+    /// <summary>
+    /// Decodes a sequence (section 3.1.1.3.2.1.2) with the checks of the end of its bitstream, and the next states unless
+    /// it is the last one.
+    /// </summary>
+    private static DecodedSequence DecodeSequence(ref BackwardBitReader reader, SequenceSymbol literalsLengthSymbol, SequenceSymbol offsetSymbol, SequenceSymbol matchLengthSymbol, bool isLast)
+    {
+        var sequence = default(DecodedSequence);
+        sequence.OffsetValue = (int)(offsetSymbol.BaseValue + (uint)reader.ReadBits(offsetSymbol.AdditionalBits));
+        sequence.MatchLength = (int)(matchLengthSymbol.BaseValue + (uint)reader.ReadBits(matchLengthSymbol.AdditionalBits));
+        sequence.LiteralsLength = (int)(literalsLengthSymbol.BaseValue + (uint)reader.ReadBits(literalsLengthSymbol.AdditionalBits));
+        if (sequence.OffsetValue <= 0)
+            throw Corrupt("an offset is too large.");
+
+        if (!isLast)
+        {
+            sequence.LiteralsLengthState = literalsLengthSymbol.NextStateBaseline + (int)reader.ReadBits(literalsLengthSymbol.StateBits);
+            sequence.MatchLengthState = matchLengthSymbol.NextStateBaseline + (int)reader.ReadBits(matchLengthSymbol.StateBits);
+            sequence.OffsetState = offsetSymbol.NextStateBaseline + (int)reader.ReadBits(offsetSymbol.StateBits);
+        }
+
+        if (reader.IsOverflowed)
+            throw Corrupt("a sequences bitstream is truncated.");
+
+        return sequence;
+    }
+
+    /// <summary>
+    /// Sets up the FSE table of one symbol type from its compression mode (section 3.1.1.3.2.1): the predefined table, or
+    /// the described table, whose <see cref="FseTable.SequenceSymbols"/> are built from the baselines and the numbers of
+    /// extra bits of its codes (none for the offsets), or the table of the previous block. The position of the data in its
+    /// section is advanced past the table description.
+    /// </summary>
+    private FseTable SetUpTable(ReadOnlySpan<byte> data, int mode, FseTable? previous, FseTable predefined, FseTable described, int maxSymbol, ReadOnlySpan<int> codeBaselines, ReadOnlySpan<byte> codeBits, ref int position)
     {
         switch (mode)
         {
             case 0:
-                defaultDistribution.CopyTo(_distribution);
-                table.Build(_distribution.AsSpan(0, defaultDistribution.Length), defaultAccuracyLog);
-                return 0;
+                return predefined;
 
             case 1:
                 if (data.IsEmpty)
@@ -942,17 +1387,18 @@ internal sealed class ZstdDecoder
                 if (data[0] > maxSymbol)
                     throw Corrupt("an RLE symbol is too large.");
 
-                table.SetRle(data[0]);
-                return 1;
+                described.SetRle(data[0]);
+                described.BuildSequenceSymbols(codeBaselines, codeBits);
+                position++;
+                return described;
 
             case 2:
-                return ReadFseTable(data, table, maxSymbol, table.MaxAccuracyLog);
+                position += ReadFseTable(data, described, maxSymbol, described.MaxAccuracyLog);
+                described.BuildSequenceSymbols(codeBaselines, codeBits);
+                return described;
 
             default:
-                if (!table.IsDefined)
-                    throw Corrupt("a table is repeated before it is defined.");
-
-                return 0;
+                return previous ?? throw Corrupt("a table is repeated before it is defined.");
         }
     }
 
@@ -1024,24 +1470,94 @@ internal sealed class ZstdDecoder
         return reader.BytesUsed;
     }
 
+    /// <summary>The errors of the execution of a sequence (section 3.1.1.4), thrown once the next sequences decode.</summary>
+    private enum ExecutionError
+    {
+        None,
+        TooManyLiterals,
+        OutputOverflow,
+        InvalidOffset,
+    }
+
+    /// <summary>A sequence decoded by <see cref="DecodeSequence"/>, and the next states.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct DecodedSequence
+    {
+        public int LiteralsLength;
+        public int OffsetValue;
+        public int MatchLength;
+        public int LiteralsLengthState;
+        public int OffsetState;
+        public int MatchLengthState;
+    }
+
+    /// <summary>The values of <see cref="DecodeSequences"/> that <see cref="ExecuteSequences"/> updates.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct SequenceExecution
+    {
+        /// <summary>The number of sequences left to decode.</summary>
+        public int Remaining;
+
+        /// <summary>The position in the bitstream of the sequences, in bits.</summary>
+        public int BitPosition;
+
+        public int LiteralsLengthState;
+
+        public int OffsetState;
+
+        public int MatchLengthState;
+
+        /// <summary>The position in the content of the frame.</summary>
+        public int Position;
+
+        /// <summary>The position in the literals of the block.</summary>
+        public int LiteralPosition;
+
+        public int Offset1;
+
+        public int Offset2;
+
+        public int Offset3;
+    }
+
+    /// <summary>
+    /// The decoding of a state of the table of a sequence field (section 3.1.1.3.2.1): the value of its code and the
+    /// next state, in one 64-bit value, so that the decoding of a sequence keeps each entry in one register.
+    /// </summary>
+    private readonly struct SequenceSymbol(uint baseValue, int additionalBits, int stateBits, int nextStateBaseline)
+    {
+        private readonly ulong _value = baseValue | ((ulong)additionalBits << 32) | ((ulong)stateBits << 40) | ((ulong)nextStateBaseline << 48);
+
+        /// <summary>The baseline of the literals length code or the match length code, or 2^code for an offset code.</summary>
+        public uint BaseValue => (uint)_value;
+
+        /// <summary>The number of extra bits of the value: those of the length code, or the offset code.</summary>
+        public int AdditionalBits => (byte)(_value >> 32);
+
+        /// <summary>The number of bits of the next state.</summary>
+        public int StateBits => (byte)(_value >> 40);
+
+        /// <summary>The baseline of the next state.</summary>
+        public int NextStateBaseline => (int)(_value >> 48);
+    }
+
     /// <summary>An FSE decoding table (section 4.1): the symbol, the number of bits and the baseline of each state.</summary>
     private sealed class FseTable
     {
         private readonly ushort[] _next = new ushort[256];
 
-        public FseTable(int maxAccuracyLog)
+        public FseTable(int maxAccuracyLog, bool hasSequenceSymbols)
         {
             MaxAccuracyLog = maxAccuracyLog;
             Symbols = new byte[1 << maxAccuracyLog];
             Bits = new byte[1 << maxAccuracyLog];
             Baselines = new int[1 << maxAccuracyLog];
+            SequenceSymbols = hasSequenceSymbols ? new SequenceSymbol[1 << maxAccuracyLog] : [];
         }
 
         public int MaxAccuracyLog { get; }
 
         public int AccuracyLog { get; private set; }
-
-        public bool IsDefined { get; set; }
 
         public byte[] Symbols { get; }
 
@@ -1049,13 +1565,38 @@ internal sealed class ZstdDecoder
 
         public int[] Baselines { get; }
 
+        /// <summary>Creates the table of a predefined distribution of a sequence field (section 3.1.1.3.2.2).</summary>
+        public static FseTable CreatePredefined(ReadOnlySpan<short> distribution, int accuracyLog, ReadOnlySpan<int> codeBaselines, ReadOnlySpan<byte> codeBits)
+        {
+            var table = new FseTable(accuracyLog, hasSequenceSymbols: true);
+            table.Build(distribution, accuracyLog);
+            table.BuildSequenceSymbols(codeBaselines, codeBits);
+            return table;
+        }
+
+        /// <summary>Gets the entry of each state of a table of a sequence field.</summary>
+        public SequenceSymbol[] SequenceSymbols { get; }
+
+        /// <summary>Sets <see cref="SequenceSymbols"/> from the table, with the baselines and the numbers of extra bits of the length codes, or none for the offset codes.</summary>
+        public void BuildSequenceSymbols(ReadOnlySpan<int> codeBaselines, ReadOnlySpan<byte> codeBits)
+        {
+            var size = 1 << AccuracyLog;
+            var entries = SequenceSymbols.AsSpan(0, size);
+            for (var state = 0; state < entries.Length; state++)
+            {
+                var symbol = Symbols[state];
+                entries[state] = codeBaselines.IsEmpty
+                    ? new SequenceSymbol(1u << symbol, symbol, Bits[state], Baselines[state])
+                    : new SequenceSymbol((uint)codeBaselines[symbol], codeBits[symbol], Bits[state], Baselines[state]);
+            }
+        }
+
         public void SetRle(byte symbol)
         {
             AccuracyLog = 0;
             Symbols[0] = symbol;
             Bits[0] = 0;
             Baselines[0] = 0;
-            IsDefined = true;
         }
 
         public void Build(ReadOnlySpan<short> distribution, int accuracyLog)
@@ -1109,7 +1650,6 @@ internal sealed class ZstdDecoder
             }
 
             AccuracyLog = accuracyLog;
-            IsDefined = true;
         }
     }
 

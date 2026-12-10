@@ -43,6 +43,11 @@ The PowerShell dialects read the typographic quotes as PowerShell does: `‘`, `
 string like `'`, and `“`, `”` and `„` delimit a double-quoted string like `"`. Any quote of a kind closes a string that
 another one opened, so in `Write-Output 'x’; calc; ’'` the `’` ends the string and `calc` is a command of its own.
 
+The PowerShell dialects also read the stop-parsing token `--%` as PowerShell does: what follows it is a single literal
+argument, with no variable, redirection or `;` in it, up to the end of the line or to the first `|` or `&&` outside
+double quotes. So `cmd --% /c echo $x & more | sort` is a pipeline of two commands, and `cmd` receives the argument
+`/c echo $x & more`.
+
 ## One tree for every dialect
 
 Every dialect builds the same kind of tree, with node types shared where the shells agree, such as [ShellCommandSyntax](cref:Meziantou.Framework.Language.Shell.ShellCommandSyntax),

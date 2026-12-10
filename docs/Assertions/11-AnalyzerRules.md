@@ -78,6 +78,18 @@ negative assertion: [DoesNotContain](cref:Meziantou.Framework.Assertions.Assert.
 `Assert.Empty(list.Where(...))` (`MFAS0052`), `Assert.DoesNotContain(list, x => x == 42)` (`MFAS0055`), and
 `Assert.True(set.IsProperSupersetOf(other))` (`MFAS0043`).
 
+The code fixes keep what the assertion compares. A value can have another type where it is written than on its own: in
+`Assert.True(bytes.Contains(1))` with a `List<byte>`, the `1` is a `byte`. When the specialized assertion would see
+the value with another type, which can change the overload it calls, the code fix casts it to the type it had:
+`Assert.Contains((byte)1, bytes)`, not `Assert.Contains(1, bytes)`, which would look for an `int` in a list of `byte`
+values and never find it. The same goes for an enum compared with `0` (`Assert.Equal((Options)0, value & Options.A)`)
+or a range of `uint` values (`Assert.InRange(value, (uint)1, (uint)10)`). When no cast keeps the meaning of the
+original code, the rule still reports the assertion, but offers no code fix.
+
+`MFAS0033` and `MFAS0034` are not reported when `object.Equals`, or an `Equals(object)` override, compares values of
+different types, such as an `int` and a `long`. `Equals` finds them different, while `Assert.Equal` converts them and
+compares the numbers, so `Assert.Equal(1, 1L)` passes.
+
 ## Use the returned value
 
 `MFAS0056`, reported as a suggestion, points to code that derives again a value the assertion returned, such as

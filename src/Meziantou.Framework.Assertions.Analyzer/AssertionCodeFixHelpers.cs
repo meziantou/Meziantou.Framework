@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Formatting;
 using Microsoft.CodeAnalysis.Operations;
 using Meziantou.Framework.Roslyn;
 
@@ -84,45 +85,341 @@ internal static class AssertionCodeFixHelpers
     /// Builds a fixed invocation for TrueFalse condition fixes.
     /// </summary>
     internal static bool TryCreateTrueFalseConditionFix(
+        SemanticModel semanticModel,
         InvocationExpressionSyntax outerInvocation,
         TrueFalseConditionMethodSelectionAnalyzerCommon.TrueFalseConditionMatch match,
+        CancellationToken cancellationToken,
         out InvocationExpressionSyntax fixedInvocation)
     {
-        var arguments = new List<ArgumentSyntax>(match.Arguments.Length + 2);
-        foreach (var argument in match.Arguments)
-        {
-            if (!TryGetExpressionSyntax(argument, out var argumentExpression))
-            {
-                fixedInvocation = null!;
-                return false;
-            }
-
-            arguments.Add(SyntaxFactory.Argument(argumentExpression.WithoutTrivia()));
-        }
-
+        var additionalArguments = new List<ArgumentSyntax>(2);
         if (match.HasIgnoreCase)
         {
             var ignoreCaseExpression = match.IgnoreCaseValue == true
                 ? SyntaxFactory.LiteralExpression(SyntaxKind.TrueLiteralExpression)
                 : (ExpressionSyntax)SyntaxFactory.LiteralExpression(SyntaxKind.FalseLiteralExpression);
 
-            arguments.Add(SyntaxFactory.Argument(ignoreCaseExpression));
+            additionalArguments.Add(SyntaxFactory.Argument(ignoreCaseExpression));
         }
 
         if (TryGetMessageArgument(outerInvocation, out var messageArgument))
         {
-            arguments.Add(SyntaxFactory.Argument(
+            additionalArguments.Add(SyntaxFactory.Argument(
                 SyntaxFactory.NameColon(SyntaxFactory.IdentifierName("message")),
                 refKindKeyword: default,
                 messageArgument.Expression.WithoutTrivia()));
         }
 
-        var argumentList = SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(arguments));
-        fixedInvocation = outerInvocation
-            .WithExpression(ReplaceMethodName(outerInvocation.Expression, match.AssertionMethodName))
-            .WithArgumentList(argumentList);
+        return TryCreateInvocation(
+            semanticModel,
+            outerInvocation,
+            ReplaceMethodName(outerInvocation.Expression, match.AssertionMethodName),
+            match.Arguments,
+            additionalArguments,
+            cancellationToken,
+            out fixedInvocation);
+    }
+
+    /// <summary>
+    /// Replaces <paramref name="oldNode"/> with <paramref name="newNode"/>, formatted.
+    /// </summary>
+    internal static Document ReplaceNode(Document document, SyntaxNode root, SyntaxNode oldNode, SyntaxNode newNode)
+        => document.WithSyntaxRoot(root.ReplaceNode(oldNode, newNode.WithAdditionalAnnotations(Formatter.Annotation)));
+
+    /// <summary>
+    /// Creates the invocation of <paramref name="expression"/> that replaces <paramref name="originalInvocation"/>. Its
+    /// arguments are <paramref name="operands"/>, then <paramref name="additionalArguments"/>.
+    /// </summary>
+    /// <remarks>
+    /// The operands come from another position of the original code, where an implicit conversion may have given them
+    /// another type than their own: <c>1</c> is a <c>byte</c> in <c>bytes.Contains(1)</c>. Copied as is, an operand
+    /// keeps its own type, which can change the inferred type arguments or the overload of the assertion, and so what
+    /// it compares: <c>Assert.Contains(1, bytes)</c> compares an <c>int</c> with each <c>byte</c> using
+    /// <see cref="object.Equals(object, object)"/>. Such an operand is cast to the type it had, unless the assertion
+    /// receives the same value without the cast. When casts cannot restore the meaning of the original code, there is
+    /// no invocation.
+    /// </remarks>
+    internal static bool TryCreateInvocation(
+        SemanticModel semanticModel,
+        InvocationExpressionSyntax originalInvocation,
+        ExpressionSyntax expression,
+        IReadOnlyList<IOperation> operands,
+        IReadOnlyList<ArgumentSyntax> additionalArguments,
+        CancellationToken cancellationToken,
+        out InvocationExpressionSyntax invocation)
+    {
+        var position = originalInvocation.SpanStart;
+        var operandInfos = new OperandInfo[operands.Count];
+        for (var i = 0; i < operands.Count; i++)
+        {
+            if (!TryGetOperandInfo(semanticModel, operands[i], position, cancellationToken, out operandInfos[i]))
+            {
+                invocation = null!;
+                return false;
+            }
+        }
+
+        // Each pass casts one more operand at least, so the loop ends once every operand that can be cast is
+        var casts = new bool[operands.Count];
+        var mismatches = new bool[operands.Count];
+        while (!ReceivesSameValues(semanticModel, originalInvocation, expression, operandInfos, casts, additionalArguments, mismatches))
+        {
+            var castAdded = false;
+            for (var i = 0; i < operandInfos.Length; i++)
+            {
+                if (mismatches[i] && !casts[i] && operandInfos[i].CanCast)
+                {
+                    casts[i] = true;
+                    castAdded = true;
+                }
+            }
+
+            if (!castAdded)
+            {
+                invocation = null!;
+                return false;
+            }
+        }
+
+        // When the invocation does not compile without casts, every operand that can be cast is, so some casts may
+        // not be needed: Assert.InRange(value, (long)low, 10) is enough for 'value >= low && value <= 10' with a uint
+        // value and an int low
+        for (var i = 0; i < operandInfos.Length; i++)
+        {
+            if (!casts[i])
+                continue;
+
+            casts[i] = false;
+            if (!ReceivesSameValues(semanticModel, originalInvocation, expression, operandInfos, casts, additionalArguments, mismatches))
+            {
+                casts[i] = true;
+            }
+        }
+
+        invocation = CreateInvocation(semanticModel, originalInvocation, expression, operandInfos, casts, additionalArguments);
         return true;
     }
+
+    /// <summary>
+    /// Whether the invocation with the given casts binds, and its parameters receive the values the original code used.
+    /// <paramref name="mismatches"/> tells which operands do not.
+    /// </summary>
+    private static bool ReceivesSameValues(
+        SemanticModel semanticModel,
+        InvocationExpressionSyntax originalInvocation,
+        ExpressionSyntax expression,
+        OperandInfo[] operandInfos,
+        bool[] casts,
+        IReadOnlyList<ArgumentSyntax> additionalArguments,
+        bool[] mismatches)
+    {
+        var invocation = CreateInvocation(semanticModel, originalInvocation, expression, operandInfos, casts, additionalArguments);
+        var symbol = semanticModel.GetSpeculativeSymbolInfo(originalInvocation.SpanStart, invocation, SpeculativeBindingOption.BindAsExpression).Symbol;
+        if (symbol is not IMethodSymbol method || method.Parameters.Length < operandInfos.Length)
+        {
+            for (var i = 0; i < mismatches.Length; i++)
+            {
+                mismatches[i] = true;
+            }
+
+            return false;
+        }
+
+        // The operands are the first arguments, and they are positional
+        var parameterTypes = method.Parameters.Take(operandInfos.Length).Select(parameter => parameter.Type).ToArray();
+
+        // Assert.NotEqual<TExpected, TActual>(1, 1u) compares an int with a uint, which are never equal
+        var numbersHaveOneType = parameterTypes.Where(IsIntegralOrDecimal).Distinct<ITypeSymbol>(SymbolEqualityComparer.Default).Take(2).Count() <= 1;
+
+        var result = true;
+        for (var i = 0; i < operandInfos.Length; i++)
+        {
+            mismatches[i] = !ReceivesSameValue(semanticModel, operandInfos[i], casts[i], parameterTypes[i], numbersHaveOneType);
+            result &= !mismatches[i];
+        }
+
+        return result;
+    }
+
+    private static InvocationExpressionSyntax CreateInvocation(
+        SemanticModel semanticModel,
+        InvocationExpressionSyntax originalInvocation,
+        ExpressionSyntax expression,
+        OperandInfo[] operandInfos,
+        bool[] casts,
+        IReadOnlyList<ArgumentSyntax> additionalArguments)
+    {
+        var arguments = new List<ArgumentSyntax>(operandInfos.Length + additionalArguments.Count);
+        for (var i = 0; i < operandInfos.Length; i++)
+        {
+            var operand = operandInfos[i];
+            var argumentExpression = operand.Expression.WithoutTrivia();
+            if (casts[i])
+            {
+                argumentExpression = CreateCastExpression(semanticModel, originalInvocation.SpanStart, operand.ConvertedType, argumentExpression);
+            }
+
+            arguments.Add(SyntaxFactory.Argument(argumentExpression));
+        }
+
+        arguments.AddRange(additionalArguments);
+        return originalInvocation
+            .WithExpression(expression)
+            .WithArgumentList(SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(arguments)));
+    }
+
+    private static bool TryGetOperandInfo(SemanticModel semanticModel, IOperation operation, int position, CancellationToken cancellationToken, out OperandInfo operandInfo)
+    {
+        if (!TryGetExpressionSyntax(operation, out var expression))
+        {
+            operandInfo = default;
+            return false;
+        }
+
+        // The type the operand had in the original code is the type of its outermost implicit conversion
+        var operand = operation.UnwrapImplicitConversions();
+        var convertedOperation = operand;
+        while (convertedOperation.Parent is IConversionOperation { IsImplicit: true } conversionOperation && conversionOperation.Operand == convertedOperation)
+        {
+            convertedOperation = conversionOperation;
+        }
+
+        if (convertedOperation.Type is not { } convertedType)
+        {
+            operandInfo = default;
+            return false;
+        }
+
+        // A target-typed operand, such as the tuple literal (1, 2) where a (byte, byte) is expected, already has the type
+        // it is converted to. Elsewhere, it gets another type, so another value: (1, 2) is an (int, int) on its own.
+        var isTargetTyped = operand.Type is not null && !SymbolEqualityComparer.Default.Equals(semanticModel.GetTypeInfo(expression, cancellationToken).Type, operand.Type);
+        var conversion = semanticModel.ClassifyConversion(expression, convertedType);
+        var canCast = (isTargetTyped || !conversion.IsIdentity) && CanBeNamed(semanticModel, convertedType, position, cancellationToken);
+        operandInfo = new OperandInfo(expression, operand.Type, convertedType, conversion, isTargetTyped, canCast);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the assertion parameter receives the value the original code used.
+    /// </summary>
+    /// <param name="numbersHaveOneType">
+    /// Whether the integral parameters of the assertion have the same type. Converting a number to another integral type
+    /// keeps its value, but comparing numbers of different types does not compare their values.
+    /// </param>
+    private static bool ReceivesSameValue(SemanticModel semanticModel, OperandInfo operand, bool isCast, ITypeSymbol parameterType, bool numbersHaveOneType)
+    {
+        if (SymbolEqualityComparer.Default.Equals(parameterType, operand.ConvertedType))
+            return true;
+
+        if (isCast)
+        {
+            var conversionFromCast = semanticModel.Compilation.ClassifyConversion(operand.ConvertedType, parameterType);
+            return KeepsValue(conversionFromCast, operand.ConvertedType, parameterType) ||
+                   (numbersHaveOneType && KeepsNumericValue(conversionFromCast, operand.ConvertedType, parameterType));
+        }
+
+        // The original code classified the conversions of a target-typed operand from the type it was given there
+        if (operand.IsTargetTyped)
+            return false;
+
+        // Without the cast, the operand is converted from its own type to the parameter type. Both conversions must
+        // keep the value, or both must keep the numeric value: the assertion then compares the same values the
+        // original code did, even when the types differ (comparing two bytes as bytes or as ints gives the same result)
+        var conversionToParameter = semanticModel.ClassifyConversion(operand.Expression, parameterType);
+        return (KeepsValue(operand.Conversion, operand.Type, operand.ConvertedType) && KeepsValue(conversionToParameter, operand.Type, parameterType)) ||
+               (numbersHaveOneType &&
+                KeepsNumericValue(operand.Conversion, operand.Type, operand.ConvertedType) &&
+                KeepsNumericValue(conversionToParameter, operand.Type, parameterType));
+    }
+
+    /// <summary>
+    /// Conversions that give the same value, and the same runtime type for a boxed value. Wrapping a value in a
+    /// <see cref="Nullable{T}"/> of its own type keeps it too: boxing the nullable value gives the same box.
+    /// </summary>
+    private static bool KeepsValue(Conversion conversion, ITypeSymbol? source, ITypeSymbol destination)
+        => conversion is { Exists: true, IsImplicit: true, IsUserDefined: false } &&
+           (conversion.IsIdentity || conversion.IsReference || conversion.IsBoxing || conversion.IsNullLiteral ||
+            (conversion.IsNullable &&
+             source is not null &&
+             destination is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T, TypeArguments: [var underlyingType] } &&
+             SymbolEqualityComparer.Default.Equals(source, underlyingType)));
+
+    /// <summary>
+    /// Conversions between integral types (or <see cref="decimal"/>) that give the same number.
+    /// </summary>
+    private static bool KeepsNumericValue(Conversion conversion, ITypeSymbol? source, ITypeSymbol destination)
+        => conversion is { Exists: true, IsImplicit: true, IsUserDefined: false } &&
+           (conversion.IsIdentity || conversion.IsNumeric || conversion.IsConstantExpression || conversion.IsNullable) &&
+           IsIntegralOrDecimal(source) &&
+           IsIntegralOrDecimal(destination);
+
+    private static bool IsIntegralOrDecimal(ITypeSymbol? type)
+    {
+        if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T, TypeArguments: [var underlyingType] })
+        {
+            type = underlyingType;
+        }
+
+        return type?.SpecialType is
+            SpecialType.System_Char or
+            SpecialType.System_SByte or
+            SpecialType.System_Byte or
+            SpecialType.System_Int16 or
+            SpecialType.System_UInt16 or
+            SpecialType.System_Int32 or
+            SpecialType.System_UInt32 or
+            SpecialType.System_Int64 or
+            SpecialType.System_UInt64 or
+            SpecialType.System_IntPtr or
+            SpecialType.System_UIntPtr or
+            SpecialType.System_Decimal;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="type"/> can be written in a cast at <paramref name="position"/>.
+    /// </summary>
+    private static bool CanBeNamed(SemanticModel semanticModel, ITypeSymbol type, int position, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return type switch
+        {
+            IArrayTypeSymbol arrayType => CanBeNamed(semanticModel, arrayType.ElementType, position, cancellationToken),
+            ITypeParameterSymbol => true,
+            IDynamicTypeSymbol => true,
+            INamedTypeSymbol namedType =>
+                namedType is { IsAnonymousType: false, TypeKind: not TypeKind.Error } &&
+                semanticModel.IsAccessible(position, namedType) &&
+                (namedType.ContainingType is null || CanBeNamed(semanticModel, namedType.ContainingType, position, cancellationToken)) &&
+                namedType.TypeArguments.All(typeArgument => CanBeNamed(semanticModel, typeArgument, position, cancellationToken)),
+            _ => false,
+        };
+    }
+
+    private static CastExpressionSyntax CreateCastExpression(SemanticModel semanticModel, int position, ITypeSymbol type, ExpressionSyntax expression)
+    {
+        // The nullable annotations of the type are only valid where they are enabled
+        var format = semanticModel.GetNullableContext(position).AnnotationsEnabled()
+            ? SymbolDisplayFormat.MinimallyQualifiedFormat.AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier)
+            : SymbolDisplayFormat.MinimallyQualifiedFormat.RemoveMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
+        var typeSyntax = SyntaxFactory.ParseTypeName(type.ToMinimalDisplayString(semanticModel, position, format));
+
+        // Without parentheses, (T)-1 is a subtraction and (T)a + b casts a only
+        var operand = expression is IdentifierNameSyntax or LiteralExpressionSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax or
+            ElementAccessExpressionSyntax or ParenthesizedExpressionSyntax or ThisExpressionSyntax or BaseExpressionSyntax or ObjectCreationExpressionSyntax or
+            TypeOfExpressionSyntax or DefaultExpressionSyntax or CheckedExpressionSyntax or PostfixUnaryExpressionSyntax or CastExpressionSyntax or TupleExpressionSyntax
+            ? expression
+            : SyntaxFactory.ParenthesizedExpression(expression);
+
+        return SyntaxFactory.CastExpression(typeSyntax, operand);
+    }
+
+    /// <param name="Expression">The operand, as written in the original code.</param>
+    /// <param name="Type">The type of the operand itself, if it has one.</param>
+    /// <param name="ConvertedType">The type of the operand where it was in the original code, after its implicit conversions.</param>
+    /// <param name="Conversion">The conversion from <paramref name="Expression"/> to <paramref name="ConvertedType"/>.</param>
+    /// <param name="IsTargetTyped">Whether the operand got <paramref name="ConvertedType"/> from where it was, and has another type elsewhere.</param>
+    /// <param name="CanCast">Whether a cast to <paramref name="ConvertedType"/> changes the operand and can be written.</param>
+    private readonly record struct OperandInfo(ExpressionSyntax Expression, ITypeSymbol? Type, ITypeSymbol ConvertedType, Conversion Conversion, bool IsTargetTyped, bool CanCast);
 
     /// <summary>
     /// Finds the <c>Assert.True</c>/<c>Assert.False</c> invocation that encloses <paramref name="diagnosticNode"/>.
@@ -157,23 +454,13 @@ internal static class AssertionCodeFixHelpers
         SemanticModel semanticModel,
         InvocationExpressionSyntax assertInvocation,
         ConditionRewriteAnalyzerCommon.ConditionRewriteMatch match,
+        CancellationToken cancellationToken,
         out InvocationExpressionSyntax fixedInvocation)
     {
-        var arguments = new List<ArgumentSyntax>(match.Arguments.Length + 2);
-        foreach (var argument in match.Arguments)
-        {
-            if (!TryGetExpressionSyntax(argument, out var argumentExpression))
-            {
-                fixedInvocation = null!;
-                return false;
-            }
-
-            arguments.Add(SyntaxFactory.Argument(argumentExpression.WithoutTrivia()));
-        }
-
+        var additionalArguments = new List<ArgumentSyntax>(2);
         if (match.IgnoreCaseValue == true)
         {
-            arguments.Add(SyntaxFactory.Argument(
+            additionalArguments.Add(SyntaxFactory.Argument(
                 SyntaxFactory.NameColon(SyntaxFactory.IdentifierName("ignoreCase")),
                 refKindKeyword: default,
                 SyntaxFactory.LiteralExpression(SyntaxKind.TrueLiteralExpression)));
@@ -181,7 +468,7 @@ internal static class AssertionCodeFixHelpers
 
         if (TryGetMessageArgument(assertInvocation, out var messageArgument))
         {
-            arguments.Add(SyntaxFactory.Argument(
+            additionalArguments.Add(SyntaxFactory.Argument(
                 SyntaxFactory.NameColon(SyntaxFactory.IdentifierName("message")),
                 refKindKeyword: default,
                 messageArgument.Expression.WithoutTrivia()));
@@ -194,10 +481,7 @@ internal static class AssertionCodeFixHelpers
                 match.AssertionMethodName,
                 SyntaxFactory.ParseTypeName(match.TypeArgument.ToMinimalDisplayString(semanticModel, assertInvocation.SpanStart)));
 
-        fixedInvocation = assertInvocation
-            .WithExpression(expression)
-            .WithArgumentList(SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(arguments)));
-        return true;
+        return TryCreateInvocation(semanticModel, assertInvocation, expression, match.Arguments, additionalArguments, cancellationToken, out fixedInvocation);
     }
 
     /// <summary>

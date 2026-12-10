@@ -447,7 +447,7 @@
     "total": 1
   },
   "css/css-borders/border-shape/border-shape-clips-background.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-collapsed-shape-clips-background.html": {
     "reftest": "PASS"
@@ -507,7 +507,7 @@
     "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-outline-dotted.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-outline-double-path.html": {
     "reftest": "PASS"
@@ -519,10 +519,10 @@
     "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-outline-groove.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-outline-inset.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-outline-invalidation.html": {
     "reftest": "PASS"
@@ -531,10 +531,10 @@
     "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-outline-outset.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-outline-ridge.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-outline-with-border-double-ellipse.html": {
     "reftest": "PASS"

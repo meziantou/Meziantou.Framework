@@ -36,9 +36,12 @@ internal sealed partial class Painter
         }
         else if (shape.StrokeWidth > 0 && !shape.OuterPath.IsEmpty)
         {
-            if (shape.OuterPath.RoundedRect is { } outer && HasCircularCorners(outer))
+            if (!shape.IsEllipse && shape.OuterPath.RoundedRect is { } outer && HasCircularCorners(outer))
             {
-                // The stroke of a rectangle with circular corners (or of a circle) is the ring of a border of the width of the stroke
+                // The stroke of a rounded rectangle with circular corners (inset(), rect() or xywh()) is the ring of a border of
+                // the width of the stroke, as the border of a box with border radii; the stroke of a circle() or an ellipse() is
+                // the stroke of its path, as the stroke of an SVG circle (the backends approximate the curves of a ring and of a
+                // stroke differently)
                 var color4 = new Sides<DisplayColor>(color, color, color, color);
                 BorderPainter.Paint(_builder, outer.Translate(origin), Uniform(shape.StrokeWidth), new Sides<BorderStyle>(BorderStyle.Solid, BorderStyle.Solid, BorderStyle.Solid, BorderStyle.Solid), color4, source, _devicePixelRatio);
             }
@@ -52,6 +55,16 @@ internal sealed partial class Painter
             => IsCircular(rounded.Radii.TopLeft) && IsCircular(rounded.Radii.TopRight) && IsCircular(rounded.Radii.BottomRight) && IsCircular(rounded.Radii.BottomLeft);
 
         static bool IsCircular((double X, double Y) radius) => radius.X <= 0 || radius.Y <= 0 || Math.Abs(radius.X - radius.Y) < 1e-6;
+    }
+
+    /// <summary>Whether a rounded rectangle is an ellipse: the radii of its corners are half of its size.</summary>
+    private static bool IsEllipse(RoundedRect rounded)
+    {
+        var (rect, radii) = (rounded.Rect, rounded.Radii);
+        return IsHalf(radii.TopLeft.X, rect.Width) && IsHalf(radii.TopRight.X, rect.Width) && IsHalf(radii.BottomRight.X, rect.Width) && IsHalf(radii.BottomLeft.X, rect.Width)
+            && IsHalf(radii.TopLeft.Y, rect.Height) && IsHalf(radii.TopRight.Y, rect.Height) && IsHalf(radii.BottomRight.Y, rect.Height) && IsHalf(radii.BottomLeft.Y, rect.Height);
+
+        static bool IsHalf(double radius, double size) => Math.Abs((2 * radius) - size) < 1e-6;
     }
 
     /// <summary>
@@ -163,8 +176,19 @@ internal sealed partial class Painter
 
     /// <summary>
     /// Paints the outline of a box shaped by <c>border-shape</c>: it follows the outer edge of the border, at the distance of
-    /// <c>outline-offset</c> (as in Blink; the specification does not define it). A double outline is two bands of a third of
-    /// its width, a dotted or dashed one a stroke along the middle of the outline; the other styles are solid.
+    /// <c>outline-offset</c>, as in Blink (css-ui-4 and css-borders-4 do not define the outline of a shaped box). The sides of
+    /// a shape cannot be told apart, so the styles are painted along the whole shape:
+    /// <list type="bullet">
+    /// <item><c>solid</c> and <c>double</c>: one band, or two bands of a third of the width;</item>
+    /// <item><c>inset</c> and <c>outset</c>: one band of the darker shade (<c>inset</c>) or of the lighter shade (<c>outset</c>) of the color;</item>
+    /// <item><c>groove</c> and <c>ridge</c>: two bands of half the width, the outer one of the darker shade (<c>groove</c>) or
+    /// of the lighter shade (<c>ridge</c>), the inner one of the other shade;</item>
+    /// <item><c>dotted</c> and <c>dashed</c>: a dashed stroke along the middle of the outline, clipped to the outline. The
+    /// dots are evenly spaced along the path from its start: the rightmost point of an ellipse, the bottom end of the left side
+    /// of a rounded rectangle (the paths of Blink). The dashes of an ellipse or of a rounded rectangle are the ones of the
+    /// outline of a box with border radii.</item>
+    /// </list>
+    /// The bands of an ellipse or of a rounded rectangle are the borders of a box with border radii.
     /// </summary>
     private void PaintShapedOutline(BoxFragment fragment, BorderShapeGeometry shape, PhysicalOffset origin, double width, double outlineOffset, BorderStyle lineStyle, DisplayColor color)
     {
@@ -172,51 +196,146 @@ internal sealed partial class Painter
             return;
 
         var source = fragment.Box.Element;
-        if (shape.GetOuterPath(outlineOffset + width).RoundedRect is { } rounded)
+        if (lineStyle is BorderStyle.Double or BorderStyle.Dashed && shape.GetOuterPath(outlineOffset + width).RoundedRect is { } rounded)
         {
-            // The outline of a rounded rectangle is the one of a box with border radii, with all its styles
+            // The double or dashed outline of a rounded rectangle is the one of a box with border radii
             BorderPainter.Paint(_builder, rounded.Translate(origin), Uniform(width), new Sides<BorderStyle>(lineStyle, lineStyle, lineStyle, lineStyle), new Sides<DisplayColor>(color, color, color, color), source, _devicePixelRatio);
             return;
         }
 
-        var paint = new DisplayPaint(color);
         switch (lineStyle)
         {
             case BorderStyle.Double when Math.Round(width / 3, MidpointRounding.AwayFromZero) >= 1:
             {
                 var band = Math.Round(width / 3, MidpointRounding.AwayFromZero);
-                PaintBand(outlineOffset + width, outlineOffset + width - band);
-                PaintBand(outlineOffset + band, outlineOffset);
+                PaintBand(outlineOffset + width, outlineOffset + width - band, color);
+                PaintBand(outlineOffset + band, outlineOffset, color);
                 break;
             }
 
             case BorderStyle.Dotted or BorderStyle.Dashed:
-            {
-                var middle = PathOperations.Translate(shape.GetOuterPath(outlineOffset + (width / 2)), origin);
-                if (!middle.IsEmpty)
-                {
-                    var stroke = lineStyle == BorderStyle.Dotted
-                        ? new StrokeStyle(width, LineCap.Round, LineJoin.Round, Dashes: [0, 2 * width])
-                        : new StrokeStyle(width, LineCap.Butt, LineJoin.Miter, shape.Stroke.MiterLimit, Dashes: [3 * width, 3 * width]);
-                    _builder.Add(new DrawPathItem(middle, DisplayPaint.ForStroke(color, stroke)) { Source = source });
-                }
+                PaintShapedDottedOrDashedOutline(shape, origin, width, outlineOffset, lineStyle, color, source);
+                break;
 
+            case BorderStyle.Inset or BorderStyle.Outset:
+                PaintBand(outlineOffset + width, outlineOffset, BorderPainter.Shade(color, darker: lineStyle == BorderStyle.Inset));
+                break;
+
+            case BorderStyle.Groove or BorderStyle.Ridge:
+            {
+                var half = width / 2;
+                var isGroove = lineStyle == BorderStyle.Groove;
+                PaintBand(outlineOffset + width, outlineOffset + width - half, BorderPainter.Shade(color, darker: isGroove));
+                PaintBand(outlineOffset + half, outlineOffset, BorderPainter.Shade(color, darker: !isGroove));
                 break;
             }
 
             default:
-                PaintBand(outlineOffset + width, outlineOffset);
+                PaintBand(outlineOffset + width, outlineOffset, color);
                 break;
         }
 
-        void PaintBand(double outer, double inner)
+        void PaintBand(double outer, double inner, DisplayColor bandColor)
         {
-            var outerPath = PathOperations.Translate(shape.GetOuterPath(outer), origin);
-            if (!outerPath.IsEmpty)
+            var outerPath = shape.GetOuterPath(outer);
+            if (outerPath.IsEmpty || bandColor.IsTransparent)
+                return;
+
+            if (outerPath.RoundedRect is { } outerRect)
             {
-                FillRing(outerPath, PathOperations.Translate(shape.GetOuterPath(inner), origin), paint, source);
+                // The band of a rounded rectangle is the border of a box with border radii
+                var colors = new Sides<DisplayColor>(bandColor, bandColor, bandColor, bandColor);
+                BorderPainter.Paint(_builder, outerRect.Translate(origin), Uniform(outer - inner), new Sides<BorderStyle>(BorderStyle.Solid, BorderStyle.Solid, BorderStyle.Solid, BorderStyle.Solid), colors, source, _devicePixelRatio);
+                return;
+            }
+
+            FillRing(PathOperations.Translate(outerPath, origin), PathOperations.Translate(shape.GetOuterPath(inner), origin), new DisplayPaint(bandColor), source);
+        }
+    }
+
+    /// <summary>
+    /// Paints a dotted or dashed outline of a box shaped by <c>border-shape</c>, as in Blink: the stroke of the path in the middle
+    /// of the outline, with the dots or dashes of <see cref="BorderPainter.GetPathDashes"/> (their spacing depends on the length
+    /// of the path), clipped to the outline.
+    /// </summary>
+    private void PaintShapedDottedOrDashedOutline(BorderShapeGeometry shape, PhysicalOffset origin, double width, double outlineOffset, BorderStyle lineStyle, DisplayColor color, Dom.Node? source)
+    {
+        var outer = PathOperations.Translate(shape.GetOuterPath(outlineOffset + width), origin);
+        if (outer.IsEmpty)
+            return;
+
+        var inner = PathOperations.Translate(shape.GetOuterPath(outlineOffset), origin);
+        var center = shape.GetOuterPath(outlineOffset + (width / 2));
+        if (center.IsEmpty)
+        {
+            // A negative outline-offset shrinks the middle of the outline to nothing while its outer edge still has an area:
+            // the outline is solid, as a dotted or dashed border too short for its dots
+            FillRing(outer, inner, new DisplayPaint(color), source);
+            return;
+        }
+
+        StrokeStyle stroke;
+        if (center.RoundedRect is { Contour: null } rounded)
+        {
+            center = CreateRoundedRectStrokePath(rounded);
+            stroke = BorderPainter.GetPathDashes(lineStyle, width, BorderPainter.GetPerimeter(rounded)) ?? new StrokeStyle(width);
+        }
+        else
+        {
+            stroke = lineStyle == BorderStyle.Dotted
+                ? new StrokeStyle(width, LineCap.Round, LineJoin.Round, Dashes: [0, 2 * width])
+                : new StrokeStyle(width, LineCap.Butt, LineJoin.Miter, shape.Stroke.MiterLimit, Dashes: [3 * width, 3 * width]);
+        }
+
+        // The stroke is clipped to the outline (the stroke of an odd width dashed outline is wider, as in Blink)
+        _builder.Save();
+        ClipToPath(outer);
+        if (!inner.IsEmpty)
+        {
+            _builder.Add(new ClipPathItem(CreateComplement(Inflate(outer.GetBounds(), 1), inner)));
+        }
+
+        _builder.Add(new DrawPathItem(PathOperations.Translate(center, origin), DisplayPaint.ForStroke(color, stroke)) { Source = source });
+        _builder.Restore();
+    }
+
+    /// <summary>
+    /// Creates the path of a rounded rectangle that is stroked with dashes, clockwise from the start of the paths of Blink
+    /// (Skia): the rightmost point of an ellipse, the bottom end of the left side of another rounded rectangle (the bottom left
+    /// corner of a rectangle). <see cref="DisplayPath.RoundedRect"/> is not set: the stroke follows the path.
+    /// </summary>
+    internal static DisplayPath CreateRoundedRectStrokePath(RoundedRect rounded)
+    {
+        // The control points of the cubic approximation of a quarter of an ellipse
+        const double Kappa = 0.5522847498307936;
+        const double K = 1 - Kappa;
+        var rect = rounded.Rect;
+        var (tl, tr, br, bl) = (rounded.Radii.TopLeft, rounded.Radii.TopRight, rounded.Radii.BottomRight, rounded.Radii.BottomLeft);
+
+        // The ellipse starts at the start of its right side (its rightmost point), the other shapes at the start of their left
+        // side; the segments are the sides and the corners, clockwise from the top side
+        var (first, start) = IsEllipse(rounded)
+            ?(2, new PhysicalOffset(rect.Right, rect.Top + tr.Y))
+            : (6, new PhysicalOffset(rect.Left, rect.Bottom - bl.Y));
+        var result = new DisplayPath();
+        result.MoveTo(start.X, start.Y);
+        for (var i = 0; i < 8; i++)
+        {
+            switch ((first + i) % 8)
+            {
+                case 0: result.LineTo(rect.Right - tr.X, rect.Top); break;
+                case 1: result.CubicTo(rect.Right - (tr.X * K), rect.Top, rect.Right, rect.Top + (tr.Y * K), rect.Right, rect.Top + tr.Y); break;
+                case 2: result.LineTo(rect.Right, rect.Bottom - br.Y); break;
+                case 3: result.CubicTo(rect.Right, rect.Bottom - (br.Y * K), rect.Right - (br.X * K), rect.Bottom, rect.Right - br.X, rect.Bottom); break;
+                case 4: result.LineTo(rect.Left + bl.X, rect.Bottom); break;
+                case 5: result.CubicTo(rect.Left + (bl.X * K), rect.Bottom, rect.Left, rect.Bottom - (bl.Y * K), rect.Left, rect.Bottom - bl.Y); break;
+                case 6: result.LineTo(rect.Left, rect.Top + tl.Y); break;
+                default: result.CubicTo(rect.Left, rect.Top + (tl.Y * K), rect.Left + (tl.X * K), rect.Top, rect.Left + tl.X, rect.Top); break;
             }
         }
+
+        result.Close();
+        return result;
     }
 
     /// <summary>

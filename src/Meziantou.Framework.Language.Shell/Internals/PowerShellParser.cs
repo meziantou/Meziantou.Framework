@@ -799,13 +799,14 @@ internal sealed partial class PowerShellParser
             var word = ParseCommandWord(isCommandName: elements.Count == 0);
             elements.Add(word);
 
-            var wordText = word.ToString();
-            if (elements.Count == 1 && wordText == ".")
+            // The text of the word is only built for the few words that can match: the width of a word is the length
+            // of its text, since its leading trivia is not part of the width and it has no trailing trivia.
+            if (elements.Count == 1 && word.Width == 1 && word.ToString() == ".")
             {
                 // The dot-source operator, like the call operator, needs something to invoke.
                 ReportMissingInvocationTarget(new ScannedToken(SyntaxKind.GenericToken, ".", fullStart: positionBefore));
             }
-            else if (wordText.Length > 2 && wordText[0] == '-' && wordText[^1] == ':' && PowerShellLexer.IsNameStart(wordText[1]) && IsAtCommandEnd())
+            else if (word.Width > 2 && IsAtCommandEnd() && word.ToString() is var wordText && wordText[0] == '-' && wordText[^1] == ':' && PowerShellLexer.IsNameStart(wordText[1]))
             {
                 // `-Path:` binds the argument that follows it, so it cannot end the command.
                 AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0026", $"The parameter '{wordText}' requires an argument.");
@@ -813,8 +814,10 @@ internal sealed partial class PowerShellParser
 
             // After the stop-parsing token the rest of the line is passed through verbatim, so nothing in it is
             // a variable or a redirection. The comparison ignores the trivia before the word, a comment included, and
-            // the Unicode spaces such as U+00A0, which PowerShell skips but which are part of the word here.
-            if (wordText.TrimStart() == "--%")
+            // the Unicode spaces such as U+00A0, which PowerShell skips but which are part of the word here. A word that
+            // is `--%` once trimmed is a single run of bare text, which ends where the lexer stopped, so only a word whose
+            // source ends with `--%` builds its text: its width is not enough, since those spaces are part of it.
+            if (EndsWithStopParsingToken(positionBefore) && word.ToString().TrimStart() == "--%")
             {
                 if (ReadRestOfLineVerbatim() is { } verbatim)
                 {
@@ -838,6 +841,9 @@ internal sealed partial class PowerShellParser
 
         return new ShellCommandSyntax(ParserHelpers.List(elements));
     }
+
+    /// <summary>Returns whether the source read since <paramref name="wordStart"/> ends with the stop-parsing token <c>--%</c>.</summary>
+    private bool EndsWithStopParsingToken(int wordStart) => _lexer.Position - wordStart >= 3 && _lexer.Text.AsSpan(_lexer.Position - 3, 3) is "--%";
 
     /// <summary>Returns whether the command ends at the current position, looking past inline whitespace only.</summary>
     private bool IsAtCommandEnd()
@@ -1197,23 +1203,34 @@ internal sealed partial class PowerShellParser
         if (trivia is null)
             return;
 
-        _pendingTrivia.InsertRange(0, Flatten(trivia));
+        if (trivia.IsList)
+        {
+            for (var index = 0; index < trivia.SlotCount; index++)
+            {
+                _pendingTrivia.Insert(index, trivia.GetSlot(index));
+            }
+        }
+        else
+        {
+            _pendingTrivia.Insert(0, trivia);
+        }
+
         _pendingTriviaStart = fullStart;
     }
 
-    /// <summary>Reads a green trivia node back as the pieces it was built from.</summary>
-    private static IEnumerable<GreenNode?> Flatten(GreenNode trivia)
+    /// <summary>Returns whether <paramref name="trivia"/>, a single piece or a list of pieces, contains a line break.</summary>
+    private static bool ContainsEndOfLine(GreenNode trivia)
     {
         if (!trivia.IsList)
-        {
-            yield return trivia;
-            yield break;
-        }
+            return trivia.RawKind == (int)SyntaxKind.EndOfLineTrivia;
 
         for (var index = 0; index < trivia.SlotCount; index++)
         {
-            yield return trivia.GetSlot(index);
+            if (trivia.GetSlot(index)?.RawKind == (int)SyntaxKind.EndOfLineTrivia)
+                return true;
         }
+
+        return false;
     }
 
     private void AccumulateInlineTrivia()
@@ -1235,7 +1252,7 @@ internal sealed partial class PowerShellParser
 
         var trivia = _lexer.ReadStatementTrivia();
         AddTrivia(trivia);
-        if (trivia is not null && Flatten(trivia).Any(piece => piece?.RawKind == (int)SyntaxKind.EndOfLineTrivia))
+        if (trivia is not null && ContainsEndOfLine(trivia))
         {
             _lineBreakTriviaEnd = _lexer.Position;
         }
@@ -1281,9 +1298,18 @@ internal sealed partial class PowerShellParser
 
     private void AddTrivia(GreenNode? trivia)
     {
-        if (trivia is not null)
+        if (trivia is null)
+            return;
+
+        if (!trivia.IsList)
         {
-            _pendingTrivia.AddRange(Flatten(trivia));
+            _pendingTrivia.Add(trivia);
+            return;
+        }
+
+        for (var index = 0; index < trivia.SlotCount; index++)
+        {
+            _pendingTrivia.Add(trivia.GetSlot(index));
         }
     }
 

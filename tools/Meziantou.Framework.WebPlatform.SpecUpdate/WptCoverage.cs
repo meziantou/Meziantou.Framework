@@ -454,7 +454,7 @@ internal static partial class WptCoverage
             if (browsers.Revision is { } browsersRevision)
             {
                 Line("- **Browsers** (in the pages of the sections, for the tests that do not pass): the browsers that pass every variant of the test on [wpt.fyi](https://wpt.fyi): " +
-                    string.Join(", ", WptBrowsers.Browsers.Select(b => $"`{b.Letter}` {b.Name}")) + $", `none` when no browser passes it, and `{WptBrowsers.Unknown}` after the letter of a browser that does not run it. " +
+                    string.Join(", ", WptBrowsers.Browsers.Select(b => $"`{b.Letter}` {b.Name}")) + $", `none` when no browser passes it, and `{WptBrowsers.Unknown}` after the letter of a browser that does not run every variant of the test and passes the ones it runs. " +
                     $"The results are the ones of the first aligned runs of wpt.fyi after the revision of the tests, at the revision [`{browsersRevision[..Math.Min(12, browsersRevision.Length)]}`](https://github.com/web-platform-tests/wpt/tree/{browsersRevision}) " +
                     $"({string.Join(", ", browsers.Runs.Select(r => $"{WptBrowsers.Browsers.FirstOrDefault(b => b.Product == r.Product).Name ?? r.Product} {r.Version}"))}). " +
                     "A test that the browsers pass while its reason says that the test is wrong (`TEST BUG`) or that the library will not support it (`OUT OF SCOPE`) deserves a second look.");
@@ -638,7 +638,7 @@ internal static partial class WptCoverage
 
         /// <summary>
         /// The browsers that pass a test (<c>C F</c>), <c>none</c>, or empty when the browsers have no result for it (or do not run
-        /// it). The letter of a browser that does not run the test is followed by <see cref="WptBrowsers.Unknown"/>.
+        /// it). The letter of a browser that does not run every variant of the test is followed by <see cref="WptBrowsers.Unknown"/>.
         /// </summary>
         private string FormatBrowsers(string path)
         {

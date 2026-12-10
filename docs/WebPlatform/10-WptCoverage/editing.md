@@ -12,15 +12,15 @@ description: "The results of the web-platform-tests of editing, and why the test
 | [Stable](#stable-tests) | 76 | 133 | 0 | 57% |
 | [Tentative](#tentative-tests) | 27 | 64 | 0 | 42% |
 | [Reftests](#reftests) | 1 | 2 | 0 | 50% |
-| [Crash tests](#crash-tests) | 153 | 157 | 0 | 97% |
-| **All** | **257** | **356** | **0** | **72%** |
+| [Crash tests](#crash-tests) | 154 | 157 | 0 | 98% |
+| **All** | **258** | **356** | **0** | **72%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 6 (2 passed by two browsers or more)
-- **TEST BUG**: 71 (10 passed by two browsers or more)
+- **BUG**: 4 (1 passed by two browsers or more)
+- **TEST BUG**: 72 (10 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 27 (5 passed by two browsers or more)
 - **OUT OF SCOPE**: 2 (0 passed by two browsers or more)
 
@@ -278,7 +278,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`crashtests/design-mode-textarea.html`](https://wpt.fyi/results/editing/crashtests/design-mode-textarea.html) | Pass | 1 / 1 | CFS |  |  |
 | [`crashtests/designMode-after-deleting-parent-of-contenteditable.html`](https://wpt.fyi/results/editing/crashtests/designMode-after-deleting-parent-of-contenteditable.html) | Pass | 1 / 1 | CFS |  |  |
 | [`crashtests/designMode-caret-change.html`](https://wpt.fyi/results/editing/crashtests/designMode-caret-change.html) | Pass | 1 / 1 | CF |  |  |
-| [`crashtests/designMode-document-will-be-blurred-by-focus-event-listener.html`](https://wpt.fyi/results/editing/crashtests/designMode-document-will-be-blurred-by-focus-event-listener.html) | Timeout | 0 / 1 | CFS | BUG | `iframe.contentWindow.focus()` does not fire the `focus` event at the window of the iframe, whose listener removes the test-wait class |
+| [`crashtests/designMode-document-will-be-blurred-by-focus-event-listener.html`](https://wpt.fyi/results/editing/crashtests/designMode-document-will-be-blurred-by-focus-event-listener.html) | Pass | 1 / 1 | CFS |  |  |
 | [`crashtests/designMode-on-of-lazy-loading-iframe.html`](https://wpt.fyi/results/editing/crashtests/designMode-on-of-lazy-loading-iframe.html) | Pass | 1 / 1 | CFS |  |  |
 | [`crashtests/designMode-on-when-textarea-gets-focus.html`](https://wpt.fyi/results/editing/crashtests/designMode-on-when-textarea-gets-focus.html) | Timeout | 0 / 1 | CFS | TEST BUG | the loop `for (const i = 0; i < 20; i++)` throws a TypeError (assignment to a constant variable) after its first iteration, so the test-wait class is never removed |
 | [`crashtests/editing-on-newline-should-not-crash.html`](https://wpt.fyi/results/editing/crashtests/editing-on-newline-should-not-crash.html) | Pass | 1 / 1 | CFS |  |  |
@@ -311,7 +311,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`crashtests/insertHTML-before-comment-at-end-of-editing-host.html`](https://wpt.fyi/results/editing/crashtests/insertHTML-before-comment-at-end-of-editing-host.html) | Pass | 1 / 1 | CFS |  |  |
 | [`crashtests/insertText-at-end-of-text-in-body.html`](https://wpt.fyi/results/editing/crashtests/insertText-at-end-of-text-in-body.html) | Pass | 1 / 1 | CFS |  |  |
 | [`crashtests/inserthorizontalrule-in-fieldset-and-everything-styled-white-space-pre.html`](https://wpt.fyi/results/editing/crashtests/inserthorizontalrule-in-fieldset-and-everything-styled-white-space-pre.html) | Pass | 1 / 1 | CFS |  |  |
-| [`crashtests/inserthorizontalrule-in-textarea-in-editor-and-undo-on-error-events.html`](https://wpt.fyi/results/editing/crashtests/inserthorizontalrule-in-textarea-in-editor-and-undo-on-error-events.html) | Timeout | 0 / 1 | F | BUG | the `object` element whose `data` is set to the empty string does not fire `error` three times, so the test-wait class is never removed |
+| [`crashtests/inserthorizontalrule-in-textarea-in-editor-and-undo-on-error-events.html`](https://wpt.fyi/results/editing/crashtests/inserthorizontalrule-in-textarea-in-editor-and-undo-on-error-events.html) | Timeout | 0 / 1 | F | TEST BUG | the test waits for three `error` events at an `object` element that has no `data` attribute (then a `data` attribute set to the empty string): an `object` element without a non-empty `data` attribute represents its fallback content without firing `error`, which is only fired when the URL cannot be parsed or the resource cannot be loaded (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element), so the test-wait class is never removed. Only Firefox fires `error` (Chrome and Safari time out) |
 | [`crashtests/inserthorizontalrule-to-replace-li.html`](https://wpt.fyi/results/editing/crashtests/inserthorizontalrule-to-replace-li.html) | Pass | 1 / 1 | CFS |  |  |
 | [`crashtests/inserthorizontalrule-to-replace-selection-containing-comment.html`](https://wpt.fyi/results/editing/crashtests/inserthorizontalrule-to-replace-selection-containing-comment.html) | Pass | 1 / 1 | CFS |  |  |
 | [`crashtests/inserthorizontalrule-with-2-selection-ranges-and-one-is-outside-body.html`](https://wpt.fyi/results/editing/crashtests/inserthorizontalrule-with-2-selection-ranges-and-one-is-outside-body.html) | Pass | 1 / 1 | CFS |  |  |
@@ -353,7 +353,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`crashtests/make-parent-element-editable-after-making-focused-editing-host-non-editable.html`](https://wpt.fyi/results/editing/crashtests/make-parent-element-editable-after-making-focused-editing-host-non-editable.html) | Pass | 1 / 1 | CFS |  |  |
 | [`crashtests/move-editing-host-to-subdocument-when-textarea-has-focus.html`](https://wpt.fyi/results/editing/crashtests/move-editing-host-to-subdocument-when-textarea-has-focus.html) | Pass | 1 / 1 | CFS |  |  |
 | [`crashtests/move-first-element-from-editinghost-to-outside-on-input-of-embolden.html`](https://wpt.fyi/results/editing/crashtests/move-first-element-from-editinghost-to-outside-on-input-of-embolden.html) | Pass | 1 / 1 | CFS |  |  |
-| [`crashtests/move-focused-editing-host-and-add-selection-range-to-another-editing-host-behind-dialog.html`](https://wpt.fyi/results/editing/crashtests/move-focused-editing-host-and-add-selection-range-to-another-editing-host-behind-dialog.html) | Timeout | 0 / 1 | CFS | BUG | `execCommand("insertUnorderedList")` in the editing host fires no `input` event at the list, whose listener removes the test-wait class |
+| [`crashtests/move-focused-editing-host-and-add-selection-range-to-another-editing-host-behind-dialog.html`](https://wpt.fyi/results/editing/crashtests/move-focused-editing-host-and-add-selection-range-to-another-editing-host-behind-dialog.html) | Timeout | 0 / 1 | CFS | BUG | `execCommand("insertUnorderedList")` is not enabled, so no `input` event is fired at the list, whose listener removes the test-wait class: `showModal()` focuses the `dialog` element, an editable element of the editing host `li` that is not an editing host, which puts no caret in the editing host (the selection stays empty), and the commands are not enabled in an editing host that is inert, as the `li` is while the dialog it contains is modal (blocked by a modal dialog, https://html.spec.whatwg.org/multipage/interaction.html#blocked-by-a-modal-dialog). The browsers have a selection in the editing host and run the command |
 | [`crashtests/move-legend-followed-by-textarea-into-orphan-div.html`](https://wpt.fyi/results/editing/crashtests/move-legend-followed-by-textarea-into-orphan-div.html) | Pass | 1 / 1 | CFS |  |  |
 | [`crashtests/move-nested-editing-host-to-input.html`](https://wpt.fyi/results/editing/crashtests/move-nested-editing-host-to-input.html) | Pass | 1 / 1 | CFS |  |  |
 | [`crashtests/mozilla-bug-1851730.html`](https://wpt.fyi/results/editing/crashtests/mozilla-bug-1851730.html) | Pass | 1 / 1 | CFS |  |  |

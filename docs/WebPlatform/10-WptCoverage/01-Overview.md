@@ -52,16 +52,16 @@ The features of `REQUIRES`:
 | [Stable](#stable-tests) | 28,609 | 30,392 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,822 | 3,153 | 173 | 61% |
 | [Reftests](#reftests) | 29,147 | 29,987 | 70 | 97% |
-| [Crash tests](#crash-tests) | 2,189 | 2,201 | 2 | 99.5% |
-| **All** | **61,767** | **65,733** | **323** | **94%** |
+| [Crash tests](#crash-tests) | 2,190 | 2,201 | 2 | 99.5% |
+| **All** | **61,768** | **65,733** | **323** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 114 (38 passed by two browsers or more)
-- **TEST BUG**: 1,163 (233 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,512 (329 passed by two browsers or more)
+- **BUG**: 108 (36 passed by two browsers or more)
+- **TEST BUG**: 1,167 (234 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,513 (329 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -804,7 +804,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`dom`](dom.md#crash-tests) | 48 | 49 | 0 | 98% |
 | [`domparsing`](domparsing.md#crash-tests) | 3 | 3 | 0 | 100% |
 | [`domxpath`](domxpath.md#crash-tests) | 2 | 2 | 0 | 100% |
-| [`editing`](editing.md#crash-tests) | 153 | 157 | 0 | 97% |
+| [`editing`](editing.md#crash-tests) | 154 | 157 | 0 | 98% |
 | [`encoding`](encoding.md#crash-tests) | 2 | 2 | 0 | 100% |
 | [`fetch`](fetch.md#crash-tests) | 4 | 4 | 0 | 100% |
 | [`FileAPI`](FileAPI.md#crash-tests) | 2 | 2 | 0 | 100% |
@@ -852,4 +852,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webmcp`](webmcp.md#crash-tests) | 5 | 5 | 0 | 100% |
 | [`webtransport`](webtransport.md#crash-tests) | 1 | 1 | 0 | 100% |
 | [`xml`](xml.md#crash-tests) | 16 | 16 | 0 | 100% |
-| **Total (122 sections)** | **2,189** | **2,201** | **2** | **99.5%** |
+| **Total (122 sections)** | **2,190** | **2,201** | **2** | **99.5%** |

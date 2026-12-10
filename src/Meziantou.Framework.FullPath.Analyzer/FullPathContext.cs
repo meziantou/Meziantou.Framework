@@ -10,6 +10,7 @@ internal sealed class FullPathContext(Compilation compilation)
     public INamedTypeSymbol? DirectoryType { get; } = compilation.GetTypeByMetadataName("System.IO.Directory");
     public INamedTypeSymbol? FileSystemInfoType { get; } = compilation.GetTypeByMetadataName("System.IO.FileSystemInfo");
     public INamedTypeSymbol? EnvironmentType { get; } = compilation.GetTypeByMetadataName("System.Environment");
+    public INamedTypeSymbol? StringComparisonType { get; } = compilation.GetTypeByMetadataName("System.StringComparison");
 
     public bool IsFullPathMember(IMethodSymbol methodSymbol)
     {

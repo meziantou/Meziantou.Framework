@@ -289,12 +289,48 @@ internal static class ClipboardActions
 
         // The text of the selection is its rendered text, as in the browsers
         var text = RenderedText.GetRenderedText(range) ?? range.ToString();
-        var html = HtmlSerializer.SerializeChildren(range.CloneContents());
+        var html = HtmlSerializer.SerializeChildren(CloneSelectedContents(range));
         return new SystemClipboardItem(
         [
             new SystemClipboardRepresentation("text/plain", Encoding.UTF8.GetBytes(InfraString.ToScalarValueString(text))),
             new SystemClipboardRepresentation("text/html", Encoding.UTF8.GetBytes(InfraString.ToScalarValueString(html))),
         ]);
+    }
+
+    /// <summary>
+    /// The copied nodes of a selected range: its cloned contents, wrapped, when its common ancestor is in a MathML
+    /// <c>math</c> element, in the shallow clones of the inclusive ancestors of its common ancestor up to the outermost
+    /// <c>math</c> element. As in Chrome, the markup keeps its MathML context: pasted, it is parsed as MathML, not as HTML.
+    /// </summary>
+    private static DocumentFragment CloneSelectedContents(Dom.Range range)
+    {
+        var contents = range.CloneContents();
+        var commonAncestor = range.CommonAncestorContainer;
+        Element? math = null;
+        for (var node = commonAncestor; node is not null; node = node.ParentNode)
+        {
+            if (node is Element { LocalName: "math", NamespaceUri: Namespaces.MathML } element)
+            {
+                math = element;
+            }
+        }
+
+        if (math is null)
+            return contents;
+
+        Node wrapped = contents;
+        for (var ancestor = commonAncestor as Element ?? commonAncestor.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
+        {
+            var clone = ancestor.CloneNode();
+            clone.AppendChild(wrapped);
+            wrapped = clone;
+            if (ReferenceEquals(ancestor, math))
+                break;
+        }
+
+        var fragment = contents.NodeDocument.CreateDocumentFragment();
+        fragment.AppendChild(wrapped);
+        return fragment;
     }
 
     /// <summary>The value and the selection of a text control (the selection is empty when it does not apply to the type of the input).</summary>

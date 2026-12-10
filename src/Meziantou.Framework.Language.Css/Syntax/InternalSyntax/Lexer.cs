@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using Meziantou.Framework.Language.Css.Internals;
 using Meziantou.Framework.Language.InternalSyntax;
@@ -25,30 +26,51 @@ internal sealed class Lexer(SourceText source)
     // Reused by every token: the trivia is copied into a node before the next run is read.
     private readonly List<GreenNode?> _trivia = [];
     private List<SyntaxDiagnosticInfo>? _tokenDiagnostics;
+
+    // The leading trivia of the token being read. A token is created with both of its trivias as soon as its text is
+    // known, so that a token with trivia is allocated once, not once without trivia and once again with it.
+    private GreenNode? _leading;
     private int _tokenBodyStart;
     private int _position;
 
     /// <summary>Reads every token of the text. The last one is the end-of-file token, which holds the trivia after the last real token.</summary>
-    public List<GreenToken> LexAll()
+    public GreenToken[] LexAll()
     {
-        var tokens = new List<GreenToken>();
+        // The tokens are collected in a pooled buffer, and copied once, at the end, into an array of the exact size
+        var tokens = ArrayPool<GreenToken>.Shared.Rent(256);
+        var count = 0;
         var unicodeRanges = false;
-        while (true)
+        try
         {
-            var token = Lex(unicodeRanges);
-            tokens.Add(token);
-            var kind = (SyntaxKind)token.RawKind;
-            if (kind == SyntaxKind.EndOfFileToken)
-                return tokens;
+            while (true)
+            {
+                var token = Lex(unicodeRanges);
+                if (count == tokens.Length)
+                {
+                    var larger = ArrayPool<GreenToken>.Shared.Rent(tokens.Length * 2);
+                    tokens.AsSpan(0, count).CopyTo(larger);
+                    ArrayPool<GreenToken>.Shared.Return(tokens, clearArray: true);
+                    tokens = larger;
+                }
 
-            if (kind == SyntaxKind.ColonToken && tokens.Count >= 2 && tokens[^2] is { RawKind: (int)SyntaxKind.IdentToken } name && CssIdentifier.EqualsIgnoreAsciiCase(name.ValueText, "unicode-range"))
-            {
-                unicodeRanges = true;
+                tokens[count++] = token;
+                var kind = (SyntaxKind)token.RawKind;
+                if (kind == SyntaxKind.EndOfFileToken)
+                    return tokens.AsSpan(0, count).ToArray();
+
+                if (kind == SyntaxKind.ColonToken && count >= 2 && tokens[count - 2] is { RawKind: (int)SyntaxKind.IdentToken } name && CssIdentifier.EqualsIgnoreAsciiCase(name.ValueText, "unicode-range"))
+                {
+                    unicodeRanges = true;
+                }
+                else if (kind is SyntaxKind.SemicolonToken or SyntaxKind.OpenBraceToken or SyntaxKind.CloseBraceToken or SyntaxKind.ExclamationToken)
+                {
+                    unicodeRanges = false;
+                }
             }
-            else if (kind is SyntaxKind.SemicolonToken or SyntaxKind.OpenBraceToken or SyntaxKind.CloseBraceToken or SyntaxKind.ExclamationToken)
-            {
-                unicodeRanges = false;
-            }
+        }
+        finally
+        {
+            ArrayPool<GreenToken>.Shared.Return(tokens, clearArray: true);
         }
     }
 
@@ -57,22 +79,24 @@ internal sealed class Lexer(SourceText source)
         _tokenDiagnostics = null;
 
         var fullStart = _position;
-        var leading = LexTrivia(isTrailing: false);
+        _leading = LexTrivia(isTrailing: false);
         _tokenBodyStart = _position;
 
+        // The token reads its own trailing trivia, see Create
         var token = ScanToken(unicodeRanges);
-        var trailing = token.RawKind == (int)SyntaxKind.EndOfFileToken ? null : LexTrivia(isTrailing: true);
-        if (leading is not null || trailing is not null)
-        {
-            token = token.WithTrivia(leading, trailing);
-        }
+        _leading = null;
 
         if (_tokenDiagnostics is not { Count: > 0 })
             return token;
 
         // Diagnostics are recorded against the text, and stored against the start of the token, trivia included.
         var leadingWidth = _tokenBodyStart - fullStart;
-        var moved = _tokenDiagnostics.Select(info => info.WithOffset(info.Offset + leadingWidth)).ToArray();
+        var moved = new SyntaxDiagnosticInfo[_tokenDiagnostics.Count];
+        for (var i = 0; i < moved.Length; i++)
+        {
+            var info = _tokenDiagnostics[i];
+            moved[i] = info.WithOffset(info.Offset + leadingWidth);
+        }
 
         return (GreenToken)token.WithAdditionalDiagnostics(moved);
     }
@@ -80,7 +104,7 @@ internal sealed class Lexer(SourceText source)
     private GreenToken ScanToken(bool unicodeRanges)
     {
         if (_position >= _text.Length)
-            return SyntaxFactory.Token(SyntaxKind.EndOfFileToken);
+            return SyntaxFactory.Token(_leading, SyntaxKind.EndOfFileToken, trailing: null);
 
         var c = _text[_position];
         switch (c)
@@ -124,7 +148,7 @@ internal sealed class Lexer(SourceText source)
                 if (Peek(1) == '-' && Peek(2) == '>')
                 {
                     _position += 3;
-                    return SyntaxFactory.Token(SyntaxKind.CdcToken);
+                    return Create(SyntaxKind.CdcToken);
                 }
 
                 return CssIdentifier.WouldStartIdentSequence(_text, _position) ? ScanIdentLike() : Delim();
@@ -132,7 +156,7 @@ internal sealed class Lexer(SourceText source)
                 if (Peek(1) == '!' && Peek(2) == '-' && Peek(3) == '-')
                 {
                     _position += 4;
-                    return SyntaxFactory.Token(SyntaxKind.CdoToken);
+                    return Create(SyntaxKind.CdoToken);
                 }
 
                 return Delim();
@@ -168,7 +192,7 @@ internal sealed class Lexer(SourceText source)
     private GreenToken Fixed(SyntaxKind kind)
     {
         _position++;
-        return SyntaxFactory.Token(kind);
+        return Create(kind);
     }
 
     /// <summary>Reads one character as a delimiter, keeping a surrogate pair together.</summary>
@@ -178,7 +202,7 @@ internal sealed class Lexer(SourceText source)
         _position += char.IsHighSurrogate(_text[_position]) && char.IsLowSurrogate(Peek(1)) ? 2 : 1;
         var kind = SyntaxFacts.GetDelimKind(_text[start]);
 
-        return kind == SyntaxKind.DelimToken ? SyntaxFactory.Token(leading: null, kind, _text[start.._position], trailing: null) : SyntaxFactory.Token(kind);
+        return kind == SyntaxKind.DelimToken ? Create(kind, _text[start.._position]) : Create(kind);
     }
 
     private GreenToken Value(SyntaxKind kind, int start, string value)
@@ -186,9 +210,9 @@ internal sealed class Lexer(SourceText source)
         // Most names are spelled as their value, which is already a string of its own.
         var text = _text.AsSpan(start, _position - start);
         if (text.SequenceEqual(value))
-            return SyntaxFactory.Token(leading: null, kind, value, trailing: null);
+            return Create(kind, value);
 
-        return SyntaxFactory.TokenWithValue(leading: null, kind, text.ToString(), value, value, trailing: null);
+        return CreateWithValue(kind, text.ToString(), value, value);
     }
 
     private GreenToken ScanIdentLike()
@@ -218,7 +242,7 @@ internal sealed class Lexer(SourceText source)
             _position = afterParenthesis;
         }
 
-        return SyntaxFactory.TokenWithValue(leading: null, SyntaxKind.FunctionToken, _text[start.._position], name, name, trailing: null);
+        return CreateWithValue(SyntaxKind.FunctionToken, _text[start.._position], name, name);
     }
 
     private GreenToken ScanUrl(int start)
@@ -288,7 +312,7 @@ internal sealed class Lexer(SourceText source)
         GreenToken UrlToken()
         {
             var url = value.ToString();
-            return SyntaxFactory.TokenWithValue(leading: null, SyntaxKind.UrlToken, _text[start.._position], url, url, trailing: null);
+            return CreateWithValue(SyntaxKind.UrlToken, _text[start.._position], url, url);
         }
 
         GreenToken BadUrl(string reason)
@@ -314,7 +338,7 @@ internal sealed class Lexer(SourceText source)
             }
 
             AddDiagnostic(errorStart, 1, CssDiagnosticDescriptors.BadUrl, reason);
-            return SyntaxFactory.Token(leading: null, SyntaxKind.BadUrlToken, _text[start.._position], trailing: null);
+            return Create(SyntaxKind.BadUrlToken, _text[start.._position]);
         }
     }
 
@@ -322,7 +346,21 @@ internal sealed class Lexer(SourceText source)
     {
         var start = _position;
         _position++;
-        var value = new StringBuilder();
+
+        // Most strings hold no escape, line break, NUL or surrogate: their value is then the text between the quotes.
+        while (_position < _text.Length && _text[_position] is var plain && plain != quote && plain is not ('\\' or '\n' or '\r' or '\f' or '\0') && !char.IsSurrogate(plain))
+        {
+            _position++;
+        }
+
+        if (_position < _text.Length && _text[_position] == quote)
+        {
+            _position++;
+            var plainValue = _text[(start + 1)..(_position - 1)];
+            return CreateWithValue(SyntaxKind.StringToken, _text[start.._position], plainValue, plainValue);
+        }
+
+        var value = new StringBuilder().Append(_text, start + 1, _position - start - 1);
         while (true)
         {
             if (_position >= _text.Length)
@@ -342,7 +380,7 @@ internal sealed class Lexer(SourceText source)
             {
                 // The line break is not part of the string: it is trivia after it.
                 AddDiagnostic(start, _position - start, CssDiagnosticDescriptors.UnterminatedString);
-                return SyntaxFactory.Token(leading: null, SyntaxKind.BadStringToken, _text[start.._position], trailing: null);
+                return Create(SyntaxKind.BadStringToken, _text[start.._position]);
             }
 
             if (c == '\\')
@@ -375,7 +413,7 @@ internal sealed class Lexer(SourceText source)
 
         var text = _text[start.._position];
         var stringValue = value.ToString();
-        return SyntaxFactory.TokenWithValue(leading: null, SyntaxKind.StringToken, text, stringValue, stringValue, trailing: null);
+        return CreateWithValue(SyntaxKind.StringToken, text, stringValue, stringValue);
     }
 
     private GreenToken ScanNumeric()
@@ -427,7 +465,7 @@ internal sealed class Lexer(SourceText source)
         }
 
         var text = _text[start.._position];
-        return SyntaxFactory.TokenWithValue(leading: null, kind, text, number, text, trailing: null);
+        return CreateWithValue(kind, text, number, text);
     }
 
     /// <summary>Reads a number the tokenizer has already delimited. One too large for a double is infinite, as in a browser.</summary>
@@ -464,8 +502,21 @@ internal sealed class Lexer(SourceText source)
             }
         }
 
-        return SyntaxFactory.Token(leading: null, SyntaxKind.UnicodeRangeToken, _text[start.._position], trailing: null);
+        return Create(SyntaxKind.UnicodeRangeToken, _text[start.._position]);
     }
+
+    // The helpers below read the trailing trivia of the token they create, which moves the position: the text of the
+    // token must be read before. The arguments of a call are evaluated before its body runs, so passing it is enough.
+
+    /// <summary>Creates a token whose text is fixed by its kind, with its trivia. A token with no trivia is shared.</summary>
+    private GreenToken Create(SyntaxKind kind) => SyntaxFactory.Token(_leading, kind, LexTrivia(isTrailing: true));
+
+    /// <summary>Creates a token whose text is not fixed by its kind, with its trivia.</summary>
+    private GreenToken Create(SyntaxKind kind, string text) => SyntaxFactory.Token(_leading, kind, text, LexTrivia(isTrailing: true));
+
+    /// <summary>Creates a token whose text and value differ, with its trivia.</summary>
+    private GreenToken CreateWithValue<TValue>(SyntaxKind kind, string text, TValue value, string valueText)
+        => SyntaxFactory.TokenWithValue(_leading, kind, text, value, valueText, LexTrivia(isTrailing: true));
 
     private void SkipWhitespace()
     {

@@ -42,12 +42,13 @@ public abstract class AnimationTimeline : IRealmBoundPlatformObject
     internal virtual double GetAttachmentFraction(TimelineRangeBoundary? boundary, bool isEnd) => isEnd ? 1 : 0;
 
     /// <summary>
-    /// Returns whether the start and the end of an animation attachment range coincide with the minimum and the maximum times
-    /// the timeline can reach (https://drafts.csswg.org/web-animations-2/#at-timeline-boundary): the before-active and the
-    /// active-after boundaries of the active interval can then be inclusive, so that the effect applies when the timeline is at
-    /// its limit. A monotonically increasing timeline has no boundary.
+    /// Whether the current time of the timeline matches its minimum or its maximum timeline time
+    /// (https://drafts.csswg.org/web-animations-2/#at-timeline-boundary): the before-active and the active-after boundaries of
+    /// the active interval are then inclusive, so that the effect applies when the timeline is at its limit. The minimum and
+    /// maximum timeline times of a progress-based timeline are the ones it can produce; a monotonically increasing timeline has
+    /// no boundary (its limits are infinite).
     /// </summary>
-    internal virtual (bool Start, bool End) GetBoundaryAlignment(TimelineRangeBoundary? rangeStart, TimelineRangeBoundary? rangeEnd) => default;
+    internal virtual bool IsAtBoundary => false;
 
     /// <summary>Called when an animation is associated with the timeline.</summary>
     internal virtual void OnAnimationAttached(Animation animation)

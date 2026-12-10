@@ -9559,7 +9559,7 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         var m0_value = r.GetDictionaryMember(value, "axis");
         var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"block" : r.ToEnumerationValue(m0_value, "ScrollAxis", WebIdlHelpers<TAdapter, TValue>.Enum_ScrollAxis_Values);
         var m1_value = r.GetDictionaryMember(value, "inset");
-        var m1 = r.Adapter.IsUndefined(m1_value) ? (object?)(object)"auto" : WebIdlHelpers<TAdapter, TValue>.ToUnion_32776a3a(r, m1_value);
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (object?)(object)"auto" : WebIdlHelpers<TAdapter, TValue>.ToUnion_419e1545(r, m1_value);
         var m2_value = r.GetDictionaryMember(value, "subject");
         if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("ViewTimelineOptions", "subject");
         var m2 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Element>(m2_value, "Element");
@@ -23191,20 +23191,6 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return r.ToDomString(value);
     }
 
-    /// <summary>(CSSNumericValue or CSSKeywordValue)</summary>
-    internal static object? ToUnion_27404656(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
-    {
-        if (r.Unwrap(value) is { } platformObject)
-        {
-            if (platformObject is global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssNumericValue) return platformObject;
-            if (platformObject is global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssKeywordValue) return platformObject;
-        }
-        if (r.Adapter.IsObject(value))
-        {
-        }
-        throw r.CreateTypeError("The value cannot be converted to (CSSNumericValue or CSSKeywordValue)");
-    }
-
     /// <summary>(double or CSSNumericValue)?</summary>
     internal static object? ToUnion_27d2640e(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
@@ -23239,16 +23225,6 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         }
         if (r.Adapter.IsObject(value))
         {
-        }
-        return r.ToDomString(value);
-    }
-
-    /// <summary>(DOMString or sequence&lt;(CSSNumericValue or CSSKeywordValue)&gt;)</summary>
-    internal static object? ToUnion_32776a3a(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
-    {
-        if (r.Adapter.IsObject(value))
-        {
-            if (r.HasIterator(value)) return r.ToSequence<object?>(value, static (r, e) => WebIdlHelpers<TAdapter, TValue>.ToUnion_27404656(r, e));
         }
         return r.ToDomString(value);
     }
@@ -23304,6 +23280,16 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         {
         }
         return r.ToEnumerationValue(value, "TaskPriority", WebIdlHelpers<TAdapter, TValue>.Enum_TaskPriority_Values);
+    }
+
+    /// <summary>(DOMString or sequence&lt;(CSSNumericValue or (DOMString or CSSKeywordValue))&gt;)</summary>
+    internal static object? ToUnion_419e1545(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Adapter.IsObject(value))
+        {
+            if (r.HasIterator(value)) return r.ToSequence<object?>(value, static (r, e) => WebIdlHelpers<TAdapter, TValue>.ToUnion_72d087f4(r, e));
+        }
+        return r.ToDomString(value);
     }
 
     /// <summary>(MediaStreamTrack or DOMString)</summary>

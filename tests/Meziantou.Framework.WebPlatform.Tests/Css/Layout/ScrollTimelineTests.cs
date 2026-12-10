@@ -142,6 +142,66 @@ public sealed class ScrollTimelineTests : IDisposable
     }
 
     [Fact]
+    public void Animation_ActiveAfterBoundaryIsInclusiveAtTheMinimumScrollOffset()
+    {
+        // The subject is 50px high at the top of a 100px high scrollport: its contain range is [-50px, 0px], so the end of the
+        // range is the minimum scroll offset
+        var document = Parse("""
+            <div id=scroller style='width: 100px; height: 100px; overflow: hidden'>
+              <div id=subject style='height: 50px'></div>
+              <div style='height: 450px'></div>
+            </div>
+            """);
+        var scroller = document.GetElementById("scroller")!;
+        var subject = document.GetElementById("subject")!;
+        var timeline = new ViewTimeline(new ViewTimelineOptions { Subject = subject });
+        Keyframe[] keyframes = [new Keyframe { Properties = { ["opacity"] = "0" } }, new Keyframe { Properties = { ["opacity"] = "0.5" } }];
+        var contain = subject.Animate(keyframes, new KeyframeAnimationOptions { Timeline = timeline, RangeStart = "contain 0%", RangeEnd = "contain 100%" });
+        var entry = subject.Animate(keyframes, new KeyframeAnimationOptions { Timeline = timeline, RangeStart = "entry 0%", RangeEnd = "entry 100%" });
+        RunFrames();
+
+        // The timeline is at its minimum timeline time: the active-after boundary is inclusive, whichever limit it is
+        Assert.Equal(1, contain.Effect!.GetComputedTiming().Progress);
+
+        // The entry range ends before the minimum scroll offset: the effect is in the after phase
+        Assert.Null(entry.Effect!.GetComputedTiming().Progress);
+
+        // The scroll offset is not a limit of the scroll range: the boundary is exclusive
+        var exit = subject.Animate(keyframes, new KeyframeAnimationOptions { Timeline = timeline, RangeStart = "exit 0%", RangeEnd = "exit 50%" });
+        scroller.ScrollTop = 25;
+        RunFrames();
+        Assert.Null(exit.Effect!.GetComputedTiming().Progress);
+    }
+
+    [Fact]
+    public void ViewTimeline_InsetSequenceAcceptsKeywordStrings()
+    {
+        // The subject is at 300px in a 100px high scrollport: the cover range is [200px, 400px] with the auto insets
+        var document = Parse("""
+            <div id=scroller style='width: 100px; height: 100px; overflow: hidden'>
+              <div style='height: 300px'></div>
+              <div id=subject style='height: 100px'></div>
+              <div style='height: 300px'></div>
+            </div>
+            """);
+        var subject = document.GetElementById("subject")!;
+
+        // The items are CSSKeywordish (https://github.com/w3c/csswg-drafts/issues/11477): a string is a keyword, compared
+        // ASCII case-insensitively
+        var timeline = new ViewTimeline(new ViewTimelineOptions { Subject = subject, Inset = new object[] { "auto", "AUTO" } });
+        Assert.Equal(200d, ((CssUnitValue)timeline.StartOffset).Value);
+        Assert.Equal(400d, ((CssUnitValue)timeline.EndOffset).Value);
+
+        // The end inset moves the end edge of the visibility range: the cover range starts later
+        timeline = new ViewTimeline(new ViewTimelineOptions { Subject = subject, Inset = new object[] { "auto", new CssUnitValue(10, "px") } });
+        Assert.Equal(210d, ((CssUnitValue)timeline.StartOffset).Value);
+        Assert.Equal(400d, ((CssUnitValue)timeline.EndOffset).Value);
+
+        // A string in the sequence is not parsed as a length
+        Assert.Throws<TypeErrorException>(() => new ViewTimeline(new ViewTimelineOptions { Subject = subject, Inset = new object[] { "10px" } }));
+    }
+
+    [Fact]
     public void ViewTimeline_ProgressIsTheVisibilityOfTheSubjectInTheScrollport()
     {
         // The subject is at 300px in a 100px high scrollport: the cover range is [200px, 400px]

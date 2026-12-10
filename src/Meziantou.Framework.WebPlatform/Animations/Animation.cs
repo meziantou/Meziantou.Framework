@@ -406,24 +406,25 @@ public partial class Animation : EventTarget, IRealmBoundPlatformObject
     }
 
     /// <summary>
-    /// Returns whether the before-active and the active-after boundaries of the active interval are inclusive because they are
-    /// aligned with the minimum and the maximum times a progress-based timeline can reach, the minimum and maximum scroll
-    /// offsets (https://drafts.csswg.org/web-animations-2/#at-timeline-boundary): the effect then applies when the scroll
-    /// position is at the limit of the scroll range. The before-active boundary only matters when playing backwards, the
-    /// active-after boundary when playing forwards. As in Chrome, the alignment is only known when the start time is
+    /// Returns whether the animation is at timeline boundary (https://drafts.csswg.org/web-animations-2/#at-timeline-boundary):
+    /// the current time of its progress-based timeline matches the minimum or the maximum timeline time, the minimum or maximum
+    /// scroll offset. The before-active boundary (when playing backwards) and the active-after boundary (when playing forwards)
+    /// of the active interval are then inclusive, whichever limit the timeline is at, so that the effect applies when the scroll
+    /// position is at the limit of the scroll range. As in Chrome, the boundary is only considered when the start time is
     /// auto-aligned with the attachment range and the effective playback rate is 1 or -1 (the current time then matches the
-    /// position of the timeline in the range). A current time clamped by a hold time (e.g. a finished animation whose timeline
-    /// went past the end of its range) does not follow the timeline, so it is not at the boundary.
+    /// position of the timeline in the range: the procedure "is not intended to handle the general case"). A current time
+    /// clamped by a hold time (e.g. a finished animation whose timeline went past the end of its range) does not follow the
+    /// timeline, so it is not at the boundary.
     /// </summary>
-    internal (bool Start, bool End) GetBoundaryAlignment()
+    internal bool IsAtTimelineBoundary()
     {
         if (!_autoAlignStartTime || _timeline is null || Math.Abs(EffectivePlaybackRate) != 1)
-            return default;
+            return false;
 
         if (_holdTime is { } holdTime && (GetCurrentTime(ignoreHoldTime: true) is not { } unconstrained || Math.Abs(unconstrained - holdTime) >= 1e-9))
-            return default;
+            return false;
 
-        return _timeline.GetBoundaryAlignment(_rangeStart, _rangeEnd);
+        return _timeline.IsAtBoundary;
     }
 
     /// <summary>Returns a time value of the animation as a <c>CSSNumberish</c>: a percentage for a progress-based timeline, milliseconds otherwise.</summary>

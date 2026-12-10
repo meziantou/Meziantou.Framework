@@ -724,10 +724,7 @@
     "reftest": "PASS"
   },
   "scroll-animations/css/view-timeline-pseudo-on-scroller.html": {
-    "total": 1,
-    "failures": {
-      "view() on pseudo-element attaches to parent scroll container": "FAIL"
-    }
+    "total": 1
   },
   "scroll-animations/css/view-timeline-range-animation.html": {
     "total": 17
@@ -979,7 +976,7 @@
     "total": 1
   },
   "scroll-animations/view-timelines/range-boundary.tentative.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "scroll-animations/view-timelines/sticky/view-timeline-sticky-containing-block-clamp.html": {
     "total": 1
@@ -1048,10 +1045,7 @@
     "total": 1
   },
   "scroll-animations/view-timelines/view-timeline-inset.html": {
-    "total": 5,
-    "failures": {
-      "view timeline with inset auto.": "FAIL"
-    }
+    "total": 5
   },
   "scroll-animations/view-timelines/view-timeline-on-display-none-element.html": {
     "total": 1

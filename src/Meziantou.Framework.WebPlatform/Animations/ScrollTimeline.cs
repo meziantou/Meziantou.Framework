@@ -158,20 +158,18 @@ public class ScrollTimeline : AnimationTimeline
     internal override double? CurrentTimeValue => _snapshot.IsActive ? _snapshot.CurrentTime : null;
 
     /// <summary>
-    /// The range boundaries are aligned with the minimum and maximum scroll offsets of the scroll container when they round to
-    /// the same pixel (the positions of a view progress timeline are the ones of its cover range, which may extend beyond).
+    /// The minimum and maximum timeline times are the ones of the minimum and maximum scroll offsets of the scroll container
+    /// (https://drafts.csswg.org/web-animations-2/#minimum-timeline-time): the timeline is at a boundary when its scroll offset
+    /// rounds to the same pixel as one of them, whatever the attachment range of the animation (e.g. a view progress timeline
+    /// at the end of its cover range when the scroll offset is 0).
     /// </summary>
-    internal override (bool Start, bool End) GetBoundaryAlignment(TimelineRangeBoundary? rangeStart, TimelineRangeBoundary? rangeEnd)
+    internal override bool IsAtBoundary
     {
-        const double Tolerance = 0.5;
-        if (!_snapshot.IsActive)
-            return default;
-
-        var timelineStart = _snapshot.StartOffset;
-        var timelineLength = _snapshot.EndOffset - timelineStart;
-        var startOffset = timelineStart + (_snapshot.GetFraction(rangeStart, isEnd: false) * timelineLength);
-        var endOffset = timelineStart + (_snapshot.GetFraction(rangeEnd, isEnd: true) * timelineLength);
-        return (startOffset - Tolerance <= 0, endOffset + Tolerance >= _snapshot.MaxScrollOffset);
+        get
+        {
+            const double Tolerance = 0.5;
+            return _snapshot.IsActive && (_snapshot.ScrollOffset <= Tolerance || _snapshot.ScrollOffset + Tolerance >= _snapshot.MaxScrollOffset);
+        }
     }
 
     /// <summary>The state of the timeline at its last update.</summary>

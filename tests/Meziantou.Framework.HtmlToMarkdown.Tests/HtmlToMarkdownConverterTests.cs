@@ -153,11 +153,14 @@ public sealed class HtmlToMarkdownConverterTests
         var markdown = HtmlToMarkdown.Convert("""
             <p>1. Use *.txt files</p>
             <p># is not a heading, and [this] is not a link</p>
+            <p>Neither is https://example.com, nor www.example.com</p>
             """);
         Assert.Equal("""
             1\. Use \*.txt files
 
             \# is not a heading, and \[this\] is not a link
+
+            Neither is https\://example.com, nor www\.example.com
             """, markdown);
         #endregion
     }
@@ -5326,6 +5329,15 @@ public sealed class HtmlToMarkdownConverterTests
         "table", "thead", "tbody", "tr", "th", "td", "strong", "em", "del", "a", "img", "br", "input",
     ];
 
+    // CommonMark, and the extended autolinks of GitHub Flavored Markdown and of Markdig, which read a URL of the text
+    // through the backtick that starts a code span after it
+    private static readonly Markdown.MarkdownParseOptions[] AutolinkParseOptions =
+    [
+        Markdown.MarkdownParseOptions.Default,
+        Markdown.MarkdownParseOptions.GitHubFlavored,
+        new() { Extensions = Markdown.MarkdownExtensions.MarkdigAutolinks },
+    ];
+
     [Theory]
     [InlineData("<code>x\n\n&lt;img src=x onerror=alert(1)&gt;</code>")]
     [InlineData("<code>x\n&lt;div onclick=alert(1)&gt;</code>")]
@@ -5353,6 +5365,10 @@ public sealed class HtmlToMarkdownConverterTests
     [InlineData("<pre>x\r&lt;div onclick=alert(1)&gt;</pre>")]
     [InlineData("<pre>x\n&lt;div onclick=alert(1)&gt;</pre>")]
     [InlineData("<code>a\\|&lt;img src=x onerror=alert(1)&gt;</code>")]
+    [InlineData("see https://example.com/x<code>&lt;img src=x onerror=alert(1)&gt;</code>")]
+    [InlineData("www.example.com/x<code>&lt;img src=x onerror=alert(1)&gt;</code>")]
+    [InlineData("ht<b></b>tps://example.com/x<code>&lt;img src=x onerror=alert(1)&gt;</code>")]
+    [InlineData("tel:1<kbd>&lt;img src=x onerror=alert(1)&gt;</kbd>")]
     public void UntrustedHtml_StripWritesNoElementOfTheInput(string payload)
     {
         string[] contexts =
@@ -5385,7 +5401,7 @@ public sealed class HtmlToMarkdownConverterTests
             foreach (var options in optionSets)
             {
                 var markdown = HtmlToMarkdown.Convert(html, options);
-                foreach (var parseOptions in new[] { Markdown.MarkdownParseOptions.Default, Markdown.MarkdownParseOptions.GitHubFlavored })
+                foreach (var parseOptions in AutolinkParseOptions)
                 {
                     var rendered = Markdown.MarkdownConverter.ToHtml(markdown, parseOptions);
                     var document = HtmlDocumentParser.ParseDocument(rendered);
@@ -5504,11 +5520,15 @@ public sealed class HtmlToMarkdownConverterTests
     [InlineData("<p><textarea>a</textarea><code>&lt;img src=x onerror=alert(1)//&gt;</code></p>")]
     [InlineData("<h1><center>a</center><code>&lt;img src=x onerror=alert(1)//&gt;</code></h1>")]
     [InlineData("<dl><dt><center>a</center><code>&lt;img src=x onerror=alert(1)//&gt;</code></dt><dd>b</dd></dl>")]
+    [InlineData("<p>see https://example.com/x<code>&lt;img src=x onerror=alert(1)//&gt;</code></p>")]
+    [InlineData("<address>a</address> www.example.com/x<code>&lt;img src=x onerror=alert(1)//&gt;</code>")]
+    [InlineData("<p><mark>a</mark> ht<b></b>tps://example.com/x<code>&lt;img src=x onerror=alert(1)//&gt;</code></p>")]
+    [InlineData("<table><tr><th>h</th></tr><tr><td><mark>a</mark> tel:1<code>&lt;img src=x onerror=alert(1)//&gt;</code></td></tr></table>")]
     public void UntrustedHtml_SanitizedHtmlWithDefaultOptions(string html)
     {
         var sanitizedHtml = Document.ParseHtml(html).Body!.InnerHtml;
         var markdown = HtmlToMarkdown.Convert(sanitizedHtml);
-        foreach (var parseOptions in new[] { Markdown.MarkdownParseOptions.Default, Markdown.MarkdownParseOptions.GitHubFlavored })
+        foreach (var parseOptions in AutolinkParseOptions)
         {
             var rendered = Markdown.MarkdownConverter.ToHtml(markdown, parseOptions);
             var document = HtmlDocumentParser.ParseDocument(rendered);
@@ -5574,5 +5594,188 @@ public sealed class HtmlToMarkdownConverterTests
             "<p>a<sub><br>b<br></sub>c</p>",
             "a  \n<sub>b</sub>  \nc",
             new() { SubscriptStyle = SubscriptStyle.Html });
+    }
+
+    // --- Untrusted HTML: a URL of the text does not become an extended autolink that reads the code span after it ---
+
+    // The only raw HTML is the <br> that separates the blocks of a table cell
+    private static void AssertNoRawHtml(string markdown)
+    {
+        foreach (var parseOptions in AutolinkParseOptions)
+        {
+            var rawHtml = Markdown.MarkdownSyntaxTree.ParseText(markdown, parseOptions).GetRoot().DescendantNodes()
+                .Where(node => node is Markdown.MarkdownRawHtmlSyntax { Html: not "<br>" } or Markdown.MarkdownHtmlBlockSyntax)
+                .Select(node => node.ToString())
+                .ToList();
+            Assert.Empty(rawHtml, $"The Markdown holds raw HTML with {parseOptions.Extensions}.\nMarkdown: {markdown}");
+        }
+    }
+
+    [Theory]
+    [InlineData("see https://example.com/x", @"see https\://example.com/x")]
+    [InlineData("HTTP://example.com/", @"HTTP\://example.com/")]
+    [InlineData("1ftp://example.com/", @"1ftp\://example.com/")]
+    [InlineData("whttps://example.com/", @"whttps\://example.com/")]
+    [InlineData("www.example.com/", @"www\.example.com/")]
+    [InlineData("(www.example.com/", @"(www\.example.com/")]
+    [InlineData("mailto:a@example.com", @"mailto\:a@example.com")]
+    [InlineData("tel:+123", @"tel\:+123")]
+    [InlineData("https://example.com/&lt;b&gt;", @"https\://example.com/&lt;b&gt;")]
+    [InlineData("xhttps://example.com/", "xhttps://example.com/")]
+    [InlineData("https:/example.com/", "https:/example.com/")]
+    [InlineData("awww.example.com/", "awww.example.com/")]
+    [InlineData("WWW.example.com/", "WWW.example.com/")]
+    [InlineData("hotel:+123", "hotel:+123")]
+    public void ExtendedAutolink_InTextIsEscaped(string html, string expected)
+    {
+        var markdown = HtmlToMarkdown.Convert("<p>" + html + "<code>a &lt;img src=x onerror=alert(1)&gt;</code></p>");
+        Assert.Equal(expected + "`a <img src=x onerror=alert(1)>`", markdown);
+        AssertNoRawHtml(markdown);
+    }
+
+    [Fact]
+    public void ExtendedAutolink_SplitOverSeveralElementsIsEscaped()
+    {
+        const string Code = "<code>a &lt;img src=x onerror=alert(1)&gt;</code>";
+        var markdown = HtmlToMarkdown.Convert($"<p>ht<b></b>tps://example.com/{Code}</p><p><span>ww</span>w.example.com/{Code}</p><p>http<span>s:</span>//example.com/{Code}</p>");
+        Assert.Equal(
+            "https\\://example.com/`a <img src=x onerror=alert(1)>`\n\n" +
+            "www\\.example.com/`a <img src=x onerror=alert(1)>`\n\n" +
+            "https\\://example.com/`a <img src=x onerror=alert(1)>`",
+            markdown);
+        AssertNoRawHtml(markdown);
+    }
+
+    [Fact]
+    public void ExtendedAutolink_InHeadingTableCellListAndDefinitionIsEscaped()
+    {
+        const string Text = "https://example.com/<code>a &lt;img src=x onerror=alert(1)&gt;</code>";
+        var markdown = HtmlToMarkdown.Convert($"<h2>{Text}</h2><table><tr><th>{Text}</th></tr><tr><td><p>a</p><p>{Text}</p></td></tr></table><ul><li>{Text}<ul><li>b</li></ul></li></ul><dl><dt>{Text}</dt><dd>{Text}</dd></dl>");
+        Assert.Equal(
+            "## https\\://example.com/`a <img src=x onerror=alert(1)>`\n\n" +
+            "| https\\://example.com/`a <img src=x onerror=alert(1)>` |\n| --- |\n| a<br>https\\://example.com/`a <img src=x onerror=alert(1)>` |\n\n" +
+            "- https\\://example.com/`a <img src=x onerror=alert(1)>`\n  - b\n\n" +
+            "https\\://example.com/`a <img src=x onerror=alert(1)>`\n:   https\\://example.com/`a <img src=x onerror=alert(1)>`",
+            markdown);
+        AssertNoRawHtml(markdown);
+    }
+
+    [Fact]
+    public void ExtendedAutolink_InLinkTextDestinationAndTitleIsNotEscaped()
+    {
+        var markdown = HtmlToMarkdown.Convert("<p><a href=\"https://example.com/\" title=\"www.example.com\">https://example.com/ www.example.com</a> <img src=\"https://example.com/a.png\" alt=\"https://example.com/\"></p>");
+        Assert.Equal("[https://example.com/ www.example.com](https://example.com/ \"www.example.com\") ![https://example.com/](https://example.com/a.png)", markdown);
+        Assert.Equal(
+            "<p><a href=\"https://example.com/\" title=\"www.example.com\">https://example.com/ www.example.com</a> <img src=\"https://example.com/a.png\" alt=\"https://example.com/\" /></p>\n",
+            Markdown.MarkdownConverter.ToHtml(markdown, Markdown.MarkdownParseOptions.GitHubFlavored));
+    }
+
+    [Fact]
+    public void ExtendedAutolink_InALinkThatIsNotReadIsEscaped()
+    {
+        // There are no links in links: the brackets around the link of the video are text, and so is the destination. The
+        // brackets of a checkbox that does not start a list item are escaped: the parentheses after it are text.
+        var markdown = HtmlToMarkdown.Convert(
+            "<p><a href=\"https://example.com/\">a <video src=\"https://example.com/v.mp4\"></video> https://example.com/x</a><code>a &lt;img src=x onerror=alert(1)&gt;</code></p>" +
+            "<p><input type=\"checkbox\">(https://example.com/x<code>a &lt;img src=x onerror=alert(1)&gt;</code>)</p>",
+            new() { EmbeddedContentStyle = EmbeddedContentStyle.Link });
+        Assert.Equal(
+            "[a [https://example.com/v.mp4](https://example.com/v.mp4) https\\://example.com/x](https\\://example.com/)`a <img src=x onerror=alert(1)>`\n\n" +
+            "\\[ \\](https\\://example.com/x`a <img src=x onerror=alert(1)>`)",
+            markdown);
+        AssertNoRawHtml(markdown);
+    }
+
+    [Fact]
+    public void ExtendedAutolink_RawHtml()
+    {
+        // In a paragraph, the text of an element written as raw HTML is Markdown, and its tags are left as they are. A
+        // paragraph that holds only the element can be an HTML block, where a backslash is not an escape.
+        AssertHtmlToMarkdown(
+            "<p>a <x-a title=\"https://example.com/\">https://example.com/x</x-a></p><center>https://example.com/x</center>",
+            "a <x-a title=\"https://example.com/\">https\\://example.com/x</x-a>\n\n<center>https://example.com/x</center>");
+
+        // A table cell is inline content, where the element is inline HTML
+        AssertHtmlToMarkdown(
+            "<table><tr><th><x-a>https://example.com/x</x-a></th></tr></table>",
+            "| <x-a>https\\://example.com/x</x-a> |\n| --- |");
+    }
+
+    // The backticks of two code spans that touch would make a single run, which closes neither: the code would be read as
+    // Markdown or raw HTML
+    [Theory]
+    [InlineData("<p><code>a</code><code>b</code></p>", "`a` `b`")]
+    [InlineData("<p><code>``</code><code>&lt;img src=x onerror=alert(1)&gt;</code></p>", "``` `` ``` `<img src=x onerror=alert(1)>`")]
+    [InlineData("<p><code> ^`` </code><code>&lt;img src=x onerror=alert(1)&gt;</code></p>", "```  ^``  ``` `<img src=x onerror=alert(1)>`")]
+    [InlineData("<p><code>a</code><span><code>&lt;img src=x onerror=alert(1)&gt;</code></span></p>", "`a` `<img src=x onerror=alert(1)>`")]
+    [InlineData("<p><code>a\\</code><code>&lt;img src=x onerror=alert(1)&gt;</code></p>", "` a\\ ` `<img src=x onerror=alert(1)>`")]
+    [InlineData("<p>a`<code>b</code></p>", "a\\``b`")]
+    public void CodeSpan_AfterACodeSpanIsSeparated(string html, string expected)
+    {
+        var markdown = HtmlToMarkdown.Convert(html);
+        Assert.Equal(expected, markdown);
+        AssertNoRawHtml(markdown);
+    }
+
+    [Fact]
+    public void Text_ExclamationMarkBeforeALinkIsEscaped()
+    {
+        AssertHtmlToMarkdown(
+            "<p>Hi!<a href=\"https://example.com/\">a</a> \\!<a href=\"https://example.com/\">b</a></p>",
+            "Hi\\![a](https://example.com/) \\\\\\![b](https://example.com/)");
+    }
+
+    // A checkbox is the marker of a task list item only at the start of the item, with whitespace after it. Elsewhere, its
+    // brackets would make a link with the parentheses after it, or a link reference definition with a colon.
+    [Theory]
+    [InlineData("<p><input type=\"checkbox\">(javascript:alert(1))</p>", "\\[ \\](javascript:alert(1))")]
+    [InlineData("<p><input type=\"checkbox\" checked>: javascript:alert(1)</p><p><input type=\"checkbox\" checked></p>", "\\[x\\]: javascript:alert(1)\n\n\\[x\\]")]
+    [InlineData("<ul><li>a <input type=\"checkbox\"></li></ul>", "- a \\[ \\]")]
+    [InlineData("<ul><li><input type=\"checkbox\">(javascript:alert(1))</li></ul>", "- [ ] (javascript:alert(1))")]
+    [InlineData("<ul><li><input type=\"checkbox\" checked>Done</li></ul>", "- [x] Done")]
+    [InlineData("<ul><li><p><input type=\"checkbox\" checked> Done</p><p>a</p></li></ul>", "- [x] Done\n\n  a")]
+    public void Checkbox_IsATaskListMarkerOnlyAtTheStartOfAListItem(string html, string expected)
+    {
+        var markdown = HtmlToMarkdown.Convert(html);
+        Assert.Equal(expected, markdown);
+
+        var rendered = Markdown.MarkdownConverter.ToHtml(markdown, Markdown.MarkdownParseOptions.GitHubFlavored);
+        Assert.Equal(expected.StartsWith("- [", StringComparison.Ordinal), rendered.Contains("<input", StringComparison.Ordinal));
+        Assert.DoesNotContain("<a ", rendered, StringComparison.Ordinal);
+    }
+
+    // The text between the tags of an element passed through is Markdown in a paragraph: a backtick there would pair with
+    // the ones of a code span written after it. A character reference renders the same, in a paragraph and in an HTML block.
+    [Theory]
+    [InlineData("<p><x-a>`</x-a><code>&lt;img src=x onerror=alert(1)&gt;</code></p>", "<x-a>&#96;</x-a>`<img src=x onerror=alert(1)>`")]
+    [InlineData("<address>x = 33;\n`a</address><code>&lt;img src=x onerror=alert(1)//&gt;</code>", "&#32;<address>x = 33;\n&#96;a</address>`<img src=x onerror=alert(1)//>`")]
+    [InlineData("<p><textarea title=\"`\">`</textarea><code>&lt;img src=x onerror=alert(1)&gt;</code></p>", "&#32;<textarea title=\"`\">&#96;</textarea>`<img src=x onerror=alert(1)>`")]
+    [InlineData("<x-a>`a`</x-a>", "<x-a>&#96;a&#96;</x-a>")]
+    public void RawHtml_BacktickOfTheTextIsACharacterReference(string html, string expected)
+    {
+        var markdown = HtmlToMarkdown.Convert(html);
+        Assert.Equal(expected, markdown);
+
+        foreach (var parseOptions in AutolinkParseOptions)
+        {
+            var rendered = Markdown.MarkdownConverter.ToHtml(markdown, parseOptions);
+            Assert.DoesNotContain("<img", rendered, StringComparison.Ordinal);
+        }
+    }
+
+    // The lines of an indented code block after a list would continue its last item, and the code would be read as Markdown
+    // or raw HTML; after an indented code block, they would extend it. The code block is fenced there.
+    [Theory]
+    [InlineData("<ul><li>one</li></ul><pre><code>two\n&lt;img src=x onerror=alert(1)&gt;</code></pre>", "- one\n\n```\ntwo\n<img src=x onerror=alert(1)>\n```")]
+    [InlineData("<ol start=\"10\"><li>one</li></ol><div><pre>two</pre><p>x</p></div>", "10. one\n\n```\ntwo\n```\n\nx")]
+    [InlineData("<ul><li>a<ul><li>b</li></ul><pre>c</pre></li></ul>", "- a\n  - b\n\n  ```\n  c\n  ```")]
+    [InlineData("<pre>a</pre><pre>b</pre>", "    a\n\n```\nb\n```")]
+    [InlineData("<p>a</p><pre>b\n\nc</pre>", "a\n\n    b\n\n    c")]
+    [InlineData("<hr><pre>b</pre>", "---\n\n    b")]
+    public void IndentedCodeBlock_AfterAListIsFenced(string html, string expected)
+    {
+        var markdown = HtmlToMarkdown.Convert(html, new() { CodeBlockStyle = CodeBlockStyle.Indented });
+        Assert.Equal(expected, markdown);
+        AssertNoRawHtml(markdown);
     }
 }

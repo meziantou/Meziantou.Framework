@@ -432,13 +432,69 @@ public static partial class HtmlToMarkdown
             }
             else
             {
-                inlineBuf.Append(state.GetConverted(child));
+                AppendInline(inlineBuf, state.GetConverted(child));
                 inlineNodes.Add(child);
             }
         }
 
         FlushInlineBuffer(inlineBuf, inlineNodes, blocks, state);
+        for (var i = 1; i < blocks.Count; i++)
+        {
+            blocks[i] = FenceIndentedCodeBlockAfter(blocks[i - 1], blocks[i], state.Options.CodeBlockFenceCharacter);
+        }
+
         return string.Join("\n\n", blocks);
+    }
+
+    /// <summary>
+    /// Writes fenced the indented code block that starts a block written after another one, when the last line of the
+    /// other block is in a list or in an indented code block. The lines of the code, indented by four spaces, would continue
+    /// the last item of the list, as a paragraph or a code block, and the code would be read as Markdown or raw HTML; after
+    /// an indented code block, they would extend it. An indented code block has no language: the fenced one is the same code.
+    /// </summary>
+    private static string FenceIndentedCodeBlockAfter(string previous, string block, char fenceChar)
+    {
+        if (!block.StartsWith("    ", StringComparison.Ordinal) || !CanBeContinuedByIndentedLines(previous))
+            return block;
+
+        var lines = block.Split('\n');
+        var count = 0;
+        while (count < lines.Length && (lines[count].Length == 0 || lines[count].StartsWith("    ", StringComparison.Ordinal)))
+            count++;
+
+        while (lines[count - 1].Length == 0)
+            count--;
+
+        var code = string.Join('\n', lines.Take(count).Select(line => line.Length == 0 ? line : line[4..]));
+        var fenced = FencedCodeBlock(code, language: null, fenceChar);
+        return count == lines.Length ? fenced : fenced + "\n" + string.Join('\n', lines.Skip(count));
+
+        // The last line is indented, in a list item or a code block, or starts a list item: a bullet, or a number of one to
+        // nine digits and a . or a ), followed by whitespace or by nothing
+        static bool CanBeContinuedByIndentedLines(string previous)
+        {
+            var line = previous.AsSpan(previous.LastIndexOf('\n', StringComparison.Ordinal) + 1);
+            if (line.StartsWith(' ') || line.StartsWith('\t'))
+                return true;
+
+            var markerEnd = 0;
+            if (line.Length > 0 && line[0] is '-' or '*' or '+')
+            {
+                markerEnd = 1;
+            }
+            else
+            {
+                while (markerEnd < line.Length && markerEnd < 9 && char.IsAsciiDigit(line[markerEnd]))
+                    markerEnd++;
+
+                if (markerEnd == 0 || markerEnd == line.Length || line[markerEnd] is not ('.' or ')'))
+                    return false;
+
+                markerEnd++;
+            }
+
+            return markerEnd == line.Length || line[markerEnd] is ' ' or '\t';
+        }
     }
 
     /// <summary>
@@ -450,9 +506,42 @@ public static partial class HtmlToMarkdown
         var sb = new StringBuilder();
         foreach (var child in parent.ChildNodes)
         {
-            sb.Append(state.GetConverted(child));
+            AppendInline(sb, state.GetConverted(child));
         }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Appends the Markdown of an inline node to the Markdown of the nodes before it. Two code spans cannot touch: their
+    /// backticks would make a single run, which closes neither, and the code would be read as Markdown or raw HTML. A space
+    /// separates them. A <c>!</c> of the text before a link would make it an image: it is escaped.
+    /// </summary>
+    private static void AppendInline(StringBuilder sb, string markdown)
+    {
+        if (sb.Length > 0 && markdown.Length > 0)
+        {
+            // A code span never ends with an escaped backtick (see CreateCodeSpan): this one is the end of a code span
+            if (markdown[0] is '`' && sb[^1] is '`' && !IsEscaped(sb, sb.Length - 1))
+            {
+                sb.Append(' ');
+            }
+            else if (markdown[0] is '[' && sb[^1] is '!' && !IsEscaped(sb, sb.Length - 1))
+            {
+                sb.Insert(sb.Length - 1, '\\');
+            }
+        }
+
+        sb.Append(markdown);
+
+        // Whether the character at index is escaped by the backslashes before it
+        static bool IsEscaped(StringBuilder sb, int index)
+        {
+            var backslashes = 0;
+            while (index - backslashes > 0 && sb[index - backslashes - 1] is '\\')
+                backslashes++;
+
+            return backslashes % 2 == 1;
+        }
     }
 
     // =========================================================================
@@ -463,7 +552,7 @@ public static partial class HtmlToMarkdown
     {
         // A heading is a single line: a line break in its content would end the heading and
         // turn the remainder into a separate paragraph.
-        var content = CollapseHardLineBreaks(ConvertInlineContent(element, state)).Trim();
+        var content = EscapeExtendedAutolinks(CollapseHardLineBreaks(ConvertInlineContent(element, state)).Trim());
         if (content.Length == 0)
             return "";
 
@@ -668,7 +757,7 @@ public static partial class HtmlToMarkdown
             }
             else
             {
-                inlineBuf.Append(state.GetConverted(child));
+                AppendInline(inlineBuf, state.GetConverted(child));
                 inlineNodes.Add(child);
             }
         }
@@ -684,8 +773,12 @@ public static partial class HtmlToMarkdown
             {
                 // Sublists after inline text use \n; everything else uses \n\n
                 sb.Append(parts[i].IsList && !parts[i - 1].IsList ? "\n" : "\n\n");
+                sb.Append(FenceIndentedCodeBlockAfter(parts[i - 1].Content, parts[i].Content, state.Options.CodeBlockFenceCharacter));
             }
-            sb.Append(parts[i].Content);
+            else
+            {
+                sb.Append(parts[i].Content);
+            }
         }
 
         return sb.ToString();
@@ -788,7 +881,7 @@ public static partial class HtmlToMarkdown
                 if (!isFirst)
                     sb.Append("\n\n");
 
-                sb.Append(PreventHtmlBlockStarts(ConvertInlineContent(child, state).Trim()));
+                sb.Append(PreventHtmlBlockStarts(EscapeExtendedAutolinks(ConvertInlineContent(child, state).Trim())));
                 lastWasDt = true;
                 isFirst = false;
             }
@@ -853,7 +946,9 @@ public static partial class HtmlToMarkdown
     /// Writes a code span. The block structure is read before the code spans, so a line ending in a code span could end
     /// the paragraph, on a blank line, or start a block, such as an HTML block, and the rest of the code would be read
     /// as Markdown or raw HTML. A code span renders its line endings as spaces, so they are written as spaces. In a table
-    /// cell, a pipe ends the cell even in a code span: it is escaped, and the table removes the backslash.
+    /// cell, a pipe ends the cell even in a code span: it is escaped, and the table removes the backslash. A content that ends
+    /// with a backslash is padded with spaces, so that the backticks that end a code span are never after a backslash, as an
+    /// escaped backtick of the text is (see <see cref="AppendInline"/>).
     /// </summary>
     private static string CreateCodeSpan(string? content, bool isInTableCell)
     {
@@ -869,6 +964,7 @@ public static partial class HtmlToMarkdown
         // Content made entirely of spaces is left alone: that rule does not apply to it.
         var needSpace = content.StartsWith('`', StringComparison.Ordinal)
             || content.EndsWith('`', StringComparison.Ordinal)
+            || content.EndsWith('\\', StringComparison.Ordinal)
             || (content.StartsWith(' ', StringComparison.Ordinal)
                 && content.EndsWith(' ', StringComparison.Ordinal)
                 && content.AsSpan().Trim(' ').Length > 0);
@@ -1127,11 +1223,50 @@ public static partial class HtmlToMarkdown
         return false;
     }
 
+    /// <summary>
+    /// Converts a checkbox. The one that starts a list item is the marker of a task list item, which whitespace follows.
+    /// Elsewhere, its brackets are escaped: <c>[ ](x)</c> would be a link, and <c>[x]: x</c> a link reference definition.
+    /// </summary>
     private static string ConvertInput(Element element)
     {
-        if (string.Equals(element.GetAttribute("type"), "checkbox", StringComparison.OrdinalIgnoreCase))
-            return element.HasAttribute("checked") ? "[x]" : "[ ]";
-        return "";
+        if (!string.Equals(element.GetAttribute("type"), "checkbox", StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        var marker = element.HasAttribute("checked") ? "[x]" : "[ ]";
+        if (!IsTaskListMarker(element))
+            return marker.Replace("[", "\\[", StringComparison.Ordinal).Replace("]", "\\]", StringComparison.Ordinal);
+
+        return element.NextSibling is Text { Data: [' ' or '\t' or '\n' or '\r' or '\f', ..] } ? marker : marker + " ";
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a checkbox is the first content of a list item, or of the paragraph, label or other
+    /// element that starts it.
+    /// </summary>
+    private static bool IsTaskListMarker(Element checkbox)
+    {
+        Node node = checkbox;
+        while (true)
+        {
+            for (var previous = node.PreviousSibling; previous is not null; previous = previous.PreviousSibling)
+            {
+                if (previous is not Comment && !IsStrippedElement(previous) && !(previous is Text text && text.Data.AsSpan().TrimStart(" \t\n\r\f").IsEmpty))
+                    return false;
+            }
+
+            switch (node.ParentElement?.LocalName)
+            {
+                case "li":
+                    return true;
+
+                case "p" or "div" or "label" or "span":
+                    node = node.ParentElement;
+                    break;
+
+                default:
+                    return false;
+            }
+        }
     }
 
     private static string ConvertUnknownElement(Element element, ConversionState state)
@@ -1206,13 +1341,25 @@ public static partial class HtmlToMarkdown
     private static string GetRawHtml(Element element)
     {
         var html = GetOuterHtmlWithoutStrippedElements(element);
-        if (!ContainsBlankLine(html))
+        if (!ContainsBlankLine(html) && !html.Contains('`', StringComparison.Ordinal))
             return html;
+
+        // The text between the tags of inline HTML is Markdown: a backtick there would start or end a code span with a
+        // backtick written after the element, and the code would be read as Markdown or raw HTML. It is written as a
+        // character reference, which an HTML block keeps and the browser decodes, except in the raw text elements, where
+        // it is not decoded. The text gets a character that is not in the HTML in its place, as the serializer would
+        // escape the & of the reference.
+        var backtick = '\uE000';
+        while (html.Contains(backtick, StringComparison.Ordinal))
+            backtick++;
 
         var clone = CopyWithoutStrippedElements(element);
         var document = element.OwnerDocument!;
         foreach (var node in clone.DescendantsAndSelf().ToList())
         {
+            if (node is Text { ParentElement.LocalName: not ("xmp" or "iframe" or "noembed" or "noframes" or "plaintext") } textWithBacktick && textWithBacktick.Data.Contains('`', StringComparison.Ordinal))
+                textWithBacktick.Data = textWithBacktick.Data.Replace('`', backtick);
+
             switch (node)
             {
                 case Element el:
@@ -1242,7 +1389,7 @@ public static partial class HtmlToMarkdown
             }
         }
 
-        return clone.OuterHtml;
+        return clone.OuterHtml.Replace(backtick.ToString(), "&#96;", StringComparison.Ordinal);
 
         static void InsertCommentsOnBlankLines(Text text, Document document)
         {
@@ -1464,14 +1611,15 @@ public static partial class HtmlToMarkdown
     /// <summary>
     /// Converts the content of a table cell. Block children are converted as blocks rather
     /// than concatenated, then the result is collapsed onto a single line: a row of a pipe
-    /// table cannot contain a line break.
+    /// table cannot contain a line break. The cell is inline content, where the elements written as raw HTML are inline
+    /// HTML: the starts of the extended autolinks of its text are escaped.
     /// </summary>
     private static string ConvertTableCellContent(Element cell, ConversionState state, out bool hasBlocks)
     {
         var content = ConvertChildNodes(cell, state).Trim();
         hasBlocks = content.Contains('\n', StringComparison.Ordinal) || cell.QuerySelector(TableCellBlockSelector) is not null;
         if (!content.Contains('\n', StringComparison.Ordinal))
-            return content;
+            return EscapeExtendedAutolinks(content);
 
         var sb = new StringBuilder();
         foreach (var line in content.Split('\n'))
@@ -1486,7 +1634,7 @@ public static partial class HtmlToMarkdown
             sb.Append(trimmed);
         }
 
-        return sb.ToString();
+        return EscapeExtendedAutolinks(sb.ToString());
     }
 
     /// <summary>
@@ -2053,14 +2201,18 @@ public static partial class HtmlToMarkdown
     }
 
     /// <summary>
-    /// Escapes constructs that would start a new block when they appear at the beginning of
-    /// a line: ordered list markers such as "1." and "4)", setext heading underlines, and the
+    /// Escapes the starts of the extended autolinks of the inline content of a block (see
+    /// <see cref="EscapeExtendedAutolinks"/>), and the constructs that would start a new block when they appear at the
+    /// beginning of a line: ordered list markers such as "1." and "4)", setext heading underlines, and the
     /// tags that start an HTML block. This runs per line because a line break inside a paragraph
     /// puts text at the start of a line without it being the start of the block. The content made of a single element
-    /// written as raw HTML is left as an HTML block, which holds nothing else.
+    /// written as raw HTML is left as an HTML block, which holds nothing else, and where a backslash is not an escape.
     /// </summary>
     private static string PostProcessLineStart(string text, bool isSingleRawHtmlElement)
     {
+        if (!isSingleRawHtmlElement)
+            text = EscapeExtendedAutolinks(text);
+
         if (!text.Contains('\n', StringComparison.Ordinal))
             return EscapeLineStart(isSingleRawHtmlElement ? text : PreventHtmlBlockStart(text, isFirstLine: true));
 

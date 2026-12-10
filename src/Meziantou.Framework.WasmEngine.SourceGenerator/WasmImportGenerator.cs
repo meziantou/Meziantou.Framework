@@ -17,6 +17,7 @@ namespace Meziantou.Framework.WasmEngine.SourceGeneration;
 [Generator]
 public sealed class WasmImportGenerator : IIncrementalGenerator
 {
+    internal const string ModelsTrackingName = "WasmImportModels";
     internal const string OutputsTrackingName = "WasmImportOutputs";
 
     private const string AttributeName = "Meziantou.Framework.WasmEngine.WasmImportAttribute";
@@ -32,9 +33,15 @@ public sealed class WasmImportGenerator : IIncrementalGenerator
             .Where(type => type is not null)
             .Collect();
 
-        var outputs = methods
+        // The step combined with the compilation runs on every edit: it only binds the types into equatable models, and
+        // the sources are written by the next step, which runs only when a model changes
+        var models = methods
             .Combine(context.CompilationProvider)
-            .Select((pair, cancellationToken) => CreateOutputs(pair.Left, pair.Right, cancellationToken))
+            .Select((pair, cancellationToken) => CreateModels(pair.Left, pair.Right, cancellationToken))
+            .WithTrackingName(ModelsTrackingName);
+
+        var outputs = models
+            .Select(static (models, _) => models.Select(CreateOutput).ToImmutableEquatableArray())
             .WithTrackingName(OutputsTrackingName);
 
         // The sources do not depend on the compilation, so an edit that does not change the outputs reuses the generated trees
@@ -73,12 +80,12 @@ public sealed class WasmImportGenerator : IIncrementalGenerator
     private static string? GetContainingType(GeneratorAttributeSyntaxContext context)
         => context.TargetSymbol.ContainingType?.GetDocumentationCommentId();
 
-    private static ImmutableEquatableArray<ImportOutput> CreateOutputs(IEnumerable<string?> typeIds, Compilation compilation, CancellationToken cancellationToken)
+    private static ImmutableEquatableArray<ImportTypeModel> CreateModels(IEnumerable<string?> typeIds, Compilation compilation, CancellationToken cancellationToken)
     {
         var attributeType = compilation.GetTypeByMetadataName(AttributeName);
-        var outputs = new List<ImportOutput>();
+        var models = new List<ImportTypeModel>();
         if (attributeType is null)
-            return outputs.ToImmutableEquatableArray();
+            return models.ToImmutableEquatableArray();
 
         var knownTypes = new KnownTypes(compilation);
         foreach (var typeId in typeIds.Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal))
@@ -86,20 +93,20 @@ public sealed class WasmImportGenerator : IIncrementalGenerator
             cancellationToken.ThrowIfCancellationRequested();
             if (DocumentationCommentId.GetFirstSymbolForDeclarationId(typeId!, compilation) is INamedTypeSymbol type)
             {
-                outputs.Add(CreateOutput(type, attributeType, knownTypes));
+                models.Add(CreateModel(type, attributeType, knownTypes));
             }
         }
 
-        return outputs.ToImmutableEquatableArray();
+        return models.ToImmutableEquatableArray();
     }
 
-    private static ImportOutput CreateOutput(INamedTypeSymbol type, INamedTypeSymbol attributeType, KnownTypes knownTypes)
+    private static ImportTypeModel CreateModel(INamedTypeSymbol type, INamedTypeSymbol attributeType, KnownTypes knownTypes)
     {
         var hintName = GetHintName(type);
         var diagnostics = new List<DiagnosticInfo>();
         var typeLocation = type.Locations.FirstOrDefault(location => location.IsInSource);
         if (!ValidateType(type, typeLocation, diagnostics))
-            return new ImportOutput(hintName, Source: null, diagnostics.ToImmutableEquatableArray());
+            return new ImportTypeModel(hintName, Type: null, diagnostics.ToImmutableEquatableArray());
 
         var imports = new List<ImportModel>();
         var definedBy = new Dictionary<(string Module, string Name), string>();
@@ -130,9 +137,21 @@ public sealed class WasmImportGenerator : IIncrementalGenerator
         }
 
         if (diagnostics.Count > 0)
-            return new ImportOutput(hintName, Source: null, diagnostics.ToImmutableEquatableArray());
+            return new ImportTypeModel(hintName, Type: null, diagnostics.ToImmutableEquatableArray());
 
-        return new ImportOutput(hintName, Emit(type, imports), ImmutableEquatableArray<DiagnosticInfo>.Empty);
+        return new ImportTypeModel(hintName, CreateTypeModel(type, imports), ImmutableEquatableArray<DiagnosticInfo>.Empty);
+    }
+
+    private static TypeModel CreateTypeModel(INamedTypeSymbol type, List<ImportModel> imports)
+    {
+        var containingNamespace = type.ContainingNamespace.IsGlobalNamespace ? null : type.ContainingNamespace.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat.WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted));
+        var containingTypes = new List<ContainingTypeModel>();
+        for (var current = type; current is not null; current = current.ContainingType)
+        {
+            containingTypes.Insert(0, new ContainingTypeModel(GetTypeKeyword(current), current.Name));
+        }
+
+        return new TypeModel(containingNamespace, containingTypes.ToImmutableEquatableArray(), type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), imports.ToImmutableEquatableArray());
     }
 
     private static bool ValidateType(INamedTypeSymbol type, Location? location, List<DiagnosticInfo> diagnostics)
@@ -252,38 +271,41 @@ public sealed class WasmImportGenerator : IIncrementalGenerator
             return null;
         }
 
-        return new ImportModel(module, name, method.Name, method.IsStatic, hasCaller, parameters, results);
+        return new ImportModel(module, name, method.Name, method.IsStatic, hasCaller, parameters.ToImmutableEquatableArray(), results.ToImmutableEquatableArray());
     }
 
-    private static string Emit(INamedTypeSymbol type, List<ImportModel> imports)
+    private static ImportOutput CreateOutput(ImportTypeModel model)
+    {
+        if (model.Type is null)
+            return new ImportOutput(model.HintName, Source: null, model.Diagnostics);
+
+        return new ImportOutput(model.HintName, Emit(model.Type), model.Diagnostics);
+    }
+
+    private static string Emit(TypeModel type)
     {
         const string Ns = WasmCode.Namespace;
+        var imports = type.Imports;
         var writer = new CodeWriter();
         writer.WriteLine("// <auto-generated/>");
         writer.WriteLine("#nullable enable");
         writer.WriteLine("#pragma warning disable CS0612, CS0618 // The methods can be obsolete");
         writer.WriteLine();
 
-        if (!type.ContainingNamespace.IsGlobalNamespace)
+        if (type.Namespace is not null)
         {
-            writer.WriteLine("namespace " + type.ContainingNamespace.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat.WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted)));
+            writer.WriteLine("namespace " + type.Namespace);
             writer.OpenBlock();
         }
 
-        var containingTypes = new List<INamedTypeSymbol>();
-        for (var current = type; current is not null; current = current.ContainingType)
+        foreach (var containingType in type.ContainingTypes)
         {
-            containingTypes.Insert(0, current);
-        }
-
-        foreach (var containingType in containingTypes)
-        {
-            writer.WriteLine("partial " + GetTypeKeyword(containingType) + " @" + containingType.Name);
+            writer.WriteLine("partial " + containingType.Keyword + " @" + containingType.Name);
             writer.OpenBlock();
         }
 
         var isStatic = imports.All(import => import.IsStatic);
-        var typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var typeName = type.FullyQualifiedName;
         writer.WriteLine("/// <summary>Defines the WebAssembly imports of the methods marked with <see cref=\"" + Ns + "WasmImportAttribute\"/>: a host function per method.</summary>");
         writer.WriteLine("/// <param name=\"store\">The store that creates the host functions.</param>");
         writer.WriteLine("/// <param name=\"imports\">The imports to define, or null to create them.</param>");
@@ -307,7 +329,7 @@ public sealed class WasmImportGenerator : IIncrementalGenerator
             }
 
             var call = (import.IsStatic ? typeName : "this") + ".@" + import.MethodName + "(" + arguments + ")";
-            switch (import.Results.Count)
+            switch (import.Results.Length)
             {
                 case 0:
                     writer.WriteLine(call + ";");
@@ -317,7 +339,7 @@ public sealed class WasmImportGenerator : IIncrementalGenerator
                     break;
                 default:
                     writer.WriteLine("var __value = " + call + ";");
-                    for (var i = 0; i < import.Results.Count; i++)
+                    for (var i = 0; i < import.Results.Length; i++)
                     {
                         var index = i.ToString(CultureInfo.InvariantCulture);
                         writer.WriteLine("__results[" + index + "] = " + WasmCode.ToWasmValue(import.Results[i].Marshalling, "__value.Item" + (i + 1).ToString(CultureInfo.InvariantCulture)) + ";");
@@ -338,12 +360,12 @@ public sealed class WasmImportGenerator : IIncrementalGenerator
             WasmCode.WriteHostValueHelper(writer);
         }
 
-        foreach (var _ in containingTypes)
+        foreach (var _ in type.ContainingTypes)
         {
             writer.CloseBlock();
         }
 
-        if (!type.ContainingNamespace.IsGlobalNamespace)
+        if (type.Namespace is not null)
         {
             writer.CloseBlock();
         }
@@ -374,7 +396,19 @@ public sealed class WasmImportGenerator : IIncrementalGenerator
         return builder.Append('.').Append(StableHash.Compute(name)).Append(".WasmImports.g.cs").ToString();
     }
 
-    private sealed record ImportModel(string Module, string Name, string MethodName, bool IsStatic, bool HasCaller, List<(ValueMarshalling Marshalling, WasmTypeInfo Type)> Parameters, List<(ValueMarshalling Marshalling, WasmTypeInfo Type)> Results);
+    private sealed record ImportModel(string Module, string Name, string MethodName, bool IsStatic, bool HasCaller, ImmutableEquatableArray<(ValueMarshalling Marshalling, WasmTypeInfo Type)> Parameters, ImmutableEquatableArray<(ValueMarshalling Marshalling, WasmTypeInfo Type)> Results);
+
+    /// <summary>What the source of a type reads from its symbol, so that the source does not depend on the compilation.</summary>
+    /// <param name="Namespace">The namespace of the type, or <see langword="null"/> for the global namespace.</param>
+    /// <param name="ContainingTypes">The type and its containing types, the outermost first.</param>
+    /// <param name="FullyQualifiedName">The name of the type, with <c>global::</c>.</param>
+    /// <param name="Imports">The imports of the type.</param>
+    private sealed record TypeModel(string? Namespace, ImmutableEquatableArray<ContainingTypeModel> ContainingTypes, string FullyQualifiedName, ImmutableEquatableArray<ImportModel> Imports);
+
+    private readonly record struct ContainingTypeModel(string Keyword, string Name);
+
+    /// <summary>The model of a type whose methods are marked with <c>[WasmImport]</c>: <paramref name="Type"/> is <see langword="null"/> when the type has diagnostics.</summary>
+    private sealed record ImportTypeModel(string HintName, TypeModel? Type, ImmutableEquatableArray<DiagnosticInfo> Diagnostics);
 
     private sealed record ImportOutput(string HintName, string? Source, ImmutableEquatableArray<DiagnosticInfo> Diagnostics);
 

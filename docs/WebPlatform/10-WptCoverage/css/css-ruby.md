@@ -11,18 +11,17 @@ description: "The results of the web-platform-tests of css/css-ruby, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 22 | 23 | 0 | 96% |
 | [Tentative](#tentative-tests) | 0 | 1 | 0 | 0% |
-| [Reftests](#reftests) | 126 | 143 | 0 | 88% |
+| [Reftests](#reftests) | 127 | 143 | 0 | 89% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **167** | **186** | **0** | **90%** |
+| **All** | **168** | **186** | **0** | **90%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 4 (3 passed by two browsers or more)
-- **TEST BUG**: 3 (0 passed by two browsers or more)
+- **TEST BUG**: 5 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 8 (2 passed by two browsers or more)
-- **TEST RUNNER**: 4 (1 passed by two browsers or more)
+- **TEST RUNNER**: 5 (2 passed by two browsers or more)
 
 ## Stable tests
 
@@ -85,7 +84,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`pseudo-first-letter.html`](https://wpt.fyi/results/css/css-ruby/pseudo-first-letter.html) | Pass | 1 / 1 | CF |  |  |
 | [`pseudo-first-line.html`](https://wpt.fyi/results/css/css-ruby/pseudo-first-line.html) | Pass | 1 / 1 | C |  |  |
 | [`rb-display-001.html`](https://wpt.fyi/results/css/css-ruby/rb-display-001.html) | Pass | 1 / 1 | F |  |  |
-| [`rbc-rtc-basic-001.html`](https://wpt.fyi/results/css/css-ruby/rbc-rtc-basic-001.html) | Fail | 0 / 1 | F | BUG | the column of an annotation without base (the second annotation of a ruby with one base) does not overhang the text after the ruby, where the column of the reference, whose base is a no-break space, overhangs the white space that follows it by 7.5px (`ruby-overhang: auto`): the next two rubies are 7.5px to the right (passes in Firefox only) |
+| [`rbc-rtc-basic-001.html`](https://wpt.fyi/results/css/css-ruby/rbc-rtc-basic-001.html) | Fail | 0 / 1 | F | TEST BUG | the reference assumes that the columns do not overhang the content after the ruby: the annotation `る` of its second column is wider than its no-break space base, so the column overhangs the white space after the ruby by 7.5px (`ruby-overhang: auto`, where "whether, how much, and under which conditions to overhang are determined by the UA", https://drafts.csswg.org/css-ruby-1/#ruby-overhang), where the column of the test, whose base is empty, does not overhang (there is no base to center its annotation over), so the next two rubies are 7.5px to the right; Chrome shows the same difference (the next ruby is 6.45px further right in the test); passes in Firefox only, whose columns do not overhang |
 | [`root-block-ruby.xhtml`](https://wpt.fyi/results/css/css-ruby/root-block-ruby.xhtml) | Pass | 1 / 1 | CF |  |  |
 | [`root-ruby.xhtml`](https://wpt.fyi/results/css/css-ruby/root-ruby.xhtml) | Pass | 1 / 1 | CF |  |  |
 | [`rt-display-001.html`](https://wpt.fyi/results/css/css-ruby/rt-display-001.html) | Pass | 1 / 1 | F |  |  |
@@ -106,7 +105,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`ruby-base-different-size.html`](https://wpt.fyi/results/css/css-ruby/ruby-base-different-size.html) | Pass | 1 / 1 | CF |  |  |
 | [`ruby-bidi-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-bidi-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ruby-bidi-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-bidi-002.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-bidi-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-bidi-003.html) | Fail | 0 / 1 | FS | BUG | the extent of an annotation is the content area of its text (the ascent and descent of its font), but the margin box of an atomic inline: the block of the reference, inlinified to an inline-block, is as tall as the `line-height: 1` of the `rt`, so the annotation of the test is 4px taller and its base 2px lower; the Hebrew characters have no glyph in the fonts of the runner |
+| [`ruby-bidi-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-bidi-003.html) | Fail | 0 / 1 | FS | TEST BUG | the reference matches only if `line-height` applies to the annotations: the block of its annotation, inlinified to an inline-block (https://drafts.csswg.org/css-display-3/#inlinify), is as tall as the `line-height: 1` of the `rt`, where the text annotation of the test is as tall as the content area of its text (4px taller), since `line-height` does not apply to the annotations (https://drafts.csswg.org/css-ruby-1/#box-style); as in Chrome, which fails it too, an annotation whose content is an atomic inline is as tall as its margin box (css/css-ruby/br-clear-all-002.html, which only Chrome passes); passes in Firefox and Safari, which fail br-clear-all-002; the Hebrew characters have no glyph in the fonts of the runner |
 | [`ruby-bidi-004.html`](https://wpt.fyi/results/css/css-ruby/ruby-bidi-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ruby-box-generation-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-box-generation-001.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-box-generation-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-box-generation-002.html) | Fail | 0 / 1 | F | TEST BUG | the reference assumes that the annotations do not overhang (`ruby-overhang: auto`: they "may overhang adjacent content"): the annotations wider than their base overhang the inter-segment white space before and after their column (`ruby-overhang: auto`, as Blink), where the reference (made for Gecko, which does not overhang) puts that white space in a ruby base of its own segment, which is not overhung: the columns `l` (002) and `t` (005) are 0.9px narrower than in the reference (passes in Firefox only) |
@@ -128,12 +127,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`ruby-inlinize-blocks-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-blocks-003.html) | Pass | 1 / 1 | CF |  |  |
 | [`ruby-inlinize-blocks-004.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-blocks-004.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-inlinize-blocks-005.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-blocks-005.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-inlinize-recursive-simple.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-recursive-simple.html) | Fail | 0 / 1 | CF | BUG | the extent of an annotation is the content area of its text (9px), but the margin box of an atomic inline (8px, the `line-height: 1` of the `rt`): the inlinified blocks of the test are inline-blocks (`display: block` becomes `inline flow-root`, https://drafts.csswg.org/css-display-3/#inlinify), so the annotation that only contains them is 1px shorter than the one of the reference, whose text is in an inline box |
+| [`ruby-inlinize-recursive-simple.html`](https://wpt.fyi/results/css/css-ruby/ruby-inlinize-recursive-simple.html) | Pass | 1 / 1 | CF |  |  |
 | [`ruby-intra-level-whitespace-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-intra-level-whitespace-001.html) | Pass | 1 / 1 | FS |  |  |
 | [`ruby-intra-level-whitespace-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-intra-level-whitespace-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ruby-intra-level-whitespace-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-intra-level-whitespace-003.html) | Pass | 1 / 1 | FS |  |  |
 | [`ruby-intrinsic-isize-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-intrinsic-isize-001.html) | Pass | 1 / 1 | F |  |  |
-| [`ruby-intrinsic-isize-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-intrinsic-isize-002.html) | Fail | 0 / 1 | CFS | BUG | the text of each ruby base is shaped separately, so the kerning pair across two adjacent bases is lost: `<rb>ABC</rb><rb>DEF</rb>` is 63.125px wide (32.898px + 30.227px) where the single text `ABCDEF` of the reference is 62.242px (the serif font of the runner kerns `C` and `D` by -0.883px), so the second block is 0.883px wider and the blocks after it are shifted (the shaping across inline box boundaries without change of formatting, https://drafts.csswg.org/css-text-3/#boundary-shaping, is not applied across ruby bases) |
+| [`ruby-intrinsic-isize-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-intrinsic-isize-002.html) | Fail | 0 / 1 | CFS | TEST RUNNER | the test is made for a default serif font that does not kern a space and `A` (the browsers pass with the fonts of their test runs): the reference `XYZ ABCDEF XYZ` kerns them (-0.883px with Tinos, the serif font of the runner), which the test cannot do, since the ruby container and its bases are bidi isolates (https://drafts.csswg.org/css-ruby-1/#bidi) and the shaping must be broken at a bidi isolation boundary (https://drafts.csswg.org/css-text-3/#boundary-shaping): the second block of the test is 0.883px wider, as in Chrome with Tinos (136.02px and 136.92px) |
 | [`ruby-intrinsic-isize-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-intrinsic-isize-003.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-justification-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-justification-001.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the expansion of the ruby columns by the justification of their line (`text-align: justify`): they are not expanded, and the annotation (an inline-block of 100px in an `rtc`) spans the two bases, which are centered in its column; the reference has no annotation and the bases at the start of the line. Chromium 152 matches the reference because it lays out `rtc` as an inline box (it does not implement `ruby-text-container`): the extra space of the justified line goes to the space before it |
 | [`ruby-justification-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-justification-002.html) | Pass | 1 / 1 | F |  |  |

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 
@@ -113,13 +114,16 @@ public static class FontSubsetter
 
         var glyf = glyfTable.Span;
         var glyphCount = face.GlyphCount;
-        var newGlyf = new List<byte>();
+        var newGlyf = new ArrayBufferWriter<byte>();
         var newLoca = new byte[(glyphCount + 1) * 4];
-        for (var glyph = 0; glyph < glyphCount; glyph++)
+
+        // Only the kept glyphs are visited, in order (the closure has the glyphs of the face only): the glyphs before a
+        // kept glyph, and after the last one, are empty and start where the next kept glyph starts
+        var next = 0;
+        foreach (var glyph in closure)
         {
-            BinaryPrimitives.WriteUInt32BigEndian(newLoca.AsSpan(glyph * 4), (uint)newGlyf.Count);
-            if (!closure.Contains(glyph))
-                continue;
+            WriteLocations(newLoca, next, glyph, newGlyf.WrittenCount);
+            next = glyph + 1;
 
             // Data shorter than the header of a glyph describes no outline: it is not copied, as the padding after it would
             // complete the header with a box the font does not have
@@ -128,21 +132,23 @@ public static class FontSubsetter
                 continue;
 
             // The glyphs of a valid font do not overlap: the subset is not larger than the table, with the padding
-            if (newGlyf.Count + (long)data.Length > glyf.Length + (3L * closure.Count))
+            if (newGlyf.WrittenCount + (long)data.Length > glyf.Length + (3L * closure.Count))
                 throw FontErrors.InvalidTable(FontTags.Glyf, "has glyphs that overlap.");
 
-            newGlyf.AddRange(keepHinting ? data : RemoveInstructions(data));
-            while (newGlyf.Count % 4 != 0)
+            newGlyf.Write(keepHinting ? data : RemoveInstructions(data));
+            var padding = -newGlyf.WrittenCount & 3;
+            if (padding != 0)
             {
-                newGlyf.Add(0);
+                newGlyf.GetSpan(padding)[..padding].Clear();
+                newGlyf.Advance(padding);
             }
         }
 
-        BinaryPrimitives.WriteUInt32BigEndian(newLoca.AsSpan(glyphCount * 4), (uint)newGlyf.Count);
+        WriteLocations(newLoca, next, glyphCount, newGlyf.WrittenCount);
 
         var tables = new SortedDictionary<uint, byte[]>
         {
-            [FontTags.Glyf] = [.. newGlyf],
+            [FontTags.Glyf] = newGlyf.WrittenSpan.ToArray(),
             [FontTags.Loca] = newLoca,
         };
         AddRequiredTables(face, tables);
@@ -160,6 +166,15 @@ public static class FontSubsetter
         }
 
         return WriteSfnt(FontTags.TrueType, tables);
+    }
+
+    /// <summary>Writes an offset in the long <c>loca</c> entries of the glyphs from <paramref name="first"/> to <paramref name="last"/>, both included.</summary>
+    private static void WriteLocations(byte[] loca, int first, int last, int offset)
+    {
+        for (var glyph = first; glyph <= last; glyph++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(glyph * 4), (uint)offset);
+        }
     }
 
     private static byte[] SubsetTrueTypeInstance(FontFace face, SortedSet<int> closure)

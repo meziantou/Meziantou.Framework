@@ -122,12 +122,12 @@ internal sealed class LanguageParser
         return (SyntaxKind)next.RawKind;
     }
 
-    private GreenToken EatToken(SyntaxKind kind, DiagnosticDescriptor descriptor, params object?[] arguments)
+    private GreenToken EatToken(SyntaxKind kind, DiagnosticDescriptor descriptor, string expected)
     {
         if (CurrentKind == kind)
             return EatToken();
 
-        AddErrorForMissingToken(descriptor, arguments);
+        AddErrorForMissingToken(descriptor, expected);
 
         return SyntaxFactory.MissingToken(kind);
     }

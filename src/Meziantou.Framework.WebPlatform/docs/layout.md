@@ -1758,7 +1758,10 @@ an atomic inline laid out while its parent collects its items rents another inst
   wrapping `preserve` hang ([phase II](https://drafts.csswg.org/css-text-4/#white-space-phase-2)); the leaves of the line
   (text parts, atomic inlines, the `br` line breaks, the hyphen, the empty inline boxes) get the levels of rule L1 (as in
   Blink and Gecko, the spaces that `white-space: break-spaces` preserves at the end of a line, which take space, are not its
-  trailing white space: they keep their level and stay next to the text they follow, `GetBreakSpacesTrailingLength`) and are
+  trailing white space: they keep their level and stay next to the text they follow, `GetBreakSpacesTrailingLength`; as in
+  Gecko, the soft hyphen that ends a hyphenated line keeps the level of the text before it, and the hyphen displayed after it
+  gets that level too, so it stays in the direction of that text, e.g. on the left of Hebrew letters in a left-to-right
+  paragraph, `KeepHyphenatedTextLevels`) and are
   reordered by rule L2; they are placed from the line-left edge in visual order, nested in the fragments of their inline
   boxes (`BoxFragment` children of the `LineBoxFragment`; an inline box whose content is not contiguous after the reordering
   has several fragments on the line). The spacing of the line (the tab stops, the edges of the line, the justification) is
@@ -1906,8 +1909,9 @@ an atomic inline laid out while its parent collects its items rents another inst
     its overhang, and reduces the overhang until the tab at that position is as large as it.
   - *Block axis* (`PlaceRubyAnnotations`): "ruby annotation containers do not contribute to measured line height"
     ([line-height](https://drafts.csswg.org/css-ruby-1/#line-height)): each annotation box is the root of an aligned subtree whose extent
-    is the one of its content (the content areas of its texts and the margin boxes of its atomic inlines, not the line height
-    of its boxes, as Blink) with its block-axis margins, borders and paddings, placed against the over (under) edge of the content of the bases of its column (the content areas
+    is the one of its content (the content areas of its texts and of the inline boxes in it, and the margin boxes of its atomic
+    inlines, not the line height of its boxes, as Blink: an inline box whose content is the inline-blocks of inlinified blocks is
+    as tall as its content area, but the content area of the annotation box itself is only its extent when it is empty) with its block-axis margins, borders and paddings, placed against the over (under) edge of the content of the bases of its column (the content areas
     of their texts, the margin boxes of their atomic inlines, the annotations of the ruby containers in them; the content area
     of the base box when the base is empty), the levels stacked outward (the emphasis marks are placed the same way, see
     [Painting](#painting-csslayoutpainting)). Then, as Blink, the line box is extended by the annotations that overflow it

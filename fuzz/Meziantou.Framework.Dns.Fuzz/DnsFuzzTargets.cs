@@ -16,7 +16,8 @@ public static class DnsFuzzTargets
     [
         new("dns-server-message", DnsServerFuzzTargets.Message) { Seeds = DnsSeeds.GetMessageSeeds, Dictionary = DnsSeeds.WireTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("dns-server-request", DnsServerFuzzTargets.Request) { Seeds = DnsSeeds.GetRequestSeeds, Dictionary = DnsSeeds.WireTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("dns-server-doh", DnsServerFuzzTargets.DnsOverHttps) { Seeds = DnsSeeds.GetDnsOverHttpsSeeds, Dictionary = DnsSeeds.WireTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("dns-server-name-compression", DnsServerFuzzTargets.NameCompression) { Seeds = DnsSeeds.GetNameCompressionSeeds, Dictionary = DnsSeeds.NameTokens },
+        new("dns-server-doh",DnsServerFuzzTargets.DnsOverHttps) { Seeds = DnsSeeds.GetDnsOverHttpsSeeds, Dictionary = DnsSeeds.WireTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("dns-client-response", DnsClientFuzzTargets.Response) { Seeds = DnsSeeds.GetResponseSeeds, Dictionary = DnsSeeds.WireTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("dns-client-dnssec", DnsClientFuzzTargets.Dnssec) { Seeds = DnsSeeds.GetDnssecSeeds, Dictionary = DnsSeeds.WireTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("dns-client-dnssec-signed", DnsClientFuzzTargets.SignedDnssec) { Seeds = DnsSeeds.GetDnssecSeeds, Dictionary = DnsSeeds.WireTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },

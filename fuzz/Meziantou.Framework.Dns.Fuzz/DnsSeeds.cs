@@ -57,7 +57,39 @@ internal static partial class DnsSeeds
         "example.com", "ads.", "xn--", "localhost", "192.168.0.0/24", "2001:db8::/32", "device_pc", "user_child", "(?:", ")", "[a-z]", "\\d+", "\\.", "^(", "$/", ".*", "+", "?", "{2,}",
     ];
 
-    public static IEnumerable<FuzzSeed> GetMessageSeeds() => WithPrefix(GetMessages(), [0], [1], [3]);
+    // The steps of the name compression target, the labels of the seeds, and the non-ASCII characters whose case
+    // mapping gives an ASCII letter (long s, Kelvin sign, dotless i, dotted capital I)
+    public static IReadOnlyList<string> NameTokens { get; } =
+    [
+        "\n", "=", "#", ".", "..", "www", "WWW", "example", "Example", "com", "COM", "net", "org", "mail", "a", "b", "c", "*",
+        "ſ", "K", "ı", "İ", new string('a', 63), new string('a', 64),
+    ];
+
+    public static IEnumerable<FuzzSeed> GetNameCompressionSeeds()
+    {
+        static FuzzSeed Seed(string name, params string[] steps) => FuzzSeed.FromText(name, string.Join('\n', steps));
+
+        yield return Seed("same-name-other-case", "www.example.com", "WWW.Example.COM");
+        yield return Seed("pointer-chain", "example.com", "www.example.com", "mail.www.example.com", "a.MAIL.www.Example.com", "WWW.example.com", "b.mail.WWW.example.COM");
+        yield return Seed("after-max-pointer-offset", "example.com", "#" + new string('x', 64), "www.example.com", "www.example.com", "EXAMPLE.com");
+        yield return Seed("many-suffixes", [.. Enumerable.Range(0, 100).Select(i => $"name{i}.sub{i % 7}.example.com"), .. Enumerable.Range(0, 100).Reverse().Select(i => $"NAME{i}.Sub{i % 7}.example.com")]);
+        yield return Seed("near-matches", "example.com", "example.co", "example.comm", "a.b.c", "a.b", "b.c", "x.a.b");
+        yield return Seed("trailing-dots", "a.b..", "x.b..", "y.b", "a.b", "a.B..", "b.", ".", "");
+        yield return Seed("trailing-dots-before-root-labels", "a..", "", "", "x.a...", "x.a..");
+        yield return Seed("non-ascii-long-s", "s.example.com", "ſ.example.com");
+        yield return Seed("non-ascii-kelvin", "k.example.com", "K.example.com");
+        yield return Seed("non-ascii-dotless-i", "i.example.com", "ı.example.com");
+        yield return Seed("non-ascii-dotted-i", "I.example.com", "İ.example.com");
+        yield return Seed("uncompressed", "example.com", "=www.example.com", "www.example.com", "=WWW.example.com");
+        yield return Seed("empty-label", "example.com", "a..example.com");
+        yield return Seed("long-label", "example.com", new string('a', 64) + ".example.com");
+        yield return Seed("too-long-before-pointer", "example.com", string.Join('.', Enumerable.Repeat(new string('a', 63), 4)) + ".example.com");
+        yield return Seed("longest-name-with-pointer", "com", string.Join('.', new string('a', 63), new string('b', 63), new string('c', 63), new string('d', 59)) + ".com");
+        yield return Seed("too-long-with-pointer", "com", string.Join('.', new string('a', 63), new string('b', 63), new string('c', 63), new string('d', 60)) + ".com");
+        yield return Seed("root", ".", "", "com", ".");
+    }
+
+    public static IEnumerable<FuzzSeed> GetMessageSeeds() =>WithPrefix(GetMessages(), [0], [1], [3]);
 
     public static IEnumerable<FuzzSeed> GetRequestSeeds()
     {

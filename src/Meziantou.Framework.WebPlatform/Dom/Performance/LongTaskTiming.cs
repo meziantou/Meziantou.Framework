@@ -98,10 +98,10 @@ public sealed class PerformanceLongTaskTiming : PerformanceEntry
     /// <summary>
     /// The name of the entry (the minimal culprit attribution) and the window whose container is reported by the attribution
     /// (step "process task's script evaluation environment settings object set" of https://w3c.github.io/longtasks/#report-long-tasks).
-    /// As in the table of https://w3c.github.io/longtasks/#sec-PointingToCulprit and in the browsers, the container is only
-    /// reported for a same-origin culprit: the algorithm only hides the cross-origin ancestors, which contradicts the table and
-    /// the same-origin policy that the section requires. The container of the window itself is an element of its parent
-    /// document, which must have the same origin.
+    /// As in the algorithm, the container of a cross-origin ancestor is hidden, while the container of a cross-origin descendant
+    /// is reported (the table of https://w3c.github.io/longtasks/#sec-PointingToCulprit leaves it empty), unless it is an element of a
+    /// document that the destination cannot read (see <see cref="GetReadableContainerWindow"/>). The container of the
+    /// window itself is an element of its parent document, which must have the same origin.
     /// </summary>
     private static (string Name, Window? Culprit) GetMinimalCulpritAttribution(Window destination, IReadOnlyList<Window> scriptEvaluationWindows)
     {
@@ -126,7 +126,7 @@ public sealed class PerformanceLongTaskTiming : PerformanceEntry
                 return ("same-origin-ancestor", culprit);
 
             if (IsAncestor(destinationContext, culpritContext))
-                return ("same-origin-descendant", culprit);
+                return ("same-origin-descendant", GetReadableContainerWindow(destination, culpritContext));
 
             return ("same-origin", culprit);
         }
@@ -138,9 +138,27 @@ public sealed class PerformanceLongTaskTiming : PerformanceEntry
             return ("cross-origin-ancestor", null);
 
         if (IsAncestor(destinationContext, culpritContext))
-            return ("cross-origin-descendant", null);
+            return ("cross-origin-descendant", GetReadableContainerWindow(destination, culpritContext));
 
         return ("cross-origin-unreachable", null);
+    }
+
+    /// <summary>
+    /// The window of the culprit descendant, or of its nearest ancestor below the destination, whose container is an element
+    /// of a document of the origin of the destination: the container of a window nested in a cross-origin document (e.g. A
+    /// embeds B, which embeds C, B being cross-origin to A) is not exposed to the destination, which sees the first container
+    /// on the path to the culprit (https://wicg.github.io/longtasks/#what-is-exposed-to-observers).
+    /// </summary>
+    private static Window? GetReadableContainerWindow(Window destination, BrowsingContext culpritContext)
+    {
+        var destinationContext = destination.BrowsingContext;
+        for (var context = culpritContext; context is not null && !ReferenceEquals(context, destinationContext); context = context.Parent)
+        {
+            if (context.Container is { } container && OriginRecord.IsSameOrigin(container.NodeDocument.Origin, destination.Document.Origin))
+                return context.Document.RelevantWindow;
+        }
+
+        return null;
     }
 
     private static bool IsAncestor(BrowsingContext ancestor, BrowsingContext context)

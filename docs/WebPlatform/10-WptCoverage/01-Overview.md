@@ -48,23 +48,23 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,594 | 30,392 | 78 | 94% |
+| [Stable](#stable-tests) | 28,609 | 30,392 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,822 | 3,153 | 173 | 61% |
 | [Reftests](#reftests) | 29,147 | 29,987 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,189 | 2,201 | 2 | 99.5% |
-| **All** | **61,752** | **65,733** | **323** | **94%** |
+| **All** | **61,767** | **65,733** | **323** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 119
-- **TEST BUG**: 1,167
-- **NOT IMPLEMENTED**: 2,507
-- **REQUIRES**: 160
-  - `media`: 16
+- **BUG**: 114
+- **TEST BUG**: 1,165
+- **NOT IMPLEMENTED**: 2,506
+- **REQUIRES**: 158
+  - `media`: 14
   - `user-input`: 144
-- **TEST RUNNER**: 93
+- **TEST RUNNER**: 88
 - **OUT OF SCOPE**: 114
 - **FLAKY**: 1
 
@@ -101,7 +101,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`contacts`](contacts.md) | 0 | 1 | 0 | 0% |
 | [`content-dpr`](content-dpr.md) | 1 | 1 | 0 | 100% |
 | [`content-index`](content-index.md) | 0 | 2 | 0 | 0% |
-| [`content-security-policy`](content-security-policy.md) | 879 | 904 | 0 | 97% |
+| [`content-security-policy`](content-security-policy.md) | 880 | 904 | 0 | 97% |
 | [`contenteditable`](contenteditable.md) | 4 | 4 | 0 | 100% |
 | [`cookies`](cookies.md) | 72 | 76 | 0 | 95% |
 | [`cookiestore`](cookiestore.md) | 55 | 55 | 0 | 100% |
@@ -217,7 +217,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`eyedropper`](eyedropper.md) | 0 | 1 | 0 | 0% |
 | [`fedcm`](fedcm.md) | 59 | 68 | 0 | 87% |
 | [`fenced-frame`](fenced-frame.md) | 3 | 9 | 0 | 33% |
-| [`fetch`](fetch.md) | 380 | 410 | 1 | 93% |
+| [`fetch`](fetch.md) | 382 | 410 | 1 | 93% |
 | [`file-system-access`](file-system-access.md) | 1 | 5 | 0 | 20% |
 | [`FileAPI`](FileAPI.md) | 72 | 73 | 0 | 99% |
 | [`focus`](focus.md) | 31 | 39 | 0 | 79% |
@@ -236,8 +236,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`html-aam`](html-aam.md) | 24 | 27 | 0 | 89% |
 | [`html-media-capture`](html-media-capture.md) | 2 | 2 | 0 | 100% |
 | [`html/browsers`](html/browsers.md) | 724 | 766 | 0 | 95% |
-| [`html/canvas`](html/canvas.md) | 3,163 | 3,184 | 0 | 99% |
-| [`html/cross-origin-embedder-policy`](html/cross-origin-embedder-policy.md) | 70 | 77 | 0 | 91% |
+| [`html/canvas`](html/canvas.md) | 3,164 | 3,184 | 0 | 99% |
+| [`html/cross-origin-embedder-policy`](html/cross-origin-embedder-policy.md) | 71 | 77 | 0 | 92% |
 | [`html/cross-origin-opener-policy`](html/cross-origin-opener-policy.md) | 115 | 115 | 0 | 100% |
 | [`html/dom`](html/dom.md) | 215 | 218 | 0 | 99% |
 | [`html/editing`](html/editing.md) | 134 | 141 | 0 | 95% |
@@ -251,7 +251,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`html/syntax`](html/syntax.md) | 106 | 108 | 0 | 98% |
 | [`html/the-xhtml-syntax`](html/the-xhtml-syntax.md) | 13 | 13 | 0 | 100% |
 | [`html/user-activation`](html/user-activation.md) | 44 | 52 | 0 | 85% |
-| [`html/webappapis`](html/webappapis.md) | 339 | 344 | 1 | 99% |
+| [`html/webappapis`](html/webappapis.md) | 340 | 344 | 1 | 99% |
 | [`idle-detection`](idle-detection.md) | 9 | 10 | 0 | 90% |
 | [`imagebitmap-renderingcontext`](imagebitmap-renderingcontext.md) | 14 | 14 | 0 | 100% |
 | [`import-maps`](import-maps.md) | 49 | 49 | 0 | 100% |
@@ -269,11 +269,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`js-self-profiling`](js-self-profiling.md) | 0 | 28 | 0 | 0% |
 | [`keyboard-lock`](keyboard-lock.md) | 7 | 7 | 0 | 100% |
 | [`keyboard-map`](keyboard-map.md) | 8 | 8 | 0 | 100% |
-| [`largest-contentful-paint`](largest-contentful-paint.md) | 62 | 67 | 0 | 93% |
+| [`largest-contentful-paint`](largest-contentful-paint.md) | 64 | 67 | 0 | 96% |
 | [`layout-instability`](layout-instability.md) | 83 | 83 | 0 | 100% |
 | [`loading`](loading.md) | 53 | 53 | 0 | 100% |
 | [`long-animation-frame`](long-animation-frame.md) | 32 | 42 | 0 | 76% |
-| [`longtask-timing`](longtask-timing.md) | 19 | 22 | 0 | 86% |
+| [`longtask-timing`](longtask-timing.md) | 21 | 22 | 0 | 95% |
 | [`magnetometer`](magnetometer.md) | 8 | 10 | 0 | 80% |
 | [`managed`](managed.md) | 0 | 2 | 0 | 0% |
 | [`mathml`](mathml.md) | 207 | 216 | 0 | 96% |
@@ -282,7 +282,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`media-playback-quality`](media-playback-quality.md) | 1 | 1 | 0 | 100% |
 | [`media-source`](media-source.md) | 86 | 94 | 0 | 91% |
 | [`mediacapture-extensions`](mediacapture-extensions.md) | 12 | 13 | 1 | 100% |
-| [`mediacapture-fromelement`](mediacapture-fromelement.md) | 10 | 11 | 0 | 91% |
+| [`mediacapture-fromelement`](mediacapture-fromelement.md) | 11 | 11 | 0 | 100% |
 | [`mediacapture-handle`](mediacapture-handle.md) | 1 | 1 | 0 | 100% |
 | [`mediacapture-image`](mediacapture-image.md) | 21 | 23 | 0 | 91% |
 | [`mediacapture-insertable-streams`](mediacapture-insertable-streams.md) | 12 | 18 | 0 | 67% |
@@ -350,7 +350,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`shadow-dom`](shadow-dom.md) | 233 | 241 | 0 | 97% |
 | [`shape-detection`](shape-detection.md) | 0 | 25 | 0 | 0% |
 | [`soft-navigation-heuristics`](soft-navigation-heuristics.md) | 1 | 1 | 0 | 100% |
-| [`speculation-rules`](speculation-rules.md) | 161 | 185 | 1 | 88% |
+| [`speculation-rules`](speculation-rules.md) | 162 | 185 | 1 | 88% |
 | [`speech-api`](speech-api.md) | 1 | 16 | 0 | 6% |
 | [`storage`](storage.md) | 14 | 14 | 0 | 100% |
 | [`storage-access-api`](storage-access-api.md) | 34 | 37 | 0 | 92% |
@@ -382,7 +382,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`web-nfc`](web-nfc.md) | 11 | 11 | 0 | 100% |
 | [`web-otp`](web-otp.md) | 0 | 1 | 0 | 0% |
 | [`web-share`](web-share.md) | 14 | 14 | 0 | 100% |
-| [`webaudio`](webaudio.md) | 291 | 301 | 0 | 97% |
+| [`webaudio`](webaudio.md) | 294 | 301 | 0 | 98% |
 | [`webauthn`](webauthn.md) | 47 | 54 | 0 | 87% |
 | [`webcodecs`](webcodecs.md) | 61 | 93 | 0 | 66% |
 | [`WebCryptoAPI`](WebCryptoAPI.md) | 138 | 138 | 0 | 100% |
@@ -414,7 +414,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 329 | 332 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 13 | 0 | 92% |
-| **Total (342 sections)** | **28,594** | **30,392** | **78** | **94%** |
+| **Total (342 sections)** | **28,609** | **30,392** | **78** | **94%** |
 
 ## Tentative tests
 

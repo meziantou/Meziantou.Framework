@@ -736,18 +736,10 @@
     "total": 1
   },
   "speculation-rules/prefetch/user-pass.https.html?cross-origin=false": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "test www-authenticate basic does not forward credentials to cross-origin pages.": "TIMEOUT"
-    }
+    "total": 1
   },
   "speculation-rules/prefetch/user-pass.https.html?cross-origin=true": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "test www-authenticate basic does not forward credentials to cross-origin pages.": "TIMEOUT"
-    }
+    "total": 1
   },
   "speculation-rules/prerender-until-script/prerender-until-script.https.html": {
     "harness": "TIMEOUT",

@@ -11,6 +11,8 @@ namespace Meziantou.Framework.WebPlatform.Wpt.Runner;
 /// </summary>
 internal static partial class WptPythonHandlers
 {
+    private static readonly Lock ImgNoCacheLock = new();
+
     private static readonly Dictionary<string, Handler> ContentSecurityPolicyHandlers = new(StringComparer.Ordinal)
     {
         ["/reporting/resources/report.py"] = ReportPy,
@@ -20,6 +22,37 @@ internal static partial class WptPythonHandlers
         {
             response.Add("Access-Control-Allow-Origin", "*");
             response.Content = "{ \"result\": \"success\" }";
+        },
+
+        // content-security-policy/support/img_no_cache.py: a no-cache image that counts its fetches in the stash (by id), or the
+        // count (with the report parameter)
+        ["/content-security-policy/support/img_no_cache.py"] = (request, response, stash) =>
+        {
+            var key = request.Get("id") ?? "";
+            var isReport = request.Has("report");
+            int count;
+            lock (ImgNoCacheLock)
+            {
+                count = stash.TakeValue(key) is int value ? value : 0;
+                if (!isReport)
+                {
+                    count++;
+                }
+
+                stash.Put(key, count);
+            }
+
+            if (isReport)
+            {
+                response.Add("Content-Type", "text/plain");
+                response.Add("Cache-Control", "no-store");
+                response.Content = count.ToString(CultureInfo.InvariantCulture);
+                return;
+            }
+
+            response.Add("Content-Type", "image/png");
+            response.Add("Cache-Control", "no-cache");
+            response.Body = ReadWptFile("images/blue.png");
         },
 
         // content-security-policy/generic/support/304-response.py: a document with nonced inline scripts, and a 304 response
@@ -418,7 +451,7 @@ internal static partial class WptPythonHandlers
             {
                 if (operation["op"]?.GetValueKind() == JsonValueKind.String && (string?)operation["op"] == "DELETE" && operation["reportIDs"] is JsonArray reportIds)
                 {
-                    lock (stash)
+                    lock (ImgNoCacheLock)
                     {
                         foreach (var reportId in reportIds)
                         {
@@ -491,7 +524,7 @@ internal static partial class WptPythonHandlers
                     return;
                 }
 
-                lock (stash)
+                lock (ImgNoCacheLock)
                 {
                     if (stash.TakeValue(stashKey, request.Path) is { } value)
                     {
@@ -532,7 +565,7 @@ internal static partial class WptPythonHandlers
                 cookiesObject[name] = "[" + string.Join(", ", cookies.Where(cookie => cookie.Key == name).Select(cookie => cookie.Key + "=" + cookie.Value)) + "]";
             }
 
-            lock (stash)
+            lock (ImgNoCacheLock)
             {
                 stash.TakeValue(cookieKey, request.Path);
                 stash.Put(cookieKey, cookiesObject, request.Path);

@@ -90,8 +90,9 @@ internal static class CrossOriginResourcePolicy
         {
             "same-origin" => !OriginRecord.IsSameOrigin(origin, responseOrigin),
 
-            // The origin is schemelessly same site with the origin of the response, and an https: origin does not accept an http: response
-            "same-site" => !OriginRecord.IsSchemelesslySameSite(origin, responseOrigin) || (origin.Scheme == "https" && responseUrl.Scheme != "https"),
+            // The origin is schemelessly same site with the origin of the response, and a response delivered over https: does not
+            // match an origin that is not https:
+            "same-site" => !OriginRecord.IsSchemelesslySameSite(origin, responseOrigin) || (origin.Scheme != "https" && responseUrl.Scheme == "https"),
             _ => false,
         };
     }

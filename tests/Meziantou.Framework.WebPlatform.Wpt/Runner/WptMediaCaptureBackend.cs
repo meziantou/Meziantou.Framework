@@ -6,7 +6,7 @@ namespace Meziantou.Framework.WebPlatform.Wpt.Runner;
 /// <summary>
 /// The capture devices of the tests (<see cref="BrowsingContextOptions.MediaCapture"/>), as the fake devices of the browsers
 /// (e.g. <c>--use-fake-device-for-media-stream</c> in Chromium): a camera that draws a deterministic pattern, a microphone
-/// that plays a tone, its speakers (the audio output of the same group), and a screen, a window and a tab for
+/// that plays a tone, its speakers (the audio output of the same group), a second audio output, and a screen, a window and a tab for
 /// <c>getDisplayMedia()</c>. The media only depend on the virtual clock of the test.
 /// </summary>
 /// <param name="imageCapture">The platform image capture of the Image Capture tests, whose mock sets the properties of the camera, or null.</param>
@@ -89,6 +89,15 @@ internal sealed class WptMediaCaptureBackend(WptImageCapture? imageCapture = nul
         GroupId = "fake-audio-device",
     };
 
+    // A second audio output (e.g. external speakers): the tests of AudioContext.setSinkId() switch between two outputs
+    private static readonly MediaCaptureDevice SecondSpeaker = new()
+    {
+        Id = "fake-speaker-2",
+        Kind = MediaDeviceKind.AudioOutput,
+        Label = "Fake Audio Output 2",
+        GroupId = "fake-audio-output-2",
+    };
+
     private static readonly MediaCaptureDevice DisplayAudio = new()
     {
         Id = "fake-display-audio",
@@ -107,9 +116,9 @@ internal sealed class WptMediaCaptureBackend(WptImageCapture? imageCapture = nul
         },
     };
 
-    public override IReadOnlyList<MediaCaptureDevice> GetDevices() => [Microphone, imageCapture is { IsActive: true } ? imageCapture.CreateCamera(Camera) : Camera, Speaker];
+    public override IReadOnlyList<MediaCaptureDevice> GetDevices() => [Microphone, imageCapture is { IsActive: true } ? imageCapture.CreateCamera(Camera) : Camera, Speaker, SecondSpeaker];
 
-    // The "user" picks the only audio output
+    // The "user" picks the first audio output
     public override MediaCaptureDevice? SelectAudioOutput(AudioOutputRequest request) => request.Devices[0];
 
     public override MediaCaptureSource StartCapture(MediaCaptureRequest request)

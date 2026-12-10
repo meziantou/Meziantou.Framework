@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of speculation-rules, and wh
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 161 | 185 | 1 | 88% |
+| [Stable](#stable-tests) | 162 | 185 | 1 | 88% |
 | [Tentative](#tentative-tests) | 14 | 29 | 0 | 48% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **175** | **214** | **1** | **82%** |
+| **All** | **176** | **214** | **1** | **83%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3
+- **BUG**: 2
 - **TEST BUG**: 9
 - **NOT IMPLEMENTED**: 28
 - **TEST RUNNER**: 7
@@ -79,7 +79,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`prefetch/referrer-policy.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/referrer-policy.https.html) | Pass | 4 / 4 |  |  |
 | [`prefetch/same-origin-cookies.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/same-origin-cookies.https.html) | Pass | 2 / 2 |  |  |
 | [`prefetch/sec-fetch-headers.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/sec-fetch-headers.https.html) | Pass | 4 / 4 |  |  |
-| [`prefetch/user-pass.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/user-pass.https.html) | Timeout | 0 / 2 | BUG | the executor window is opened with credentials in its URL (`https://user:pass@…`), which the URL of the document keeps: `fetch()` of the dispatcher URL resolved against it throws a `TypeError` (a URL that includes credentials), so the executor never answers. The browsers do not expose the credentials in the URL of the document |
+| [`prefetch/user-pass.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/user-pass.https.html) | Pass | 2 / 2 |  |  |
 | [`prerender-until-script/prerender-until-script.https.html`](https://wpt.fyi/results/speculation-rules/prerender-until-script/prerender-until-script.https.html) | Timeout | 0 / 1 | NOT IMPLEMENTED | the `prerender_until_script` rule type of the tentative test (a Chromium experiment); the test also times out in Chromium |
 | [`prerender-until-script/pus-to-prerender-upgrade.https.html`](https://wpt.fyi/results/speculation-rules/prerender-until-script/pus-to-prerender-upgrade.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `prerender_until_script` rule type of the tentative test (a Chromium experiment); the test also times out in Chromium |
 | [`prerender/about-blank-iframes.https.html`](https://wpt.fyi/results/speculation-rules/prerender/about-blank-iframes.https.html) | Pass | 1 / 1 |  |  |

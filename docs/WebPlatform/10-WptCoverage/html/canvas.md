@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,163 | 3,184 | 0 | 99% |
+| [Stable](#stable-tests) | 3,164 | 3,184 | 0 | 99% |
 | [Tentative](#tentative-tests) | 212 | 304 | 0 | 70% |
 | [Reftests](#reftests) | 561 | 591 | 0 | 95% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **3,955** | **4,098** | **0** | **97%** |
+| **All** | **3,956** | **4,098** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 22
+- **BUG**: 21
 - **TEST BUG**: 15
 - **NOT IMPLEMENTED**: 98
 - **REQUIRES**: 7
@@ -595,7 +595,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/context-attributes/canvas-with-padding.html`](https://wpt.fyi/results/html/canvas/element/manual/context-attributes/canvas-with-padding.html) | Pass | 1 / 1 |  |  |
 | [`element/manual/context-attributes/getContextAttributes.html`](https://wpt.fyi/results/html/canvas/element/manual/context-attributes/getContextAttributes.html) | Pass | 16 / 16 |  |  |
 | [`element/manual/drawing-images-to-the-canvas/desynchronized-crossorigin-snapshot-isolation.html`](https://wpt.fyi/results/html/canvas/element/manual/drawing-images-to-the-canvas/desynchronized-crossorigin-snapshot-isolation.html) | Pass | 10 / 10 |  |  |
-| [`element/manual/drawing-images-to-the-canvas/drawimage_canvas.html`](https://wpt.fyi/results/html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_canvas.html) | Fail | 150 / 151 | BUG | scenario 12 (a source rectangle partly outside of the image, enlarged 2.5 times, `imageSmoothingEnabled = false`): the center of the pixel (82, 82) maps exactly to the corner between four pixels of the image (5, 5); the nearest sampling of Meziantou.Framework.Imaging takes the pixel `floor(u)` (the black inside), where the test expects the pixel before it (the blue border: the exact tie rounded down); changing the rounding of the nearest sampling of every drawing is not attempted |
+| [`element/manual/drawing-images-to-the-canvas/drawimage_canvas.html`](https://wpt.fyi/results/html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_canvas.html) | Pass | 151 / 151 |  |  |
 | [`element/manual/drawing-images-to-the-canvas/drawimage_crossorigin.sub.html`](https://wpt.fyi/results/html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_crossorigin.sub.html) | Pass | 4 / 4 |  |  |
 | [`element/manual/drawing-images-to-the-canvas/drawimage_html_image.html`](https://wpt.fyi/results/html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_html_image.html) | Pass | 127 / 127 |  |  |
 | [`element/manual/drawing-images-to-the-canvas/drawimage_svg_image_1.html`](https://wpt.fyi/results/html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_svg_image_1.html) | Pass | 1 / 1 |  |  |

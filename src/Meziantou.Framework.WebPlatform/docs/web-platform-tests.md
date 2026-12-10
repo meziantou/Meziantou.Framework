@@ -169,12 +169,15 @@
   test page is given to the library as the response of a navigation (no request is sent): its `Accept-CH` header opts
   its origin in, but its `Critical-CH` header cannot restart the navigation.
 - The media elements use the media backend of the runner (`Runner/WptMediaBackend.cs`, `BrowsingContextOptions.MediaBackend`,
-  see [Media elements](browsing-context.md#media-elements)), which decodes nothing: it is the `MetadataMediaBackend` of
+  see [Media elements](browsing-context.md#media-elements)), which only decodes the audio: it is the `MetadataMediaBackend` of
   the library, which recognizes the media files by the signature of their container (`Media/Containers/MediaContainer.cs`:
   WebM/Matroska, MP4, Ogg, WAV, MP3, FLAC, AAC), reads their duration, their tracks and the size of their video (including the changes of the size of the VP8, VP9
   and H.264 key frames), answers `canPlayType()` as a browser that plays these containers and their usual codecs, plays the
   resources with the virtual clock (the default playback of `MediaPlayer`) and gives opaque black frames of the size of the
-  video: the tests that compare the pixels of the decoded frames fail. The frames of the two videos of the test suite
+  video: the tests that compare the pixels of the decoded frames fail. Its players give the decoded audio of the files
+  (`Runner/WptMediaAudioDecoder.cs`, for `MediaElementAudioSourceNode` and `captureStream()`): WAV and FLAC (the decoders
+  of `decodeAudioData()`), and the Vorbis and Opus audio of the WebM files (`Runner/WebMDemuxer.cs`, decoded by the codecs
+  of `WptMediaCodecBackend`); the MP3, AAC and Ogg files are silent. The frames of the two videos of the test suite
   whose frames are all white (`/media/white.webm` and `/media/white.mp4`, recognized by their path) are opaque white: they
   are the videos of the reftests of the rendering of the WebVTT cues (`webvtt/rendering`), whose references are pages
   without video. The text tracks of the media resources are not read. A resource that is not complete (a response that

@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of content-security-policy, 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 879 | 904 | 0 | 97% |
+| [Stable](#stable-tests) | 880 | 904 | 0 | 97% |
 | [Tentative](#tentative-tests) | 8 | 26 | 0 | 31% |
 | [Reftests](#reftests) | 8 | 8 | 0 | 100% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **895** | **938** | **0** | **95%** |
+| **All** | **896** | **938** | **0** | **96%** |
 
 ## Failure reasons
 
@@ -22,7 +22,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 - **BUG**: 1
 - **TEST BUG**: 11
 - **NOT IMPLEMENTED**: 23
-- **TEST RUNNER**: 1
 - **OUT OF SCOPE**: 7
 
 ## Stable tests
@@ -475,7 +474,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`img-src/img-src-targeting.html`](https://wpt.fyi/results/content-security-policy/img-src/img-src-targeting.html) | Pass | 2 / 2 |  |  |
 | [`img-src/img-src-wildcard-allowed.html`](https://wpt.fyi/results/content-security-policy/img-src/img-src-wildcard-allowed.html) | Pass | 2 / 2 |  |  |
 | [`img-src/report-blocked-data-uri.sub.html`](https://wpt.fyi/results/content-security-policy/img-src/report-blocked-data-uri.sub.html) | Pass | 1 / 1 |  |  |
-| [`img-src/revalidated_image_reports_once.html`](https://wpt.fyi/results/content-security-policy/img-src/revalidated_image_reports_once.html) | Fail | 0 / 1 | TEST RUNNER | the `content-security-policy/support/img_no_cache.py` handler (a `no-cache` image that counts its fetches in the stash) is not emulated: the priming load of the image fails |
+| [`img-src/revalidated_image_reports_once.html`](https://wpt.fyi/results/content-security-policy/img-src/revalidated_image_reports_once.html) | Pass | 1 / 1 |  |  |
 | [`inheritance/about-blank-from-javascript-url-inherits-csp-from-initiator.sub.html`](https://wpt.fyi/results/content-security-policy/inheritance/about-blank-from-javascript-url-inherits-csp-from-initiator.sub.html) | Pass | 1 / 1 |  |  |
 | [`inheritance/auxiliary-blank-document.html`](https://wpt.fyi/results/content-security-policy/inheritance/auxiliary-blank-document.html) | Pass | 3 / 3 |  |  |
 | [`inheritance/blob-inherits-from-meta-http-equiv-with-invalid-characters.html`](https://wpt.fyi/results/content-security-policy/inheritance/blob-inherits-from-meta-http-equiv-with-invalid-characters.html) | Pass | 1 / 1 |  |  |

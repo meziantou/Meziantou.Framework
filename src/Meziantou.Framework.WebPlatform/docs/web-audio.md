@@ -118,20 +118,30 @@ a task of the event loop.
   the audio output devices that `navigator.mediaDevices.enumerateDevices()` lists (the outputs of a captured microphone,
   and the devices chosen with `selectAudioOutput()`). Another identifier is an `error` event at the construction, and a
   `NotFoundError` for `setSinkId()`, which also requires the `speaker-selection` permissions policy feature (a
-  `NotAllowedError`). The rendered audio is not played on a device.
+  `NotAllowedError`). `setSinkId()` suspends a running context while it changes the device: `statechange` is fired
+  (`suspended`), then the promise is resolved and `sinkchange` is fired, then `statechange` (`running`); the time of the
+  context does not go back. The rendered audio is not played on a device.
 - **`playbackStats`**: `totalDuration` is the time during which the context ran since its first render quantum, the
   underruns are the skipped times, and the latencies are `baseLatency + outputLatency`. The values do not change until
   the next microtask checkpoint.
 - **Audio worklet**: the processors of a render quantum run without microtask checkpoint between them; a microtask
   checkpoint is performed after the render quantum.
 
+- **`MediaElementAudioSourceNode`**: the output is the audio of the element while it plays, at its effective media volume
+  (`volume`, `muted`): the decoded audio that the media player of the resource gives (`MediaPlayer.ReadAudio()`), or the
+  audio of the media stream assigned to `srcObject`. The audio of a segment of the playback (from the position where the
+  element starts playing to the one where it stops) is continuous, whatever the pace of the rendering; the audio more than
+  500ms late on the playback of the element is skipped. The node outputs silence when the resource is not
+  CORS-same-origin, and when the media backend does not decode the audio (`MetadataMediaBackend`).
+- **`MediaStream` nodes** (`MediaStreamAudioSourceNode`, `MediaStreamTrackAudioSourceNode`,
+  `MediaStreamAudioDestinationNode`): a source reads the frames of its track that follow the ones of the previous render
+  quantum, resampled linearly when the sample rate of the track is not the one of the context; the frames produced while
+  the context is suspended are not buffered. A source starts one render quantum behind the frames that its track produced
+  (silence before the first ones), so that it reads the same audio whether the track produces a quantum before or after it,
+  such as a `MediaStreamAudioDestinationNode` of the same context.
+
 ## Not implemented
 
-- The audio of `MediaElementAudioSourceNode`: the media backend does not decode the audio of the resources, so the node
-  outputs silence. The `MediaStream` nodes (`MediaStreamAudioSourceNode`, `MediaStreamTrackAudioSourceNode`,
-  `MediaStreamAudioDestinationNode`) are implemented: a source reads the frames of its track that follow the ones of the
-  previous render quantum, resampled linearly when the sample rate of the track is not the one of the context; the frames produced
-  while the context is suspended are not buffered.
 - The `interrupted` state (e.g. a context whose document is hidden when `media-playback-while-not-visible` is disallowed).
 
 The results of the web-platform-tests are in [the WPT coverage of webaudio](../../../docs/WebPlatform/10-WptCoverage/webaudio.md).

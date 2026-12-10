@@ -9,25 +9,18 @@ description: "The results of the web-platform-tests of mediacapture-fromelement,
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 10 | 11 | 0 | 91% |
+| [Stable](#stable-tests) | 11 | 11 | 0 | 100% |
 | [Tentative](#tentative-tests) | 1 | 1 | 0 | 100% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **11** | **12** | **0** | **92%** |
-
-## Failure reasons
-
-The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
-
-- **REQUIRES**: 1
-  - `media`: 1
+| **All** | **12** | **12** | **0** | **100%** |
 
 ## Stable tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
 | [`HTMLCanvasElement-getImageData-noframe.html`](https://wpt.fyi/results/mediacapture-fromelement/HTMLCanvasElement-getImageData-noframe.html) | Pass | 1 / 1 |  |  |
-| [`capture-audio-unaffected-volume.html`](https://wpt.fyi/results/mediacapture-fromelement/capture-audio-unaffected-volume.html) | Timeout | 0 / 4 | REQUIRES(media) | the media backend does not decode the audio of the media resources: the captured audio of a file is silence, and the test waits for sound (the audio of a stream played by the element is captured) |
+| [`capture-audio-unaffected-volume.html`](https://wpt.fyi/results/mediacapture-fromelement/capture-audio-unaffected-volume.html) | Pass | 4 / 4 |  |  |
 | [`capture-muted.html`](https://wpt.fyi/results/mediacapture-fromelement/capture-muted.html) | Pass | 3 / 3 |  |  |
 | [`capture.html`](https://wpt.fyi/results/mediacapture-fromelement/capture.html) | Pass | 6 / 6 |  |  |
 | [`creation.html`](https://wpt.fyi/results/mediacapture-fromelement/creation.html) | Pass | 6 / 6 |  |  |

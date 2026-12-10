@@ -345,18 +345,41 @@ public sealed class AudioContext : BaseAudioContext
         if (ValidateSinkId(sinkId) is { } error)
             return Task.FromException(error);
 
+        // https://webaudio.github.io/web-audio-api/#dom-audiocontext-setsinkid: a running rendering is suspended while the device changes (the
+        // state is suspended, then running again), and the promise is resolved before sinkchange is fired
         var completion = new TaskCompletionSource();
         _pendingSinkChanges.Add(completion);
+        var wasRunning = _renderingRunning;
+        if (wasRunning)
+        {
+            StopRendering();
+            QueueMediaElementTask(() =>
+            {
+                if (State is not (AudioContextState.Suspended or AudioContextState.Closed))
+                {
+                    SetStateSilently(AudioContextState.Suspended);
+                    FireEvent(new Event("statechange"));
+                }
+            });
+        }
+
         QueueMediaElementTask(() =>
         {
             // The context was closed meanwhile: the change was rejected
             if (!_pendingSinkChanges.Remove(completion))
                 return;
 
+            // As in the browsers, the reactions of the promise run before sinkchange is fired, in another task
             _sinkId = sinkId.Options is { } options ? new AudioSinkInfo(options.Type) : sinkId.DeviceId ?? "";
-            FireEvent(new Event("sinkchange"));
             completion.TrySetResult();
+            QueueMediaElementTask(() => FireEvent(new Event("sinkchange")));
         });
+
+        if (wasRunning)
+        {
+            StartRendering(resumes: null);
+        }
+
         return completion.Task;
     }
 

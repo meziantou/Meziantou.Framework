@@ -1243,9 +1243,10 @@ internal sealed partial class WptTestRunner
         }
 
         // The other bodies arrive over time too, so that the time of the headers is observable (the library waits for the end
-        // of the body), except the bodies that wait for another request or are sent again, and the ones of a synchronous request
-        // of a window, which blocks the thread that advances the clock
-        if (response.Chunks.Count > 0 && response.ChunksCondition is null && response.ChunksRepeatAfter is null && !IsSynchronousWindowRequest(request))
+        // of the body; a body that waits for another request, e.g. a parser-blocking script, is complete once the other request
+        // was received), except the bodies that are sent again, and the ones of a synchronous request of a window, which blocks
+        // the thread that advances the clock
+        if (response.Chunks.Count > 0 && response.ChunksRepeatAfter is null && !IsSynchronousWindowRequest(request))
         {
             return (new DocumentResource(body)
             {
@@ -1370,10 +1371,17 @@ internal sealed partial class WptTestRunner
             }
         }
 
-        // A synchronous request of a window blocks the thread that advances the clock: it is not delayed. A synchronous request
-        // of a worker blocks the thread of the worker only (the clock is advanced while it waits)
-        if (delay <= TimeSpan.Zero || (request.IsSynchronous && Environment.CurrentManagedThreadId == _eventLoopThreadId))
+        if (delay <= TimeSpan.Zero)
             return ValueTask.FromResult(resource);
+
+        // A synchronous request of a window blocks the thread that advances the clock: the clock is advanced by the delay at once,
+        // as the time the thread is blocked (the timers that become due run after the task). A synchronous request of a worker
+        // blocks the thread of the worker only (the clock is advanced while it waits)
+        if (IsSynchronousWindowRequest(request))
+        {
+            _clock.Advance(delay);
+            return ValueTask.FromResult(resource);
+        }
 
         // The delay of an asynchronous request of a worker is measured by the timers of the worker, so that it is ordered
         // with the other timers of the worker (e.g. the timeout of an XMLHttpRequest after a long task of the worker)

@@ -152,22 +152,10 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
-    private const string TomlSerializerContextMetadataName = "Meziantou.Framework.Toml.Serialization.TomlSerializerContext";
     private const string ContextOutputsTrackingName = "TomlContextOutputs";
 
     private const string TomlSerializableAttributeMetadataName = "Meziantou.Framework.Toml.Serialization.TomlSerializableAttribute";
-    private const string TomlDerivedTypeMappingAttributeMetadataName = "Meziantou.Framework.Toml.Serialization.TomlDerivedTypeMappingAttribute";
-    private const string TomlObjectCreationHandlingAttributeMetadataName = "Meziantou.Framework.Toml.Serialization.TomlObjectCreationHandlingAttribute";
-    private const string TomlSourceGenerationOptionsAttributeMetadataName = "Meziantou.Framework.Toml.Serialization.TomlSourceGenerationOptionsAttribute";
     private const string TomlConverterMetadataName = "Meziantou.Framework.Toml.Serialization.TomlConverter";
-    private const string TomlConverterFactoryMetadataName = "Meziantou.Framework.Toml.Serialization.TomlConverterFactory";
-    private const string TomlConverterAttributeMetadataName = "Meziantou.Framework.Toml.Serialization.TomlConverterAttribute";
-    private const string TomlSingleOrArrayAttributeMetadataName = "Meziantou.Framework.Toml.Serialization.TomlSingleOrArrayAttribute";
-    private const string TomlOnSerializingMetadataName = "Meziantou.Framework.Toml.Serialization.ITomlOnSerializing";
-    private const string TomlOnSerializedMetadataName = "Meziantou.Framework.Toml.Serialization.ITomlOnSerialized";
-    private const string TomlOnDeserializingMetadataName = "Meziantou.Framework.Toml.Serialization.ITomlOnDeserializing";
-    private const string TomlOnDeserializedMetadataName = "Meziantou.Framework.Toml.Serialization.ITomlOnDeserialized";
-    private const string TomlStringEnumConverterMetadataName = "Meziantou.Framework.Toml.Serialization.TomlStringEnumConverter";
     private const string SetsRequiredMembersAttributeMetadataName = "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute";
     private const string GeneratedCodeTool = "Meziantou.Framework.Toml.SourceGenerator";
     private static readonly string GeneratedCodeVersion = typeof(TomlSerializerContextGenerator).Assembly.GetName().Version?.ToString() ?? "0.0.0.0";
@@ -186,9 +174,11 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings,
             SourceGenOptions options,
             bool isValid,
-            Compilation compilation)
+            Compilation compilation,
+            KnownTypes knownTypes)
         {
             Compilation = compilation;
+            KnownTypes = knownTypes;
             ContextSymbol = contextSymbol;
             NamespaceName = namespaceName;
             TypeName = typeName;
@@ -199,6 +189,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         }
 
         public Compilation Compilation { get; }
+        public KnownTypes KnownTypes { get; }
         public INamedTypeSymbol ContextSymbol { get; }
         public string NamespaceName { get; }
         public string TypeName { get; }
@@ -393,7 +384,8 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
     private static ContextModel? TryCreateContextModel(INamedTypeSymbol classSymbol, ClassDeclarationSyntax classDeclaration, Compilation compilation)
     {
-        if (!DerivesFromTomlSerializerContext(classSymbol))
+        var knownTypes = KnownTypes.Get(compilation);
+        if (!DerivesFromTomlSerializerContext(knownTypes, classSymbol))
         {
             return null;
         }
@@ -404,7 +396,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         foreach (var attribute in classSymbol.GetAttributes())
         {
-            if (IsTomlSerializableAttribute(attribute))
+            if (IsTomlSerializableAttribute(knownTypes, attribute))
             {
                 if (attribute.ConstructorArguments.Length != 1)
                 {
@@ -421,13 +413,13 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 continue;
             }
 
-            if (TryCreateDerivedTypeMappingModel(attribute, out var derivedTypeMapping))
+            if (TryCreateDerivedTypeMappingModel(knownTypes, attribute, out var derivedTypeMapping))
             {
                 derivedTypeMappings.Add(derivedTypeMapping);
                 continue;
             }
 
-            if (IsTomlSourceGenerationOptionsAttribute(attribute))
+            if (IsTomlSourceGenerationOptionsAttribute(knownTypes, attribute))
             {
                 ApplyTomlSourceGenerationOptionsAttribute(attribute, options);
             }
@@ -453,7 +445,8 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             derivedTypeMappings.ToImmutable(),
             options,
             isValid: isPartial,
-            compilation: compilation);
+            compilation: compilation,
+            knownTypes: knownTypes);
     }
 
     private static void EmitContext(GeneratorOutput context, ContextModel model)
@@ -647,7 +640,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         // accessors instead. A member that can only be a configuration error, such as a get-only single-or-array array,
         // throws on every path, so the code that follows its read is unreachable (CS0162).
         builder.Append("#pragma warning disable CS0162, CS0612, CS0618");
-        foreach (var diagnosticId in GetExperimentalDiagnosticIds(ordered, model.Options.ConverterTypes))
+        foreach (var diagnosticId in GetExperimentalDiagnosticIds(model.KnownTypes, ordered, model.Options.ConverterTypes))
         {
             builder.Append(", ").Append(diagnosticId);
         }
@@ -780,7 +773,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         foreach (var type in ordered)
         {
-            if (!HasStaticOptionsConverter(model.Options, type) && GetDeclaredConverter(type, type) is null && TryGetPocoShape(context, model, type, out var poco))
+            if (!HasStaticOptionsConverter(model.KnownTypes, model.Options, type) && GetDeclaredConverter(model.KnownTypes, type, type) is null && TryGetPocoShape(context, model, type, out var poco))
             {
                 EmitPocoTypeInfo(builder, model, type, poco);
             }
@@ -978,10 +971,10 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         var propertyAccessibility = string.Equals(publicPropertyName, propertyName, StringComparison.Ordinal) ? "public" : "private";
         var typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         // Same precedence as the reflection resolver: the converter declared on the type wins
-        var declaredConverter = GetDeclaredConverter(type, type, model);
-        var usesStringEnumConverter = type.TypeKind == TypeKind.Enum && (declaredConverter is { Error: null, IsStringEnum: true } || HasOptionsStringEnumConverter(model.Options));
+        var declaredConverter = GetDeclaredConverter(model.KnownTypes, type, type, model);
+        var usesStringEnumConverter = type.TypeKind == TypeKind.Enum && (declaredConverter is { Error: null, IsStringEnum: true } || HasOptionsStringEnumConverter(model.KnownTypes, model.Options));
         ITypeSymbol? staticOptionsConverterType = null;
-        var usesStaticOptionsConverter = !usesStringEnumConverter && TryGetStaticOptionsConverterType(model.Options, type, out staticOptionsConverterType);
+        var usesStaticOptionsConverter = !usesStringEnumConverter && TryGetStaticOptionsConverterType(model.KnownTypes, model.Options, type, out staticOptionsConverterType);
 
         builder.Append("    private global::Meziantou.Framework.Toml.TomlTypeInfo<").Append(typeName).Append(">? _").Append(propertyName).AppendLine(";");
         builder.Append("    ").Append(propertyAccessibility).Append(" global::Meziantou.Framework.Toml.TomlTypeInfo<").Append(typeName).Append("> ").Append(propertyName).AppendLine();
@@ -1013,7 +1006,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 .Append(GetConverterCreationExpression(staticOptionsConverterType!))
                 .AppendLine(");");
         }
-        else if (TryGetComplexPartType(type, out var complexPartType, out var isGenericComplex))
+        else if (TryGetComplexPartType(model.KnownTypes, type, out var complexPartType, out var isGenericComplex))
         {
             if (isGenericComplex)
             {
@@ -1026,7 +1019,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 builder.AppendLine("        return CreateSourceGeneratedComplexTypeInfo(this, options);");
             }
         }
-        else if (IsBuiltInType(type))
+        else if (IsBuiltInType(model.KnownTypes, type))
         {
             if (usesStringEnumConverter)
             {
@@ -1049,7 +1042,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 .Append(arrayElementType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
                 .AppendLine(">(this, options);");
         }
-        else if (TryGetSequenceElementType(type, out var enumerableElementType, out var kind))
+        else if (TryGetSequenceElementType(model.KnownTypes, type, out var enumerableElementType, out var kind))
         {
             if (kind == SequenceKind.List)
             {
@@ -1110,10 +1103,10 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 builder.Append("        throw new global::System.InvalidOperationException(\"Unsupported sequence kind.\");");
             }
         }
-        else if (TryGetDictionaryValueType(type, out var dictionaryValueType))
+        else if (TryGetDictionaryValueType(model.KnownTypes, type, out var dictionaryValueType))
         {
-            var isConcreteDictionary = type is INamedTypeSymbol namedDictionary && TryGetConcreteDictionaryKeyValueTypes(namedDictionary, out _, out _) &&
-                !(namedDictionary.IsGenericType && namedDictionary.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::System.Collections.Generic.Dictionary<TKey, TValue>");
+            var isConcreteDictionary = type is INamedTypeSymbol namedDictionary && TryGetConcreteDictionaryKeyValueTypes(model.KnownTypes, namedDictionary, out _, out _) &&
+                !KnownTypes.IsConstructedFrom(namedDictionary, model.KnownTypes.DictionaryOfTKeyTValue);
             builder.Append(isConcreteDictionary ? "        return CreateSourceGeneratedConcreteDictionaryTypeInfo<" : "        return CreateSourceGeneratedDictionaryTypeInfo<")
                 .Append(typeName)
                 .Append(", ")
@@ -1178,10 +1171,10 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         var propertyName = GetTypeInfoPropertyName(type);
         var typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var readReturnType = type.IsValueType ? typeName : typeName + "?";
-        var callsOnSerializing = ImplementsInterface(type, TomlOnSerializingMetadataName);
-        var callsOnSerialized = ImplementsInterface(type, TomlOnSerializedMetadataName);
-        var callsOnDeserializing = ImplementsInterface(type, TomlOnDeserializingMetadataName);
-        var callsOnDeserialized = ImplementsInterface(type, TomlOnDeserializedMetadataName);
+        var callsOnSerializing = ImplementsInterface(type, model.KnownTypes.ITomlOnSerializing);
+        var callsOnSerialized = ImplementsInterface(type, model.KnownTypes.ITomlOnSerialized);
+        var callsOnDeserializing = ImplementsInterface(type, model.KnownTypes.ITomlOnDeserializing);
+        var callsOnDeserialized = ImplementsInterface(type, model.KnownTypes.ITomlOnDeserialized);
 
         builder.AppendLine();
         AppendGeneratedTypeAttributes(builder, "    ");
@@ -1345,12 +1338,12 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         {
             var bufferedConstructor = constructor ?? new PocoConstructor(null, ImmutableArray<PocoConstructorParameter>.Empty, null, setsRequiredMembers: poco.ParameterlessConstructorSetsRequiredMembers);
             EmitPocoReadWithConstructor(builder, model, type, poco, bufferedConstructor, readReturnType, callsOnDeserializing, callsOnDeserialized, useObjectInitializerConstruction: true);
-            EmitPocoReadIntoExisting(builder, typeName, poco, callsOnDeserializing, callsOnDeserialized, model.Options);
+            EmitPocoReadIntoExisting(model.KnownTypes, builder, typeName, poco, callsOnDeserializing, callsOnDeserialized, model.Options);
         }
         else if (constructor is { IsValid: true } ctor && !ctor.Parameters.IsDefaultOrEmpty)
         {
             EmitPocoReadWithConstructor(builder, model, type, poco, ctor, readReturnType, callsOnDeserializing, callsOnDeserialized, useObjectInitializerConstruction: false);
-            EmitPocoReadIntoExisting(builder, typeName, poco, callsOnDeserializing, callsOnDeserialized, model.Options);
+            EmitPocoReadIntoExisting(model.KnownTypes, builder, typeName, poco, callsOnDeserializing, callsOnDeserialized, model.Options);
         }
         else
         {
@@ -1414,11 +1407,11 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             {
                 builder.AppendLine("                var name = reader.PropertyName!;");
                 builder.AppendLine("                reader.Read();");
-                EmitMemberDispatch(builder, poco, ignoreCase: true, model.Options);
+                EmitMemberDispatch(model.KnownTypes, builder, poco, ignoreCase: true, model.Options);
             }
             else
             {
-                EmitMemberDispatch(builder, poco, ignoreCase: false, model.Options);
+                EmitMemberDispatch(model.KnownTypes, builder, poco, ignoreCase: false, model.Options);
             }
             builder.AppendLine("            }");
             builder.AppendLine("            var tableEnd = reader.CurrentState;");
@@ -1483,7 +1476,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             }
             builder.AppendLine("            return value;");
             builder.AppendLine("        }");
-            EmitPocoReadIntoExisting(builder, typeName, poco, callsOnDeserializing, callsOnDeserialized, model.Options);
+            EmitPocoReadIntoExisting(model.KnownTypes, builder, typeName, poco, callsOnDeserializing, callsOnDeserialized, model.Options);
         }
 
         builder.AppendLine("    }");
@@ -1862,7 +1855,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 if (parameter.LinkedMemberIndex >= 0 && parameter.LinkedMemberIndex < poco.Members.Length && poco.Members[parameter.LinkedMemberIndex].HasSingleOrArray && parameter.ConverterTypeInfoName is null)
                 {
                     var linkedMember = poco.Members[parameter.LinkedMemberIndex];
-                    EmitSingleOrArrayReadAssignment(builder, parameter.ParameterType, "__arg" + i.ToString(CultureInfo.InvariantCulture), indent, "Member '" + EscapeStringLiteral(linkedMember.MemberName) + "' on '" + EscapeStringLiteral(typeName) + "' uses [TomlSingleOrArray]");
+                    EmitSingleOrArrayReadAssignment(model.KnownTypes, builder, parameter.ParameterType, "__arg" + i.ToString(CultureInfo.InvariantCulture), indent, "Member '" + EscapeStringLiteral(linkedMember.MemberName) + "' on '" + EscapeStringLiteral(typeName) + "' uses [TomlSingleOrArray]");
                 }
                 else
                 {
@@ -1963,7 +1956,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             {
                 if (member.HasSingleOrArray)
                 {
-                    EmitSingleOrArrayReadAssignment(builder, member.Type, "__memberValue" + i.ToString(CultureInfo.InvariantCulture), indent, "Member '" + EscapeStringLiteral(member.MemberName) + "' on '" + EscapeStringLiteral(typeName) + "' uses [TomlSingleOrArray]");
+                    EmitSingleOrArrayReadAssignment(model.KnownTypes, builder, member.Type, "__memberValue" + i.ToString(CultureInfo.InvariantCulture), indent, "Member '" + EscapeStringLiteral(member.MemberName) + "' on '" + EscapeStringLiteral(typeName) + "' uses [TomlSingleOrArray]");
                 }
                 else
                 {
@@ -2088,7 +2081,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                         if (parameter.LinkedMemberIndex >= 0 && parameter.LinkedMemberIndex < poco.Members.Length && poco.Members[parameter.LinkedMemberIndex].HasSingleOrArray && parameter.ConverterTypeInfoName is null)
                         {
                             var linkedMember = poco.Members[parameter.LinkedMemberIndex];
-                            EmitSingleOrArrayReadAssignment(builder, parameter.ParameterType, "__arg" + action.Index.ToString(CultureInfo.InvariantCulture), indent, "Member '" + EscapeStringLiteral(linkedMember.MemberName) + "' on '" + EscapeStringLiteral(typeName) + "' uses [TomlSingleOrArray]");
+                            EmitSingleOrArrayReadAssignment(model.KnownTypes, builder, parameter.ParameterType, "__arg" + action.Index.ToString(CultureInfo.InvariantCulture), indent, "Member '" + EscapeStringLiteral(linkedMember.MemberName) + "' on '" + EscapeStringLiteral(typeName) + "' uses [TomlSingleOrArray]");
                         }
                         else
                         {
@@ -2189,7 +2182,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                         {
                             if (member.HasSingleOrArray)
                             {
-                                EmitSingleOrArrayReadAssignment(builder, member.Type, "__memberValue" + action.Index.ToString(CultureInfo.InvariantCulture), indent, "Member '" + EscapeStringLiteral(member.MemberName) + "' on '" + EscapeStringLiteral(typeName) + "' uses [TomlSingleOrArray]");
+                                EmitSingleOrArrayReadAssignment(model.KnownTypes, builder, member.Type, "__memberValue" + action.Index.ToString(CultureInfo.InvariantCulture), indent, "Member '" + EscapeStringLiteral(member.MemberName) + "' on '" + EscapeStringLiteral(typeName) + "' uses [TomlSingleOrArray]");
                             }
                             else
                             {
@@ -2329,7 +2322,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         var initAccessors = new List<(string Name, string SetterName, ITypeSymbol DeclaringType, ITypeSymbol ValueType)>();
         if (useObjectInitializerConstruction && TryGetInitAccessors(model, poco, ctor, out var initAccessorNames, out var extensionDataInitAccessorName))
         {
-            EmitSingleObjectInitializerConstruction(builder, poco, ctor, typeName, readNonNullableTypeName, extensionData, initAccessorNames, extensionDataInitAccessorName, GetLinkedParameterExpression, callsOnDeserializing, wrapConstructionErrors);
+            EmitSingleObjectInitializerConstruction(model.KnownTypes, builder, poco, ctor, typeName, readNonNullableTypeName, extensionData, initAccessorNames, extensionDataInitAccessorName, GetLinkedParameterExpression, callsOnDeserializing, wrapConstructionErrors);
             foreach (var (index, name) in initAccessorNames)
             {
                 var member = poco.Members[index];
@@ -2354,11 +2347,11 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 {
                     if (member.HasSingleOrArray)
                     {
-                        var addCollectionExpression = GetSingleOrArrayAddCollectionExpression(member.Type, "__existing", "__memberValue" + i.ToString(CultureInfo.InvariantCulture) + "!");
+                        var addCollectionExpression = GetSingleOrArrayAddCollectionExpression(model.KnownTypes, member.Type, "__existing", "__memberValue" + i.ToString(CultureInfo.InvariantCulture) + "!");
                         builder.Append("            if (__memberSeen").Append(i.ToString(CultureInfo.InvariantCulture)).AppendLine(")");
                         builder.AppendLine("            {");
                         builder.Append("                var __existing = ").Append(GetMemberReadExpression(member, "value")).AppendLine(";");
-                        builder.Append("                if (!(").Append(GetCollectionHasValueExpression(member.Type, "__existing")).AppendLine("))");
+                        builder.Append("                if (!(").Append(GetCollectionHasValueExpression(model.KnownTypes, member.Type, "__existing")).AppendLine("))");
                         builder.AppendLine("                {");
                         builder.Append("                    throw CreateConfigurationException($\"Member '").Append(EscapeStringLiteral(member.MemberName))
                             .Append("' on '{value.GetType().FullName}' uses [TomlSingleOrArray] but the existing collection is null or cannot be populated.\");")
@@ -2514,7 +2507,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 {
                     if (member.HasSingleOrArray)
                     {
-                        EmitSingleOrArrayPopulateExisting(builder, member, i);
+                        EmitSingleOrArrayPopulateExisting(model.KnownTypes, builder, member, i);
                     }
 
                     continue;
@@ -2695,6 +2688,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     // Only the members that must be set by an object initializer, the required members, are in it. The other members are
     // set after the construction when the document has them, so they keep the values set by the constructor otherwise.
     private static void EmitSingleObjectInitializerConstruction(
+        KnownTypes knownTypes,
         StringBuilder builder,
         PocoShape poco,
         PocoConstructor ctor,
@@ -2765,7 +2759,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             {
                 if (member.HasSingleOrArray)
                 {
-                    EmitSingleOrArrayPopulateExisting(builder, member, i);
+                    EmitSingleOrArrayPopulateExisting(knownTypes, builder, member, i);
                 }
             }
             else if (!IsSetByObjectInitializer(member.IsCompilerRequired, ctor))
@@ -2819,13 +2813,13 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         builder.AppendLine("            }");
     }
 
-    private static void EmitSingleOrArrayPopulateExisting(StringBuilder builder, PocoMember member, int index)
+    private static void EmitSingleOrArrayPopulateExisting(KnownTypes knownTypes, StringBuilder builder, PocoMember member, int index)
     {
-        var addCollectionExpression = GetSingleOrArrayAddCollectionExpression(member.Type, "__existing", "__memberValue" + index.ToString(CultureInfo.InvariantCulture) + "!");
+        var addCollectionExpression = GetSingleOrArrayAddCollectionExpression(knownTypes, member.Type, "__existing", "__memberValue" + index.ToString(CultureInfo.InvariantCulture) + "!");
         builder.Append("            if (__memberSeen").Append(index.ToString(CultureInfo.InvariantCulture)).AppendLine(")");
         builder.AppendLine("            {");
         builder.Append("                var __existing = ").Append(GetMemberReadExpression(member, "value")).AppendLine(";");
-        builder.Append("                if (!(").Append(GetCollectionHasValueExpression(member.Type, "__existing")).AppendLine("))");
+        builder.Append("                if (!(").Append(GetCollectionHasValueExpression(knownTypes, member.Type, "__existing")).AppendLine("))");
         builder.AppendLine("                {");
         builder.Append("                    throw CreateConfigurationException($\"Member '").Append(EscapeStringLiteral(member.MemberName))
             .Append("' on '{value.GetType().FullName}' uses [TomlSingleOrArray] but the existing collection is null or cannot be populated.\");")
@@ -2847,6 +2841,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     }
 
     private static void EmitPocoReadIntoExisting(
+        KnownTypes knownTypes,
         StringBuilder builder,
         string typeName,
         PocoShape poco,
@@ -2910,11 +2905,11 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         {
             builder.AppendLine("                var name = reader.PropertyName!;");
             builder.AppendLine("                reader.Read();");
-            EmitMemberDispatch(builder, poco, ignoreCase: true, options);
+            EmitMemberDispatch(knownTypes, builder, poco, ignoreCase: true, options);
         }
         else
         {
-            EmitMemberDispatch(builder, poco, ignoreCase: false, options);
+            EmitMemberDispatch(knownTypes, builder, poco, ignoreCase: false, options);
         }
         builder.AppendLine("            }");
         builder.AppendLine("            var tableEnd = reader.CurrentState;");
@@ -3087,7 +3082,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return populateCondition ?? "false";
     }
 
-    private static bool TryGetSingleOrArrayElementType(ITypeSymbol type, out ITypeSymbol elementType, out bool isArray, out SequenceKind kind)
+    private static bool TryGetSingleOrArrayElementType(KnownTypes knownTypes, ITypeSymbol type, out ITypeSymbol elementType, out bool isArray, out SequenceKind kind)
     {
         if (TryGetArrayElementType(type, out elementType))
         {
@@ -3096,7 +3091,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return true;
         }
 
-        if (TryGetSequenceElementType(type, out elementType, out kind))
+        if (TryGetSequenceElementType(knownTypes, type, out elementType, out kind))
         {
             isArray = false;
             return true;
@@ -3113,9 +3108,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return kind is SequenceKind.List or SequenceKind.ListBackedEnumerable or SequenceKind.MutableCollection or SequenceKind.HashSet or SequenceKind.HashSetBackedEnumerable;
     }
 
-    private static string? GetSingleOrArrayCreateExpression(ITypeSymbol collectionType)
+    private static string? GetSingleOrArrayCreateExpression(KnownTypes knownTypes, ITypeSymbol collectionType)
     {
-        if (!TryGetSingleOrArrayElementType(collectionType, out var elementType, out var isArray, out var kind))
+        if (!TryGetSingleOrArrayElementType(knownTypes, collectionType, out var elementType, out var isArray, out var kind))
         {
             return null;
         }
@@ -3142,9 +3137,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         };
     }
 
-    private static string? GetSingleOrArrayCanPopulateExpression(ITypeSymbol collectionType, string existingExpression)
+    private static string? GetSingleOrArrayCanPopulateExpression(KnownTypes knownTypes, ITypeSymbol collectionType, string existingExpression)
     {
-        if (!TryGetSingleOrArrayElementType(collectionType, out var elementType, out var isArray, out var kind) || isArray || !CanPopulateSingleOrArraySequence(kind))
+        if (!TryGetSingleOrArrayElementType(knownTypes, collectionType, out var elementType, out var isArray, out var kind) || isArray || !CanPopulateSingleOrArraySequence(kind))
         {
             return null;
         }
@@ -3153,9 +3148,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return "CanPopulateSingleOrArrayCollection<" + elementTypeName + ">(" + existingExpression + ")";
     }
 
-    private static string? GetSingleOrArrayAddSingleExpression(ITypeSymbol collectionType, string existingExpression)
+    private static string? GetSingleOrArrayAddSingleExpression(KnownTypes knownTypes, ITypeSymbol collectionType, string existingExpression)
     {
-        if (!TryGetSingleOrArrayElementType(collectionType, out var elementType, out var isArray, out var kind) || isArray || !CanPopulateSingleOrArraySequence(kind))
+        if (!TryGetSingleOrArrayElementType(knownTypes, collectionType, out var elementType, out var isArray, out var kind) || isArray || !CanPopulateSingleOrArraySequence(kind))
         {
             return null;
         }
@@ -3165,9 +3160,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return "AddSingleElementToSingleOrArrayCollection<" + elementTypeName + ">(" + existingExpression + ", " + readElementExpression + ")";
     }
 
-    private static string? GetSingleOrArrayAddCollectionExpression(ITypeSymbol collectionType, string existingExpression, string incomingExpression)
+    private static string? GetSingleOrArrayAddCollectionExpression(KnownTypes knownTypes, ITypeSymbol collectionType, string existingExpression, string incomingExpression)
     {
-        if (!TryGetSingleOrArrayElementType(collectionType, out var elementType, out var isArray, out var kind) || isArray || !CanPopulateSingleOrArraySequence(kind))
+        if (!TryGetSingleOrArrayElementType(knownTypes, collectionType, out var elementType, out var isArray, out var kind) || isArray || !CanPopulateSingleOrArraySequence(kind))
         {
             return null;
         }
@@ -3176,10 +3171,10 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return "AddCollectionToSingleOrArrayCollection<" + elementTypeName + ">(" + existingExpression + ", (global::System.Collections.Generic.IEnumerable<" + elementTypeName + ">)" + incomingExpression + ")";
     }
 
-    private static void EmitSingleOrArrayReadAssignment(StringBuilder builder, ITypeSymbol collectionType, string targetExpression, string indent, string errorPrefix)
+    private static void EmitSingleOrArrayReadAssignment(KnownTypes knownTypes, StringBuilder builder, ITypeSymbol collectionType, string targetExpression, string indent, string errorPrefix)
     {
         var collectionTypeName = collectionType.ToDisplayString(FullyQualifiedNullableFormat);
-        var createExpression = GetSingleOrArrayCreateExpression(collectionType);
+        var createExpression = GetSingleOrArrayCreateExpression(knownTypes, collectionType);
 
         builder.Append(indent).AppendLine("if (reader.TokenType == global::Meziantou.Framework.Toml.Serialization.TomlTokenType.StartArray)");
         builder.Append(indent).AppendLine("{");
@@ -3290,18 +3285,18 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return GetMemberAccess(member, "value") + " = " + valueExpression;
     }
 
-    private static void EmitSingleOrArrayMemberRead(StringBuilder builder, PocoMember member, string indent, SourceGenOptions options, string memberAccess)
+    private static void EmitSingleOrArrayMemberRead(KnownTypes knownTypes, StringBuilder builder, PocoMember member, string indent, SourceGenOptions options, string memberAccess)
     {
         var memberTypeName = member.Type.ToDisplayString(FullyQualifiedNullableFormat);
         var populateCondition = GetSingleOrArrayPopulateConditionExpression(member, options);
         var errorPrefix = $"Member '{EscapeStringLiteral(member.MemberName)}' on '{{value.GetType().FullName}}' uses [TomlSingleOrArray]";
-        var createExpression = GetSingleOrArrayCreateExpression(member.Type);
-        var canPopulateExpression = GetSingleOrArrayCanPopulateExpression(member.Type, memberAccess + "!");
-        var addSingleExpression = GetSingleOrArrayAddSingleExpression(member.Type, memberAccess + "!");
+        var createExpression = GetSingleOrArrayCreateExpression(knownTypes, member.Type);
+        var canPopulateExpression = GetSingleOrArrayCanPopulateExpression(knownTypes, member.Type, memberAccess + "!");
+        var addSingleExpression = GetSingleOrArrayAddSingleExpression(knownTypes, member.Type, memberAccess + "!");
 
         builder.Append(indent).AppendLine("if (reader.TokenType == global::Meziantou.Framework.Toml.Serialization.TomlTokenType.StartArray)");
         builder.Append(indent).AppendLine("{");
-        builder.Append(indent).Append("    if (").Append(populateCondition).Append(" && ").Append(GetCollectionHasValueExpression(member.Type, memberAccess)).AppendLine(")");
+        builder.Append(indent).Append("    if (").Append(populateCondition).Append(" && ").Append(GetCollectionHasValueExpression(knownTypes, member.Type, memberAccess)).AppendLine(")");
         builder.Append(indent).AppendLine("    {");
         if (canPopulateExpression is not null)
         {
@@ -3365,7 +3360,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         }
         else
         {
-            builder.Append(indent).Append("    if (").Append(populateCondition).Append(" && ").Append(GetCollectionHasValueExpression(member.Type, memberAccess)).AppendLine(")");
+            builder.Append(indent).Append("    if (").Append(populateCondition).Append(" && ").Append(GetCollectionHasValueExpression(knownTypes, member.Type, memberAccess)).AppendLine(")");
             builder.Append(indent).AppendLine("    {");
             if (canPopulateExpression is not null && addSingleExpression is not null)
             {
@@ -3410,12 +3405,12 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         builder.Append(indent).AppendLine("}");
     }
 
-    private static void EmitMemberRead(StringBuilder builder, PocoMember member, int index, string indent, SourceGenOptions options)
+    private static void EmitMemberRead(KnownTypes knownTypes, StringBuilder builder, PocoMember member, int index, string indent, SourceGenOptions options)
     {
         var setterAccessorName = member.SetterAccessorName ?? member.InitSetterAccessorName;
         if (setterAccessorName is null && member.GetterAccessorName is null)
         {
-            EmitMemberRead(builder, member, index, indent, options, GetMemberAccess(member, "value"));
+            EmitMemberRead(knownTypes, builder, member, index, indent, options, GetMemberAccess(member, "value"));
             return;
         }
 
@@ -3424,7 +3419,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         var local = "__accessorValue" + index.ToString(CultureInfo.InvariantCulture);
         builder.Append(indent).AppendLine("{");
         builder.Append(indent).Append("    var ").Append(local).Append(" = ").Append(GetMemberReadExpression(member, "value")).AppendLine(";");
-        EmitMemberRead(builder, member, index, indent + "    ", options, local);
+        EmitMemberRead(knownTypes, builder, member, index, indent + "    ", options, local);
         if (setterAccessorName is not null)
         {
             builder.Append(indent).Append("    ").Append(setterAccessorName).Append('(').Append(member.DeclaringType.IsValueType ? "ref " : "").Append("value, ").Append(local).AppendLine(");");
@@ -3437,11 +3432,11 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         builder.Append(indent).AppendLine("}");
     }
 
-    private static void EmitMemberRead(StringBuilder builder, PocoMember member, int index, string indent, SourceGenOptions options, string memberAccess)
+    private static void EmitMemberRead(KnownTypes knownTypes, StringBuilder builder, PocoMember member, int index, string indent, SourceGenOptions options, string memberAccess)
     {
         if (member.HasSingleOrArray && member.ConverterTypeInfoName is null)
         {
-            EmitSingleOrArrayMemberRead(builder, member, indent, options, memberAccess);
+            EmitSingleOrArrayMemberRead(knownTypes, builder, member, indent, options, memberAccess);
             return;
         }
 
@@ -3561,12 +3556,12 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         builder.Append(indent).AppendLine("}");
     }
 
-    private static void EmitRecoverableMemberRead(StringBuilder builder, PocoMember member, int index, string indent, SourceGenOptions options)
+    private static void EmitRecoverableMemberRead(KnownTypes knownTypes, StringBuilder builder, PocoMember member, int index, string indent, SourceGenOptions options)
     {
         builder.Append(indent).AppendLine("var __readState = reader.CurrentState;");
         builder.Append(indent).AppendLine("try");
         builder.Append(indent).AppendLine("{");
-        EmitMemberRead(builder, member, index, indent + "    ", options);
+        EmitMemberRead(knownTypes, builder, member, index, indent + "    ", options);
         builder.Append(indent).AppendLine("}");
         builder.Append(indent).AppendLine("catch (global::Meziantou.Framework.Toml.TomlException __ex) when (TryAddDeserializationDiagnostic(reader, __readState, __ex))");
         builder.Append(indent).AppendLine("{");
@@ -3591,7 +3586,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         builder.Append(indent).AppendLine("}");
     }
 
-    private static void EmitMemberDispatch(StringBuilder builder, PocoShape poco, bool ignoreCase, SourceGenOptions options)
+    private static void EmitMemberDispatch(KnownTypes knownTypes, StringBuilder builder, PocoShape poco, bool ignoreCase, SourceGenOptions options)
     {
         var useSeenMask = poco.Members.Length <= 64;
         var throwOnDuplicate = ShouldThrowOnDuplicate(options);
@@ -3678,7 +3673,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                         builder.Append("                        seen[").Append(i.ToString(CultureInfo.InvariantCulture)).AppendLine("] = true;");
                     }
                 }
-                EmitRecoverableMemberRead(builder, member, i, "                        ", options);
+                EmitRecoverableMemberRead(knownTypes, builder, member, i, "                        ", options);
                 if (!alwaysThrowsOnRead)
                 {
                     builder.AppendLine("                        continue;");
@@ -3819,7 +3814,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                     }
                 }
                 builder.AppendLine("                                    reader.Read();");
-                EmitRecoverableMemberRead(builder, member, index, "                                    ", options);
+                EmitRecoverableMemberRead(knownTypes, builder, member, index, "                                    ", options);
                 if (!alwaysThrowsOnRead)
                 {
                     builder.AppendLine("                                    continue;");
@@ -3977,15 +3972,14 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
     // Whether a collection has a value: a default ImmutableArray<T> has none, like a null collection, and cannot be compared
     // with null
-    private static string GetCollectionHasValueExpression(ITypeSymbol type, string expression)
+    private static string GetCollectionHasValueExpression(KnownTypes knownTypes, ITypeSymbol type, string expression)
     {
         if (CanBeNull(type))
         {
             return expression + " is not null";
         }
 
-        if (type is INamedTypeSymbol { IsGenericType: true, Name: "ImmutableArray" } namedType &&
-            namedType.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::System.Collections.Immutable.ImmutableArray<T>")
+        if (type is INamedTypeSymbol namedType && KnownTypes.IsConstructedFrom(namedType, knownTypes.ImmutableArrayOfT))
         {
             return "!" + expression + ".IsDefault";
         }
@@ -4062,10 +4056,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     {
         underlyingType = null!;
 
-        if (type is not INamedTypeSymbol named ||
-            !named.IsGenericType ||
-            named.Name != "Nullable" ||
-            named.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) != "global::System.Nullable<T>")
+        if (type is not INamedTypeSymbol named || !KnownTypes.IsConstructedFrom(named, SpecialType.System_Nullable_T))
         {
             return false;
         }
@@ -4099,12 +4090,12 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
             list.Add(current);
 
-            if (HasStaticOptionsConverter(model.Options, current))
+            if (HasStaticOptionsConverter(model.KnownTypes, model.Options, current))
             {
                 continue;
             }
 
-            if (GetDeclaredConverter(current, current, model) is { } typeConverter)
+            if (GetDeclaredConverter(model.KnownTypes, current, current, model) is { } typeConverter)
             {
                 if (typeConverter.Error is { } typeConverterError)
                 {
@@ -4120,7 +4111,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
             if (TryGetNullableUnderlyingType(current, out var nullableUnderlyingType))
             {
-                if (IsSupportedMemberType(nullableUnderlyingType, model.Options, derivedTypeMappings))
+                if (IsSupportedMemberType(model.KnownTypes, nullableUnderlyingType, model.Options, derivedTypeMappings))
                 {
                     queue.Enqueue(nullableUnderlyingType);
                 }
@@ -4129,7 +4120,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             }
 
             // The parts of a complex number are resolved from the context, like the elements of a collection
-            if (TryGetComplexPartType(current, out var complexPartType, out _))
+            if (TryGetComplexPartType(model.KnownTypes, current, out var complexPartType, out _))
             {
                 queue.Enqueue(complexPartType);
                 continue;
@@ -4137,7 +4128,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
             if (TryGetArrayElementType(current, out var arrayElementType))
             {
-                if (IsSupportedMemberType(arrayElementType, model.Options, derivedTypeMappings))
+                if (IsSupportedMemberType(model.KnownTypes, arrayElementType, model.Options, derivedTypeMappings))
                 {
                     queue.Enqueue(arrayElementType);
                 }
@@ -4145,9 +4136,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 continue;
             }
 
-            if (TryGetSequenceElementType(current, out var enumerableElementType, out _))
+            if (TryGetSequenceElementType(model.KnownTypes, current, out var enumerableElementType, out _))
             {
-                if (IsSupportedMemberType(enumerableElementType, model.Options, derivedTypeMappings))
+                if (IsSupportedMemberType(model.KnownTypes, enumerableElementType, model.Options, derivedTypeMappings))
                 {
                     queue.Enqueue(enumerableElementType);
                 }
@@ -4155,9 +4146,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 continue;
             }
 
-            if (TryGetDictionaryValueType(current, out var dictionaryValueType))
+            if (TryGetDictionaryValueType(model.KnownTypes, current, out var dictionaryValueType))
             {
-                if (IsSupportedMemberType(dictionaryValueType, model.Options, derivedTypeMappings))
+                if (IsSupportedMemberType(model.KnownTypes, dictionaryValueType, model.Options, derivedTypeMappings))
                 {
                     queue.Enqueue(dictionaryValueType);
                 }
@@ -4169,7 +4160,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             {
                 foreach (var member in poco.Members)
                 {
-                    if (TryGetDictionaryKeyValueTypes(member.Type, out var dictKey, out var dictValue) &&
+                    if (TryGetDictionaryKeyValueTypes(model.KnownTypes, member.Type, out var dictKey, out var dictValue) &&
                         dictKey.SpecialType != SpecialType.System_String)
                     {
                         context.ReportDiagnostic(DiagnosticInfo.Create(
@@ -4198,7 +4189,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                         continue;
                     }
 
-                    if (!IsSupportedMemberType(member.Type, model.Options, derivedTypeMappings))
+                    if (!IsSupportedMemberType(model.KnownTypes, member.Type, model.Options, derivedTypeMappings))
                     {
                         context.ReportDiagnostic(DiagnosticInfo.Create(
                             UnsupportedMemberType,
@@ -4233,7 +4224,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                             continue;
                         }
 
-                        if (!IsSupportedMemberType(parameter.ParameterType, model.Options, derivedTypeMappings))
+                        if (!IsSupportedMemberType(model.KnownTypes, parameter.ParameterType, model.Options, derivedTypeMappings))
                         {
                             context.ReportDiagnostic(DiagnosticInfo.Create(
                                 UnsupportedMemberType,
@@ -4250,7 +4241,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
                 if (poco.ExtensionData is { } extensionData)
                 {
-                    if (!IsSupportedMemberType(extensionData.ValueType, model.Options, derivedTypeMappings))
+                    if (!IsSupportedMemberType(model.KnownTypes, extensionData.ValueType, model.Options, derivedTypeMappings))
                     {
                         context.ReportDiagnostic(DiagnosticInfo.Create(
                             UnsupportedMemberType,
@@ -4270,7 +4261,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             {
                 foreach (var derived in polymorphic.DerivedTypes)
                 {
-                    if (!IsSupportedMemberType(derived.Type, model.Options, derivedTypeMappings))
+                    if (!IsSupportedMemberType(model.KnownTypes, derived.Type, model.Options, derivedTypeMappings))
                     {
                         context.ReportDiagnostic(DiagnosticInfo.Create(
                             InvalidPolymorphismConfiguration,
@@ -4356,7 +4347,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         var isValid = true;
         foreach (var root in model.RootTypes)
         {
-            if (GetUnsupportedRootTypeReason(root.Type, model.Options, derivedTypeMappings) is { } reason)
+            if (GetUnsupportedRootTypeReason(model.KnownTypes, root.Type, model.Options, derivedTypeMappings) is { } reason)
             {
                 context.ReportDiagnostic(DiagnosticInfo.Create(UnsupportedSerializableType, root.Location ?? model.ContextSymbol.Locations.FirstOrDefault(), root.Type.ToDisplayString(), reason));
                 isValid = false;
@@ -4366,7 +4357,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return isValid;
     }
 
-    private static string? GetUnsupportedRootTypeReason(ITypeSymbol type, SourceGenOptions options, ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings)
+    private static string? GetUnsupportedRootTypeReason(KnownTypes knownTypes, ITypeSymbol type, SourceGenOptions options, ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings)
     {
         if (GetUnserializableTypeReason(type) is { } reason)
         {
@@ -4377,19 +4368,18 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         {
             INamedTypeSymbol named when named.IsUnboundGenericType || named.TypeArguments.Any(static argument => argument.TypeKind is TypeKind.TypeParameter or TypeKind.Error) => "an open generic type",
             IArrayTypeSymbol { IsSZArray: false } => "a multi-dimensional array",
-            _ when IsSupportedMemberType(type, options, derivedTypeMappings) => null,
+            _ when IsSupportedMemberType(knownTypes, type, options, derivedTypeMappings) => null,
             INamedTypeSymbol { TypeKind: TypeKind.Interface } or INamedTypeSymbol { IsAbstract: true } => "abstract, and has no polymorphism configuration ([TomlPolymorphic], [TomlDerivedType], or a derived type mapping)",
             _ => "not supported by the generated code",
         };
     }
 
-    private static bool HasPolymorphismAttributes(INamedTypeSymbol type)
+    private static bool HasPolymorphismAttributes(KnownTypes knownTypes, INamedTypeSymbol type)
     {
         foreach (var attr in type.GetAttributes())
         {
-            var attrName = attr.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            if (attrName == "global::Meziantou.Framework.Toml.Serialization.TomlPolymorphicAttribute" ||
-                attrName == "global::Meziantou.Framework.Toml.Serialization.TomlDerivedTypeAttribute")
+            if (KnownTypes.IsType(attr.AttributeClass, knownTypes.TomlPolymorphicAttribute) ||
+                KnownTypes.IsType(attr.AttributeClass, knownTypes.TomlDerivedTypeAttribute))
             {
                 return true;
             }
@@ -4398,9 +4388,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool HasPolymorphismConfiguration(INamedTypeSymbol type, ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings)
+    private static bool HasPolymorphismConfiguration(KnownTypes knownTypes, INamedTypeSymbol type, ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings)
     {
-        if (HasPolymorphismAttributes(type))
+        if (HasPolymorphismAttributes(knownTypes, type))
         {
             return true;
         }
@@ -4416,42 +4406,42 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool IsSupportedMemberType(ITypeSymbol type, SourceGenOptions options, ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings)
+    private static bool IsSupportedMemberType(KnownTypes knownTypes, ITypeSymbol type, SourceGenOptions options, ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings)
     {
-        if (HasStaticOptionsConverter(options, type) || GetDeclaredConverter(type, type) is not null)
+        if (HasStaticOptionsConverter(knownTypes, options, type) || GetDeclaredConverter(knownTypes, type, type) is not null)
         {
             return true;
         }
 
         if (TryGetNullableUnderlyingType(type, out var nullableUnderlyingType))
         {
-            return IsSupportedMemberType(nullableUnderlyingType, options, derivedTypeMappings);
+            return IsSupportedMemberType(knownTypes, nullableUnderlyingType, options, derivedTypeMappings);
         }
 
         // v1 generator milestone: built-in scalars/containers and POCOs.
-        if (IsBuiltInType(type) || TryGetComplexPartType(type, out _, out _))
+        if (IsBuiltInType(knownTypes, type) || TryGetComplexPartType(knownTypes, type, out _, out _))
         {
             return true;
         }
 
         if (TryGetArrayElementType(type, out var arrayElementType))
         {
-            return IsSupportedMemberType(arrayElementType, options, derivedTypeMappings);
+            return IsSupportedMemberType(knownTypes, arrayElementType, options, derivedTypeMappings);
         }
 
-        if (TryGetSequenceElementType(type, out var enumerableElementType, out _))
+        if (TryGetSequenceElementType(knownTypes, type, out var enumerableElementType, out _))
         {
-            return IsSupportedMemberType(enumerableElementType, options, derivedTypeMappings);
+            return IsSupportedMemberType(knownTypes, enumerableElementType, options, derivedTypeMappings);
         }
 
-        if (TryGetDictionaryKeyValueTypes(type, out var dictKeyType, out var dictValueType))
+        if (TryGetDictionaryKeyValueTypes(knownTypes, type, out var dictKeyType, out var dictValueType))
         {
             if (dictKeyType.SpecialType != SpecialType.System_String)
             {
                 return false;
             }
 
-            return IsSupportedMemberType(dictValueType, options, derivedTypeMappings);
+            return IsSupportedMemberType(knownTypes, dictValueType, options, derivedTypeMappings);
         }
 
         // A value tuple has no properties to serialize, and the generated code cannot create it with its tuple syntax
@@ -4475,12 +4465,12 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
             if (named.TypeKind == TypeKind.Class)
             {
-                return !named.IsAbstract || HasPolymorphismConfiguration(named, derivedTypeMappings);
+                return !named.IsAbstract || HasPolymorphismConfiguration(knownTypes, named, derivedTypeMappings);
             }
 
             if (named.TypeKind == TypeKind.Interface)
             {
-                return HasPolymorphismConfiguration(named, derivedTypeMappings);
+                return HasPolymorphismConfiguration(knownTypes, named, derivedTypeMappings);
             }
         }
 
@@ -4873,14 +4863,14 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return false;
         }
 
-        if (IsBuiltInType(type) || TryGetComplexPartType(type, out _, out _))
+        if (IsBuiltInType(model.KnownTypes, type) || TryGetComplexPartType(model.KnownTypes, type, out _, out _))
         {
             return false;
         }
 
         if (TryGetArrayElementType(type, out _) ||
-            TryGetSequenceElementType(type, out _, out _) ||
-            TryGetDictionaryKeyValueTypes(type, out _, out _))
+            TryGetSequenceElementType(model.KnownTypes, type, out _, out _) ||
+            TryGetDictionaryKeyValueTypes(model.KnownTypes, type, out _, out _))
         {
             return false;
         }
@@ -4915,9 +4905,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
             // Like the reflection resolver, an annotated constructor can be non-public
             var annotated = named.InstanceConstructors
-                .Where(static ctor =>
+                .Where(ctor =>
                     !ctor.IsStatic &&
-                    HasAttribute(ctor, "Meziantou.Framework.Toml.Serialization.TomlConstructorAttribute"))
+                    HasAttribute(ctor, model.KnownTypes.TomlConstructorAttribute))
                 .ToArray();
 
             if (annotated.Length > 1)
@@ -4952,7 +4942,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 {
                     parameterlessConstructorIsObsoleteError = IsObsoleteError(parameterlessConstructor);
                     selectedConstructor = null;
-                    parameterlessConstructorSetsRequiredMembers = HasAttribute(parameterlessConstructor, SetsRequiredMembersAttributeMetadataName);
+                    parameterlessConstructorSetsRequiredMembers = HasAttributeByName(parameterlessConstructor, SetsRequiredMembersAttributeMetadataName);
                 }
                 else if (publicConstructors.Length == 1)
                 {
@@ -4969,20 +4959,20 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         // Like System.Text.Json, a constructor with [SetsRequiredMembers] makes the C# required modifier optional
         var honorRequiredModifier = selectedConstructor is not null
-            ? !HasAttribute(selectedConstructor, SetsRequiredMembersAttributeMetadataName)
+            ? !HasAttributeByName(selectedConstructor, SetsRequiredMembersAttributeMetadataName)
             : !parameterlessConstructorSetsRequiredMembers;
 
         var namingPolicy = model.Options.PropertyNamingPolicyExpression;
         var ownerTypeName = named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var respectNullableAnnotations = model.Options.RespectNullableAnnotations ?? true;
-        var disallowUnmappedMembers = GetUnmappedMemberHandling(named, model.Options) == 1;
-        var typeObjectCreationHandling = GetObjectCreationHandling(named);
-        var typeMappingOrder = GetTypeLevelMappingOrder(named);
-        var typeDottedKeyHandling = GetTypeLevelDottedKeyHandling(named);
+        var disallowUnmappedMembers = GetUnmappedMemberHandling(model.KnownTypes, named, model.Options) == 1;
+        var typeObjectCreationHandling = GetObjectCreationHandling(model.KnownTypes, named);
+        var typeMappingOrder = GetTypeLevelMappingOrder(model.KnownTypes, named);
+        var typeDottedKeyHandling = GetTypeLevelDottedKeyHandling(model.KnownTypes, named);
 
         var members = ImmutableArray.CreateBuilder<PocoMember>();
         PocoExtensionData? extensionData = null;
-        foreach (var member in EnumerateSerializableInstanceProperties(named))
+        foreach (var member in EnumerateSerializableInstanceProperties(model.KnownTypes, named))
         {
             if (member.IsIndexer)
             {
@@ -5000,7 +4990,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 continue;
             }
 
-            var hasInclude = HasAttribute(member, "Meziantou.Framework.Toml.Serialization.TomlIncludeAttribute");
+            var hasInclude = HasAttribute(member, model.KnownTypes.TomlIncludeAttribute);
             if (member.GetMethod.DeclaredAccessibility != Accessibility.Public && !hasInclude)
             {
                 continue;
@@ -5019,8 +5009,8 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             var setterAccessorName = canSet && !setterAccessible ? "__Set" + members.Count.ToString(CultureInfo.InvariantCulture) : null;
             var isInitOnly = member.SetMethod?.IsInitOnly == true;
             var isCompilerRequired = member.IsRequired;
-            var hasSingleOrArray = HasAttribute(member, TomlSingleOrArrayAttributeMetadataName);
-            var memberObjectCreationHandling = GetObjectCreationHandling(member);
+            var hasSingleOrArray = HasAttribute(member, model.KnownTypes.TomlSingleOrArrayAttribute);
+            var memberObjectCreationHandling = GetObjectCreationHandling(model.KnownTypes, member);
             var hasExplicitObjectCreationHandling = memberObjectCreationHandling != ObjectCreationHandlingKind.Default;
             var objectCreationHandling = memberObjectCreationHandling;
             if (objectCreationHandling == ObjectCreationHandlingKind.Default)
@@ -5028,7 +5018,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 objectCreationHandling = typeObjectCreationHandling;
             }
 
-            if (IsExtensionData(member))
+            if (IsExtensionData(model.KnownTypes, member))
             {
                 if (extensionData is not null)
                 {
@@ -5041,7 +5031,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                     continue;
                 }
 
-                if (!TryGetExtensionDataValueType(member.Type, out var extensionValueType))
+                if (!TryGetExtensionDataValueType(model.KnownTypes, member.Type, out var extensionValueType))
                 {
                     context.ReportDiagnostic(DiagnosticInfo.Create(
                         InvalidExtensionDataMember,
@@ -5052,7 +5042,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                     continue;
                 }
 
-                if (!TryGetExtensionDataCreateExpression(member.Type, extensionValueType, out var createExpression))
+                if (!TryGetExtensionDataCreateExpression(model.KnownTypes, member.Type, extensionValueType, out var createExpression))
                 {
                     context.ReportDiagnostic(DiagnosticInfo.Create(
                         InvalidExtensionDataMember,
@@ -5073,7 +5063,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 continue;
             }
 
-            var ignore = GetIgnoreBehavior(member);
+            var ignore = GetIgnoreBehavior(model.KnownTypes, member);
             if (ignore.IgnoreAlways)
             {
                 continue;
@@ -5084,8 +5074,8 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             var isReadOnlyProperty = member.SetMethod is null || (member.SetMethod.DeclaredAccessibility != Accessibility.Public && !hasInclude);
             var writeIgnore = isReadOnlyProperty && model.Options.IgnoreReadOnlyProperties == true ? WriteIgnoreKind.WhenWriting : ignore.WriteIgnore;
 
-            var serializedName = GetSerializedName(member, member.Name, namingPolicy);
-            if (HasEmptyTomlPropertyName(member))
+            var serializedName = GetSerializedName(model.KnownTypes, member, member.Name, namingPolicy);
+            if (HasEmptyTomlPropertyName(model.KnownTypes, member))
             {
                 context.ReportDiagnostic(DiagnosticInfo.Create(
                     InvalidAttributeUsage,
@@ -5096,9 +5086,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 continue;
             }
 
-            var order = GetOrder(member);
-            var required = IsRequired(member, honorRequiredModifier) && !ignore.IgnoreOnRead;
-            var formatting = GetFormattingMetadata(member);
+            var order = GetOrder(model.KnownTypes, member);
+            var required = IsRequired(model.KnownTypes, member, honorRequiredModifier) && !ignore.IgnoreOnRead;
+            var formatting = GetFormattingMetadata(model.KnownTypes, member);
             if (formatting.StringStyle is not null && member.Type.SpecialType != SpecialType.System_String)
             {
                 context.ReportDiagnostic(DiagnosticInfo.Create(
@@ -5110,7 +5100,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 continue;
             }
 
-            var declaredConverter = GetDeclaredConverter(member, member.Type, model);
+            var declaredConverter = GetDeclaredConverter(model.KnownTypes, member, member.Type, model);
             if (declaredConverter?.Error is { } converterError)
             {
                 context.ReportDiagnostic(DiagnosticInfo.Create(
@@ -5150,13 +5140,13 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             }
 
             // Like the reflection resolver, an extension data field follows the rule of the other fields
-            var hasInclude = HasAttribute(member, "Meziantou.Framework.Toml.Serialization.TomlIncludeAttribute");
+            var hasInclude = HasAttribute(member, model.KnownTypes.TomlIncludeAttribute);
             if (!hasInclude && !(model.Options.IncludeFields == true && member.DeclaredAccessibility == Accessibility.Public))
             {
                 continue;
             }
 
-            if (IsExtensionData(member))
+            if (IsExtensionData(model.KnownTypes, member))
             {
                 if (extensionData is not null)
                 {
@@ -5169,7 +5159,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                     continue;
                 }
 
-                if (!TryGetExtensionDataValueType(member.Type, out var extensionValueType))
+                if (!TryGetExtensionDataValueType(model.KnownTypes, member.Type, out var extensionValueType))
                 {
                     context.ReportDiagnostic(DiagnosticInfo.Create(
                         InvalidExtensionDataMember,
@@ -5180,7 +5170,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                     continue;
                 }
 
-                if (!TryGetExtensionDataCreateExpression(member.Type, extensionValueType, out var createExpression))
+                if (!TryGetExtensionDataCreateExpression(model.KnownTypes, member.Type, extensionValueType, out var createExpression))
                 {
                     context.ReportDiagnostic(DiagnosticInfo.Create(
                         InvalidExtensionDataMember,
@@ -5208,14 +5198,14 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 continue;
             }
 
-            var ignore = GetIgnoreBehavior(member);
+            var ignore = GetIgnoreBehavior(model.KnownTypes, member);
             if (ignore.IgnoreAlways)
             {
                 continue;
             }
 
-            var hasSingleOrArray = HasAttribute(member, TomlSingleOrArrayAttributeMetadataName);
-            var memberObjectCreationHandling = GetObjectCreationHandling(member);
+            var hasSingleOrArray = HasAttribute(member, model.KnownTypes.TomlSingleOrArrayAttribute);
+            var memberObjectCreationHandling = GetObjectCreationHandling(model.KnownTypes, member);
             var hasExplicitObjectCreationHandling = memberObjectCreationHandling != ObjectCreationHandlingKind.Default;
             var objectCreationHandling = memberObjectCreationHandling;
             if (objectCreationHandling == ObjectCreationHandlingKind.Default)
@@ -5223,8 +5213,8 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 objectCreationHandling = typeObjectCreationHandling;
             }
 
-            var serializedName = GetSerializedName(member, member.Name, namingPolicy);
-            if (HasEmptyTomlPropertyName(member))
+            var serializedName = GetSerializedName(model.KnownTypes, member, member.Name, namingPolicy);
+            if (HasEmptyTomlPropertyName(model.KnownTypes, member))
             {
                 context.ReportDiagnostic(DiagnosticInfo.Create(
                     InvalidAttributeUsage,
@@ -5235,14 +5225,14 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 continue;
             }
 
-            var order = GetOrder(member);
-            var required = IsRequired(member, honorRequiredModifier) && !ignore.IgnoreOnRead;
+            var order = GetOrder(model.KnownTypes, member);
+            var required = IsRequired(model.KnownTypes, member, honorRequiredModifier) && !ignore.IgnoreOnRead;
             var fieldAccessible = IsAccessibleFromGeneratedContext(model, member, named) && !IsObsoleteError(member);
             var getterAccessorName = fieldAccessible ? null : "__Get" + members.Count.ToString(CultureInfo.InvariantCulture);
             var canSet = !member.IsReadOnly && (fieldAccessible || hasInclude);
             var setterAccessorName = canSet && !fieldAccessible ? "__Set" + members.Count.ToString(CultureInfo.InvariantCulture) : null;
             var fieldWriteIgnore = member.IsReadOnly && model.Options.IgnoreReadOnlyFields == true ? WriteIgnoreKind.WhenWriting : ignore.WriteIgnore;
-            var formatting = GetFormattingMetadata(member);
+            var formatting = GetFormattingMetadata(model.KnownTypes, member);
             if (formatting.StringStyle is not null && member.Type.SpecialType != SpecialType.System_String)
             {
                 context.ReportDiagnostic(DiagnosticInfo.Create(
@@ -5254,7 +5244,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 continue;
             }
 
-            var declaredConverter = GetDeclaredConverter(member, member.Type, model);
+            var declaredConverter = GetDeclaredConverter(model.KnownTypes, member, member.Type, model);
             if (declaredConverter?.Error is { } converterError)
             {
                 context.ReportDiagnostic(DiagnosticInfo.Create(
@@ -5293,7 +5283,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         // or not it is serialized, like the reflection resolver
         for (var i = members.Count - 1; i >= 0; i--)
         {
-            if (IsHiddenByDerivedMember(named, members[i]))
+            if (IsHiddenByDerivedMember(model.KnownTypes, named, members[i]))
             {
                 members.RemoveAt(i);
             }
@@ -5365,7 +5355,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         }
         else if (selectedConstructor is not null)
         {
-            var setsRequiredMembers = HasAttribute(selectedConstructor, SetsRequiredMembersAttributeMetadataName);
+            var setsRequiredMembers = HasAttributeByName(selectedConstructor, SetsRequiredMembersAttributeMetadataName);
             if (selectedConstructor.Parameters.Length > 0)
             {
                 var memberIndexByClrName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -5495,7 +5485,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             }
 
             shape.RequiresGeneratedObjectInitializer = false;
-            shape.UsesConstructorAccessor = !(selectedConstructor is not null ? HasAttribute(selectedConstructor, SetsRequiredMembersAttributeMetadataName) : parameterlessConstructorSetsRequiredMembers);
+            shape.UsesConstructorAccessor = !(selectedConstructor is not null ? HasAttributeByName(selectedConstructor, SetsRequiredMembersAttributeMetadataName) : parameterlessConstructorSetsRequiredMembers);
         }
 
         AssignInitSetterAccessorNames(finalMembers);
@@ -5571,7 +5561,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return result.ToImmutable();
     }
 
-    private static IEnumerable<IPropertySymbol> EnumerateSerializableInstanceProperties(INamedTypeSymbol type)
+    private static IEnumerable<IPropertySymbol> EnumerateSerializableInstanceProperties(KnownTypes knownTypes, INamedTypeSymbol type)
     {
         var hiddenPropertyNames = new HashSet<string>(StringComparer.Ordinal);
 
@@ -5593,7 +5583,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 // System.Text.Json
                 if (member.GetMethod?.DeclaredAccessibility == Accessibility.Public ||
                     member.SetMethod?.DeclaredAccessibility == Accessibility.Public ||
-                    HasAttribute(member, "Meziantou.Framework.Toml.Serialization.TomlIncludeAttribute"))
+                    HasAttribute(member, knownTypes.TomlIncludeAttribute))
                 {
                     hiddenPropertyNames.Add(member.Name);
                 }
@@ -5603,7 +5593,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         }
     }
 
-    private static bool IsHiddenByDerivedMember(INamedTypeSymbol type, PocoMember member)
+    private static bool IsHiddenByDerivedMember(KnownTypes knownTypes, INamedTypeSymbol type, PocoMember member)
     {
         for (var current = type; current is not null && !SymbolEqualityComparer.Default.Equals(current, member.DeclaringType); current = current.BaseType)
         {
@@ -5613,9 +5603,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 {
                     IPropertySymbol { IsStatic: false } property => property.GetMethod?.DeclaredAccessibility == Accessibility.Public ||
                         property.SetMethod?.DeclaredAccessibility == Accessibility.Public ||
-                        HasAttribute(property, "Meziantou.Framework.Toml.Serialization.TomlIncludeAttribute"),
+                        HasAttribute(property, knownTypes.TomlIncludeAttribute),
                     IFieldSymbol { IsStatic: false, IsImplicitlyDeclared: false } field => field.DeclaredAccessibility == Accessibility.Public ||
-                        HasAttribute(field, "Meziantou.Framework.Toml.Serialization.TomlIncludeAttribute"),
+                        HasAttribute(field, knownTypes.TomlIncludeAttribute),
                     _ => false,
                 };
 
@@ -5689,8 +5679,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         foreach (var attr in named.GetAttributes())
         {
-            var attrName = attr.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            if (attrName == "global::Meziantou.Framework.Toml.Serialization.TomlPolymorphicAttribute")
+            if (KnownTypes.IsType(attr.AttributeClass, model.KnownTypes.TomlPolymorphicAttribute))
             {
                 foreach (var kvp in attr.NamedArguments)
                 {
@@ -5747,8 +5736,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         foreach (var attr in named.GetAttributes())
         {
-            var attrName = attr.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            if (attrName == "global::Meziantou.Framework.Toml.Serialization.TomlDerivedTypeAttribute")
+            if (KnownTypes.IsType(attr.AttributeClass, model.KnownTypes.TomlDerivedTypeAttribute))
             {
                 if (attr.ConstructorArguments.Length == 1 &&
                     attr.ConstructorArguments[0].Kind == TypedConstantKind.Type &&
@@ -6026,7 +6014,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool IsRequired(ISymbol member, bool honorRequiredModifier)
+    private static bool IsRequired(KnownTypes knownTypes, ISymbol member, bool honorRequiredModifier)
     {
         return (honorRequiredModifier && member switch
                {
@@ -6034,15 +6022,15 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                    IFieldSymbol field when field.IsRequired => true,
                    _ => false,
                }) ||
-               HasAttribute(member, "Meziantou.Framework.Toml.Serialization.TomlRequiredAttribute");
+               HasAttribute(member, knownTypes.TomlRequiredAttribute);
     }
 
-    private static bool IsExtensionData(ISymbol member)
+    private static bool IsExtensionData(KnownTypes knownTypes, ISymbol member)
     {
-        return HasAttribute(member, "Meziantou.Framework.Toml.Serialization.TomlExtensionDataAttribute");
+        return HasAttribute(member, knownTypes.TomlExtensionDataAttribute);
     }
 
-    private static bool TryGetExtensionDataValueType(ITypeSymbol type, out ITypeSymbol valueType)
+    private static bool TryGetExtensionDataValueType(KnownTypes knownTypes, ITypeSymbol type, out ITypeSymbol valueType)
     {
         valueType = null!;
 
@@ -6051,15 +6039,10 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return false;
         }
 
-        static bool IsStringDictionaryInterface(INamedTypeSymbol iface, out ITypeSymbol dictionaryValueType)
+        static bool IsStringDictionaryInterface(KnownTypes knownTypes, INamedTypeSymbol iface, out ITypeSymbol dictionaryValueType)
         {
             dictionaryValueType = null!;
-            if (!iface.IsGenericType)
-            {
-                return false;
-            }
-
-            if (iface.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) != "global::System.Collections.Generic.IDictionary<TKey, TValue>")
+            if (!KnownTypes.IsConstructedFrom(iface, knownTypes.IDictionaryOfTKeyTValue))
             {
                 return false;
             }
@@ -6073,7 +6056,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return true;
         }
 
-        if (IsStringDictionaryInterface(named, out var directValueType))
+        if (IsStringDictionaryInterface(knownTypes, named, out var directValueType))
         {
             valueType = directValueType;
             return true;
@@ -6081,7 +6064,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         foreach (var iface in named.AllInterfaces)
         {
-            if (IsStringDictionaryInterface(iface, out var ifaceValueType))
+            if (IsStringDictionaryInterface(knownTypes, iface, out var ifaceValueType))
             {
                 valueType = ifaceValueType;
                 return true;
@@ -6091,14 +6074,13 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool TryGetExtensionDataCreateExpression(ITypeSymbol memberType, ITypeSymbol valueType, out string createExpression)
+    private static bool TryGetExtensionDataCreateExpression(KnownTypes knownTypes, ITypeSymbol memberType, ITypeSymbol valueType, out string createExpression)
     {
         createExpression = null!;
 
         var memberTypeNoOuterNullability = memberType.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
-        var memberTypeNameNoNullability = memberTypeNoOuterNullability.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var memberTypeName = memberTypeNoOuterNullability.ToDisplayString(FullyQualifiedNullableFormat);
-        if (memberTypeNameNoNullability == "global::Meziantou.Framework.Toml.Nodes.TomlTable")
+        if (KnownTypes.IsType(memberTypeNoOuterNullability, knownTypes.TomlTable))
         {
             createExpression = "new global::Meziantou.Framework.Toml.Nodes.TomlTable()";
             return true;
@@ -6121,7 +6103,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             }
         }
 
-        if (named.TypeKind == TypeKind.Interface && TryGetExtensionDataValueType(memberTypeNoOuterNullability, out _))
+        if (named.TypeKind == TypeKind.Interface && TryGetExtensionDataValueType(knownTypes, memberTypeNoOuterNullability, out _))
         {
             var valueTypeName = valueType.ToDisplayString(FullyQualifiedNullableFormat);
             createExpression = $"new global::System.Collections.Generic.Dictionary<string, {valueTypeName}>()";
@@ -6320,7 +6302,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         ImmutableHashSet = 7,
     }
 
-    private static bool TryGetSequenceElementType(ITypeSymbol type, out ITypeSymbol elementType, out SequenceKind kind)
+    private static bool TryGetSequenceElementType(KnownTypes knownTypes, ITypeSymbol type, out ITypeSymbol elementType, out SequenceKind kind)
     {
         elementType = null!;
         kind = default;
@@ -6330,25 +6312,21 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return false;
         }
 
-        if (IsDictionaryLikeType(named))
+        if (IsDictionaryLikeType(knownTypes, named))
         {
             return false;
         }
 
-        // Computing the display string is expensive: a type whose name is not one of these cannot match any of the types below
-        if (named.IsGenericType &&
-            named.Name is "List" or "HashSet" or "ISet" or "IReadOnlySet" or "ImmutableArray" or "ImmutableList" or "ImmutableHashSet" or
-                "IEnumerable" or "ICollection" or "IReadOnlyCollection" or "IList" or "IReadOnlyList")
+        if (named.IsGenericType)
         {
-            var constructedFrom = named.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            if (constructedFrom == "global::System.Collections.Generic.List<T>")
+            if (KnownTypes.IsConstructedFrom(named, knownTypes.ListOfT))
             {
                 elementType = named.TypeArguments[0];
                 kind = SequenceKind.List;
                 return true;
             }
 
-            if (constructedFrom == "global::System.Collections.Generic.HashSet<T>")
+            if (KnownTypes.IsConstructedFrom(named, knownTypes.HashSetOfT))
             {
                 elementType = named.TypeArguments[0];
                 kind = SequenceKind.HashSet;
@@ -6356,40 +6334,40 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             }
 
             // A HashSet<T> implements both interfaces
-            if (constructedFrom is "global::System.Collections.Generic.ISet<T>" or "global::System.Collections.Generic.IReadOnlySet<T>")
+            if (KnownTypes.IsConstructedFrom(named, knownTypes.ISetOfT) || KnownTypes.IsConstructedFrom(named, knownTypes.IReadOnlySetOfT))
             {
                 elementType = named.TypeArguments[0];
                 kind = SequenceKind.HashSetBackedEnumerable;
                 return true;
             }
 
-            if (constructedFrom == "global::System.Collections.Immutable.ImmutableArray<T>")
+            if (KnownTypes.IsConstructedFrom(named, knownTypes.ImmutableArrayOfT))
             {
                 elementType = named.TypeArguments[0];
                 kind = SequenceKind.ImmutableArray;
                 return true;
             }
 
-            if (constructedFrom == "global::System.Collections.Immutable.ImmutableList<T>")
+            if (KnownTypes.IsConstructedFrom(named, knownTypes.ImmutableListOfT))
             {
                 elementType = named.TypeArguments[0];
                 kind = SequenceKind.ImmutableList;
                 return true;
             }
 
-            if (constructedFrom == "global::System.Collections.Immutable.ImmutableHashSet<T>")
+            if (KnownTypes.IsConstructedFrom(named, knownTypes.ImmutableHashSetOfT))
             {
                 elementType = named.TypeArguments[0];
                 kind = SequenceKind.ImmutableHashSet;
                 return true;
             }
 
-            if (constructedFrom is
-                "global::System.Collections.Generic.IEnumerable<T>" or
-                "global::System.Collections.Generic.ICollection<T>" or
-                "global::System.Collections.Generic.IReadOnlyCollection<T>" or
-                "global::System.Collections.Generic.IList<T>" or
-                "global::System.Collections.Generic.IReadOnlyList<T>")
+            if (named.ConstructedFrom.SpecialType is
+                SpecialType.System_Collections_Generic_IEnumerable_T or
+                SpecialType.System_Collections_Generic_ICollection_T or
+                SpecialType.System_Collections_Generic_IReadOnlyCollection_T or
+                SpecialType.System_Collections_Generic_IList_T or
+                SpecialType.System_Collections_Generic_IReadOnlyList_T)
             {
                 elementType = named.TypeArguments[0];
                 kind = SequenceKind.ListBackedEnumerable;
@@ -6418,9 +6396,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         ITypeSymbol? matchedElementType = null;
         foreach (var interfaceType in type.AllInterfaces)
         {
-            if (!interfaceType.IsGenericType ||
-                interfaceType.Name != "ICollection" ||
-                interfaceType.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) != "global::System.Collections.Generic.ICollection<T>")
+            if (!KnownTypes.IsConstructedFrom(interfaceType, SpecialType.System_Collections_Generic_ICollection_T))
             {
                 continue;
             }
@@ -6458,24 +6434,17 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool IsDictionaryLikeType(INamedTypeSymbol type)
+    private static bool IsDictionaryLikeType(KnownTypes knownTypes, INamedTypeSymbol type)
     {
-        if (TryGetDictionaryKeyValueTypes(type, out _, out _))
+        if (TryGetDictionaryKeyValueTypes(knownTypes, type, out _, out _))
         {
             return true;
         }
 
         foreach (var interfaceType in type.AllInterfaces)
         {
-            if (!interfaceType.IsGenericType || interfaceType.Name is not ("IDictionary" or "IReadOnlyDictionary"))
-            {
-                continue;
-            }
-
-            var constructedFrom = interfaceType.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            if (constructedFrom is
-                "global::System.Collections.Generic.IDictionary<TKey, TValue>" or
-                "global::System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>")
+            if (KnownTypes.IsConstructedFrom(interfaceType, knownTypes.IDictionaryOfTKeyTValue) ||
+                KnownTypes.IsConstructedFrom(interfaceType, knownTypes.IReadOnlyDictionaryOfTKeyTValue))
             {
                 return true;
             }
@@ -6484,7 +6453,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool TryGetDictionaryKeyValueTypes(ITypeSymbol type, out ITypeSymbol keyType, out ITypeSymbol valueType)
+    private static bool TryGetDictionaryKeyValueTypes(KnownTypes knownTypes, ITypeSymbol type, out ITypeSymbol keyType, out ITypeSymbol valueType)
     {
         keyType = null!;
         valueType = null!;
@@ -6494,18 +6463,11 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return false;
         }
 
-        if (!named.IsGenericType || named.Name is not ("Dictionary" or "IDictionary" or "IReadOnlyDictionary"))
+        if (!KnownTypes.IsConstructedFrom(named, knownTypes.DictionaryOfTKeyTValue) &&
+            !KnownTypes.IsConstructedFrom(named, knownTypes.IDictionaryOfTKeyTValue) &&
+            !KnownTypes.IsConstructedFrom(named, knownTypes.IReadOnlyDictionaryOfTKeyTValue))
         {
-            return TryGetConcreteDictionaryKeyValueTypes(named, out keyType, out valueType);
-        }
-
-        var constructedFrom = named.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        if (constructedFrom is not
-            "global::System.Collections.Generic.Dictionary<TKey, TValue>" and not
-            "global::System.Collections.Generic.IDictionary<TKey, TValue>" and not
-            "global::System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>")
-        {
-            return TryGetConcreteDictionaryKeyValueTypes(named, out keyType, out valueType);
+            return TryGetConcreteDictionaryKeyValueTypes(knownTypes, named, out keyType, out valueType);
         }
 
         keyType = named.TypeArguments[0];
@@ -6514,7 +6476,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     }
 
     // A class implementing IDictionary<TKey, TValue> that the generated code can create, such as SortedDictionary<,>
-    private static bool TryGetConcreteDictionaryKeyValueTypes(INamedTypeSymbol type, out ITypeSymbol keyType, out ITypeSymbol valueType)
+    private static bool TryGetConcreteDictionaryKeyValueTypes(KnownTypes knownTypes, INamedTypeSymbol type, out ITypeSymbol keyType, out ITypeSymbol valueType)
     {
         keyType = null!;
         valueType = null!;
@@ -6525,9 +6487,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         foreach (var interfaceType in type.AllInterfaces)
         {
-            if (interfaceType.IsGenericType &&
-                interfaceType.Name == "IDictionary" &&
-                interfaceType.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::System.Collections.Generic.IDictionary<TKey, TValue>")
+            if (KnownTypes.IsConstructedFrom(interfaceType, knownTypes.IDictionaryOfTKeyTValue))
             {
                 if (!HasPublicParameterlessConstructor(type))
                 {
@@ -6543,10 +6503,10 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool TryGetDictionaryValueType(ITypeSymbol type, out ITypeSymbol valueType)
+    private static bool TryGetDictionaryValueType(KnownTypes knownTypes, ITypeSymbol type, out ITypeSymbol valueType)
     {
         valueType = null!;
-        if (!TryGetDictionaryKeyValueTypes(type, out var keyType, out var innerValueType))
+        if (!TryGetDictionaryKeyValueTypes(knownTypes, type, out var keyType, out var innerValueType))
         {
             return false;
         }
@@ -6562,9 +6522,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
     // The converter declared with [TomlConverter], resolved like the reflection resolver does
     // Without a model, only the shape of the converter is checked, which is enough to know whether there is one
-    private static DeclaredConverter? GetDeclaredConverter(ISymbol symbol, ITypeSymbol convertedType, ContextModel? model = null)
+    private static DeclaredConverter? GetDeclaredConverter(KnownTypes knownTypes, ISymbol symbol, ITypeSymbol convertedType, ContextModel? model = null)
     {
-        if (!TryGetAttribute(symbol, TomlConverterAttributeMetadataName, out var attribute))
+        if (!TryGetAttribute(symbol, knownTypes.TomlConverterAttribute, out var attribute))
         {
             return null;
         }
@@ -6573,13 +6533,13 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         // The string enum converter has its own metadata, which also converts a T? member
         var enumType = TryGetNullableUnderlyingType(convertedType, out var underlyingType) ? underlyingType : convertedType;
-        if (enumType.TypeKind == TypeKind.Enum && converterType?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::" + TomlStringEnumConverterMetadataName)
+        if (enumType.TypeKind == TypeKind.Enum && KnownTypes.IsType(converterType, knownTypes.TomlStringEnumConverter))
         {
             return new DeclaredConverter(converterType, isStringEnum: true, error: null);
         }
 
         string? error = null;
-        if (converterType is not INamedTypeSymbol { TypeKind: TypeKind.Class } named || !DerivesFrom(named, "global::" + TomlConverterMetadataName))
+        if (converterType is not INamedTypeSymbol { TypeKind: TypeKind.Class } named || !DerivesFrom(named, knownTypes.TomlConverter))
         {
             error = $"Converters must derive from {TomlConverterMetadataName}.";
         }
@@ -6595,7 +6555,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         {
             error = "Converters must be accessible from the generated context (public, or internal to the same assembly).";
         }
-        else if (GetConverterValueType(named) is { } converterValueType && converterValueType is not ITypeParameterSymbol &&
+        else if (GetConverterValueType(knownTypes, named) is { } converterValueType && converterValueType is not ITypeParameterSymbol &&
                  !SymbolEqualityComparer.Default.Equals(converterValueType, convertedType) &&
                  !(TryGetNullableUnderlyingType(convertedType, out var convertedUnderlyingType) && SymbolEqualityComparer.Default.Equals(converterValueType, convertedUnderlyingType)))
         {
@@ -6607,11 +6567,11 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     }
 
     // The T of the TomlConverter<T> a converter derives from, or null for a converter factory
-    private static ITypeSymbol? GetConverterValueType(INamedTypeSymbol converterType)
+    private static ITypeSymbol? GetConverterValueType(KnownTypes knownTypes, INamedTypeSymbol converterType)
     {
         for (var current = converterType.BaseType; current is not null; current = current.BaseType)
         {
-            if (current.IsGenericType && current.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::" + TomlConverterMetadataName + "<T>")
+            if (KnownTypes.IsConstructedFrom(current, knownTypes.TomlConverterOfT))
             {
                 return current.TypeArguments[0];
             }
@@ -6634,20 +6594,20 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     }
 
     // TomlStringEnumConverter is not a TomlConverter<T>, so it is not matched to a type like the other converters of the options
-    private static bool HasOptionsStringEnumConverter(SourceGenOptions options)
+    private static bool HasOptionsStringEnumConverter(KnownTypes knownTypes, SourceGenOptions options)
         => !options.ConverterTypes.IsDefaultOrEmpty &&
-           options.ConverterTypes.Any(static converterType => converterType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::" + TomlStringEnumConverterMetadataName);
+           options.ConverterTypes.Any(converterType => KnownTypes.IsType(converterType, knownTypes.TomlStringEnumConverter));
 
     // [Obsolete(message, error: true)]: the member cannot be used directly, even with the warning disabled
     private static bool IsObsoleteError(ISymbol? symbol)
         => symbol is not null &&
-           TryGetAttribute(symbol, "System.ObsoleteAttribute", out var attribute) &&
+           TryGetAttributeByName(symbol, "System.ObsoleteAttribute", out var attribute) &&
            attribute.ConstructorArguments is [_, { Value: true }];
 
     // Every type the generated code names can be experimental: the serialized types and their members, the types of the
     // members (even when a converter reads them), the type arguments, the containing types, the converters, and the
     // assemblies and modules they are declared in
-    private static ImmutableArray<string> GetExperimentalDiagnosticIds(ImmutableArray<ITypeSymbol> types, ImmutableArray<ITypeSymbol> optionsConverterTypes)
+    private static ImmutableArray<string> GetExperimentalDiagnosticIds(KnownTypes knownTypes, ImmutableArray<ITypeSymbol> types, ImmutableArray<ITypeSymbol> optionsConverterTypes)
     {
         var ids = new SortedSet<string>(StringComparer.Ordinal);
         var referencedTypes = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
@@ -6690,7 +6650,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         void AddConverter(ISymbol symbol)
         {
-            if (TryGetAttribute(symbol, TomlConverterAttributeMetadataName, out var attribute) &&
+            if (TryGetAttribute(symbol, knownTypes.TomlConverterAttribute, out var attribute) &&
                 attribute.ConstructorArguments is [{ Value: INamedTypeSymbol converterType }])
             {
                 AddConverterType(converterType);
@@ -6749,7 +6709,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         void Add(ISymbol symbol)
         {
-            if (TryGetAttribute(symbol, "System.Diagnostics.CodeAnalysis.ExperimentalAttribute", out var attribute) &&
+            if (TryGetAttributeByName(symbol, "System.Diagnostics.CodeAnalysis.ExperimentalAttribute", out var attribute) &&
                 attribute.ConstructorArguments is [{ Value: string diagnosticId }] &&
                 SyntaxFacts.IsValidIdentifier(diagnosticId))
             {
@@ -6758,10 +6718,36 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         }
     }
 
-    private static bool HasAttribute(ISymbol symbol, string attributeMetadataName)
-        => TryGetAttribute(symbol, attributeMetadataName, out _);
+    private static bool HasAttribute(ISymbol symbol, INamedTypeSymbol? attributeType)
+        => TryGetAttribute(symbol, attributeType, out _);
 
-    private static bool TryGetAttribute(ISymbol symbol, string attributeMetadataName, out AttributeData attribute)
+    private static bool TryGetAttribute(ISymbol symbol, INamedTypeSymbol? attributeType, out AttributeData attribute)
+    {
+        if (attributeType is not null)
+        {
+            foreach (var current in EnumerateSelfAndBaseSymbols(symbol))
+            {
+                foreach (var attr in current.GetAttributes())
+                {
+                    if (SymbolEqualityComparer.Default.Equals(attr.AttributeClass, attributeType))
+                    {
+                        attribute = attr;
+                        return true;
+                    }
+                }
+            }
+        }
+
+        attribute = null!;
+        return false;
+    }
+
+    // The compiler recognizes these attributes by name, and an assembly can declare its own copy of them (on older
+    // frameworks), so they are matched by name rather than with the type the compilation resolves
+    private static bool HasAttributeByName(ISymbol symbol, string attributeMetadataName)
+        => TryGetAttributeByName(symbol, attributeMetadataName, out _);
+
+    private static bool TryGetAttributeByName(ISymbol symbol, string attributeMetadataName, out AttributeData attribute)
     {
         foreach (var current in EnumerateSelfAndBaseSymbols(symbol))
         {
@@ -6811,7 +6797,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         };
     }
 
-    private static bool ImplementsInterface(ITypeSymbol type, string interfaceMetadataName)
+    private static bool ImplementsInterface(ITypeSymbol type, INamedTypeSymbol? interfaceType)
     {
         if (type is not INamedTypeSymbol named)
         {
@@ -6820,9 +6806,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         foreach (var iface in named.AllInterfaces)
         {
-            // The metadata names are not generic, so the display string ends with the name of the interface when it matches
-            if (interfaceMetadataName.EndsWith(iface.Name, StringComparison.Ordinal) &&
-                IsGlobalName(iface.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), interfaceMetadataName))
+            if (KnownTypes.IsType(iface, interfaceType))
             {
                 return true;
             }
@@ -6831,13 +6815,13 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool HasEmptyTomlPropertyName(ISymbol member)
-        => TryGetAttribute(member, "Meziantou.Framework.Toml.Serialization.TomlPropertyNameAttribute", out var attribute) &&
+    private static bool HasEmptyTomlPropertyName(KnownTypes knownTypes, ISymbol member)
+        => TryGetAttribute(member, knownTypes.TomlPropertyNameAttribute, out var attribute) &&
             attribute.ConstructorArguments is [{ Value: string { Length: 0 } }];
 
-    private static string GetSerializedName(ISymbol member, string memberName, string? namingPolicyExpression)
+    private static string GetSerializedName(KnownTypes knownTypes, ISymbol member, string memberName, string? namingPolicyExpression)
     {
-        if (TryGetAttribute(member, "Meziantou.Framework.Toml.Serialization.TomlPropertyNameAttribute", out var tomlAttr) &&
+        if (TryGetAttribute(member, knownTypes.TomlPropertyNameAttribute, out var tomlAttr) &&
             tomlAttr.ConstructorArguments.Length == 1 &&
             tomlAttr.ConstructorArguments[0].Value is string tomlName)
         {
@@ -6852,9 +6836,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return memberName;
     }
 
-    private static ObjectCreationHandlingKind GetObjectCreationHandling(ISymbol symbol)
+    private static ObjectCreationHandlingKind GetObjectCreationHandling(KnownTypes knownTypes, ISymbol symbol)
     {
-        if (TryGetAttribute(symbol, TomlObjectCreationHandlingAttributeMetadataName, out var attr))
+        if (TryGetAttribute(symbol, knownTypes.TomlObjectCreationHandlingAttribute, out var attr))
         {
             if (attr.ConstructorArguments.Length == 1 && attr.ConstructorArguments[0].Value is int constructorValue)
             {
@@ -6883,9 +6867,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return ObjectCreationHandlingKind.Default;
     }
 
-    private static int GetOrder(ISymbol member)
+    private static int GetOrder(KnownTypes knownTypes, ISymbol member)
     {
-        if (TryGetAttribute(member, "Meziantou.Framework.Toml.Serialization.TomlPropertyOrderAttribute", out var tomlAttr) &&
+        if (TryGetAttribute(member, knownTypes.TomlPropertyOrderAttribute, out var tomlAttr) &&
             tomlAttr.ConstructorArguments.Length == 1 &&
             tomlAttr.ConstructorArguments[0].Value is int tomlOrder)
         {
@@ -6955,7 +6939,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         };
     }
 
-    private static (int? TableArrayStyle, int? InlineTablePolicy, int? StringStyle, bool? PreferLiteralWhenNoEscapes, bool? AllowHexEscapes) GetFormattingMetadata(ISymbol member)
+    private static (int? TableArrayStyle, int? InlineTablePolicy, int? StringStyle, bool? PreferLiteralWhenNoEscapes, bool? AllowHexEscapes) GetFormattingMetadata(KnownTypes knownTypes, ISymbol member)
     {
         int? tableArrayStyle = null;
         int? inlineTablePolicy = null;
@@ -6963,21 +6947,21 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         bool? preferLiteralWhenNoEscapes = null;
         bool? allowHexEscapes = null;
 
-        if (TryGetAttribute(member, "Meziantou.Framework.Toml.Serialization.TomlTableArrayStyleAttribute", out var tableArrayStyleAttr) &&
+        if (TryGetAttribute(member, knownTypes.TomlTableArrayStyleAttribute, out var tableArrayStyleAttr) &&
             tableArrayStyleAttr.ConstructorArguments.Length == 1 &&
             tableArrayStyleAttr.ConstructorArguments[0].Value is int tableArrayStyleValue)
         {
             tableArrayStyle = tableArrayStyleValue;
         }
 
-        if (TryGetAttribute(member, "Meziantou.Framework.Toml.Serialization.TomlInlineTableAttribute", out var inlineTableAttr) &&
+        if (TryGetAttribute(member, knownTypes.TomlInlineTableAttribute, out var inlineTableAttr) &&
             inlineTableAttr.ConstructorArguments.Length == 1 &&
             inlineTableAttr.ConstructorArguments[0].Value is int inlineTablePolicyValue)
         {
             inlineTablePolicy = inlineTablePolicyValue;
         }
 
-        if (TryGetAttribute(member, "Meziantou.Framework.Toml.Serialization.TomlStringStyleAttribute", out var stringStyleAttr) &&
+        if (TryGetAttribute(member, knownTypes.TomlStringStyleAttribute, out var stringStyleAttr) &&
             stringStyleAttr.ConstructorArguments.Length == 1 &&
             stringStyleAttr.ConstructorArguments[0].Value is int stringStyleValue)
         {
@@ -7012,15 +6996,15 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return (tableArrayStyle, inlineTablePolicy, stringStyle, preferLiteralWhenNoEscapes, allowHexEscapes);
     }
 
-    private static int? GetTypeLevelMappingOrder(ITypeSymbol type)
-        => TryGetAttribute(type, "Meziantou.Framework.Toml.Serialization.TomlMappingOrderAttribute", out var attr) &&
+    private static int? GetTypeLevelMappingOrder(KnownTypes knownTypes, ITypeSymbol type)
+        => TryGetAttribute(type, knownTypes.TomlMappingOrderAttribute, out var attr) &&
            attr.ConstructorArguments.Length == 1 &&
            attr.ConstructorArguments[0].Value is int value
             ? value
             : null;
 
-    private static int? GetTypeLevelDottedKeyHandling(ITypeSymbol type)
-        => TryGetAttribute(type, "Meziantou.Framework.Toml.Serialization.TomlDottedKeyHandlingAttribute", out var attr) &&
+    private static int? GetTypeLevelDottedKeyHandling(KnownTypes knownTypes, ITypeSymbol type)
+        => TryGetAttribute(type, knownTypes.TomlDottedKeyHandlingAttribute, out var attr) &&
            attr.ConstructorArguments.Length == 1 &&
            attr.ConstructorArguments[0].Value is int value
             ? value
@@ -7049,9 +7033,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return true;
     }
 
-    private static IgnoreBehavior GetIgnoreBehavior(ISymbol symbol)
+    private static IgnoreBehavior GetIgnoreBehavior(KnownTypes knownTypes, ISymbol symbol)
     {
-        if (TryGetAttribute(symbol, "Meziantou.Framework.Toml.Serialization.TomlIgnoreAttribute", out var tomlAttr))
+        if (TryGetAttribute(symbol, knownTypes.TomlIgnoreAttribute, out var tomlAttr))
         {
             var toml = TomlIgnoreAttributeModel.From(tomlAttr);
             return toml.Condition switch
@@ -7092,7 +7076,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         }
     }
 
-    private static bool IsBuiltInType(ITypeSymbol type)
+    private static bool IsBuiltInType(KnownTypes knownTypes, ITypeSymbol type)
     {
         if (type.TypeKind == TypeKind.Enum)
         {
@@ -7122,37 +7106,12 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 return true;
         }
 
-        var metadataName = type is INamedTypeSymbol named
-            ? named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
-            : type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-
-        return metadataName is
-            "global::System.DateTimeOffset" or
-            "global::System.Guid" or
-            "global::System.TimeSpan" or
-            "global::System.Uri" or
-            "global::System.Version" or
-            "global::System.Half" or
-            "global::System.Numerics.BFloat16" or
-            "global::System.Numerics.Decimal32" or
-            "global::System.Numerics.Decimal64" or
-            "global::System.Numerics.Decimal128" or
-            "global::System.Int128" or
-            "global::System.UInt128" or
-            "global::Meziantou.Framework.Toml.TomlDateTime" or
-            "global::System.DateOnly" or
-            "global::System.TimeOnly" or
-            "global::Meziantou.Framework.Toml.Nodes.TomlNode" or
-            "global::Meziantou.Framework.Toml.Nodes.TomlValue" or
-            "global::Meziantou.Framework.Toml.TomlElement" or
-            "global::Meziantou.Framework.Toml.Nodes.TomlTable" or
-            "global::Meziantou.Framework.Toml.Nodes.TomlArray" or
-            "global::Meziantou.Framework.Toml.Nodes.TomlTableArray";
+        return knownTypes.IsBuiltInType(type);
     }
 
     // A System.Numerics.Complex (whose parts are double), or a Complex<T> whose parts are a floating-point type with a built-in
     // converter. Other parts, such as NFloat, have no TOML representation, so the type is handled like any other struct.
-    private static bool TryGetComplexPartType(ITypeSymbol type, out ITypeSymbol partType, out bool isGeneric)
+    private static bool TryGetComplexPartType(KnownTypes knownTypes, ITypeSymbol type, out ITypeSymbol partType, out bool isGeneric)
     {
         partType = null!;
         isGeneric = false;
@@ -7161,7 +7120,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return false;
         }
 
-        if (named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::System.Numerics.Complex")
+        if (KnownTypes.IsType(named, knownTypes.Complex))
         {
             if (named.GetMembers("Real").OfType<IPropertySymbol>().FirstOrDefault()?.Type is { } realType)
             {
@@ -7172,8 +7131,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return false;
         }
 
-        if (named is not { IsGenericType: true, TypeArguments.Length: 1 } ||
-            named.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) != "global::System.Numerics.Complex<T>")
+        if (!KnownTypes.IsConstructedFrom(named, knownTypes.ComplexOfT))
         {
             return false;
         }
@@ -7363,12 +7321,12 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return false;
         }
 
-        if (HasAttribute(symbol, disallowAttributeMetadataName))
+        if (HasAttributeByName(symbol, disallowAttributeMetadataName))
         {
             return true;
         }
 
-        if (HasAttribute(symbol, allowAttributeMetadataName))
+        if (HasAttributeByName(symbol, allowAttributeMetadataName))
         {
             return false;
         }
@@ -7441,11 +7399,11 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     }
 
     // [TomlUnmappedMemberHandling] applies to the declaring type only, and takes precedence over the options
-    private static int GetUnmappedMemberHandling(INamedTypeSymbol type, SourceGenOptions options)
+    private static int GetUnmappedMemberHandling(KnownTypes knownTypes, INamedTypeSymbol type, SourceGenOptions options)
     {
         foreach (var attribute in type.GetAttributes())
         {
-            if (attribute.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::Meziantou.Framework.Toml.Serialization.TomlUnmappedMemberHandlingAttribute" &&
+            if (KnownTypes.IsType(attribute.AttributeClass, knownTypes.TomlUnmappedMemberHandlingAttribute) &&
                 attribute.ConstructorArguments.Length == 1 &&
                 attribute.ConstructorArguments[0].Value is int value)
             {
@@ -7500,11 +7458,11 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return builder.ToString();
     }
 
-    private static bool DerivesFromTomlSerializerContext(INamedTypeSymbol symbol)
+    private static bool DerivesFromTomlSerializerContext(KnownTypes knownTypes, INamedTypeSymbol symbol)
     {
         for (var current = symbol; current is not null; current = current.BaseType)
         {
-            if (current.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::" + TomlSerializerContextMetadataName)
+            if (KnownTypes.IsType(current, knownTypes.TomlSerializerContext))
             {
                 return true;
             }
@@ -7514,14 +7472,14 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     }
 
 
-    private static bool IsTomlSerializableAttribute(AttributeData attribute)
-        => attribute.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::" + TomlSerializableAttributeMetadataName;
+    private static bool IsTomlSerializableAttribute(KnownTypes knownTypes, AttributeData attribute)
+        => KnownTypes.IsType(attribute.AttributeClass, knownTypes.TomlSerializableAttribute);
 
-    private static bool TryCreateDerivedTypeMappingModel(AttributeData attribute, out DerivedTypeMappingModel model)
+    private static bool TryCreateDerivedTypeMappingModel(KnownTypes knownTypes, AttributeData attribute, out DerivedTypeMappingModel model)
     {
         model = null!;
 
-        if (attribute.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) != "global::" + TomlDerivedTypeMappingAttributeMetadataName)
+        if (!KnownTypes.IsType(attribute.AttributeClass, knownTypes.TomlDerivedTypeMappingAttribute))
         {
             return false;
         }
@@ -7565,8 +7523,8 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     }
 
 
-    private static bool IsTomlSourceGenerationOptionsAttribute(AttributeData attribute)
-        => attribute.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::" + TomlSourceGenerationOptionsAttributeMetadataName;
+    private static bool IsTomlSourceGenerationOptionsAttribute(KnownTypes knownTypes, AttributeData attribute)
+        => KnownTypes.IsType(attribute.AttributeClass, knownTypes.TomlSourceGenerationOptionsAttribute);
 
     private static ImmutableArray<DerivedTypeMappingModel> ValidateDerivedTypeMappings(GeneratorOutput context, ContextModel model)
     {
@@ -7609,7 +7567,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
             if (warnedBaseTypes.Add(mapping.BaseType) &&
                 mapping.BaseType is INamedTypeSymbol baseType &&
-                !HasPolymorphismAttributes(baseType))
+                !HasPolymorphismAttributes(model.KnownTypes, baseType))
             {
                 context.ReportDiagnostic(DiagnosticInfo.Create(
                     MissingPolymorphicConfigurationOnDerivedTypeMappingBase,
@@ -7745,7 +7703,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 continue;
             }
 
-            if (!DerivesFrom(named, "global::" + TomlConverterMetadataName))
+            if (!DerivesFrom(named, model.KnownTypes.TomlConverter))
             {
                 context.ReportDiagnostic(DiagnosticInfo.Create(InvalidConverterType, model.ContextSymbol.Locations.FirstOrDefault(), type.ToDisplayString(), $"Converters must derive from {TomlConverterMetadataName}."));
                 continue;
@@ -7757,7 +7715,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 continue;
             }
 
-            if (DerivesFrom(named, "global::" + TomlConverterFactoryMetadataName))
+            if (DerivesFrom(named, model.KnownTypes.TomlConverterFactory))
             {
                 context.ReportDiagnostic(DiagnosticInfo.Create(UnusedConverterFactory, model.ContextSymbol.Locations.FirstOrDefault(), type.ToDisplayString()));
             }
@@ -7882,10 +7840,10 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         clear(null);
     }
 
-    private static bool HasStaticOptionsConverter(SourceGenOptions options, ITypeSymbol type)
-        => TryGetStaticOptionsConverterType(options, type, out _);
+    private static bool HasStaticOptionsConverter(KnownTypes knownTypes, SourceGenOptions options, ITypeSymbol type)
+        => TryGetStaticOptionsConverterType(knownTypes, options, type, out _);
 
-    private static bool TryGetStaticOptionsConverterType(SourceGenOptions options, ITypeSymbol type, out ITypeSymbol converterType)
+    private static bool TryGetStaticOptionsConverterType(KnownTypes knownTypes, SourceGenOptions options, ITypeSymbol type, out ITypeSymbol converterType)
     {
         if (!options.ConverterTypes.IsDefaultOrEmpty)
         {
@@ -7898,8 +7856,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
                 for (var current = named.BaseType; current is not null; current = current.BaseType)
                 {
-                    if (current.IsGenericType &&
-                        current.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::Meziantou.Framework.Toml.Serialization.TomlConverter<T>" &&
+                    if (KnownTypes.IsConstructedFrom(current, knownTypes.TomlConverterOfT) &&
                         current.TypeArguments.Length == 1 &&
                         SymbolEqualityComparer.Default.Equals(current.TypeArguments[0], type))
                     {
@@ -7914,11 +7871,11 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool DerivesFrom(INamedTypeSymbol symbol, string baseTypeMetadataName)
+    private static bool DerivesFrom(INamedTypeSymbol symbol, INamedTypeSymbol? baseType)
     {
         for (var current = symbol.BaseType; current is not null; current = current.BaseType)
         {
-            if (current.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == baseTypeMetadataName)
+            if (KnownTypes.IsType(current, baseType))
             {
                 return true;
             }

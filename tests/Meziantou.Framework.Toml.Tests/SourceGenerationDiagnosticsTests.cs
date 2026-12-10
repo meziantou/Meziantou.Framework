@@ -1611,6 +1611,107 @@ public sealed class SourceGenerationDiagnosticsTests
         Assert.Equal("MFTOML002", error.Id);
     }
 
+    // On older frameworks, an assembly declares its own copy of the attributes the compiler recognizes by name. The
+    // generator matches them by name too, rather than with the type the compilation resolves.
+    [Fact]
+    public void Generator_ExperimentalAttributeDeclaredByAnotherAssembly_IsRecognized()
+    {
+        var librarySource = """
+            namespace System.Diagnostics.CodeAnalysis
+            {
+                [AttributeUsage(AttributeTargets.All, Inherited = false)]
+                internal sealed class ExperimentalAttribute(string diagnosticId) : Attribute
+                {
+                    public string DiagnosticId { get; } = diagnosticId;
+                }
+            }
+
+            namespace Library
+            {
+                [System.Diagnostics.CodeAnalysis.Experimental("LIBEXP001")]
+                public sealed class ExperimentalType
+                {
+                    public int A { get; set; }
+                }
+
+                public sealed class Model
+                {
+            #pragma warning disable LIBEXP001
+                    public ExperimentalType? E { get; set; }
+            #pragma warning restore LIBEXP001
+                }
+            }
+            """;
+        var library = CSharpCompilation.Create(
+            assemblyName: "Meziantou.Framework.Toml.SourceGeneration.Tests.ExperimentalPolyfillLibrary",
+            syntaxTrees: [CSharpSyntaxTree.ParseText(librarySource, new CSharpParseOptions(LanguageVersion.Latest))],
+            references: CreateReferences(),
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        using var image = new MemoryStream();
+        var emitResult = library.Emit(image);
+        Assert.True(emitResult.Success, string.Join(Environment.NewLine, emitResult.Diagnostics));
+
+        var source = """
+            using Meziantou.Framework.Toml.Serialization;
+
+            [TomlSerializable(typeof(Library.Model))]
+            internal partial class Ctx : TomlSerializerContext { }
+            """;
+
+        var diagnostics = RunGeneratorTest(source, MetadataReference.CreateFromImage(image.ToArray())).Diagnostics;
+
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void Generator_SetsRequiredMembersAttributeDeclaredByAnotherAssembly_IsRecognized()
+    {
+        var librarySource = """
+            namespace System.Diagnostics.CodeAnalysis
+            {
+                [AttributeUsage(AttributeTargets.Constructor, AllowMultiple = false, Inherited = false)]
+                internal sealed class SetsRequiredMembersAttribute : Attribute
+                {
+                }
+            }
+
+            namespace Library
+            {
+                public sealed class Model
+                {
+                    [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
+                    public Model()
+                    {
+                        Name = "default";
+                    }
+
+                    public required string Name { get; set; }
+                }
+            }
+            """;
+        var library = CSharpCompilation.Create(
+            assemblyName: "Meziantou.Framework.Toml.SourceGeneration.Tests.SetsRequiredMembersPolyfillLibrary",
+            syntaxTrees: [CSharpSyntaxTree.ParseText(librarySource, new CSharpParseOptions(LanguageVersion.Latest))],
+            references: CreateReferences(),
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        using var image = new MemoryStream();
+        var emitResult = library.Emit(image);
+        Assert.True(emitResult.Success, string.Join(Environment.NewLine, emitResult.Diagnostics));
+
+        var source = """
+            using Meziantou.Framework.Toml.Serialization;
+
+            [TomlSerializable(typeof(Library.Model))]
+            internal partial class Ctx : TomlSerializerContext { }
+            """;
+
+        var result = RunGeneratorTest(source, MetadataReference.CreateFromImage(image.ToArray()));
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var generatedSource = Assert.Single(result.GeneratedSources);
+        Assert.Contains("new global::Library.Model()", generatedSource, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Generator_PrivateConverterNextToANestedContext_Compiles()
     {

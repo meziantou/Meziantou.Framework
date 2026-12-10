@@ -84,7 +84,7 @@ public sealed class CompareFullPathAsStringAnalyzer : DiagnosticAnalyzer
         // An explicit StringComparison means the developer asked for a string comparison
         foreach (var parameter in targetMethod.Parameters)
         {
-            if (parameter.Type.Name is "StringComparison")
+            if (SymbolEqualityComparer.Default.Equals(parameter.Type, analyzerContext.StringComparisonType))
                 return;
         }
 

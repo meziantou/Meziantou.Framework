@@ -157,27 +157,57 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
     }
 
     /// <summary>Gets the index of the first frame whose pixels differ, or -1. Fully transparent pixels are equal whatever color they hide.</summary>
-    private static int IndexOfDifferentFrame<TPixel>(DecodedSnapshot expected, DecodedSnapshot actual)
+    internal static int IndexOfDifferentFrame<TPixel>(DecodedSnapshot expected, DecodedSnapshot actual)
         where TPixel : unmanaged, IEquatable<TPixel>
     {
         using var expectedPixels = expected.ConvertTo<TPixel>();
         using var actualPixels = actual.ConvertTo<TPixel>();
         for (var i = 0; i < expectedPixels.Frames.Count; i++)
         {
-            var expectedFrame = (ImageFrame<TPixel>)expectedPixels.Frames[i];
-            var actualFrame = (ImageFrame<TPixel>)actualPixels.Frames[i];
-            var expectedData = new TPixel[checked(expectedFrame.Width * expectedFrame.Height)];
-            var actualData = new TPixel[expectedData.Length];
-            expectedFrame.CopyPixelDataTo(expectedData);
-            actualFrame.CopyPixelDataTo(actualData);
-            for (var j = 0; j < expectedData.Length; j++)
-            {
-                if (!NormalizeTransparentPixel(expectedData[j]).Equals(NormalizeTransparentPixel(actualData[j])))
-                    return i;
-            }
+            if (!AreFramesEqual((ImageFrame<TPixel>)expectedPixels.Frames[i], (ImageFrame<TPixel>)actualPixels.Frames[i]))
+                return i;
         }
 
         return -1;
+    }
+
+    /// <summary>Compares the pixels of two frames of the same size in place, row by row.</summary>
+    private static bool AreFramesEqual<TPixel>(ImageFrame<TPixel> expected, ImageFrame<TPixel> actual)
+        where TPixel : unmanaged, IEquatable<TPixel>
+    {
+        var equal = true;
+        expected.ProcessPixelRows(new FrameComparison<TPixel>(actual, ref equal), static (expectedPixels, state) =>
+        {
+            state.Actual.ProcessPixelRows(new RowsComparison<TPixel>(expectedPixels, ref state.Equal), static (actualPixels, state) =>
+            {
+                for (var y = 0; y < actualPixels.Height; y++)
+                {
+                    if (!AreRowsEqual(state.Expected.GetRowSpan(y), actualPixels.GetRowSpan(y)))
+                    {
+                        state.Equal = false;
+                        return;
+                    }
+                }
+            });
+        });
+
+        return equal;
+    }
+
+    private static bool AreRowsEqual<TPixel>(ReadOnlySpan<TPixel> expected, ReadOnlySpan<TPixel> actual)
+        where TPixel : unmanaged, IEquatable<TPixel>
+    {
+        // Equal pixels are the common case; fully transparent pixels hiding different colors are rare
+        if (expected.SequenceEqual(actual))
+            return true;
+
+        for (var x = 0; x < expected.Length; x++)
+        {
+            if (!NormalizeTransparentPixel(expected[x]).Equals(NormalizeTransparentPixel(actual[x])))
+                return false;
+        }
+
+        return true;
     }
 
     private static TPixel NormalizeTransparentPixel<TPixel>(TPixel pixel)
@@ -202,5 +232,21 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
             mismatchReason = ImageMismatchReasons.CannotDecode(name, ex);
             return null;
         }
+    }
+
+    private readonly ref struct FrameComparison<TPixel>(ImageFrame<TPixel> actual, ref bool equal)
+        where TPixel : unmanaged
+    {
+        public ImageFrame<TPixel> Actual { get; } = actual;
+
+        public readonly ref bool Equal = ref equal;
+    }
+
+    private readonly ref struct RowsComparison<TPixel>(PixelAccessor<TPixel> expected, ref bool equal)
+        where TPixel : unmanaged
+    {
+        public PixelAccessor<TPixel> Expected { get; } = expected;
+
+        public readonly ref bool Equal = ref equal;
     }
 }

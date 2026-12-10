@@ -537,6 +537,80 @@ public sealed class ImageSnapshotTests
     }
 
     [Fact]
+    public void ImageComparer_ExactComparison_ComparesEveryPixelOfRowsWithTransparentPixels()
+    {
+        const int Width = 8;
+        const int Height = 4;
+        var expectedPixels = new Rgba32[Width * Height];
+        var actualPixels = new Rgba32[Width * Height];
+        for (var i = 0; i < expectedPixels.Length; i++)
+        {
+            // The first pixel of every row is transparent and hides another color in each image
+            expectedPixels[i] = i % Width is 0 ? new Rgba32(10, 20, 30, 0) : new Rgba32((byte)i, 2, 3);
+            actualPixels[i] = i % Width is 0 ? new Rgba32(40, 50, 60, 0) : new Rgba32((byte)i, 2, 3);
+        }
+
+        var expected = CreatePng(Width, Height, expectedPixels);
+        var actual = CreatePng(Width, Height, actualPixels);
+        Assert.NotEqual(expected.Data, actual.Data);
+        Assert.True(ImageComparer.Instance.Equals(expected, actual));
+
+        // The last pixel of the last row, whose transparent pixel hides another color too
+        actualPixels[^1] = new Rgba32(0, 0, 0);
+        Assert.False(ImageComparer.Instance.Equals(expected, CreatePng(Width, Height, actualPixels), out var reason));
+        Assert.Equal("The images have different pixels.", reason);
+    }
+
+    [Fact]
+    public void ImageComparer_ExactComparison_ComparesImagesOfDifferentPixelFormats()
+    {
+        using var rgba = CreatePatternImage(5, 3, inverted: false);
+        using var rgb = rgba.CloneAs<Rgb24>();
+        var expected = new SnapshotData("qoi", Encode(rgba, new QoiEncoder()));
+        var actual = new SnapshotData("bmp", Encode(rgb, new BmpEncoder()));
+        Assert.Equal(PixelFormat.Rgba32, GetPixelFormat(expected));
+        Assert.Equal(PixelFormat.Rgb24, GetPixelFormat(actual));
+        Assert.True(ImageComparer.Instance.Equals(expected, actual));
+        Assert.True(ImageComparer.Instance.Equals(actual, expected));
+
+        rgb.Frames[0][4, 2] = new Rgb24(1, 2, 3);
+        Assert.False(ImageComparer.Instance.Equals(expected, new SnapshotData("bmp", Encode(rgb, new BmpEncoder())), out var reason));
+        Assert.Equal("The images have different pixels.", reason);
+    }
+
+    [Fact]
+    public void ImageComparer_ExactComparison_Compares16BitAnd8BitImagesOfManyRows()
+    {
+        using var eightBit = CreatePatternImage(5, 3, inverted: false);
+        using var sixteenBit = eightBit.CloneAs<Rgba64>();
+        var expected = new SnapshotData("png", Encode(sixteenBit, new PngEncoder()));
+        Assert.Equal(PixelFormat.Rgba64, GetPixelFormat(expected));
+        Assert.True(ImageComparer.Instance.Equals(expected, new SnapshotData("png", Encode(eightBit, new PngEncoder()))));
+
+        // Only the low byte of a sample of the last pixel differs
+        var pixel = sixteenBit.Frames[0][4, 2];
+        sixteenBit.Frames[0][4, 2] = new Rgba64((ushort)(pixel.R + 1), pixel.G, pixel.B, pixel.A);
+        Assert.False(ImageComparer.Instance.Equals(new SnapshotData("png", Encode(sixteenBit, new PngEncoder())), new SnapshotData("png", Encode(eightBit, new PngEncoder())), out var reason));
+        Assert.Equal("The images have different pixels.", reason);
+    }
+
+    [Fact]
+    public void ImageComparer_ExactComparison_ReportsTheLastFrameWhenOnlyItDiffers()
+    {
+        using var animation = CreateAnimation(White, Black);
+        var lastFrame = animation.AppendFrame();
+        lastFrame.Metadata.Duration = FrameDuration.FromMilliseconds(100);
+        var expected = new SnapshotData("png", Encode(animation, new PngEncoder()));
+        var actual = new SnapshotData("png", Encode(animation, new PngEncoder { CompressionLevel = CompressionLevel.NoCompression }));
+        Assert.NotEqual(expected.Data, actual.Data);
+        Assert.True(ImageComparer.Instance.Equals(expected, actual));
+
+        lastFrame[3, 3] = White;
+        Assert.False(ImageComparer.Instance.Equals(expected, new SnapshotData("png", Encode(animation, new PngEncoder())), out var reason));
+        Assert.Equal("Frame 3 of 3: The images have different pixels.", reason);
+    }
+
+    [Fact]
     public void ImageComparer_SimilarityRounds16BitSamplesTo8Bits()
     {
         // A checkerboard of 0x0000 and 0x0080 samples is flat once rounded to 8 bits, but 0x0081 rounds to 1
@@ -560,6 +634,9 @@ public sealed class ImageSnapshotTests
 
         Assert.False(exact.Equals(white, black, out reason));
         Assert.Equal("The images have different pixels.", reason);
+
+        Assert.False(exact.Equals(white, CreatePng(16, 17, White), out reason));
+        Assert.Equal("The images have different sizes: expected 16x16, actual 16x17.", reason);
 
         Assert.False(similarity.Equals(white, black, out reason));
         Assert.StartsWith("The SSIM score 0", reason);
@@ -996,6 +1073,12 @@ public sealed class ImageSnapshotTests
     {
         using var image = Image.ImportPixelData<Rgba32>(pixels, width, height);
         return new SnapshotData("png", Encode(image, new PngEncoder()));
+    }
+
+    private static PixelFormat GetPixelFormat(SnapshotData snapshot)
+    {
+        using var image = Image.Load(snapshot.Data);
+        return image.PixelFormat;
     }
 
     private static SnapshotData CreatePng(Rgba64 pixel)

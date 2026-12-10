@@ -20,12 +20,30 @@ internal sealed class TextDecoderCache
 
     private const int MaxSnapshotDepth = 16;
 
+    // The glyphs a page reserves at most: a page with more grows its list as before
+    private const int MaxGlyphCapacityHint = 1 << 20;
+
     // The entries the decoders do not read: the font programs, the glyph procedures of Type 3 fonts and their resources
     private static readonly HashSet<PdfName> IgnoredKeys = [PdfNames.FontFile, PdfNames.FontFile2, PdfNames.FontFile3, PdfNames.CharProcs, PdfNames.Resources, PdfNames.Metadata];
 
     private readonly Dictionary<PdfDictionary, (PdfFontDecoder Decoder, (object? Value, int Version)[] Snapshot)> _decoders = new(ReferenceEqualityComparer.Instance);
     private readonly List<(object? Value, int Version)> _scratch = [];
     private readonly HashSet<PdfObject> _visited = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Gets the count of glyphs the extraction of a page reserves: the largest count a page of the document has had,
+    /// bounded, so that the list of glyphs of the next page does not grow by doubling from a small array.
+    /// </summary>
+    public int GlyphCapacityHint { get; private set; }
+
+    /// <summary>Records the count of glyphs of a page whose text was extracted.</summary>
+    public void RecordGlyphCount(int count)
+    {
+        if (count > GlyphCapacityHint)
+        {
+            GlyphCapacityHint = Math.Min(count, MaxGlyphCapacityHint);
+        }
+    }
 
     public PdfFontDecoder Get(PdfDictionary font)
     {

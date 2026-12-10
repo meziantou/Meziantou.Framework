@@ -60,6 +60,38 @@ public sealed class PdfTextExtractionTests
     }
 
     [Fact]
+    public void PagesOfDifferentSizesAreExtractedAsByThemselves()
+    {
+        // The extraction of a page reserves the glyphs of the largest page extracted before it
+        var document = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        foreach (var lineCount in new[] { 60, 1, 0, 30 })
+        {
+            var builder = document.Pages.Add(PdfSize.A4).CreateContentBuilder();
+            for (var line = 0; line < lineCount; line++)
+            {
+                builder.DrawText($"Line {line} of a page of {lineCount} lines with some words", font, 9, 40, 800 - (line * 11));
+            }
+        }
+
+        using var stream = new MemoryStream();
+        document.Save(stream);
+        var data = stream.ToArray();
+
+        var shared = PdfDocument.Open(data);
+        foreach (var index in new[] { 0, 1, 2, 3, 0, 1 })
+        {
+            var page = PdfDocument.Open(data).Pages[index];
+            Assert.Equal(page.ExtractText(), shared.Pages[index].ExtractText());
+            Assert.Equal(page.ExtractTextLayout().Text, shared.Pages[index].ExtractTextLayout().Text);
+        }
+
+        Assert.StartsWith("Line 0 of a page of 60 lines", shared.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.Equal("Line 0 of a page of 1 lines with some words", shared.Pages[1].ExtractText());
+        Assert.Equal("", shared.Pages[2].ExtractText());
+    }
+
+    [Fact]
     public void RecursiveFormsStop()
     {
         var file = new HandWrittenPdf()

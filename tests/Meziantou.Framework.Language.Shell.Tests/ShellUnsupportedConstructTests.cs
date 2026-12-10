@@ -95,6 +95,73 @@ public sealed class ShellUnsupportedConstructTests
     }
 
     [Theory]
+    // The expected shapes are those of `[System.Management.Automation.Language.Parser]::ParseInput` in pwsh 7.
+    // The stop-parsing token is recognized after a comment and after the Unicode spaces PowerShell skips.
+    [InlineData("cmd <# c #> --% $x", "[cmd][--%][$x]", 0)]
+    [InlineData("cmd <#c#>--% $x", "[cmd][--%][$x]", 0)]
+    [InlineData("cmd \u00A0--% $x", "[cmd][\u00A0--%][$x]", 0)]
+    // Only the exact bare token stops parsing.
+    [InlineData("cmd \"--%\" $x", "[cmd][\"--%\"][$x]", 1)]
+    [InlineData("cmd --%x $x", "[cmd][--%x][$x]", 1)]
+    // A `|` or a `&&` outside double quotes ends the verbatim text, as the end of the line does.
+    [InlineData("cmd --% $x | y", "[cmd][--%][$x] | [y]", 0)]
+    [InlineData("cmd --% a|b", "[cmd][--%][a] | [b]", 0)]
+    [InlineData("cmd --%|y", "[cmd][--%] | [y]", 0)]
+    [InlineData("cmd --%\t$x\t| y $z", "[cmd][--%][$x] | [y][$z]", 1)]
+    [InlineData("cmd -a --% $x | y --% $z | w", "[cmd][-a][--%][$x] | [y][--%][$z] | [w]", 0)]
+    [InlineData("cmd --% $x || y", "[cmd][--%][$x] || [y]", 0)]
+    [InlineData("cmd --% a&&b", "[cmd][--%][a] && [b]", 0)]
+    [InlineData("cmd --% \"a | b\" $x", "[cmd][--%][\"a | b\" $x]", 0)]
+    [InlineData("cmd --% \"a && b\" | y", "[cmd][--%][\"a && b\"] | [y]", 0)]
+    [InlineData("cmd --% a\"b|c\"d | y", "[cmd][--%][a\"b|c\"d] | [y]", 0)]
+    [InlineData("cmd --% \u201Ca | b\u201D | y", "[cmd][--%][\u201Ca | b\u201D] | [y]", 0)]
+    [InlineData("cmd --% \"a\nb | c", "[cmd][--%][\"a] ;; [b] | [c]", 0)]
+    // Anything else is part of the verbatim text: single quotes, comments, `&`, `;`, and `)`.
+    [InlineData("cmd --% it's | y", "[cmd][--%][it's] | [y]", 0)]
+    [InlineData("cmd --% $x # c | y", "[cmd][--%][$x # c] | [y]", 0)]
+    [InlineData("cmd --% $x & y", "[cmd][--%][$x & y]", 0)]
+    [InlineData("cmd --% a&b", "[cmd][--%][a&b]", 0)]
+    [InlineData("cmd --% $x ; y", "[cmd][--%][$x ; y]", 0)]
+    [InlineData("cmd --% $x)", "[cmd][--%][$x)]", 0)]
+    public void PowerShell_StopParsingMatchesPowerShell(string text, string expectedShape, int expectedVariableCount)
+    {
+        var tree = ParsesCleanly(text, ShellDialect.PowerShellCore);
+
+        Assert.Equal(expectedShape, string.Join(" ;; ", tree.GetRoot().Statements.Statements.Select(DescribeStatement)));
+        Assert.HasCount(expectedVariableCount, tree.GetRoot().DescendantNodes().OfType<PowerShellVariableExpressionSyntax>());
+
+        static string DescribeStatement(ShellStatementSyntax statement) => statement switch
+        {
+            ShellCommandSyntax command => string.Concat(command.Elements.Select(element => "[" + element.ToString() + "]")),
+            ShellPipelineSyntax pipeline => string.Join(" | ", pipeline.Commands.Select(DescribeStatement)),
+            ShellCommandListSyntax list => DescribeList(list),
+            _ => statement.Kind().ToString(),
+        };
+
+        static string DescribeList(ShellCommandListSyntax list)
+        {
+            var result = DescribeStatement(list.Pipelines[0]);
+            for (var index = 1; index < list.Pipelines.Count; index++)
+            {
+                result += " " + list.OperatorTokens[index - 1].Text + " " + DescribeStatement(list.Pipelines[index]);
+            }
+
+            return result;
+        }
+    }
+
+    [Theory]
+    // pwsh reports these too: a pipe or a chain operator after the verbatim text still needs a command.
+    [InlineData("cmd --% $x |")]
+    [InlineData("cmd --% $x &&")]
+    public void PowerShell_StopParsingFollowedByAnOperatorWithoutCommand_ReportsADiagnostic(string text)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.PowerShellCore);
+
+        Assert.NotEmpty(tree.GetDiagnostics());
+    }
+
+    [Theory]
     // A stop-parsing token in an odd position must not shift the spans of what follows it.
     [InlineData("continue||*:lbl try --%|")]
     [InlineData("do return >clean --%)")]
@@ -104,6 +171,9 @@ public sealed class ShellUnsupportedConstructTests
     [InlineData("cmd <# c #> --% $x")]
     [InlineData("cmd <# c #>--% $x\nnext")]
     [InlineData("cmd `\n --% $x")]
+    [InlineData("cmd --% $x  |  y ")]
+    [InlineData("cmd --% $x\t&&\ty\n")]
+    [InlineData("cmd --% \"a | b")]
     public void PowerShell_StopParsingKeepsSpansFaithful(string text)
     {
         ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.PowerShellCore);

@@ -1,0 +1,17 @@
+const source = document.createElement('div');
+source.contentEditable = 'true';
+source.innerHTML = "<math><mrow><mark id='m'>a  b<iframe></iframe></mark><mi id='c'>c</mi></mrow><math><mtable><mtr><mtd><mi id='a'>a</mi><mi id='b'>b</mi></mtd></mtr></mtable></math></math>";
+document.body.appendChild(source);
+const target = document.createElement('div');
+target.contentEditable = 'true';
+document.body.appendChild(target);
+getSelection().setBaseAndExtent(document.getElementById('m').firstChild, 1, document.getElementById('c').firstChild, 1);
+document.execCommand('copy');
+getSelection().setBaseAndExtent(document.getElementById('a').firstChild, 0, document.getElementById('b').firstChild, 1);
+document.execCommand('copy');
+target.focus();
+getSelection().collapse(target, 0);
+document.execCommand('paste');
+getSelection().selectAllChildren(source);
+document.execCommand('cut');
+document.title = target.querySelector('math')?.namespaceURI + ':' + target.querySelectorAll('mtr').length;

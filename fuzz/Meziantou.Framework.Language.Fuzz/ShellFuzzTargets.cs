@@ -28,7 +28,7 @@ internal static class ShellFuzzTargets
         "'", "$", "`", "select", "time", "coproc", "\r\n", "]", "[", "$'\\n'", "$\"x\"", "foreach", "repeat", "=(cmd)", "**/*", "~",
         "param(", "[string]", "$_", "$null", "@(", "@{", "$(", "-eq", "-ne", "-match", "-and", "-or", "-not", "::", ".", "..", "|>", "??", "?:", "??=",
         "try", "catch", "finally", "trap", "switch", "default", "begin", "process", "end", "clean", "class", "enum", "using", "return", "throw", "break", "continue",
-        "@'\n", "\n'@", "@\"\n", "\n\"@", "`n", "<#", "#>", "#requires", ":label", "-and", "1..10", "--%", "-Path:",
+        "@'\n", "\n'@", "@\"\n", "\n\"@", "`n", "--%", "<#", "#>", "#requires", ":label", "-and", "1..10", "-Path:",
         "\u2018", "\u2019", "\u201A", "\u201B", "\u201C", "\u201D", "\u201E", "''", "\"\"", "@\u2019\n", "\n\u2018@", "@\u201C\n", "\n\u201D@",
         "@echo off", "set ", "set /a ", "set \"x=1\"", "%x%", "!x!", "%%i", "%~dp0", "goto ", ":eof", "call ", "rem ", "::", "^", "if exist ", "if errorlevel 1 ", "for /f ", "for /l ", "setlocal enabledelayedexpansion", "endlocal", "else (", " equ ", "==", "(", ")",
     ];
@@ -201,6 +201,10 @@ internal static class ShellFuzzTargets
         // The words the parser checks after reading them: the dot-source operator, a parameter that binds the next
         // argument, and the stop-parsing token, also after a comment or a space that is not trivia
         yield return FuzzSeed.FromText("pwsh-command-words", [4, 0], ". \n. ./a.ps1\nGet-Item -Path:\nGet-Item -Path: x -1: -:\ncmd --% $x | y\ncmd <# c #> --% $x\ncmd \u00A0--% $x\ncmd a--% '--%' $x\n");
+
+        // The stop-parsing token makes the rest of the line one literal word, up to a `|` or a `&&` outside double quotes
+        yield return FuzzSeed.FromText("pwsh-stop-parsing", [4, 0], "cmd <# c #> --% $x & y ; z\ncmd \u00A0--% $x | y $z\ncmd --% \"a | b\" $x|y --% \u201Cc && d\u201D && e\ncmd --% it's # c || f\ncmd --%|g\n");
+        yield return FuzzSeed.FromText("powershell-stop-parsing", [3, 0], "cmd --% /c echo $x & more | sort\ncmd --% a\"b|c\"d | y\n");
         yield return FuzzSeed.FromText("cmd", [5, 0], CmdScript);
         yield return FuzzSeed.FromText("cmd-command", [5, 0x80], "dir /s /b *.txt | findstr /i \"x\" > out.txt & echo ok");
         yield return FuzzSeed.FromText("depth-zero", [1, 1], "f() { echo $(( (1 + 2) * 3 )); }; f");

@@ -145,7 +145,9 @@ no longer render-blocked, and the steps that waited run.
   a screenshot), so a host that never runs the event loop, or that renders a document right after `Navigate()`, is not
   affected.
 - `PerformanceResourceTiming.renderBlockingStatus` is `blocking` for the scripts and the style sheet links that were
-  render-blocking when their fetch started.
+  render-blocking when their fetch started, and for the style sheets imported (directly or not) by a `link` or `style`
+  element that was render-blocking when their fetch started, as a note of the specification asks until the style sheets
+  are fetched by CSSOM ([whatwg/html#968](https://github.com/whatwg/html/issues/968)), and as in Chrome.
 
 A document that is not associated with a browsing context (e.g. parsed by `HtmlDocumentParser` or `XmlDocumentParser`) has no
 event loop: it is only a DOM tree. Nothing is queued for its nodes: the callbacks of the mutation observers are not
@@ -1029,9 +1031,10 @@ has the status and the content type of this response, when it is same-origin.
   `resourcetimingbufferfull` event); an entry queued while the buffer is full is counted as dropped.
 - `renderBlockingStatus` is `blocking` for the resource of a script or of a style sheet link that was
   [render-blocking](#render-blocking) when its fetch started, as the specifications say (the element is in the
-  render-blocking element set, so the document had no body element yet). Chrome also reports `blocking` for a
-  `blocking=render` element inserted when the body element exists, for the style sheets imported by a render-blocking
-  style sheet and for a preload consumed by a render-blocking element.
+  render-blocking element set, so the document had no body element yet), and for the style sheets imported by the style
+  sheet of a `link` or `style` element that was render-blocking when their fetch started. Chrome also reports `blocking`
+  for a `blocking=render` element inserted when the body element exists and for a preload consumed by a render-blocking
+  element.
 - `workerStart` is the time the request was given to a service worker (0 when no fetch event is dispatched for it), also
   when the timing allow check fails; `fetchStart` is then the time the fetch event was dispatched, once the worker is
   running and activated. The requests answered by a service worker are reported as the requests answered by the network.
@@ -1188,9 +1191,10 @@ sniffing algorithm waits for the bytes that determine the encoding (the parser h
 The rest of the input is also parsed speculatively while a script waits for the style sheets that block it. The `@import` rules at
 the start of a `style` element found speculatively (whose `type` is `text/css` and whose `media` matches) are
 preloaded, as by the preload scanners of the browsers: the request is sent at once, without `DocumentRequest.IsSpeculative`,
-with a resource timing entry (`initiatorType` is `css`), and the `@import` rule consumes its response when the parser
-reaches the element (see [Preloads](#preloads)), so the imported style sheet does not wait for the style sheet that
-blocks the script.
+with a resource timing entry (`initiatorType` is `css`; the request is render-blocking, as the request of the `@import` rule
+would be, when the element is before the body element and the document allows adding render-blocking elements), and
+the `@import` rule consumes its response when the parser reaches the element (see [Preloads](#preloads)), so the
+imported style sheet does not wait for the style sheet that blocks the script.
 
 The style sheets of the `link` elements found speculatively whose media match are preloaded the same way (the
 request is sent at once, without `DocumentRequest.IsSpeculative`, with a resource timing entry whose `initiatorType` is

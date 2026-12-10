@@ -213,6 +213,12 @@ internal sealed class SpeculativeHtmlParser
         if (style.GetAttributeValue("media") is { } media && !MediaQueryEvaluator.Matches(media, environment))
             return;
 
+        // The requests are render-blocking when the requests of the style element would be: the style element, created by the
+        // parser, is implicitly potentially render-blocking, so it blocks the rendering when it is parsed before the body
+        // element (https://html.spec.whatwg.org/multipage/semantics.html#update-a-style-block), and its critical subresource
+        // requests are render-blocking (see CssImportFetching.FetchImport). The preload scanner of Chrome does the same.
+        var renderBlocking = _document.AllowsAddingRenderBlockingElements && !IsInBody(style);
+
         foreach (var rule in new CssRuleParser(sheet: null) { Quirks = _document.Mode == DocumentMode.Quirks }.ParseStylesheet(style.TextContent ?? ""))
         {
             // The @import rules precede the other rules, except the @layer statements
@@ -232,7 +238,19 @@ internal sealed class SpeculativeHtmlParser
             var modifiers = importRule.RequestModifiers;
             var request = SubresourceFetching.CreateRequest(_document, url, RequestDestination.Style, modifiers.IsCors(defaultCors: false), modifiers.ReferrerPolicy, initiator: null, _speculativeDocument, useCredentials: modifiers.UsesCredentials, integrity: modifiers.IntegrityMetadata);
             request.Nonce = "";
+            request.RenderBlocking = renderBlocking;
             LinkPreload.Preload(_document, request, processResponse: null, initiatorType: "css");
+        }
+
+        static bool IsInBody(Element element)
+        {
+            for (var parent = element.ParentNode; parent is not null; parent = parent.ParentNode)
+            {
+                if (parent is HtmlBodyElement)
+                    return true;
+            }
+
+            return false;
         }
     }
 

@@ -287,6 +287,37 @@ public class SemanticVersionTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("G")]
+    public void ToString_Formats_AllVersionShapes(string? format)
+    {
+        Assert.Equal("1.2.3", new SemanticVersion(1, 2, 3).ToString(format, formatProvider: null));
+        Assert.Equal("1.2.3-alpha.1", new SemanticVersion(1, 2, 3, ["alpha", "1"], metadata: null).ToString(format, formatProvider: null));
+        Assert.Equal("1.2.3+build.5", new SemanticVersion(1, 2, 3, prereleaseLabel: null, ["build", "5"]).ToString(format, formatProvider: null));
+        Assert.Equal("1.2.3-beta.2+build.5", new SemanticVersion(1, 2, 3, ["beta", "2"], ["build", "5"]).ToString(format, formatProvider: null));
+        Assert.Equal("0.0.0", new SemanticVersion(0, 0, 0).ToString(format, formatProvider: null));
+        Assert.Equal("2147483647.2147483647.2147483647-rc+meta", new SemanticVersion(int.MaxValue, int.MaxValue, int.MaxValue, "rc", "meta").ToString(format, formatProvider: null));
+    }
+
+    [Fact]
+    public void ToString_LabelsLongerThanStackBuffer()
+    {
+        var prerelease = Enumerable.Range(0, 40).Select(i => "alpha" + i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        var metadata = Enumerable.Range(0, 40).Select(i => "build-" + new string('x', i)).ToArray();
+        var version = new SemanticVersion(int.MaxValue, 0, 12, prerelease, metadata);
+
+        var expected = "2147483647.0.12-" + string.Join('.', prerelease) + "+" + string.Join('.', metadata);
+        Assert.Equal(expected, version.ToString());
+        Assert.Equal(expected, version.ToString("G", CultureInfo.InvariantCulture));
+        Assert.Equal(version, SemanticVersion.Parse(expected));
+
+        var longLabel = new string('a', 200);
+        Assert.Equal("1.0.0-" + longLabel, new SemanticVersion(1, 0, 0, longLabel).ToString());
+        Assert.Equal("1.0.0+" + longLabel, new SemanticVersion(1, 0, 0, prereleaseLabel: null, longLabel).ToString());
+    }
+
+    [Theory]
     [InlineData("X")]
     [InlineData("zzz")]
     [InlineData(" ")]

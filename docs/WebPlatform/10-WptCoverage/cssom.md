@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of cssom, and why the tests 
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`crashtests/csstext-with-all.html`](https://wpt.fyi/results/cssom/crashtests/csstext-with-all.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/delete-rule.html`](https://wpt.fyi/results/cssom/crashtests/delete-rule.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`crashtests/csstext-with-all.html`](https://wpt.fyi/results/cssom/crashtests/csstext-with-all.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/delete-rule.html`](https://wpt.fyi/results/cssom/crashtests/delete-rule.html) | Pass | 1 / 1 | CFS |  |  |

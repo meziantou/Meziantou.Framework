@@ -17,17 +17,17 @@ description: "The results of the web-platform-tests of html/links, and why the t
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`icon/no-error-event.sub.html`](https://wpt.fyi/results/html/links/icon/no-error-event.sub.html) | Pass | 1 / 1 |  |  |
-| [`icon/no-load-event.html`](https://wpt.fyi/results/html/links/icon/no-load-event.html) | Pass | 1 / 1 |  |  |
-| [`manifest/link-relationship/link-rel-manifest.html`](https://wpt.fyi/results/html/links/manifest/link-relationship/link-rel-manifest.html) | Pass | 1 / 1 |  |  |
-| [`stylesheet/quirk-origin-check-positive.html`](https://wpt.fyi/results/html/links/stylesheet/quirk-origin-check-positive.html) | Pass | 1 / 1 |  |  |
-| [`stylesheet/quirk-origin-check-recursive-import.html`](https://wpt.fyi/results/html/links/stylesheet/quirk-origin-check-recursive-import.html) | Pass | 1 / 1 |  |  |
-| [`stylesheet/quirk-origin-check.html`](https://wpt.fyi/results/html/links/stylesheet/quirk-origin-check.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`icon/no-error-event.sub.html`](https://wpt.fyi/results/html/links/icon/no-error-event.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`icon/no-load-event.html`](https://wpt.fyi/results/html/links/icon/no-load-event.html) | Pass | 1 / 1 | CFS |  |  |
+| [`manifest/link-relationship/link-rel-manifest.html`](https://wpt.fyi/results/html/links/manifest/link-relationship/link-rel-manifest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stylesheet/quirk-origin-check-positive.html`](https://wpt.fyi/results/html/links/stylesheet/quirk-origin-check-positive.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stylesheet/quirk-origin-check-recursive-import.html`](https://wpt.fyi/results/html/links/stylesheet/quirk-origin-check-recursive-import.html) | Pass | 1 / 1 | FS |  |  |
+| [`stylesheet/quirk-origin-check.html`](https://wpt.fyi/results/html/links/stylesheet/quirk-origin-check.html) | Pass | 1 / 1 | FS |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`icon/empty-href-crash.html`](https://wpt.fyi/results/html/links/icon/empty-href-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`icon/empty-href-crash.html`](https://wpt.fyi/results/html/links/icon/empty-href-crash.html) | Pass | 1 / 1 | CFS |  |  |

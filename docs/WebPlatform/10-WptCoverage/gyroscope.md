@@ -17,15 +17,15 @@ description: "The results of the web-platform-tests of gyroscope, and why the te
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`Gyroscope-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-disabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`Gyroscope-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 |  |  |
-| [`Gyroscope-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-enabled-by-permissions-policy-attribute.https.html) | Pass | 2 / 2 |  |  |
-| [`Gyroscope-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-enabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`Gyroscope-enabled-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-enabled-on-self-origin-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`Gyroscope-iframe-access.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-iframe-access.https.html) | Pass | 4 / 4 |  |  |
-| [`Gyroscope-supported-by-permissions-policy.html`](https://wpt.fyi/results/gyroscope/Gyroscope-supported-by-permissions-policy.html) | Pass | 1 / 1 |  |  |
-| [`Gyroscope.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope.https.html) | Pass | 20 / 20 |  |  |
-| [`Gyroscope_insecure_context.html`](https://wpt.fyi/results/gyroscope/Gyroscope_insecure_context.html) | Pass | 1 / 1 |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/gyroscope/idlharness.https.window.js) | Pass | 16 / 16 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`Gyroscope-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-disabled-by-permissions-policy.https.html) | Pass | 3 / 3 | C |  |  |
+| [`Gyroscope-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 | C |  |  |
+| [`Gyroscope-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-enabled-by-permissions-policy-attribute.https.html) | Pass | 2 / 2 | C |  |  |
+| [`Gyroscope-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-enabled-by-permissions-policy.https.html) | Pass | 3 / 3 | C |  |  |
+| [`Gyroscope-enabled-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-enabled-on-self-origin-by-permissions-policy.https.html) | Pass | 3 / 3 | C |  |  |
+| [`Gyroscope-iframe-access.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-iframe-access.https.html) | Pass | 4 / 4 | C |  |  |
+| [`Gyroscope-supported-by-permissions-policy.html`](https://wpt.fyi/results/gyroscope/Gyroscope-supported-by-permissions-policy.html) | Pass | 1 / 1 | C |  |  |
+| [`Gyroscope.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope.https.html) | Pass | 20 / 20 | C |  |  |
+| [`Gyroscope_insecure_context.html`](https://wpt.fyi/results/gyroscope/Gyroscope_insecure_context.html) | Pass | 1 / 1 | CFS |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/gyroscope/idlharness.https.window.js) | Pass | 16 / 16 | C |  |  |

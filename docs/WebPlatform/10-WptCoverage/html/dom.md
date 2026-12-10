@@ -19,400 +19,400 @@ description: "The results of the web-platform-tests of html/dom, and why the tes
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 5
-- **NOT IMPLEMENTED**: 11
+- **TEST BUG**: 5 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 11 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`access-key-label.html`](https://wpt.fyi/results/html/dom/access-key-label.html) | Fail | 1 / 2 | TEST BUG | the spec assigns the first token of the `accesskey` attribute that is a single code point (`s` for `s 0`), so `accessKeyLabel` is not empty; fails in every browser |
-| [`aria-attribute-reflection.html`](https://wpt.fyi/results/html/dom/aria-attribute-reflection.html) | Pass | 41 / 41 |  |  |
-| [`aria-element-reflection-disconnected.html`](https://wpt.fyi/results/html/dom/aria-element-reflection-disconnected.html) | Pass | 2 / 2 |  |  |
-| [`aria-element-reflection-labelledby.html`](https://wpt.fyi/results/html/dom/aria-element-reflection-labelledby.html) | Pass | 4 / 4 |  |  |
-| [`aria-element-reflection.html`](https://wpt.fyi/results/html/dom/aria-element-reflection.html) | Pass | 27 / 27 |  |  |
-| [`documents/dom-tree-accessors/Document.body.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/Document.body.html) | Pass | 26 / 26 |  |  |
-| [`documents/dom-tree-accessors/Document.currentScript.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/Document.currentScript.html) | Pass | 18 / 18 |  |  |
-| [`documents/dom-tree-accessors/Document.getElementsByClassName-null-undef.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/Document.getElementsByClassName-null-undef.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/Element.getElementsByClassName-null-undef.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/Element.getElementsByClassName-null-undef.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.embeds-document.plugins-01.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.embeds-document.plugins-01.html) | Pass | 5 / 5 |  |  |
-| [`documents/dom-tree-accessors/document.forms.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.forms.html) | Pass | 6 / 6 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByClassName-same.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByClassName-same.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-case-xhtml.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-case-xhtml.xhtml) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-case.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-case.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-id-xhtml.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-id-xhtml.xhtml) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-id.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-id.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-interface.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-interface.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-liveness.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-liveness.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-namespace-xhtml.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-namespace-xhtml.xhtml) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-namespace.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-namespace.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-newelements-xhtml.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-newelements-xhtml.xhtml) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-newelements.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-newelements.html) | Pass | 18 / 18 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-null-undef-xhtml.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-null-undef-xhtml.xhtml) | Pass | 2 / 2 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-null-undef.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-null-undef.html) | Pass | 2 / 2 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-param-xhtml.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-param-xhtml.xhtml) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-param.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-param.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-same.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-same.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.head-01.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.head-01.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.head-02.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.head-02.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.images.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.images.html) | Pass | 11 / 11 |  |  |
-| [`documents/dom-tree-accessors/document.links.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.links.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.scripts.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.scripts.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.title-01.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-01.html) | Pass | 4 / 4 |  |  |
-| [`documents/dom-tree-accessors/document.title-02.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-02.xhtml) | Pass | 4 / 4 |  |  |
-| [`documents/dom-tree-accessors/document.title-03.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-03.html) | Pass | 11 / 11 |  |  |
-| [`documents/dom-tree-accessors/document.title-04.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-04.xhtml) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.title-05.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-05.html) | Pass | 21 / 21 |  |  |
-| [`documents/dom-tree-accessors/document.title-06.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-06.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/document.title-07.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-07.html) | Pass | 9 / 9 |  |  |
-| [`documents/dom-tree-accessors/document.title-08.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-08.html) | Pass | 2 / 2 |  |  |
-| [`documents/dom-tree-accessors/document.title-09.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-09.html) | Pass | 5 / 5 |  |  |
-| [`documents/dom-tree-accessors/document.title-not-in-html-svg.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-not-in-html-svg.html) | Pass | 2 / 2 |  |  |
-| [`documents/dom-tree-accessors/nameditem-01.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-01.html) | Pass | 7 / 7 |  |  |
-| [`documents/dom-tree-accessors/nameditem-02.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-02.html) | Pass | 12 / 12 |  |  |
-| [`documents/dom-tree-accessors/nameditem-03.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-03.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/nameditem-04.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-04.html) | Pass | 12 / 12 |  |  |
-| [`documents/dom-tree-accessors/nameditem-05.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-05.html) | Pass | 12 / 12 |  |  |
-| [`documents/dom-tree-accessors/nameditem-06.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-06.html) | Pass | 9 / 9 |  |  |
-| [`documents/dom-tree-accessors/nameditem-07.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-07.html) | Pass | 14 / 14 |  |  |
-| [`documents/dom-tree-accessors/nameditem-08.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-08.html) | Pass | 2 / 2 |  |  |
-| [`documents/dom-tree-accessors/nameditem-adoption.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-adoption.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/nameditem-img-name-added-cached-list.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-img-name-added-cached-list.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/nameditem-img-name-added.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-img-name-added.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/nameditem-img-name-dynamic.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-img-name-dynamic.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/nameditem-img-name-removed.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-img-name-removed.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/nameditem-insertion-attr-mutation.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-insertion-attr-mutation.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/nameditem-names.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-names.html) | Pass | 21 / 21 |  |  |
-| [`documents/dom-tree-accessors/nameditem-sandboxed-iframe.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-sandboxed-iframe.html) | Pass | 2 / 2 |  |  |
-| [`documents/dom-tree-accessors/nameditem-setattribute-attr-mutation.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-setattribute-attr-mutation.html) | Pass | 4 / 4 |  |  |
-| [`documents/dom-tree-accessors/nameditem-supported-property-names-order.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-supported-property-names-order.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/nameditem-tree-order.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-tree-order.html) | Pass | 1 / 1 |  |  |
-| [`documents/dom-tree-accessors/nameditem-tree-transitions.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-tree-transitions.html) | Pass | 2 / 2 |  |  |
-| [`documents/resource-metadata-management/document-compatmode-01.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-compatmode-01.html) | Pass | 1 / 1 |  |  |
-| [`documents/resource-metadata-management/document-compatmode-02.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-compatmode-02.html) | Pass | 1 / 1 |  |  |
-| [`documents/resource-metadata-management/document-compatmode-03.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-compatmode-03.html) | Pass | 1 / 1 |  |  |
-| [`documents/resource-metadata-management/document-compatmode-04.xhtml`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-compatmode-04.xhtml) | Pass | 1 / 1 |  |  |
-| [`documents/resource-metadata-management/document-compatmode-05.xhtml`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-compatmode-05.xhtml) | Pass | 1 / 1 |  |  |
-| [`documents/resource-metadata-management/document-compatmode-06.xhtml`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-compatmode-06.xhtml) | Pass | 1 / 1 |  |  |
-| [`documents/resource-metadata-management/document-cookie.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-cookie.html) | Pass | 5 / 5 |  |  |
-| [`documents/resource-metadata-management/document-lastModified-01.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-lastModified-01.html) | Pass | 3 / 3 |  |  |
-| [`documents/resource-metadata-management/document-lastModified.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-lastModified.html) | Pass | 1 / 1 |  |  |
-| [`documents/resource-metadata-management/document-readyState.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-readyState.html) | Pass | 7 / 7 |  |  |
-| [`documents/resource-metadata-management/load-event-after-readystatechange-starts-load.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/load-event-after-readystatechange-starts-load.html) | Pass | 1 / 1 |  |  |
-| [`elements/elements-in-the-dom/click-in-progress-flag.html`](https://wpt.fyi/results/html/dom/elements/elements-in-the-dom/click-in-progress-flag.html) | Pass | 1 / 1 |  |  |
-| [`elements/elements-in-the-dom/historical.html`](https://wpt.fyi/results/html/dom/elements/elements-in-the-dom/historical.html) | Pass | 8 / 8 |  |  |
-| [`elements/global-attributes/cdata-dir_auto.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/cdata-dir_auto.html) | Pass | 4 / 4 |  |  |
-| [`elements/global-attributes/classlist-nonstring.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/classlist-nonstring.html) | Pass | 7 / 7 |  |  |
-| [`elements/global-attributes/custom-attrs.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/custom-attrs.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/data_unicode_attr.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/data_unicode_attr.html) | Pass | 2 / 2 |  |  |
-| [`elements/global-attributes/dataset-binding.window.js`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset-binding.window.js) | Pass | 4 / 4 |  |  |
-| [`elements/global-attributes/dataset-delete.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset-delete.html) | Pass | 9 / 9 |  |  |
-| [`elements/global-attributes/dataset-enumeration.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset-enumeration.html) | Pass | 2 / 2 |  |  |
-| [`elements/global-attributes/dataset-get-invalid-names.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset-get-invalid-names.html) | Pass | 28 / 28 |  |  |
-| [`elements/global-attributes/dataset-get.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset-get.html) | Pass | 10 / 10 |  |  |
-| [`elements/global-attributes/dataset-prototype.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset-prototype.html) | Pass | 2 / 2 |  |  |
-| [`elements/global-attributes/dataset-set.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset-set.html) | Pass | 11 / 11 |  |  |
-| [`elements/global-attributes/dataset.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset.html) | Pass | 8 / 8 |  |  |
-| [`elements/global-attributes/dir-assorted.window.js`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-assorted.window.js) | Pass | 41 / 41 |  |  |
-| [`elements/global-attributes/dir-auto-div-append-child.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-auto-div-append-child.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-auto-dynamic-changes.window.js`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-auto-dynamic-changes.window.js) | Pass | 21 / 21 |  |  |
-| [`elements/global-attributes/dir-auto-form-associated.window.js`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-auto-form-associated.window.js) | Pass | 22 / 22 |  |  |
-| [`elements/global-attributes/dir-bdi-script.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-bdi-script.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-not-changed-text-input-typing.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-not-changed-text-input-typing.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-slots-directionality.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-slots-directionality.html) | Pass | 17 / 17 |  |  |
-| [`elements/global-attributes/document-dir.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/document-dir.html) | Pass | 3 / 3 |  |  |
-| [`elements/global-attributes/id-attribute.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/id-attribute.html) | Pass | 17 / 17 |  |  |
-| [`elements/global-attributes/id-name-specialcase.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/id-name-specialcase.html) | Pass | 5 / 5 |  |  |
-| [`elements/global-attributes/id-name.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/id-name.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/lang-attribute-document-element-replacement.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/lang-attribute-document-element-replacement.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/lang-attribute-shadow.window.js`](https://wpt.fyi/results/html/dom/elements/global-attributes/lang-attribute-shadow.window.js) | Pass | 6 / 6 |  |  |
-| [`elements/global-attributes/lang-attribute.window.js`](https://wpt.fyi/results/html/dom/elements/global-attributes/lang-attribute.window.js) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/mapped-attribute-adopt-001.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/mapped-attribute-adopt-001.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-lang-attribute-001.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-001.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-lang-attribute-002.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-002.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-lang-attribute-003.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-003.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-lang-attribute-004.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-004.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-lang-attribute-005.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-005.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-lang-attribute-006.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-006.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-lang-attribute-007.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-007.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-lang-attribute-008.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-008.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-lang-attribute-009.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-009.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-lang-attribute-010.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-010.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-lang-attribute-011.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-011.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-translate-attribute-007.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-translate-attribute-007.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-translate-attribute-008.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-translate-attribute-008.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-translate-attribute-009.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-translate-attribute-009.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-translate-attribute-010.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-translate-attribute-010.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-translate-attribute-011.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-translate-attribute-011.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/the-translate-attribute-012.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-translate-attribute-012.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/translate-enumerated-ascii-case-insensitive.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/translate-enumerated-ascii-case-insensitive.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/translate-inherit-no-parent-element.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/translate-inherit-no-parent-element.html) | Pass | 5 / 5 |  |  |
-| [`elements/global-attributes/translate-non-html-translation-mode.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/translate-non-html-translation-mode.html) | Pass | 3 / 3 |  |  |
-| [`elements/images/bypass-cache-revalidation.html`](https://wpt.fyi/results/html/dom/elements/images/bypass-cache-revalidation.html) | Pass | 1 / 1 |  |  |
-| [`elements/name-content-attribute-and-property.html`](https://wpt.fyi/results/html/dom/elements/name-content-attribute-and-property.html) | Pass | 141 / 141 |  |  |
-| [`elements/the-innertext-and-outertext-properties/dynamic-getter.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/dynamic-getter.html) | Pass | 9 / 9 |  |  |
-| [`elements/the-innertext-and-outertext-properties/getter-first-letter-marker-multicol.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/getter-first-letter-marker-multicol.html) | Pass | 1 / 1 |  |  |
-| [`elements/the-innertext-and-outertext-properties/getter.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/getter.html) | Fail | 275 / 276 | TEST BUG | the test expects the `innerText` of an `audio` element without `controls` and with `display: block` to be empty; such an element is not rendered (its `display` computes to `none` whatever the style rules), so its `innerText` is its text content, as in Chromium, Gecko and WebKit, which fail the subtest too |
-| [`elements/the-innertext-and-outertext-properties/innertext-setter.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/innertext-setter.html) | Pass | 126 / 126 |  |  |
-| [`elements/the-innertext-and-outertext-properties/innertext-whitespace-pre-line.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/innertext-whitespace-pre-line.html) | Pass | 2 / 2 |  |  |
-| [`elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html) | Pass | 948 / 948 |  |  |
-| [`elements/the-innertext-and-outertext-properties/multiple-text-nodes.window.js`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/multiple-text-nodes.window.js) | Pass | 1 / 1 |  |  |
-| [`elements/the-innertext-and-outertext-properties/outertext-setter.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/outertext-setter.html) | Pass | 43 / 43 |  |  |
-| [`historical.html`](https://wpt.fyi/results/html/dom/historical.html) | Pass | 13 / 13 |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/html/dom/idlharness.any.js) | Pass | 808 / 808 |  |  |
-| [`idlharness.https.html`](https://wpt.fyi/results/html/dom/idlharness.https.html) | Fail | 6,135 / 6,157 | NOT IMPLEMENTED | `NotRestoredReasons` |
-| [`reflection-embedded.html`](https://wpt.fyi/results/html/dom/reflection-embedded.html) | Pass | 9,429 / 9,429 |  |  |
-| [`reflection-forms-weekmonth.html`](https://wpt.fyi/results/html/dom/reflection-forms-weekmonth.html) | Pass | 1,618 / 1,618 |  |  |
-| [`reflection-forms.html`](https://wpt.fyi/results/html/dom/reflection-forms.html) | Pass | 8,856 / 8,856 |  |  |
-| [`reflection-grouping.html`](https://wpt.fyi/results/html/dom/reflection-grouping.html) | Pass | 5,904 / 5,904 |  |  |
-| [`reflection-metadata.html`](https://wpt.fyi/results/html/dom/reflection-metadata.html) | Pass | 3,344 / 3,344 |  |  |
-| [`reflection-misc.html`](https://wpt.fyi/results/html/dom/reflection-misc.html) | Pass | 5,345 / 5,345 |  |  |
-| [`reflection-obsolete.html`](https://wpt.fyi/results/html/dom/reflection-obsolete.html) | Pass | 2,816 / 2,816 |  |  |
-| [`reflection-overridden-methods.html`](https://wpt.fyi/results/html/dom/reflection-overridden-methods.html) | Pass | 1 / 1 |  |  |
-| [`reflection-sections.html`](https://wpt.fyi/results/html/dom/reflection-sections.html) | Pass | 6,189 / 6,189 |  |  |
-| [`reflection-tabular.html`](https://wpt.fyi/results/html/dom/reflection-tabular.html) | Pass | 6,506 / 6,506 |  |  |
-| [`reflection-text.html`](https://wpt.fyi/results/html/dom/reflection-text.html) | Pass | 11,333 / 11,333 |  |  |
-| [`render-blocking/blocking-idl-attr.html`](https://wpt.fyi/results/html/dom/render-blocking/blocking-idl-attr.html) | Pass | 6 / 6 |  |  |
-| [`render-blocking/element-render-blocking-001.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-001.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-002.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-002.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-003.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-003.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-004.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-004.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-005.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-005.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-006.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-006.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-007.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-007.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-008.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-008.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-009.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-009.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-010.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-010.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-011.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-011.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-012.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-012.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-013.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-013.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-014.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-014.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-015.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-015.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-016.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-016.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-017.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-017.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-018.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-018.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-019.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-019.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-020.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-020.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-021.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-021.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-022.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-022.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-023.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-023.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-024.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-024.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-025.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-025.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-026.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-026.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-027.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-027.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-028.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-028.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-029.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-029.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-030.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-030.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-031.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-031.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-032.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-032.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-033.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-033.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-034.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-034.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-035.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-035.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-036.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-036.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-037.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-037.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-038.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-038.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-039.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-039.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-040.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-040.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-041.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-041.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-042.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-042.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/element-render-blocking-form-stack-removal.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-form-stack-removal.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/element-render-blocking-insert-named-anchor.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-insert-named-anchor.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/element-render-blocking-top-of-document.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-top-of-document.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/expect-parser-associated-form.html`](https://wpt.fyi/results/html/dom/render-blocking/expect-parser-associated-form.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/link-rel-expect-supported.html`](https://wpt.fyi/results/html/dom/render-blocking/link-rel-expect-supported.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/non-render-blocking-scripts.optional.html`](https://wpt.fyi/results/html/dom/render-blocking/non-render-blocking-scripts.optional.html) | Pass | 14 / 14 |  |  |
-| [`render-blocking/parser-blocking-script.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-blocking-script.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/parser-inserted-async-inline-module-with-import.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-inserted-async-inline-module-with-import.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/parser-inserted-async-script.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-inserted-async-script.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/parser-inserted-defer-script.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-inserted-defer-script.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/parser-inserted-inline-module-with-import.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-inserted-inline-module-with-import.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/parser-inserted-module-script.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-inserted-module-script.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/parser-inserted-style-element.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-inserted-style-element.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/parser-inserted-stylesheet-link.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-inserted-stylesheet-link.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/remove-attr-script-keeps-blocking.html`](https://wpt.fyi/results/html/dom/render-blocking/remove-attr-script-keeps-blocking.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/remove-attr-style-keeps-blocking.html`](https://wpt.fyi/results/html/dom/render-blocking/remove-attr-style-keeps-blocking.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/remove-attr-stylesheet-link-keeps-blocking.html`](https://wpt.fyi/results/html/dom/render-blocking/remove-attr-stylesheet-link-keeps-blocking.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/remove-attr-unblocks-rendering.optional.html`](https://wpt.fyi/results/html/dom/render-blocking/remove-attr-unblocks-rendering.optional.html) | Pass | 16 / 16 |  |  |
-| [`render-blocking/remove-element-unblocks-rendering.optional.html`](https://wpt.fyi/results/html/dom/render-blocking/remove-element-unblocks-rendering.optional.html) | Pass | 8 / 8 |  |  |
-| [`render-blocking/remove-pending-async-render-blocking-script.html`](https://wpt.fyi/results/html/dom/render-blocking/remove-pending-async-render-blocking-script.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/script-inserted-inline-module-with-import.html`](https://wpt.fyi/results/html/dom/render-blocking/script-inserted-inline-module-with-import.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/script-inserted-module-script.html`](https://wpt.fyi/results/html/dom/render-blocking/script-inserted-module-script.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/script-inserted-script.html`](https://wpt.fyi/results/html/dom/render-blocking/script-inserted-script.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/script-inserted-style-element.html`](https://wpt.fyi/results/html/dom/render-blocking/script-inserted-style-element.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/script-inserted-stylesheet-link.html`](https://wpt.fyi/results/html/dom/render-blocking/script-inserted-stylesheet-link.html) | Pass | 2 / 2 |  |  |
-| [`render-blocking/stylesheet-link-href-change-keeps-blocking.html`](https://wpt.fyi/results/html/dom/render-blocking/stylesheet-link-href-change-keeps-blocking.html) | Pass | 1 / 1 |  |  |
-| [`self-origin.any.js`](https://wpt.fyi/results/html/dom/self-origin.any.js) | Pass | 2 / 2 |  |  |
-| [`self-origin.sub.html`](https://wpt.fyi/results/html/dom/self-origin.sub.html) | Pass | 11 / 11 |  |  |
-| [`usvstring-reflection.https.html`](https://wpt.fyi/results/html/dom/usvstring-reflection.https.html) | Pass | 19 / 19 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`access-key-label.html`](https://wpt.fyi/results/html/dom/access-key-label.html) | Fail | 1 / 2 | C | TEST BUG | the test expects `accessKeyLabel` to be empty for `accesskey="s 0"`: the attribute is a set of space-separated tokens, and the user agent may assign the access key of the first token that is a single code point (`s`), or even a key of its choosing (https://html.spec.whatwg.org/multipage/interaction.html#the-accesskey-attribute), so a label is allowed; Chrome passes because Blink only uses an `accesskey` value that is a single character, Firefox and Safari give a label (`Alt+Shift+s 0`, `⌃⌥s 0`) |
+| [`aria-attribute-reflection.html`](https://wpt.fyi/results/html/dom/aria-attribute-reflection.html) | Pass | 41 / 41 | CFS |  |  |
+| [`aria-element-reflection-disconnected.html`](https://wpt.fyi/results/html/dom/aria-element-reflection-disconnected.html) | Pass | 2 / 2 | CFS |  |  |
+| [`aria-element-reflection-labelledby.html`](https://wpt.fyi/results/html/dom/aria-element-reflection-labelledby.html) | Pass | 4 / 4 | CFS |  |  |
+| [`aria-element-reflection.html`](https://wpt.fyi/results/html/dom/aria-element-reflection.html) | Pass | 27 / 27 | CFS |  |  |
+| [`documents/dom-tree-accessors/Document.body.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/Document.body.html) | Pass | 26 / 26 | CFS |  |  |
+| [`documents/dom-tree-accessors/Document.currentScript.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/Document.currentScript.html) | Pass | 18 / 18 | CFS |  |  |
+| [`documents/dom-tree-accessors/Document.getElementsByClassName-null-undef.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/Document.getElementsByClassName-null-undef.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/Element.getElementsByClassName-null-undef.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/Element.getElementsByClassName-null-undef.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.embeds-document.plugins-01.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.embeds-document.plugins-01.html) | Pass | 5 / 5 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.forms.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.forms.html) | Pass | 6 / 6 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByClassName-same.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByClassName-same.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-case-xhtml.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-case-xhtml.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-case.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-case.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-id-xhtml.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-id-xhtml.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-id.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-id.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-interface.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-interface.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-liveness.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-liveness.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-namespace-xhtml.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-namespace-xhtml.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-namespace.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-namespace.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-newelements-xhtml.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-newelements-xhtml.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-newelements.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-newelements.html) | Pass | 18 / 18 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-null-undef-xhtml.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-null-undef-xhtml.xhtml) | Pass | 2 / 2 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-null-undef.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-null-undef.html) | Pass | 2 / 2 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-param-xhtml.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-param-xhtml.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-param.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-param.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-same.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-same.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.head-01.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.head-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.head-02.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.head-02.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.images.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.images.html) | Pass | 11 / 11 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.links.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.links.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.scripts.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.scripts.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.title-01.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-01.html) | Pass | 4 / 4 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.title-02.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-02.xhtml) | Pass | 4 / 4 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.title-03.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-03.html) | Pass | 11 / 11 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.title-04.xhtml`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-04.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.title-05.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-05.html) | Pass | 21 / 21 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.title-06.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-06.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.title-07.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-07.html) | Pass | 9 / 9 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.title-08.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-08.html) | Pass | 2 / 2 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.title-09.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-09.html) | Pass | 5 / 5 | CFS |  |  |
+| [`documents/dom-tree-accessors/document.title-not-in-html-svg.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/document.title-not-in-html-svg.html) | Pass | 2 / 2 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-01.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-01.html) | Pass | 7 / 7 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-02.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-02.html) | Pass | 12 / 12 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-03.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-03.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-04.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-04.html) | Pass | 12 / 12 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-05.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-05.html) | Pass | 12 / 12 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-06.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-06.html) | Pass | 9 / 9 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-07.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-07.html) | Pass | 14 / 14 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-08.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-08.html) | Pass | 2 / 2 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-adoption.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-adoption.html) | Pass | 1 / 1 | FS |  |  |
+| [`documents/dom-tree-accessors/nameditem-img-name-added-cached-list.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-img-name-added-cached-list.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-img-name-added.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-img-name-added.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-img-name-dynamic.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-img-name-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-img-name-removed.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-img-name-removed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-insertion-attr-mutation.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-insertion-attr-mutation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-names.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-names.html) | Pass | 21 / 21 | none |  |  |
+| [`documents/dom-tree-accessors/nameditem-sandboxed-iframe.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-sandboxed-iframe.html) | Pass | 2 / 2 | C |  |  |
+| [`documents/dom-tree-accessors/nameditem-setattribute-attr-mutation.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-setattribute-attr-mutation.html) | Pass | 4 / 4 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-supported-property-names-order.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-supported-property-names-order.html) | Pass | 1 / 1 | CS |  |  |
+| [`documents/dom-tree-accessors/nameditem-tree-order.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-tree-order.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-tree-transitions.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-tree-transitions.html) | Pass | 2 / 2 | CFS |  |  |
+| [`documents/resource-metadata-management/document-compatmode-01.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-compatmode-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/resource-metadata-management/document-compatmode-02.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-compatmode-02.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/resource-metadata-management/document-compatmode-03.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-compatmode-03.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/resource-metadata-management/document-compatmode-04.xhtml`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-compatmode-04.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/resource-metadata-management/document-compatmode-05.xhtml`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-compatmode-05.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/resource-metadata-management/document-compatmode-06.xhtml`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-compatmode-06.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/resource-metadata-management/document-cookie.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-cookie.html) | Pass | 5 / 5 | CFS |  |  |
+| [`documents/resource-metadata-management/document-lastModified-01.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-lastModified-01.html) | Pass | 3 / 3 | CFS |  |  |
+| [`documents/resource-metadata-management/document-lastModified.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-lastModified.html) | Pass | 1 / 1 | CFS |  |  |
+| [`documents/resource-metadata-management/document-readyState.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-readyState.html) | Pass | 7 / 7 | CFS |  |  |
+| [`documents/resource-metadata-management/load-event-after-readystatechange-starts-load.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/load-event-after-readystatechange-starts-load.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/elements-in-the-dom/click-in-progress-flag.html`](https://wpt.fyi/results/html/dom/elements/elements-in-the-dom/click-in-progress-flag.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/elements-in-the-dom/historical.html`](https://wpt.fyi/results/html/dom/elements/elements-in-the-dom/historical.html) | Pass | 8 / 8 | CFS |  |  |
+| [`elements/global-attributes/cdata-dir_auto.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/cdata-dir_auto.html) | Pass | 4 / 4 | CFS |  |  |
+| [`elements/global-attributes/classlist-nonstring.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/classlist-nonstring.html) | Pass | 7 / 7 | CFS |  |  |
+| [`elements/global-attributes/custom-attrs.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/custom-attrs.html) | Pass | 1 / 1 | F |  |  |
+| [`elements/global-attributes/data_unicode_attr.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/data_unicode_attr.html) | Pass | 2 / 2 | CFS |  |  |
+| [`elements/global-attributes/dataset-binding.window.js`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset-binding.window.js) | Pass | 4 / 4 | CFS |  |  |
+| [`elements/global-attributes/dataset-delete.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset-delete.html) | Pass | 9 / 9 | CFS |  |  |
+| [`elements/global-attributes/dataset-enumeration.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset-enumeration.html) | Pass | 2 / 2 | CFS |  |  |
+| [`elements/global-attributes/dataset-get-invalid-names.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset-get-invalid-names.html) | Pass | 28 / 28 | FS |  |  |
+| [`elements/global-attributes/dataset-get.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset-get.html) | Pass | 10 / 10 | CFS |  |  |
+| [`elements/global-attributes/dataset-prototype.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset-prototype.html) | Pass | 2 / 2 | CFS |  |  |
+| [`elements/global-attributes/dataset-set.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset-set.html) | Pass | 11 / 11 | CFS |  |  |
+| [`elements/global-attributes/dataset.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dataset.html) | Pass | 8 / 8 | CFS |  |  |
+| [`elements/global-attributes/dir-assorted.window.js`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-assorted.window.js) | Pass | 41 / 41 | CFS |  |  |
+| [`elements/global-attributes/dir-auto-div-append-child.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-auto-div-append-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-auto-dynamic-changes.window.js`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-auto-dynamic-changes.window.js) | Pass | 21 / 21 | CF |  |  |
+| [`elements/global-attributes/dir-auto-form-associated.window.js`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-auto-form-associated.window.js) | Pass | 22 / 22 | CF |  |  |
+| [`elements/global-attributes/dir-bdi-script.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-bdi-script.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-not-changed-text-input-typing.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-not-changed-text-input-typing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-slots-directionality.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-slots-directionality.html) | Pass | 17 / 17 | CF |  |  |
+| [`elements/global-attributes/document-dir.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/document-dir.html) | Pass | 3 / 3 | CFS |  |  |
+| [`elements/global-attributes/id-attribute.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/id-attribute.html) | Pass | 17 / 17 | CFS |  |  |
+| [`elements/global-attributes/id-name-specialcase.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/id-name-specialcase.html) | Pass | 5 / 5 | CFS |  |  |
+| [`elements/global-attributes/id-name.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/id-name.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/lang-attribute-document-element-replacement.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/lang-attribute-document-element-replacement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/lang-attribute-shadow.window.js`](https://wpt.fyi/results/html/dom/elements/global-attributes/lang-attribute-shadow.window.js) | Pass | 6 / 6 | CS |  |  |
+| [`elements/global-attributes/lang-attribute.window.js`](https://wpt.fyi/results/html/dom/elements/global-attributes/lang-attribute.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/mapped-attribute-adopt-001.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/mapped-attribute-adopt-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-lang-attribute-001.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-lang-attribute-002.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-lang-attribute-003.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-lang-attribute-004.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-lang-attribute-005.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-lang-attribute-006.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-lang-attribute-007.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-lang-attribute-008.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-lang-attribute-009.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-lang-attribute-010.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-lang-attribute-011.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-lang-attribute-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-translate-attribute-007.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-translate-attribute-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-translate-attribute-008.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-translate-attribute-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-translate-attribute-009.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-translate-attribute-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-translate-attribute-010.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-translate-attribute-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-translate-attribute-011.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-translate-attribute-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/the-translate-attribute-012.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/the-translate-attribute-012.html) | Pass | 1 / 1 | CS |  |  |
+| [`elements/global-attributes/translate-enumerated-ascii-case-insensitive.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/translate-enumerated-ascii-case-insensitive.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/translate-inherit-no-parent-element.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/translate-inherit-no-parent-element.html) | Pass | 5 / 5 | CFS |  |  |
+| [`elements/global-attributes/translate-non-html-translation-mode.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/translate-non-html-translation-mode.html) | Pass | 3 / 3 | CFS |  |  |
+| [`elements/images/bypass-cache-revalidation.html`](https://wpt.fyi/results/html/dom/elements/images/bypass-cache-revalidation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/name-content-attribute-and-property.html`](https://wpt.fyi/results/html/dom/elements/name-content-attribute-and-property.html) | Pass | 141 / 141 | CFS |  |  |
+| [`elements/the-innertext-and-outertext-properties/dynamic-getter.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/dynamic-getter.html) | Pass | 9 / 9 | CFS |  |  |
+| [`elements/the-innertext-and-outertext-properties/getter-first-letter-marker-multicol.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/getter-first-letter-marker-multicol.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/the-innertext-and-outertext-properties/getter.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/getter.html) | Fail | 275 / 276 | none | TEST BUG | the test expects the `innerText` of an `audio` element without `controls` and with `display: block` to be empty; such an element is not rendered (its `display` computes to `none` whatever the style rules), so its `innerText` is its text content, as in Chromium, Gecko and WebKit, which fail the subtest too |
+| [`elements/the-innertext-and-outertext-properties/innertext-setter.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/innertext-setter.html) | Pass | 126 / 126 | CFS |  |  |
+| [`elements/the-innertext-and-outertext-properties/innertext-whitespace-pre-line.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/innertext-whitespace-pre-line.html) | Pass | 2 / 2 | CF |  |  |
+| [`elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html) | Pass | 948 / 948 | F |  |  |
+| [`elements/the-innertext-and-outertext-properties/multiple-text-nodes.window.js`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/multiple-text-nodes.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/the-innertext-and-outertext-properties/outertext-setter.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/outertext-setter.html) | Pass | 43 / 43 | CFS |  |  |
+| [`historical.html`](https://wpt.fyi/results/html/dom/historical.html) | Pass | 13 / 13 | FS |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/html/dom/idlharness.any.js) | Pass | 808 / 808 | none |  |  |
+| [`idlharness.https.html`](https://wpt.fyi/results/html/dom/idlharness.https.html) | Fail | 6,135 / 6,157 | none | NOT IMPLEMENTED | `NotRestoredReasons` |
+| [`reflection-embedded.html`](https://wpt.fyi/results/html/dom/reflection-embedded.html) | Pass | 9,429 / 9,429 | none |  |  |
+| [`reflection-forms-weekmonth.html`](https://wpt.fyi/results/html/dom/reflection-forms-weekmonth.html) | Pass | 1,618 / 1,618 | CF |  |  |
+| [`reflection-forms.html`](https://wpt.fyi/results/html/dom/reflection-forms.html) | Pass | 8,856 / 8,856 | CS |  |  |
+| [`reflection-grouping.html`](https://wpt.fyi/results/html/dom/reflection-grouping.html) | Pass | 5,904 / 5,904 | CFS |  |  |
+| [`reflection-metadata.html`](https://wpt.fyi/results/html/dom/reflection-metadata.html) | Pass | 3,344 / 3,344 | none |  |  |
+| [`reflection-misc.html`](https://wpt.fyi/results/html/dom/reflection-misc.html) | Pass | 5,345 / 5,345 | CFS |  |  |
+| [`reflection-obsolete.html`](https://wpt.fyi/results/html/dom/reflection-obsolete.html) | Pass | 2,816 / 2,816 | CFS |  |  |
+| [`reflection-overridden-methods.html`](https://wpt.fyi/results/html/dom/reflection-overridden-methods.html) | Pass | 1 / 1 | CFS |  |  |
+| [`reflection-sections.html`](https://wpt.fyi/results/html/dom/reflection-sections.html) | Pass | 6,189 / 6,189 | CFS |  |  |
+| [`reflection-tabular.html`](https://wpt.fyi/results/html/dom/reflection-tabular.html) | Pass | 6,506 / 6,506 | CFS |  |  |
+| [`reflection-text.html`](https://wpt.fyi/results/html/dom/reflection-text.html) | Pass | 11,333 / 11,333 | CFS |  |  |
+| [`render-blocking/blocking-idl-attr.html`](https://wpt.fyi/results/html/dom/render-blocking/blocking-idl-attr.html) | Pass | 6 / 6 | CFS |  |  |
+| [`render-blocking/element-render-blocking-001.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-002.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-003.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-004.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-005.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-006.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-007.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-008.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-009.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-010.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-011.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-012.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-013.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-014.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-015.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-016.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-017.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-018.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-019.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-020.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-021.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-022.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-023.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-023.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-024.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-025.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-026.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-027.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-028.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-028.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-029.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-029.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-030.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-030.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-031.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-031.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-032.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-032.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-033.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-033.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-034.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-034.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-035.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-035.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-036.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-036.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-037.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-037.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-038.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-038.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-039.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-039.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-040.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-040.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-041.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-041.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-042.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-042.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/element-render-blocking-form-stack-removal.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-form-stack-removal.html) | Pass | 2 / 2 | CS |  |  |
+| [`render-blocking/element-render-blocking-insert-named-anchor.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-insert-named-anchor.html) | Pass | 2 / 2 | CFS |  |  |
+| [`render-blocking/element-render-blocking-top-of-document.html`](https://wpt.fyi/results/html/dom/render-blocking/element-render-blocking-top-of-document.html) | Pass | 2 / 2 | C |  |  |
+| [`render-blocking/expect-parser-associated-form.html`](https://wpt.fyi/results/html/dom/render-blocking/expect-parser-associated-form.html) | Pass | 1 / 1 | FS |  |  |
+| [`render-blocking/link-rel-expect-supported.html`](https://wpt.fyi/results/html/dom/render-blocking/link-rel-expect-supported.html) | Pass | 1 / 1 | FS |  |  |
+| [`render-blocking/non-render-blocking-scripts.optional.html`](https://wpt.fyi/results/html/dom/render-blocking/non-render-blocking-scripts.optional.html) | Pass | 14 / 14 | CFS |  |  |
+| [`render-blocking/parser-blocking-script.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-blocking-script.html) | Pass | 2 / 2 | CFS |  |  |
+| [`render-blocking/parser-inserted-async-inline-module-with-import.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-inserted-async-inline-module-with-import.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/parser-inserted-async-script.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-inserted-async-script.html) | Pass | 2 / 2 | CFS |  |  |
+| [`render-blocking/parser-inserted-defer-script.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-inserted-defer-script.html) | Pass | 2 / 2 | CFS |  |  |
+| [`render-blocking/parser-inserted-inline-module-with-import.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-inserted-inline-module-with-import.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/parser-inserted-module-script.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-inserted-module-script.html) | Pass | 2 / 2 | CFS |  |  |
+| [`render-blocking/parser-inserted-style-element.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-inserted-style-element.html) | Pass | 2 / 2 | CFS |  |  |
+| [`render-blocking/parser-inserted-stylesheet-link.html`](https://wpt.fyi/results/html/dom/render-blocking/parser-inserted-stylesheet-link.html) | Pass | 2 / 2 | CFS |  |  |
+| [`render-blocking/remove-attr-script-keeps-blocking.html`](https://wpt.fyi/results/html/dom/render-blocking/remove-attr-script-keeps-blocking.html) | Pass | 2 / 2 | CFS |  |  |
+| [`render-blocking/remove-attr-style-keeps-blocking.html`](https://wpt.fyi/results/html/dom/render-blocking/remove-attr-style-keeps-blocking.html) | Pass | 2 / 2 | CFS |  |  |
+| [`render-blocking/remove-attr-stylesheet-link-keeps-blocking.html`](https://wpt.fyi/results/html/dom/render-blocking/remove-attr-stylesheet-link-keeps-blocking.html) | Pass | 2 / 2 | CFS |  |  |
+| [`render-blocking/remove-attr-unblocks-rendering.optional.html`](https://wpt.fyi/results/html/dom/render-blocking/remove-attr-unblocks-rendering.optional.html) | Pass | 16 / 16 | CF |  |  |
+| [`render-blocking/remove-element-unblocks-rendering.optional.html`](https://wpt.fyi/results/html/dom/render-blocking/remove-element-unblocks-rendering.optional.html) | Pass | 8 / 8 | CF |  |  |
+| [`render-blocking/remove-pending-async-render-blocking-script.html`](https://wpt.fyi/results/html/dom/render-blocking/remove-pending-async-render-blocking-script.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/script-inserted-inline-module-with-import.html`](https://wpt.fyi/results/html/dom/render-blocking/script-inserted-inline-module-with-import.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/script-inserted-module-script.html`](https://wpt.fyi/results/html/dom/render-blocking/script-inserted-module-script.html) | Pass | 2 / 2 | CFS |  |  |
+| [`render-blocking/script-inserted-script.html`](https://wpt.fyi/results/html/dom/render-blocking/script-inserted-script.html) | Pass | 2 / 2 | CFS |  |  |
+| [`render-blocking/script-inserted-style-element.html`](https://wpt.fyi/results/html/dom/render-blocking/script-inserted-style-element.html) | Pass | 2 / 2 | CFS |  |  |
+| [`render-blocking/script-inserted-stylesheet-link.html`](https://wpt.fyi/results/html/dom/render-blocking/script-inserted-stylesheet-link.html) | Pass | 2 / 2 | CFS |  |  |
+| [`render-blocking/stylesheet-link-href-change-keeps-blocking.html`](https://wpt.fyi/results/html/dom/render-blocking/stylesheet-link-href-change-keeps-blocking.html) | Pass | 1 / 1 | CFS |  |  |
+| [`self-origin.any.js`](https://wpt.fyi/results/html/dom/self-origin.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`self-origin.sub.html`](https://wpt.fyi/results/html/dom/self-origin.sub.html) | Pass | 11 / 11 | CF |  |  |
+| [`usvstring-reflection.https.html`](https://wpt.fyi/results/html/dom/usvstring-reflection.https.html) | Pass | 19 / 19 | C |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`aria-attribute-reflection-enumerated.tentative.html`](https://wpt.fyi/results/html/dom/aria-attribute-reflection-enumerated.tentative.html) | Fail | 601 / 1,761 | NOT IMPLEMENTED | enumerated ARIA attribute reflection (`ariaAtomic`, `ariaChecked`...) as limited-to-known-values keywords (the raw attribute string is returned) |
-| [`aria-attribute-reflection.tentative.html`](https://wpt.fyi/results/html/dom/aria-attribute-reflection.tentative.html) | Pass | 3 / 3 |  |  |
-| [`documents/dom-tree-accessors/nameditem-no-shadowing.tentative.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-no-shadowing.tentative.html) | Fail | 1 / 8 | TEST BUG | the tentative test expects the named properties of a document not to hide the properties of its prototype chain (`document.forms` with `<img name=forms>`); `Document` is `[LegacyOverrideBuiltIns]` in the specification, so the `img` element is returned, as in Chromium, Gecko and WebKit, which fail the same 7 subtests |
-| [`documents/resource-metadata-management/document-promises-with-defer-script.tentative.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-promises-with-defer-script.tentative.html) | Error | 0 / 0 | NOT IMPLEMENTED | the `document.parsed`, `document.contentLoaded` and `document.loaded` promises (https://github.com/whatwg/html/pull/1936, tentative): they are `undefined` |
-| [`documents/resource-metadata-management/document-promises-with-document-open-inside-domcontentloaded-of-parsed-document.tentative.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-promises-with-document-open-inside-domcontentloaded-of-parsed-document.tentative.html) | Timeout | 0 / 2 | NOT IMPLEMENTED | the `document.parsed`, `document.contentLoaded` and `document.loaded` promises (https://github.com/whatwg/html/pull/1936, tentative): they are `undefined` |
-| [`documents/resource-metadata-management/document-promises-with-document-open-inside-domcontentloaded.tentative.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-promises-with-document-open-inside-domcontentloaded.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `document.parsed`, `document.contentLoaded` and `document.loaded` promises (https://github.com/whatwg/html/pull/1936, tentative): they are `undefined` |
-| [`documents/resource-metadata-management/document-promises-with-document-open.tentative.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-promises-with-document-open.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `document.parsed`, `document.contentLoaded` and `document.loaded` promises (https://github.com/whatwg/html/pull/1936, tentative): they are `undefined` |
-| [`documents/resource-metadata-management/document-promises.tentative.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-promises.tentative.html) | Fail | 2 / 8 | NOT IMPLEMENTED | the `document.parsed`, `document.contentLoaded` and `document.loaded` promises (https://github.com/whatwg/html/pull/1936, tentative): they are `undefined` |
-| [`partial-updates/tentative/fragment/sanitize-default.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/sanitize-default.html) | Timeout | 0 / 1 | TEST BUG | the targeted templates are sanitized, but the single subtest also checks an in-place `<template for sanitize>`: the in-place `<template for="">` of the declarative partial updates (an empty `for` inserts the content before the template, then removes it) is not implemented: it contradicts the prepare content patching steps of the HTML Standard (an empty marker name patches nothing, https://html.spec.whatwg.org/multipage/scripting.html#prepare-content-patching) and the tests of the empty `for` attribute (`template-for-empty.html`, the "Empty marker name" subtests of `html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html`), which every browser passes; fails in every browser |
-| [`partial-updates/tentative/fragment/sanitize-nested.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/sanitize-nested.html) | Fail | 0 / 3 | NOT IMPLEMENTED | the inheritance of the sanitizer of the enclosing parse by `<template for src>` (declarative partial updates, https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md): the sanitization of the fetched content only depends on the `sanitize` attribute of the template, so `sanitize="unsafe"` runs the scripts inside `streamHTML()` or inside the content of a safe outer `template src`, and a default `template src` inside `streamHTMLUnsafe({sanitizer})` does not apply the bespoke sanitizer (with `removeUnsafe()`) |
-| [`partial-updates/tentative/fragment/sanitize-regular.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/sanitize-regular.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `sanitize` IDL attribute of `HTMLTemplateElement` (declarative partial updates, https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md): `template.sanitize` is `undefined` (only the content attribute is read by the parser) |
-| [`partial-updates/tentative/fragment/sanitize-unsafe.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/sanitize-unsafe.html) | Fail | 2 / 3 | TEST BUG | the targeted templates are not sanitized, but the single subtest also checks an in-place `<template for sanitize="random">`: the in-place `<template for="">` of the declarative partial updates (an empty `for` inserts the content before the template, then removes it) is not implemented: it contradicts the prepare content patching steps of the HTML Standard (an empty marker name patches nothing, https://html.spec.whatwg.org/multipage/scripting.html#prepare-content-patching) and the tests of the empty `for` attribute (`template-for-empty.html`, the "Empty marker name" subtests of `html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html`), which every browser passes; fails in every browser |
-| [`partial-updates/tentative/fragment/src-cancel.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-cancel.html) | Pass | 1 / 1 |  |  |
-| [`partial-updates/tentative/fragment/src-csp-cors.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-csp-cors.sub.html) | Pass | 2 / 2 |  |  |
-| [`partial-updates/tentative/fragment/src-csp.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-csp.sub.html) | Pass | 1 / 1 |  |  |
-| [`partial-updates/tentative/fragment/src-mime-type.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-mime-type.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the MIME type check of the content of `<template for src>` (declarative partial updates, https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md): only a `text/fragment` response must be patched in, the library patches the content of any successful response (`text/html` and `text/plain` too) |
-| [`partial-updates/tentative/fragment/src-non-html-target.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-non-html-target.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the tentative rejection of the patch targets that are not in the HTML namespace (a Chromium mitigation of an mXSS vector, https://github.com/whatwg/html/issues/12976): when the target of `<template for>` (the parent of the marker, the host of a shadow root or the context element of a fragment) is an SVG, MathML or null-namespace element, the patch must not be applied and the markers and the content must stay; the library patches it (the content fetched by `<template for src>` replaces the content between the markers of the `<svg>` and `<math>` targets) |
-| [`partial-updates/tentative/fragment/src-nonce.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-nonce.sub.html) | Pass | 2 / 2 |  |  |
-| [`partial-updates/tentative/fragment/src-parser-blocking.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-parser-blocking.html) | Pass | 1 / 1 |  |  |
-| [`partial-updates/tentative/fragment/src-referrerpolicy.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-referrerpolicy.sub.html) | Pass | 2 / 2 |  |  |
-| [`partial-updates/tentative/fragment/src-sri.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-sri.sub.html) | Pass | 2 / 2 |  |  |
-| [`partial-updates/tentative/fragment/src-streaming.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-streaming.html) | Pass | 1 / 1 |  |  |
-| [`partial-updates/tentative/fragment/streaming-target-marker-removed.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/streaming-target-marker-removed.html) | Pass | 1 / 1 |  |  |
-| [`partial-updates/tentative/template-for-case-sensitive-dom-inserted.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/template-for-case-sensitive-dom-inserted.html) | Pass | 1 / 1 |  |  |
-| [`partial-updates/tentative/template-for-case-sensitive.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/template-for-case-sensitive.html) | Pass | 1 / 1 |  |  |
-| [`partial-updates/tentative/template-for-mutation-observer.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/template-for-mutation-observer.html) | Pass | 13 / 13 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`aria-attribute-reflection-enumerated.tentative.html`](https://wpt.fyi/results/html/dom/aria-attribute-reflection-enumerated.tentative.html) | Fail | 601 / 1,761 | none | NOT IMPLEMENTED | enumerated ARIA attribute reflection (`ariaAtomic`, `ariaChecked`...) as limited-to-known-values keywords (the raw attribute string is returned) |
+| [`aria-attribute-reflection.tentative.html`](https://wpt.fyi/results/html/dom/aria-attribute-reflection.tentative.html) | Pass | 3 / 3 | CFS |  |  |
+| [`documents/dom-tree-accessors/nameditem-no-shadowing.tentative.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-no-shadowing.tentative.html) | Fail | 1 / 8 | F | TEST BUG | the tentative test expects the named properties of a document not to hide the properties of its prototype chain (`document.forms` with `<img name=forms>`); `Document` is `[LegacyOverrideBuiltIns]` in the specification, so the `img` element is returned, as in Chromium, Gecko and WebKit, which fail the same 7 subtests |
+| [`documents/resource-metadata-management/document-promises-with-defer-script.tentative.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-promises-with-defer-script.tentative.html) | Error | 0 / 0 | none | NOT IMPLEMENTED | the `document.parsed`, `document.contentLoaded` and `document.loaded` promises (https://github.com/whatwg/html/pull/1936, tentative): they are `undefined` |
+| [`documents/resource-metadata-management/document-promises-with-document-open-inside-domcontentloaded-of-parsed-document.tentative.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-promises-with-document-open-inside-domcontentloaded-of-parsed-document.tentative.html) | Timeout | 0 / 2 | none | NOT IMPLEMENTED | the `document.parsed`, `document.contentLoaded` and `document.loaded` promises (https://github.com/whatwg/html/pull/1936, tentative): they are `undefined` |
+| [`documents/resource-metadata-management/document-promises-with-document-open-inside-domcontentloaded.tentative.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-promises-with-document-open-inside-domcontentloaded.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the `document.parsed`, `document.contentLoaded` and `document.loaded` promises (https://github.com/whatwg/html/pull/1936, tentative): they are `undefined` |
+| [`documents/resource-metadata-management/document-promises-with-document-open.tentative.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-promises-with-document-open.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the `document.parsed`, `document.contentLoaded` and `document.loaded` promises (https://github.com/whatwg/html/pull/1936, tentative): they are `undefined` |
+| [`documents/resource-metadata-management/document-promises.tentative.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-promises.tentative.html) | Fail | 2 / 8 | none | NOT IMPLEMENTED | the `document.parsed`, `document.contentLoaded` and `document.loaded` promises (https://github.com/whatwg/html/pull/1936, tentative): they are `undefined` |
+| [`partial-updates/tentative/fragment/sanitize-default.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/sanitize-default.html) | Timeout | 0 / 1 | C | TEST BUG | the targeted templates are sanitized, but the single subtest also checks an in-place `<template for sanitize>`: the in-place `<template for="">` of the declarative partial updates (an empty `for` inserts the content before the template, then removes it) is not implemented: it contradicts the prepare content patching steps of the HTML Standard (an empty marker name patches nothing, https://html.spec.whatwg.org/multipage/scripting.html#prepare-content-patching) and the tests of the empty `for` attribute (`template-for-empty.html`, the "Empty marker name" subtests of `html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html`), which every browser passes; fails in every browser |
+| [`partial-updates/tentative/fragment/sanitize-nested.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/sanitize-nested.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | the inheritance of the sanitizer of the enclosing parse by `<template for src>` (declarative partial updates, https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md): the sanitization of the fetched content only depends on the `sanitize` attribute of the template, so `sanitize="unsafe"` runs the scripts inside `streamHTML()` or inside the content of a safe outer `template src`, and a default `template src` inside `streamHTMLUnsafe({sanitizer})` does not apply the bespoke sanitizer (with `removeUnsafe()`) |
+| [`partial-updates/tentative/fragment/sanitize-regular.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/sanitize-regular.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the `sanitize` IDL attribute of `HTMLTemplateElement` (declarative partial updates, https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md): `template.sanitize` is `undefined` (only the content attribute is read by the parser) |
+| [`partial-updates/tentative/fragment/sanitize-unsafe.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/sanitize-unsafe.html) | Fail | 2 / 3 | C | TEST BUG | the targeted templates are not sanitized, but the single subtest also checks an in-place `<template for sanitize="random">`: the in-place `<template for="">` of the declarative partial updates (an empty `for` inserts the content before the template, then removes it) is not implemented: it contradicts the prepare content patching steps of the HTML Standard (an empty marker name patches nothing, https://html.spec.whatwg.org/multipage/scripting.html#prepare-content-patching) and the tests of the empty `for` attribute (`template-for-empty.html`, the "Empty marker name" subtests of `html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html`), which every browser passes; fails in every browser |
+| [`partial-updates/tentative/fragment/src-cancel.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-cancel.html) | Pass | 1 / 1 | CFS |  |  |
+| [`partial-updates/tentative/fragment/src-csp-cors.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-csp-cors.sub.html) | Pass | 2 / 2 | C |  |  |
+| [`partial-updates/tentative/fragment/src-csp.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-csp.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`partial-updates/tentative/fragment/src-mime-type.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-mime-type.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the MIME type check of the content of `<template for src>` (declarative partial updates, https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md): only a `text/fragment` response must be patched in, the library patches the content of any successful response (`text/html` and `text/plain` too) |
+| [`partial-updates/tentative/fragment/src-non-html-target.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-non-html-target.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the tentative rejection of the patch targets that are not in the HTML namespace (a Chromium mitigation of an mXSS vector, https://github.com/whatwg/html/issues/12976): when the target of `<template for>` (the parent of the marker, the host of a shadow root or the context element of a fragment) is an SVG, MathML or null-namespace element, the patch must not be applied and the markers and the content must stay; the library patches it (the content fetched by `<template for src>` replaces the content between the markers of the `<svg>` and `<math>` targets) |
+| [`partial-updates/tentative/fragment/src-nonce.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-nonce.sub.html) | Pass | 2 / 2 | C |  |  |
+| [`partial-updates/tentative/fragment/src-parser-blocking.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-parser-blocking.html) | Pass | 1 / 1 | C |  |  |
+| [`partial-updates/tentative/fragment/src-referrerpolicy.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-referrerpolicy.sub.html) | Pass | 2 / 2 | C |  |  |
+| [`partial-updates/tentative/fragment/src-sri.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-sri.sub.html) | Pass | 2 / 2 | C |  |  |
+| [`partial-updates/tentative/fragment/src-streaming.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-streaming.html) | Pass | 1 / 1 | C |  |  |
+| [`partial-updates/tentative/fragment/streaming-target-marker-removed.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/streaming-target-marker-removed.html) | Pass | 1 / 1 | C |  |  |
+| [`partial-updates/tentative/template-for-case-sensitive-dom-inserted.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/template-for-case-sensitive-dom-inserted.html) | Pass | 1 / 1 | C |  |  |
+| [`partial-updates/tentative/template-for-case-sensitive.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/template-for-case-sensitive.html) | Pass | 1 / 1 | C |  |  |
+| [`partial-updates/tentative/template-for-mutation-observer.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/template-for-mutation-observer.html) | Pass | 13 / 13 | C |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`directionality/bdi-element-invalid-dir.html`](https://wpt.fyi/results/html/dom/directionality/bdi-element-invalid-dir.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-auto-dynamic-simple-dataChange.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-auto-dynamic-simple-dataChange.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-auto-dynamic-simple-replace.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-auto-dynamic-simple-replace.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-auto-dynamic-simple-textContent.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-auto-dynamic-simple-textContent.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-01.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-01.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-02.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-02.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-03.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-03.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-04.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-04.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-05.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-05.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-06.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-06.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-07.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-07.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-08.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-08.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-09.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-09.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-10.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-10.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-11.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-11.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-12.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-12.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-13.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-13.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-14.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-14.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-15.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-15.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-16.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-16.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-17.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-17.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-18.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-18.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-19.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-19.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-20.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-20.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-21.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-21.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-22.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-22.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-23.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-23.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-24.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-24.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-25.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-25.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-26.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-26.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-27.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-27.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-28.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-28.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-29.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-29.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-30.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-30.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-31.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-31.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-32.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-32.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-33.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-33.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-34.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-34.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-35.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-35.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-36.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-36.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-37.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-37.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-38.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-38.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-39.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-39.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-40.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-40.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-41.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-41.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir-shadow-42.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-42.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-EN-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-EN-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-EN-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-EN-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-N-EN-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-N-EN-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-N-EN-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-N-EN-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-N-EN.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-N-EN.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-N-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-N-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-N-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-N-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-contained-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-contained-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-contained-bdi-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-bdi-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-contained-bdi-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-bdi-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-contained-dir-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-dir-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-contained-dir-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-dir-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-contained-dir_auto-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-contained-dir_auto-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-contained-script-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-script-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-contained-script-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-script-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-contained-style-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-style-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-contained-style-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-style-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-contained-textarea-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-textarea-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-contained-textarea-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-textarea-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-EN-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-EN-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-EN-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-EN-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-N-EN-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-N-EN-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-N-EN-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-N-EN-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-N-EN.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-N-EN.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-N-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-N-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-N-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-N-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-script-EN-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-EN-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-script-EN-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-EN-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-script-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-script-N-EN-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-script-N-EN-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-script-N-EN.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-N-EN.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-script-N-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-N-L.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-script-N-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-N-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-input-script-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-R.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-isolate.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-isolate.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-pre-N-EN.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-pre-N-EN.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-pre-N-between-Rs.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-pre-N-between-Rs.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-pre-mixed.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-pre-mixed.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-textarea-N-EN.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-textarea-N-EN.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-textarea-N-between-Rs.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-textarea-N-between-Rs.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-textarea-mixed.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-textarea-mixed.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-textarea-script-N-EN.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-textarea-script-N-EN.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-textarea-script-N-between-Rs.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-textarea-script-N-between-Rs.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/dir_auto-textarea-script-mixed.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-textarea-script-mixed.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/lang-xmllang-01.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/lang-xmllang-01.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/lang-xyzzy.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/lang-xyzzy.html) | Pass | 1 / 1 |  |  |
-| [`elements/global-attributes/style-01.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/style-01.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001a.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001b.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001c.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002a.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002b.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002c.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003a.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003b.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003c.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004a.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004b.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004c.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005a.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005b.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005c.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006a.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006b.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006c.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007a.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007b.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007c.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008a.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008b.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008c.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009a.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009b.html) | Pass | 1 / 1 |  |  |
-| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009c.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`directionality/bdi-element-invalid-dir.html`](https://wpt.fyi/results/html/dom/directionality/bdi-element-invalid-dir.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-auto-dynamic-simple-dataChange.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-auto-dynamic-simple-dataChange.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-auto-dynamic-simple-replace.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-auto-dynamic-simple-replace.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-auto-dynamic-simple-textContent.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-auto-dynamic-simple-textContent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-01.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-02.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-02.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-03.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-03.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-04.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-04.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-05.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-05.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-06.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-06.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-07.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-07.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-08.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-08.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-09.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-09.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-10.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-10.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-11.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-11.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-12.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-12.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-13.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-13.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-14.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-14.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-15.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-15.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-16.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-16.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-17.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-17.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-18.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-18.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-19.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-19.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-20.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-20.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-21.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-21.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-22.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-22.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-23.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-23.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-24.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-24.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-25.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-25.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-26.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-26.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-27.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-27.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-28.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-28.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-29.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-29.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-30.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-30.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-31.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-31.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-32.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-32.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-33.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-33.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-34.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-34.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-35.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-35.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-36.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-36.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-37.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-37.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-38.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-38.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-39.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-39.html) | Pass | 1 / 1 | CF |  |  |
+| [`elements/global-attributes/dir-shadow-40.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-40.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-41.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-41.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir-shadow-42.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-shadow-42.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-EN-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-EN-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-EN-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-EN-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-N-EN-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-N-EN-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-N-EN-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-N-EN-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-N-EN.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-N-EN.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-N-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-N-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-N-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-N-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-contained-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-contained-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-contained-bdi-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-bdi-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-contained-bdi-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-bdi-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-contained-dir-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-dir-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-contained-dir-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-dir-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-contained-dir_auto-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-contained-dir_auto-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-contained-script-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-script-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-contained-script-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-script-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-contained-style-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-style-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-contained-style-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-style-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-contained-textarea-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-textarea-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-contained-textarea-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-contained-textarea-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-EN-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-EN-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-EN-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-EN-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-N-EN-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-N-EN-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-N-EN-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-N-EN-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-N-EN.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-N-EN.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-N-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-N-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-N-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-N-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-script-EN-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-EN-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-script-EN-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-EN-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-script-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-script-N-EN-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-script-N-EN-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-script-N-EN.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-N-EN.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-script-N-L.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-N-L.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-script-N-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-N-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-input-script-R.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-input-script-R.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-isolate.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-isolate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-pre-N-EN.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-pre-N-EN.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-pre-N-between-Rs.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-pre-N-between-Rs.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-pre-mixed.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-pre-mixed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-textarea-N-EN.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-textarea-N-EN.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-textarea-N-between-Rs.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-textarea-N-between-Rs.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-textarea-mixed.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-textarea-mixed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-textarea-script-N-EN.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-textarea-script-N-EN.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-textarea-script-N-between-Rs.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-textarea-script-N-between-Rs.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/dir_auto-textarea-script-mixed.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir_auto-textarea-script-mixed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/lang-xmllang-01.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/lang-xmllang-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/lang-xyzzy.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/lang-xyzzy.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/global-attributes/style-01.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/style-01.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008c.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009a.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009b.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009c.html`](https://wpt.fyi/results/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009c.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`documents/dom-tree-accessors/nameditem-empty-name-dynamic-crash.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-empty-name-dynamic-crash.html) | Pass | 1 / 1 |  |  |
-| [`elements/the-innertext-and-outertext-properties/innertext-domnoderemoved-crash.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/innertext-domnoderemoved-crash.html) | Pass | 1 / 1 |  |  |
-| [`elements/the-innertext-and-outertext-properties/innertext-optgroup-document-child-crash.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/innertext-optgroup-document-child-crash.html) | Pass | 1 / 1 |  |  |
-| [`render-blocking/render-blocking-during-update-the-rendering-crash.html`](https://wpt.fyi/results/html/dom/render-blocking/render-blocking-during-update-the-rendering-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`documents/dom-tree-accessors/nameditem-empty-name-dynamic-crash.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-empty-name-dynamic-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/the-innertext-and-outertext-properties/innertext-domnoderemoved-crash.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/innertext-domnoderemoved-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`elements/the-innertext-and-outertext-properties/innertext-optgroup-document-child-crash.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/innertext-optgroup-document-child-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`render-blocking/render-blocking-during-update-the-rendering-crash.html`](https://wpt.fyi/results/html/dom/render-blocking/render-blocking-during-update-the-rendering-crash.html) | Pass | 1 / 1 | CFS |  |  |

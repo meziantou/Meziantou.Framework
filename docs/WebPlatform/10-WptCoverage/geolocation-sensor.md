@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of geolocation-sensor, and w
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`historical.https.html`](https://wpt.fyi/results/geolocation-sensor/historical.https.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`historical.https.html`](https://wpt.fyi/results/geolocation-sensor/historical.https.html) | Pass | 1 / 1 | CFS |  |  |

@@ -17,99 +17,99 @@ description: "The results of the web-platform-tests of css/css-content, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`computed-value.html`](https://wpt.fyi/results/css/css-content/computed-value.html) | Pass | 1 / 1 |  |  |
-| [`content-animation.html`](https://wpt.fyi/results/css/css-content/content-animation.html) | Pass | 1 / 1 |  |  |
-| [`content-no-interpolation.html`](https://wpt.fyi/results/css/css-content/content-no-interpolation.html) | Pass | 42 / 42 |  |  |
-| [`element-replacement-dynamic-002.html`](https://wpt.fyi/results/css/css-content/element-replacement-dynamic-002.html) | Pass | 1 / 1 |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/css-content/inheritance.html) | Pass | 6 / 6 |  |  |
-| [`parsing/content-computed.html`](https://wpt.fyi/results/css/css-content/parsing/content-computed.html) | Pass | 51 / 51 |  |  |
-| [`parsing/content-counter-valid.html`](https://wpt.fyi/results/css/css-content/parsing/content-counter-valid.html) | Pass | 3 / 3 |  |  |
-| [`parsing/content-invalid.html`](https://wpt.fyi/results/css/css-content/parsing/content-invalid.html) | Pass | 84 / 84 |  |  |
-| [`parsing/content-valid.html`](https://wpt.fyi/results/css/css-content/parsing/content-valid.html) | Pass | 64 / 64 |  |  |
-| [`parsing/quotes-computed.html`](https://wpt.fyi/results/css/css-content/parsing/quotes-computed.html) | Pass | 9 / 9 |  |  |
-| [`parsing/quotes-invalid.html`](https://wpt.fyi/results/css/css-content/parsing/quotes-invalid.html) | Pass | 5 / 5 |  |  |
-| [`parsing/quotes-valid.html`](https://wpt.fyi/results/css/css-content/parsing/quotes-valid.html) | Pass | 9 / 9 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`computed-value.html`](https://wpt.fyi/results/css/css-content/computed-value.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-animation.html`](https://wpt.fyi/results/css/css-content/content-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`content-no-interpolation.html`](https://wpt.fyi/results/css/css-content/content-no-interpolation.html) | Pass | 42 / 42 | CFS |  |  |
+| [`element-replacement-dynamic-002.html`](https://wpt.fyi/results/css/css-content/element-replacement-dynamic-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-content/inheritance.html) | Pass | 6 / 6 | none |  |  |
+| [`parsing/content-computed.html`](https://wpt.fyi/results/css/css-content/parsing/content-computed.html) | Pass | 51 / 51 | F |  |  |
+| [`parsing/content-counter-valid.html`](https://wpt.fyi/results/css/css-content/parsing/content-counter-valid.html) | Pass | 3 / 3 | C |  |  |
+| [`parsing/content-invalid.html`](https://wpt.fyi/results/css/css-content/parsing/content-invalid.html) | Pass | 84 / 84 | CFS |  |  |
+| [`parsing/content-valid.html`](https://wpt.fyi/results/css/css-content/parsing/content-valid.html) | Pass | 64 / 64 | CFS |  |  |
+| [`parsing/quotes-computed.html`](https://wpt.fyi/results/css/css-content/parsing/quotes-computed.html) | Pass | 9 / 9 | F |  |  |
+| [`parsing/quotes-invalid.html`](https://wpt.fyi/results/css/css-content/parsing/quotes-invalid.html) | Pass | 5 / 5 | CFS |  |  |
+| [`parsing/quotes-valid.html`](https://wpt.fyi/results/css/css-content/parsing/quotes-valid.html) | Pass | 9 / 9 | F |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`attr-case-sensitivity-001.html`](https://wpt.fyi/results/css/css-content/attr-case-sensitivity-001.html) | Pass | 1 / 1 |  |  |
-| [`attr-case-sensitivity-002.html`](https://wpt.fyi/results/css/css-content/attr-case-sensitivity-002.html) | Pass | 1 / 1 |  |  |
-| [`attr-case-sensitivity-003.html`](https://wpt.fyi/results/css/css-content/attr-case-sensitivity-003.html) | Pass | 1 / 1 |  |  |
-| [`attr-case-sensitivity-004.html`](https://wpt.fyi/results/css/css-content/attr-case-sensitivity-004.html) | Pass | 1 / 1 |  |  |
-| [`attr-chained-pseudo-001.html`](https://wpt.fyi/results/css/css-content/attr-chained-pseudo-001.html) | Pass | 1 / 1 |  |  |
-| [`content-none-select-1.html`](https://wpt.fyi/results/css/css-content/content-none-select-1.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement-alt.html`](https://wpt.fyi/results/css/css-content/element-replacement-alt.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement-display-contents.html`](https://wpt.fyi/results/css/css-content/element-replacement-display-contents.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement-display-none.html`](https://wpt.fyi/results/css/css-content/element-replacement-display-none.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement-dynamic.html`](https://wpt.fyi/results/css/css-content/element-replacement-dynamic.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement-gradient.html`](https://wpt.fyi/results/css/css-content/element-replacement-gradient.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement-image-alt.html`](https://wpt.fyi/results/css/css-content/element-replacement-image-alt.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement-image-no-src.tentative.html`](https://wpt.fyi/results/css/css-content/element-replacement-image-no-src.tentative.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement-image-src.tentative.html`](https://wpt.fyi/results/css/css-content/element-replacement-image-src.tentative.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement-on-replaced-element.tentative.html`](https://wpt.fyi/results/css/css-content/element-replacement-on-replaced-element.tentative.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement-root-canvas-bg-from-body.html`](https://wpt.fyi/results/css/css-content/element-replacement-root-canvas-bg-from-body.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement-root-canvas-bg.html`](https://wpt.fyi/results/css/css-content/element-replacement-root-canvas-bg.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement-root.html`](https://wpt.fyi/results/css/css-content/element-replacement-root.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement.html`](https://wpt.fyi/results/css/css-content/element-replacement.html) | Pass | 1 / 1 |  |  |
-| [`pseudo-element-gradient.html`](https://wpt.fyi/results/css/css-content/pseudo-element-gradient.html) | Pass | 1 / 1 |  |  |
-| [`pseudo-element-image-set.html`](https://wpt.fyi/results/css/css-content/pseudo-element-image-set.html) | Pass | 1 / 1 |  |  |
-| [`pseudo-element-inline-box.html`](https://wpt.fyi/results/css/css-content/pseudo-element-inline-box.html) | Pass | 1 / 1 |  |  |
-| [`quotes-001.html`](https://wpt.fyi/results/css/css-content/quotes-001.html) | Pass | 1 / 1 |  |  |
-| [`quotes-002.html`](https://wpt.fyi/results/css/css-content/quotes-002.html) | Pass | 1 / 1 |  |  |
-| [`quotes-003.html`](https://wpt.fyi/results/css/css-content/quotes-003.html) | Pass | 1 / 1 |  |  |
-| [`quotes-004.html`](https://wpt.fyi/results/css/css-content/quotes-004.html) | Pass | 1 / 1 |  |  |
-| [`quotes-005.html`](https://wpt.fyi/results/css/css-content/quotes-005.html) | Pass | 1 / 1 |  |  |
-| [`quotes-006.html`](https://wpt.fyi/results/css/css-content/quotes-006.html) | Pass | 1 / 1 |  |  |
-| [`quotes-007.html`](https://wpt.fyi/results/css/css-content/quotes-007.html) | Pass | 1 / 1 |  |  |
-| [`quotes-008.html`](https://wpt.fyi/results/css/css-content/quotes-008.html) | Pass | 1 / 1 |  |  |
-| [`quotes-009.html`](https://wpt.fyi/results/css/css-content/quotes-009.html) | Pass | 1 / 1 |  |  |
-| [`quotes-010.html`](https://wpt.fyi/results/css/css-content/quotes-010.html) | Pass | 1 / 1 |  |  |
-| [`quotes-011.html`](https://wpt.fyi/results/css/css-content/quotes-011.html) | Pass | 1 / 1 |  |  |
-| [`quotes-012.html`](https://wpt.fyi/results/css/css-content/quotes-012.html) | Pass | 1 / 1 |  |  |
-| [`quotes-013.html`](https://wpt.fyi/results/css/css-content/quotes-013.html) | Pass | 1 / 1 |  |  |
-| [`quotes-014.html`](https://wpt.fyi/results/css/css-content/quotes-014.html) | Pass | 1 / 1 |  |  |
-| [`quotes-015.html`](https://wpt.fyi/results/css/css-content/quotes-015.html) | Pass | 1 / 1 |  |  |
-| [`quotes-016.html`](https://wpt.fyi/results/css/css-content/quotes-016.html) | Pass | 1 / 1 |  |  |
-| [`quotes-017.html`](https://wpt.fyi/results/css/css-content/quotes-017.html) | Pass | 1 / 1 |  |  |
-| [`quotes-018.html`](https://wpt.fyi/results/css/css-content/quotes-018.html) | Pass | 1 / 1 |  |  |
-| [`quotes-019.html`](https://wpt.fyi/results/css/css-content/quotes-019.html) | Pass | 1 / 1 |  |  |
-| [`quotes-020.html`](https://wpt.fyi/results/css/css-content/quotes-020.html) | Pass | 1 / 1 |  |  |
-| [`quotes-021.html`](https://wpt.fyi/results/css/css-content/quotes-021.html) | Pass | 1 / 1 |  |  |
-| [`quotes-022.html`](https://wpt.fyi/results/css/css-content/quotes-022.html) | Pass | 1 / 1 |  |  |
-| [`quotes-023.html`](https://wpt.fyi/results/css/css-content/quotes-023.html) | Pass | 1 / 1 |  |  |
-| [`quotes-024.html`](https://wpt.fyi/results/css/css-content/quotes-024.html) | Pass | 1 / 1 |  |  |
-| [`quotes-025.html`](https://wpt.fyi/results/css/css-content/quotes-025.html) | Pass | 1 / 1 |  |  |
-| [`quotes-026.html`](https://wpt.fyi/results/css/css-content/quotes-026.html) | Pass | 1 / 1 |  |  |
-| [`quotes-027.html`](https://wpt.fyi/results/css/css-content/quotes-027.html) | Pass | 1 / 1 |  |  |
-| [`quotes-028.html`](https://wpt.fyi/results/css/css-content/quotes-028.html) | Pass | 1 / 1 |  |  |
-| [`quotes-029.html`](https://wpt.fyi/results/css/css-content/quotes-029.html) | Pass | 1 / 1 |  |  |
-| [`quotes-030.html`](https://wpt.fyi/results/css/css-content/quotes-030.html) | Pass | 1 / 1 |  |  |
-| [`quotes-031.html`](https://wpt.fyi/results/css/css-content/quotes-031.html) | Pass | 1 / 1 |  |  |
-| [`quotes-032.html`](https://wpt.fyi/results/css/css-content/quotes-032.html) | Pass | 1 / 1 |  |  |
-| [`quotes-033.html`](https://wpt.fyi/results/css/css-content/quotes-033.html) | Pass | 1 / 1 |  |  |
-| [`quotes-034.html`](https://wpt.fyi/results/css/css-content/quotes-034.html) | Pass | 1 / 1 |  |  |
-| [`quotes-035.html`](https://wpt.fyi/results/css/css-content/quotes-035.html) | Pass | 1 / 1 |  |  |
-| [`quotes-first-letter-001.html`](https://wpt.fyi/results/css/css-content/quotes-first-letter-001.html) | Pass | 1 / 1 |  |  |
-| [`quotes-first-letter-002.html`](https://wpt.fyi/results/css/css-content/quotes-first-letter-002.html) | Pass | 1 / 1 |  |  |
-| [`quotes-first-letter-003.html`](https://wpt.fyi/results/css/css-content/quotes-first-letter-003.html) | Pass | 1 / 1 |  |  |
-| [`quotes-first-letter-004.html`](https://wpt.fyi/results/css/css-content/quotes-first-letter-004.html) | Pass | 1 / 1 |  |  |
-| [`quotes-first-letter-005.html`](https://wpt.fyi/results/css/css-content/quotes-first-letter-005.html) | Pass | 1 / 1 |  |  |
-| [`quotes-first-line.html`](https://wpt.fyi/results/css/css-content/quotes-first-line.html) | Pass | 1 / 1 |  |  |
-| [`quotes-lang-dynamic-001.html`](https://wpt.fyi/results/css/css-content/quotes-lang-dynamic-001.html) | Pass | 1 / 1 |  |  |
-| [`quotes-match-parent-001.html`](https://wpt.fyi/results/css/css-content/quotes-match-parent-001.html) | Pass | 1 / 1 |  |  |
-| [`quotes-slot-scoping.html`](https://wpt.fyi/results/css/css-content/quotes-slot-scoping.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`attr-case-sensitivity-001.html`](https://wpt.fyi/results/css/css-content/attr-case-sensitivity-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`attr-case-sensitivity-002.html`](https://wpt.fyi/results/css/css-content/attr-case-sensitivity-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`attr-case-sensitivity-003.html`](https://wpt.fyi/results/css/css-content/attr-case-sensitivity-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`attr-case-sensitivity-004.html`](https://wpt.fyi/results/css/css-content/attr-case-sensitivity-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`attr-chained-pseudo-001.html`](https://wpt.fyi/results/css/css-content/attr-chained-pseudo-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`content-none-select-1.html`](https://wpt.fyi/results/css/css-content/content-none-select-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-replacement-alt.html`](https://wpt.fyi/results/css/css-content/element-replacement-alt.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-replacement-display-contents.html`](https://wpt.fyi/results/css/css-content/element-replacement-display-contents.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-replacement-display-none.html`](https://wpt.fyi/results/css/css-content/element-replacement-display-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-replacement-dynamic.html`](https://wpt.fyi/results/css/css-content/element-replacement-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-replacement-gradient.html`](https://wpt.fyi/results/css/css-content/element-replacement-gradient.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-replacement-image-alt.html`](https://wpt.fyi/results/css/css-content/element-replacement-image-alt.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-replacement-image-no-src.tentative.html`](https://wpt.fyi/results/css/css-content/element-replacement-image-no-src.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-replacement-image-src.tentative.html`](https://wpt.fyi/results/css/css-content/element-replacement-image-src.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-replacement-on-replaced-element.tentative.html`](https://wpt.fyi/results/css/css-content/element-replacement-on-replaced-element.tentative.html) | Pass | 1 / 1 | C |  |  |
+| [`element-replacement-root-canvas-bg-from-body.html`](https://wpt.fyi/results/css/css-content/element-replacement-root-canvas-bg-from-body.html) | Pass | 1 / 1 | CS |  |  |
+| [`element-replacement-root-canvas-bg.html`](https://wpt.fyi/results/css/css-content/element-replacement-root-canvas-bg.html) | Pass | 1 / 1 | CS |  |  |
+| [`element-replacement-root.html`](https://wpt.fyi/results/css/css-content/element-replacement-root.html) | Pass | 1 / 1 | CS |  |  |
+| [`element-replacement.html`](https://wpt.fyi/results/css/css-content/element-replacement.html) | Pass | 1 / 1 | CFS |  |  |
+| [`pseudo-element-gradient.html`](https://wpt.fyi/results/css/css-content/pseudo-element-gradient.html) | Pass | 1 / 1 | CS |  |  |
+| [`pseudo-element-image-set.html`](https://wpt.fyi/results/css/css-content/pseudo-element-image-set.html) | Pass | 1 / 1 | S |  |  |
+| [`pseudo-element-inline-box.html`](https://wpt.fyi/results/css/css-content/pseudo-element-inline-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-001.html`](https://wpt.fyi/results/css/css-content/quotes-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`quotes-002.html`](https://wpt.fyi/results/css/css-content/quotes-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-003.html`](https://wpt.fyi/results/css/css-content/quotes-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-004.html`](https://wpt.fyi/results/css/css-content/quotes-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-005.html`](https://wpt.fyi/results/css/css-content/quotes-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-006.html`](https://wpt.fyi/results/css/css-content/quotes-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-007.html`](https://wpt.fyi/results/css/css-content/quotes-007.html) | Pass | 1 / 1 | CF |  |  |
+| [`quotes-008.html`](https://wpt.fyi/results/css/css-content/quotes-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-009.html`](https://wpt.fyi/results/css/css-content/quotes-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-010.html`](https://wpt.fyi/results/css/css-content/quotes-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-011.html`](https://wpt.fyi/results/css/css-content/quotes-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-012.html`](https://wpt.fyi/results/css/css-content/quotes-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-013.html`](https://wpt.fyi/results/css/css-content/quotes-013.html) | Pass | 1 / 1 | CF |  |  |
+| [`quotes-014.html`](https://wpt.fyi/results/css/css-content/quotes-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-015.html`](https://wpt.fyi/results/css/css-content/quotes-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-016.html`](https://wpt.fyi/results/css/css-content/quotes-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-017.html`](https://wpt.fyi/results/css/css-content/quotes-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-018.html`](https://wpt.fyi/results/css/css-content/quotes-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-019.html`](https://wpt.fyi/results/css/css-content/quotes-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-020.html`](https://wpt.fyi/results/css/css-content/quotes-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-021.html`](https://wpt.fyi/results/css/css-content/quotes-021.html) | Pass | 1 / 1 | CF |  |  |
+| [`quotes-022.html`](https://wpt.fyi/results/css/css-content/quotes-022.html) | Pass | 1 / 1 | CF |  |  |
+| [`quotes-023.html`](https://wpt.fyi/results/css/css-content/quotes-023.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-024.html`](https://wpt.fyi/results/css/css-content/quotes-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-025.html`](https://wpt.fyi/results/css/css-content/quotes-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-026.html`](https://wpt.fyi/results/css/css-content/quotes-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-027.html`](https://wpt.fyi/results/css/css-content/quotes-027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-028.html`](https://wpt.fyi/results/css/css-content/quotes-028.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-029.html`](https://wpt.fyi/results/css/css-content/quotes-029.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-030.html`](https://wpt.fyi/results/css/css-content/quotes-030.html) | Pass | 1 / 1 | F |  |  |
+| [`quotes-031.html`](https://wpt.fyi/results/css/css-content/quotes-031.html) | Pass | 1 / 1 | FS |  |  |
+| [`quotes-032.html`](https://wpt.fyi/results/css/css-content/quotes-032.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-033.html`](https://wpt.fyi/results/css/css-content/quotes-033.html) | Pass | 1 / 1 | CF |  |  |
+| [`quotes-034.html`](https://wpt.fyi/results/css/css-content/quotes-034.html) | Pass | 1 / 1 | C |  |  |
+| [`quotes-035.html`](https://wpt.fyi/results/css/css-content/quotes-035.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-first-letter-001.html`](https://wpt.fyi/results/css/css-content/quotes-first-letter-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-first-letter-002.html`](https://wpt.fyi/results/css/css-content/quotes-first-letter-002.html) | Pass | 1 / 1 | CF |  |  |
+| [`quotes-first-letter-003.html`](https://wpt.fyi/results/css/css-content/quotes-first-letter-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`quotes-first-letter-004.html`](https://wpt.fyi/results/css/css-content/quotes-first-letter-004.html) | Pass | 1 / 1 | C |  |  |
+| [`quotes-first-letter-005.html`](https://wpt.fyi/results/css/css-content/quotes-first-letter-005.html) | Pass | 1 / 1 | CF |  |  |
+| [`quotes-first-line.html`](https://wpt.fyi/results/css/css-content/quotes-first-line.html) | Pass | 1 / 1 | CFS |  |  |
+| [`quotes-lang-dynamic-001.html`](https://wpt.fyi/results/css/css-content/quotes-lang-dynamic-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`quotes-match-parent-001.html`](https://wpt.fyi/results/css/css-content/quotes-match-parent-001.html) | Pass | 1 / 1 | F |  |  |
+| [`quotes-slot-scoping.html`](https://wpt.fyi/results/css/css-content/quotes-slot-scoping.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`crashtests/content-disallowed-url.html`](https://wpt.fyi/results/css/css-content/crashtests/content-disallowed-url.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/generated-counter.html`](https://wpt.fyi/results/css/css-content/crashtests/generated-counter.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/generated-quote.html`](https://wpt.fyi/results/css/css-content/crashtests/generated-quote.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/generated-text.html`](https://wpt.fyi/results/css/css-content/crashtests/generated-text.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement-gradient-details-crash.html`](https://wpt.fyi/results/css/css-content/element-replacement-gradient-details-crash.html) | Pass | 1 / 1 |  |  |
-| [`element-replacement-gradient-scale-root-crash.html`](https://wpt.fyi/results/css/css-content/element-replacement-gradient-scale-root-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`crashtests/content-disallowed-url.html`](https://wpt.fyi/results/css/css-content/crashtests/content-disallowed-url.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/generated-counter.html`](https://wpt.fyi/results/css/css-content/crashtests/generated-counter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/generated-quote.html`](https://wpt.fyi/results/css/css-content/crashtests/generated-quote.html) | Pass | 1 / 1 | CFS |  |  |
+| [`crashtests/generated-text.html`](https://wpt.fyi/results/css/css-content/crashtests/generated-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-replacement-gradient-details-crash.html`](https://wpt.fyi/results/css/css-content/element-replacement-gradient-details-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`element-replacement-gradient-scale-root-crash.html`](https://wpt.fyi/results/css/css-content/element-replacement-gradient-scale-root-crash.html) | Pass | 1 / 1 | CFS |  |  |

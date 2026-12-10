@@ -19,261 +19,261 @@ description: "The results of the web-platform-tests of trusted-types, and why th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 2
+- **NOT IMPLEMENTED**: 2 (1 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`DOMParser-parseFromString-regression.html`](https://wpt.fyi/results/trusted-types/DOMParser-parseFromString-regression.html) | Pass | 1 / 1 |  |  |
-| [`DOMParser-parseFromString.html`](https://wpt.fyi/results/trusted-types/DOMParser-parseFromString.html) | Pass | 2 / 2 |  |  |
-| [`DedicatedWorker-block-eval-function-constructor.html`](https://wpt.fyi/results/trusted-types/DedicatedWorker-block-eval-function-constructor.html) | Pass | 6 / 6 |  |  |
-| [`DedicatedWorker-constructor-from-DedicatedWorker.html`](https://wpt.fyi/results/trusted-types/DedicatedWorker-constructor-from-DedicatedWorker.html) | Pass | 3 / 3 |  |  |
-| [`DedicatedWorker-constructor-from-SharedWorker.html`](https://wpt.fyi/results/trusted-types/DedicatedWorker-constructor-from-SharedWorker.html) | Pass | 3 / 3 |  |  |
-| [`DedicatedWorker-constructor.https.html`](https://wpt.fyi/results/trusted-types/DedicatedWorker-constructor.https.html) | Pass | 3 / 3 |  |  |
-| [`DedicatedWorker-eval.html`](https://wpt.fyi/results/trusted-types/DedicatedWorker-eval.html) | Pass | 8 / 8 |  |  |
-| [`DedicatedWorker-importScripts.html`](https://wpt.fyi/results/trusted-types/DedicatedWorker-importScripts.html) | Pass | 8 / 8 |  |  |
-| [`DedicatedWorker-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/DedicatedWorker-setTimeout-setInterval.html) | Pass | 6 / 6 |  |  |
-| [`Document-execCommand.html`](https://wpt.fyi/results/trusted-types/Document-execCommand.html) | Pass | 2 / 2 |  |  |
-| [`Document-parseHTMLUnsafe-respects-current-globals-CSP.html`](https://wpt.fyi/results/trusted-types/Document-parseHTMLUnsafe-respects-current-globals-CSP.html) | Pass | 2 / 2 |  |  |
-| [`Document-write-appending-line-feed.html`](https://wpt.fyi/results/trusted-types/Document-write-appending-line-feed.html) | Pass | 6 / 6 |  |  |
-| [`Document-write-exception-order.xhtml`](https://wpt.fyi/results/trusted-types/Document-write-exception-order.xhtml) | Pass | 3 / 3 |  |  |
-| [`Document-write.html`](https://wpt.fyi/results/trusted-types/Document-write.html) | Pass | 8 / 8 |  |  |
-| [`Element-insertAdjacentHTML.html`](https://wpt.fyi/results/trusted-types/Element-insertAdjacentHTML.html) | Pass | 1 / 1 |  |  |
-| [`Element-outerHTML.html`](https://wpt.fyi/results/trusted-types/Element-outerHTML.html) | Pass | 1 / 1 |  |  |
-| [`Element-setAttribute-respects-Elements-node-documents-globals-CSP-after-adoption-from-TT-realm.html`](https://wpt.fyi/results/trusted-types/Element-setAttribute-respects-Elements-node-documents-globals-CSP-after-adoption-from-TT-realm.html) | Pass | 4 / 4 |  |  |
-| [`Element-setAttribute-respects-Elements-node-documents-globals-CSP-after-adoption-from-non-TT-realm.html`](https://wpt.fyi/results/trusted-types/Element-setAttribute-respects-Elements-node-documents-globals-CSP-after-adoption-from-non-TT-realm.html) | Pass | 4 / 4 |  |  |
-| [`Element-setAttribute.html`](https://wpt.fyi/results/trusted-types/Element-setAttribute.html) | Pass | 5 / 5 |  |  |
-| [`Element-setAttributeNS.html`](https://wpt.fyi/results/trusted-types/Element-setAttributeNS.html) | Pass | 4 / 4 |  |  |
-| [`Element-toggleAttribute.html`](https://wpt.fyi/results/trusted-types/Element-toggleAttribute.html) | Pass | 2 / 2 |  |  |
-| [`GlobalEventHandlers-onclick.html`](https://wpt.fyi/results/trusted-types/GlobalEventHandlers-onclick.html) | Pass | 3 / 3 |  |  |
-| [`HTMLElement-generic.html`](https://wpt.fyi/results/trusted-types/HTMLElement-generic.html) | Pass | 72 / 72 |  |  |
-| [`HTMLScriptElement-internal-slot.html`](https://wpt.fyi/results/trusted-types/HTMLScriptElement-internal-slot.html) | Pass | 9 / 9 |  |  |
-| [`Node-multiple-arguments-tt-enforced.html`](https://wpt.fyi/results/trusted-types/Node-multiple-arguments-tt-enforced.html) | Pass | 90 / 90 |  |  |
-| [`Node-multiple-arguments.html`](https://wpt.fyi/results/trusted-types/Node-multiple-arguments.html) | Pass | 90 / 90 |  |  |
-| [`Range-createContextualFragment-createParserOptions-dom-mutations.html`](https://wpt.fyi/results/trusted-types/Range-createContextualFragment-createParserOptions-dom-mutations.html) | Pass | 4 / 4 |  |  |
-| [`Range-createContextualFragment.html`](https://wpt.fyi/results/trusted-types/Range-createContextualFragment.html) | Pass | 1 / 1 |  |  |
-| [`SVGScriptElement-internal-slot.html`](https://wpt.fyi/results/trusted-types/SVGScriptElement-internal-slot.html) | Pass | 1 / 1 |  |  |
-| [`ServiceWorker-block-eval-function-constructor.https.html`](https://wpt.fyi/results/trusted-types/ServiceWorker-block-eval-function-constructor.https.html) | Pass | 6 / 6 |  |  |
-| [`ServiceWorker-eval.https.html`](https://wpt.fyi/results/trusted-types/ServiceWorker-eval.https.html) | Pass | 8 / 8 |  |  |
-| [`ServiceWorker-importScripts.https.html`](https://wpt.fyi/results/trusted-types/ServiceWorker-importScripts.https.html) | Pass | 8 / 8 |  |  |
-| [`ServiceWorkerContainer-register-from-DedicatedWorker.https.html`](https://wpt.fyi/results/trusted-types/ServiceWorkerContainer-register-from-DedicatedWorker.https.html) | Pass | 4 / 4 |  |  |
-| [`ServiceWorkerContainer-register-from-ServiceWorker.https.html`](https://wpt.fyi/results/trusted-types/ServiceWorkerContainer-register-from-ServiceWorker.https.html) | Pass | 4 / 4 |  |  |
-| [`ServiceWorkerContainer-register-from-SharedWorker.https.html`](https://wpt.fyi/results/trusted-types/ServiceWorkerContainer-register-from-SharedWorker.https.html) | Pass | 4 / 4 |  |  |
-| [`ServiceWorkerContainer-register.https.html`](https://wpt.fyi/results/trusted-types/ServiceWorkerContainer-register.https.html) | Pass | 3 / 3 |  |  |
-| [`SharedWorker-block-eval-function-constructor.html`](https://wpt.fyi/results/trusted-types/SharedWorker-block-eval-function-constructor.html) | Pass | 6 / 6 |  |  |
-| [`SharedWorker-constructor.https.html`](https://wpt.fyi/results/trusted-types/SharedWorker-constructor.https.html) | Pass | 3 / 3 |  |  |
-| [`SharedWorker-eval.html`](https://wpt.fyi/results/trusted-types/SharedWorker-eval.html) | Pass | 8 / 8 |  |  |
-| [`SharedWorker-importScripts.html`](https://wpt.fyi/results/trusted-types/SharedWorker-importScripts.html) | Pass | 8 / 8 |  |  |
-| [`SharedWorker-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/SharedWorker-setTimeout-setInterval.html) | Pass | 6 / 6 |  |  |
-| [`TrustedType-AttributeNodes.html`](https://wpt.fyi/results/trusted-types/TrustedType-AttributeNodes.html) | Pass | 33 / 33 |  |  |
-| [`TrustedTypePolicy-CSP-no-name.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicy-CSP-no-name.html) | Pass | 1 / 1 |  |  |
-| [`TrustedTypePolicy-CSP-wildcard.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicy-CSP-wildcard.html) | Pass | 1 / 1 |  |  |
-| [`TrustedTypePolicy-createXXX.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicy-createXXX.html) | Pass | 29 / 29 |  |  |
-| [`TrustedTypePolicyFactory-constants.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-constants.html) | Pass | 6 / 6 |  |  |
-| [`TrustedTypePolicyFactory-createPolicy-createXYZTests.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-createXYZTests.html) | Pass | 28 / 28 |  |  |
-| [`TrustedTypePolicyFactory-createPolicy-cspTests-case.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-case.html) | Pass | 2 / 2 |  |  |
-| [`TrustedTypePolicyFactory-createPolicy-cspTests-case2.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-case2.html) | Pass | 1 / 1 |  |  |
-| [`TrustedTypePolicyFactory-createPolicy-cspTests-noNamesGiven.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-noNamesGiven.html) | Pass | 1 / 1 |  |  |
-| [`TrustedTypePolicyFactory-createPolicy-cspTests-none-none-name.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-none-none-name.html) | Pass | 2 / 2 |  |  |
-| [`TrustedTypePolicyFactory-createPolicy-cspTests-none-none.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-none-none.html) | Pass | 2 / 2 |  |  |
-| [`TrustedTypePolicyFactory-createPolicy-cspTests-none-skip.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-none-skip.html) | Pass | 3 / 3 |  |  |
-| [`TrustedTypePolicyFactory-createPolicy-cspTests-none.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-none.html) | Pass | 2 / 2 |  |  |
-| [`TrustedTypePolicyFactory-createPolicy-cspTests-wildcard.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-wildcard.html) | Pass | 1 / 1 |  |  |
-| [`TrustedTypePolicyFactory-createPolicy-cspTests.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests.html) | Pass | 4 / 4 |  |  |
-| [`TrustedTypePolicyFactory-createPolicy-non-tt-policy-name.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-non-tt-policy-name.html) | Pass | 5 / 5 |  |  |
-| [`TrustedTypePolicyFactory-createPolicy-unenforced.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-unenforced.html) | Pass | 1 / 1 |  |  |
-| [`TrustedTypePolicyFactory-defaultPolicy.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-defaultPolicy.html) | Pass | 3 / 3 |  |  |
-| [`TrustedTypePolicyFactory-getAttributeType-namespace.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-getAttributeType-namespace.html) | Pass | 21 / 21 |  |  |
-| [`TrustedTypePolicyFactory-getAttributeType-svg.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-getAttributeType-svg.html) | Pass | 4 / 4 |  |  |
-| [`TrustedTypePolicyFactory-getAttributeType.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-getAttributeType.html) | Pass | 23 / 23 |  |  |
-| [`TrustedTypePolicyFactory-isXXX.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-isXXX.html) | Pass | 4 / 4 |  |  |
-| [`Window-TrustedTypes.html`](https://wpt.fyi/results/trusted-types/Window-TrustedTypes.html) | Pass | 2 / 2 |  |  |
-| [`Window-block-eval-function-constructor.html`](https://wpt.fyi/results/trusted-types/Window-block-eval-function-constructor.html) | Pass | 6 / 6 |  |  |
-| [`Window-setTimeout-setInterval-default-policy-before-csp.html`](https://wpt.fyi/results/trusted-types/Window-setTimeout-setInterval-default-policy-before-csp.html) | Pass | 2 / 2 |  |  |
-| [`Window-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/Window-setTimeout-setInterval.html) | Pass | 6 / 6 |  |  |
-| [`block-Document-execCommand.html`](https://wpt.fyi/results/trusted-types/block-Document-execCommand.html) | Pass | 6 / 6 |  |  |
-| [`block-string-assignment-to-DOMParser-parseFromString.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-DOMParser-parseFromString.html) | Pass | 5 / 5 |  |  |
-| [`block-string-assignment-to-DedicatedWorker-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-DedicatedWorker-setTimeout-setInterval.html) | Pass | 9 / 9 |  |  |
-| [`block-string-assignment-to-Document-parseHTMLUnsafe.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Document-parseHTMLUnsafe.html) | Pass | 5 / 5 |  |  |
-| [`block-string-assignment-to-Document-write.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Document-write.html) | Pass | 20 / 20 |  |  |
-| [`block-string-assignment-to-Element-insertAdjacentHTML.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Element-insertAdjacentHTML.html) | Pass | 7 / 7 |  |  |
-| [`block-string-assignment-to-Element-outerHTML.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Element-outerHTML.html) | Pass | 7 / 7 |  |  |
-| [`block-string-assignment-to-Element-setAttribute.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Element-setAttribute.html) | Pass | 14 / 14 |  |  |
-| [`block-string-assignment-to-Element-setAttributeNS.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Element-setAttributeNS.html) | Pass | 11 / 11 |  |  |
-| [`block-string-assignment-to-Element-setHTMLUnsafe.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Element-setHTMLUnsafe.html) | Pass | 5 / 5 |  |  |
-| [`block-string-assignment-to-HTMLElement-generic.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-HTMLElement-generic.html) | Pass | 9 / 9 |  |  |
-| [`block-string-assignment-to-HTMLIFrameElement-srcdoc.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-HTMLIFrameElement-srcdoc.html) | Pass | 5 / 5 |  |  |
-| [`block-string-assignment-to-Range-createContextualFragment.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Range-createContextualFragment.html) | Pass | 5 / 5 |  |  |
-| [`block-string-assignment-to-ShadowRoot-innerHTML.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-ShadowRoot-innerHTML.html) | Pass | 5 / 5 |  |  |
-| [`block-string-assignment-to-ShadowRoot-setHTMLUnsafe.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-ShadowRoot-setHTMLUnsafe.html) | Pass | 5 / 5 |  |  |
-| [`block-string-assignment-to-SharedWorker-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-SharedWorker-setTimeout-setInterval.html) | Pass | 9 / 9 |  |  |
-| [`block-string-assignment-to-Window-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Window-setTimeout-setInterval.html) | Pass | 9 / 9 |  |  |
-| [`block-string-assignment-to-attribute-via-attribute-node.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-attribute-via-attribute-node.html) | Pass | 7 / 7 |  |  |
-| [`block-string-assignment-to-text-and-url-sinks.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-text-and-url-sinks.html) | Pass | 11 / 11 |  |  |
-| [`block-text-node-insertion-into-script-element.html`](https://wpt.fyi/results/trusted-types/block-text-node-insertion-into-script-element.html) | Pass | 10 / 10 |  |  |
-| [`block-text-node-insertion-into-svg-script-element.html`](https://wpt.fyi/results/trusted-types/block-text-node-insertion-into-svg-script-element.html) | Pass | 9 / 9 |  |  |
-| [`csp-block-eval.html`](https://wpt.fyi/results/trusted-types/csp-block-eval.html) | Pass | 2 / 2 |  |  |
-| [`default-policy-callback-arguments.html`](https://wpt.fyi/results/trusted-types/default-policy-callback-arguments.html) | Pass | 5 / 5 |  |  |
-| [`default-policy-report-only.html`](https://wpt.fyi/results/trusted-types/default-policy-report-only.html) | Pass | 19 / 19 |  |  |
-| [`default-policy.html`](https://wpt.fyi/results/trusted-types/default-policy.html) | Pass | 19 / 19 |  |  |
-| [`empty-default-policy-report-only.html`](https://wpt.fyi/results/trusted-types/empty-default-policy-report-only.html) | Pass | 4 / 4 |  |  |
-| [`empty-default-policy.html`](https://wpt.fyi/results/trusted-types/empty-default-policy.html) | Pass | 4 / 4 |  |  |
-| [`eval-csp-no-tt.html`](https://wpt.fyi/results/trusted-types/eval-csp-no-tt.html) | Pass | 7 / 7 |  |  |
-| [`eval-csp-tt-default-policy-mutate.html`](https://wpt.fyi/results/trusted-types/eval-csp-tt-default-policy-mutate.html) | Pass | 18 / 18 |  |  |
-| [`eval-csp-tt-default-policy.html`](https://wpt.fyi/results/trusted-types/eval-csp-tt-default-policy.html) | Pass | 72 / 72 |  |  |
-| [`eval-csp-tt-no-default-policy.html`](https://wpt.fyi/results/trusted-types/eval-csp-tt-no-default-policy.html) | Pass | 39 / 39 |  |  |
-| [`eval-function-constructor-sink.html`](https://wpt.fyi/results/trusted-types/eval-function-constructor-sink.html) | Pass | 3 / 3 |  |  |
-| [`eval-function-constructor-untrusted-arguments-and-applying-default-policy.html`](https://wpt.fyi/results/trusted-types/eval-function-constructor-untrusted-arguments-and-applying-default-policy.html) | Pass | 12 / 12 |  |  |
-| [`eval-function-constructor-untrusted-arguments-and-default-policy-throwing.html`](https://wpt.fyi/results/trusted-types/eval-function-constructor-untrusted-arguments-and-default-policy-throwing.html) | Pass | 2 / 2 |  |  |
-| [`eval-function-constructor.html`](https://wpt.fyi/results/trusted-types/eval-function-constructor.html) | Pass | 65 / 65 |  |  |
-| [`eval-no-csp-no-tt-default-policy.html`](https://wpt.fyi/results/trusted-types/eval-no-csp-no-tt-default-policy.html) | Pass | 7 / 7 |  |  |
-| [`eval-no-csp-no-tt.html`](https://wpt.fyi/results/trusted-types/eval-no-csp-no-tt.html) | Pass | 10 / 10 |  |  |
-| [`eval-with-non-trusted-script-object.html`](https://wpt.fyi/results/trusted-types/eval-with-non-trusted-script-object.html) | Pass | 1 / 1 |  |  |
-| [`eval-with-permissive-csp.html`](https://wpt.fyi/results/trusted-types/eval-with-permissive-csp.html) | Pass | 9 / 9 |  |  |
-| [`get-trusted-types-compliant-attribute-value.html`](https://wpt.fyi/results/trusted-types/get-trusted-types-compliant-attribute-value.html) | Pass | 5 / 5 |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/trusted-types/idlharness.window.js) | Pass | 109 / 109 |  |  |
-| [`inheriting-csp-for-local-schemes.html`](https://wpt.fyi/results/trusted-types/inheriting-csp-for-local-schemes.html) | Pass | 10 / 10 |  |  |
-| [`legacy-trusted-script-urls.html`](https://wpt.fyi/results/trusted-types/legacy-trusted-script-urls.html) | Pass | 4 / 4 |  |  |
-| [`legacy-trusted-scripts.html`](https://wpt.fyi/results/trusted-types/legacy-trusted-scripts.html) | Pass | 1 / 1 |  |  |
-| [`modify-attributes-in-callback.html`](https://wpt.fyi/results/trusted-types/modify-attributes-in-callback.html) | Pass | 9 / 9 |  |  |
-| [`navigate-to-javascript-url-001.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-001.html) | Pass | 1 / 1 |  |  |
-| [`navigate-to-javascript-url-002.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-002.html) | Pass | 1 / 1 |  |  |
-| [`navigate-to-javascript-url-003.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-003.html) | Pass | 1 / 1 |  |  |
-| [`navigate-to-javascript-url-004.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-004.html) | Pass | 1 / 1 |  |  |
-| [`navigate-to-javascript-url-005.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-005.html) | Pass | 1 / 1 |  |  |
-| [`navigate-to-javascript-url-006.sub.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-006.sub.html) | Pass | 1 / 1 |  |  |
-| [`navigate-to-javascript-url-008.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-008.html) | Pass | 1 / 1 |  |  |
-| [`navigate-to-javascript-url-009.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-009.html) | Pass | 2 / 2 |  |  |
-| [`navigate-to-javascript-url-010.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-010.html) | Pass | 3 / 3 |  |  |
-| [`navigate-to-javascript-url-csp-headers.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-csp-headers.html) | Pass | 14 / 14 |  |  |
-| [`no-require-trusted-types-for-report-only.html`](https://wpt.fyi/results/trusted-types/no-require-trusted-types-for-report-only.html) | Pass | 9 / 9 |  |  |
-| [`no-require-trusted-types-for.html`](https://wpt.fyi/results/trusted-types/no-require-trusted-types-for.html) | Pass | 9 / 9 |  |  |
-| [`policy-without-return-value.sub.html`](https://wpt.fyi/results/trusted-types/policy-without-return-value.sub.html) | Pass | 4 / 4 |  |  |
-| [`require-trusted-types-for-TypeError-belongs-to-the-global-object-realm.html`](https://wpt.fyi/results/trusted-types/require-trusted-types-for-TypeError-belongs-to-the-global-object-realm.html) | Pass | 2 / 2 |  |  |
-| [`require-trusted-types-for-report-only.html`](https://wpt.fyi/results/trusted-types/require-trusted-types-for-report-only.html) | Pass | 4 / 4 |  |  |
-| [`require-trusted-types-for.html`](https://wpt.fyi/results/trusted-types/require-trusted-types-for.html) | Pass | 4 / 4 |  |  |
-| [`script-enforcement-001-outerHTML.xhtml`](https://wpt.fyi/results/trusted-types/script-enforcement-001-outerHTML.xhtml) | Pass | 1 / 1 |  |  |
-| [`script-enforcement-001.html`](https://wpt.fyi/results/trusted-types/script-enforcement-001.html) | Pass | 35 / 35 |  |  |
-| [`script-enforcement-002-outerHTML.xhtml`](https://wpt.fyi/results/trusted-types/script-enforcement-002-outerHTML.xhtml) | Pass | 1 / 1 |  |  |
-| [`script-enforcement-002.html`](https://wpt.fyi/results/trusted-types/script-enforcement-002.html) | Pass | 33 / 33 |  |  |
-| [`script-enforcement-003.html`](https://wpt.fyi/results/trusted-types/script-enforcement-003.html) | Pass | 33 / 33 |  |  |
-| [`script-enforcement-004.html`](https://wpt.fyi/results/trusted-types/script-enforcement-004.html) | Pass | 31 / 31 |  |  |
-| [`script-enforcement-005.html`](https://wpt.fyi/results/trusted-types/script-enforcement-005.html) | Pass | 4 / 4 |  |  |
-| [`script-enforcement-006.html`](https://wpt.fyi/results/trusted-types/script-enforcement-006.html) | Pass | 4 / 4 |  |  |
-| [`script-enforcement-007.html`](https://wpt.fyi/results/trusted-types/script-enforcement-007.html) | Pass | 4 / 4 |  |  |
-| [`script-enforcement-008.https.html`](https://wpt.fyi/results/trusted-types/script-enforcement-008.https.html) | Pass | 5 / 5 |  |  |
-| [`script-enforcement-009.https.html`](https://wpt.fyi/results/trusted-types/script-enforcement-009.https.html) | Pass | 5 / 5 |  |  |
-| [`script-enforcement-010.html`](https://wpt.fyi/results/trusted-types/script-enforcement-010.html) | Pass | 2 / 2 |  |  |
-| [`script-enforcement-011.html`](https://wpt.fyi/results/trusted-types/script-enforcement-011.html) | Pass | 2 / 2 |  |  |
-| [`script-enforcement-012.html`](https://wpt.fyi/results/trusted-types/script-enforcement-012.html) | Pass | 1 / 1 |  |  |
-| [`script-enforcement-013.html`](https://wpt.fyi/results/trusted-types/script-enforcement-013.html) | Pass | 1 / 1 |  |  |
-| [`script-enforcement-014.html`](https://wpt.fyi/results/trusted-types/script-enforcement-014.html) | Pass | 1 / 1 |  |  |
-| [`script-enforcement-015.html`](https://wpt.fyi/results/trusted-types/script-enforcement-015.html) | Pass | 1 / 1 |  |  |
-| [`script-enforcement-016.html`](https://wpt.fyi/results/trusted-types/script-enforcement-016.html) | Pass | 1 / 1 |  |  |
-| [`script-enforcement-017.html`](https://wpt.fyi/results/trusted-types/script-enforcement-017.html) | Pass | 1 / 1 |  |  |
-| [`set-attributes-no-require-trusted-types.html`](https://wpt.fyi/results/trusted-types/set-attributes-no-require-trusted-types.html) | Pass | 202 / 202 |  |  |
-| [`set-attributes-require-trusted-types-default-policy.html`](https://wpt.fyi/results/trusted-types/set-attributes-require-trusted-types-default-policy.html) | Pass | 264 / 264 |  |  |
-| [`set-attributes-require-trusted-types-no-default-policy-error-cases.html`](https://wpt.fyi/results/trusted-types/set-attributes-require-trusted-types-no-default-policy-error-cases.html) | Pass | 8 / 8 |  |  |
-| [`set-attributes-require-trusted-types-no-default-policy.html`](https://wpt.fyi/results/trusted-types/set-attributes-require-trusted-types-no-default-policy.html) | Pass | 264 / 264 |  |  |
-| [`setTimeout-setInterval-csp-tt-default-policy.html`](https://wpt.fyi/results/trusted-types/setTimeout-setInterval-csp-tt-default-policy.html) | Pass | 16 / 16 |  |  |
-| [`setTimeout-setInterval-csp-tt-no-default-policy.html`](https://wpt.fyi/results/trusted-types/setTimeout-setInterval-csp-tt-no-default-policy.html) | Pass | 8 / 8 |  |  |
-| [`should-sink-type-mismatch-violation-be-blocked-by-csp-001.html`](https://wpt.fyi/results/trusted-types/should-sink-type-mismatch-violation-be-blocked-by-csp-001.html) | Pass | 15 / 15 |  |  |
-| [`should-sink-type-mismatch-violation-be-blocked-by-csp-002-worker.html`](https://wpt.fyi/results/trusted-types/should-sink-type-mismatch-violation-be-blocked-by-csp-002-worker.html) | Pass | 2 / 2 |  |  |
-| [`should-sink-type-mismatch-violation-be-blocked-by-csp-003.html`](https://wpt.fyi/results/trusted-types/should-sink-type-mismatch-violation-be-blocked-by-csp-003.html) | Pass | 1 / 1 |  |  |
-| [`should-trusted-type-policy-creation-be-blocked-by-csp-001.html`](https://wpt.fyi/results/trusted-types/should-trusted-type-policy-creation-be-blocked-by-csp-001.html) | Pass | 24 / 24 |  |  |
-| [`should-trusted-type-policy-creation-be-blocked-by-csp-002.html`](https://wpt.fyi/results/trusted-types/should-trusted-type-policy-creation-be-blocked-by-csp-002.html) | Pass | 21 / 21 |  |  |
-| [`should-trusted-type-policy-creation-be-blocked-by-csp-003.html`](https://wpt.fyi/results/trusted-types/should-trusted-type-policy-creation-be-blocked-by-csp-003.html) | Pass | 6 / 6 |  |  |
-| [`should-trusted-type-policy-creation-be-blocked-by-csp-004-worker.html`](https://wpt.fyi/results/trusted-types/should-trusted-type-policy-creation-be-blocked-by-csp-004-worker.html) | Pass | 16 / 16 |  |  |
-| [`should-trusted-type-policy-creation-be-blocked-by-csp-005.html`](https://wpt.fyi/results/trusted-types/should-trusted-type-policy-creation-be-blocked-by-csp-005.html) | Pass | 1 / 1 |  |  |
-| [`trusted-types-createHTMLDocument.html`](https://wpt.fyi/results/trusted-types/trusted-types-createHTMLDocument.html) | Pass | 13 / 13 |  |  |
-| [`trusted-types-duplicate-names-list-report-only.html`](https://wpt.fyi/results/trusted-types/trusted-types-duplicate-names-list-report-only.html) | Pass | 1 / 1 |  |  |
-| [`trusted-types-duplicate-names-list.html`](https://wpt.fyi/results/trusted-types/trusted-types-duplicate-names-list.html) | Pass | 1 / 1 |  |  |
-| [`trusted-types-duplicate-names-without-enforcement.html`](https://wpt.fyi/results/trusted-types/trusted-types-duplicate-names-without-enforcement.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-duplicate-names.html`](https://wpt.fyi/results/trusted-types/trusted-types-duplicate-names.html) | Pass | 1 / 1 |  |  |
-| [`trusted-types-eval-reporting-no-unsafe-eval.html`](https://wpt.fyi/results/trusted-types/trusted-types-eval-reporting-no-unsafe-eval.html) | Pass | 3 / 3 |  |  |
-| [`trusted-types-eval-reporting-report-only.html`](https://wpt.fyi/results/trusted-types/trusted-types-eval-reporting-report-only.html) | Pass | 3 / 3 |  |  |
-| [`trusted-types-event-handlers.html`](https://wpt.fyi/results/trusted-types/trusted-types-event-handlers.html) | Fail | 113 / 115 | NOT IMPLEMENTED | the `onfullscreenchange` and `onfullscreenerror` event handler content attributes of the elements (Fullscreen API) |
-| [`trusted-types-navigation.html`](https://wpt.fyi/results/trusted-types/trusted-types-navigation.html) | Pass | 36 / 36 |  |  |
-| [`trusted-types-report-only.html`](https://wpt.fyi/results/trusted-types/trusted-types-report-only.html) | Pass | 5 / 5 |  |  |
-| [`trusted-types-reporting-check-report-DedicatedWorker-create-policy.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-check-report-DedicatedWorker-create-policy.html) | Pass | 4 / 4 |  |  |
-| [`trusted-types-reporting-check-report-DedicatedWorker-sink-mismatch.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-check-report-DedicatedWorker-sink-mismatch.html) | Pass | 5 / 5 |  |  |
-| [`trusted-types-reporting-check-report-Window-create-policy.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-check-report-Window-create-policy.html) | Pass | 4 / 4 |  |  |
-| [`trusted-types-reporting-check-report-Window-sink-mismatch.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-check-report-Window-sink-mismatch.html) | Pass | 5 / 5 |  |  |
-| [`trusted-types-reporting-clipping-of-sample.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-clipping-of-sample.html) | Pass | 12 / 12 |  |  |
-| [`trusted-types-reporting-for-DOMParser-parseFromString.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-DOMParser-parseFromString.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-DedicatedWorker-DedicatedWorker-constructor.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-DedicatedWorker-DedicatedWorker-constructor.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-DedicatedWorker-ServiceWorkerContainer-register.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-DedicatedWorker-ServiceWorkerContainer-register.https.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-DedicatedWorker-eval.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-DedicatedWorker-eval.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-DedicatedWorker-function-constructor.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-DedicatedWorker-function-constructor.html) | Pass | 12 / 12 |  |  |
-| [`trusted-types-reporting-for-DedicatedWorker-importScripts.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-DedicatedWorker-importScripts.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-DedicatedWorker-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-DedicatedWorker-setTimeout-setInterval.html) | Pass | 4 / 4 |  |  |
-| [`trusted-types-reporting-for-Document-execCommand.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Document-execCommand.html) | Pass | 3 / 3 |  |  |
-| [`trusted-types-reporting-for-Document-parseHTMLUnsafe.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Document-parseHTMLUnsafe.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-Document-write.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Document-write.html) | Pass | 4 / 4 |  |  |
-| [`trusted-types-reporting-for-Element-innerHTML.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Element-innerHTML.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-Element-insertAdjacentHTML.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Element-insertAdjacentHTML.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-Element-outerHTML.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Element-outerHTML.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-Element-setAttribute.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Element-setAttribute.html) | Pass | 10 / 10 |  |  |
-| [`trusted-types-reporting-for-Element-setHTMLUnsafe.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Element-setHTMLUnsafe.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-HTMLIFrameElement-srcdoc.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-HTMLIFrameElement-srcdoc.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-HTMLScriptElement-children-change.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-HTMLScriptElement-children-change.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-HTMLScriptElement-innerHTML.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-HTMLScriptElement-innerHTML.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-HTMLScriptElement.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-HTMLScriptElement.html) | Pass | 8 / 8 |  |  |
-| [`trusted-types-reporting-for-Range-createContextualFragment.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Range-createContextualFragment.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-SVGScriptElement-children-change.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SVGScriptElement-children-change.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-SVGScriptElement-innerHTML.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SVGScriptElement-innerHTML.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-ServiceWorker-ServiceWorkerContainer-register.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-ServiceWorker-ServiceWorkerContainer-register.https.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-ServiceWorker-eval.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-ServiceWorker-eval.https.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-ServiceWorker-function-constructor.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-ServiceWorker-function-constructor.https.html) | Pass | 12 / 12 |  |  |
-| [`trusted-types-reporting-for-ServiceWorker-importScripts.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-ServiceWorker-importScripts.https.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-ServiceWorker-setTimeout-setInterval.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-ServiceWorker-setTimeout-setInterval.https.html) | Pass | 4 / 4 |  |  |
-| [`trusted-types-reporting-for-ShadowRoot-innerHTML.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-ShadowRoot-innerHTML.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-ShadowRoot-setHTMLUnsafe.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-ShadowRoot-setHTMLUnsafe.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-SharedWorker-DedicatedWorker-constructor.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SharedWorker-DedicatedWorker-constructor.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-SharedWorker-ServiceWorkerContainer-register.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SharedWorker-ServiceWorkerContainer-register.https.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-SharedWorker-eval.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SharedWorker-eval.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-SharedWorker-function-constructor.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SharedWorker-function-constructor.html) | Pass | 12 / 12 |  |  |
-| [`trusted-types-reporting-for-SharedWorker-importScripts.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SharedWorker-importScripts.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-SharedWorker-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SharedWorker-setTimeout-setInterval.html) | Pass | 4 / 4 |  |  |
-| [`trusted-types-reporting-for-Window-DedicatedWorker-constructor.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Window-DedicatedWorker-constructor.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-Window-ServiceWorkerContainer-register.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Window-ServiceWorkerContainer-register.https.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-Window-SharedWorker-constructor.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Window-SharedWorker-constructor.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-Window-eval.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Window-eval.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-reporting-for-Window-function-constructor.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Window-function-constructor.html) | Pass | 12 / 12 |  |  |
-| [`trusted-types-reporting-for-Window-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Window-setTimeout-setInterval.html) | Pass | 4 / 4 |  |  |
-| [`trusted-types-reporting.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting.html) | Pass | 8 / 8 |  |  |
-| [`trusted-types-sandbox-allow-scripts.html`](https://wpt.fyi/results/trusted-types/trusted-types-sandbox-allow-scripts.html) | Pass | 2 / 2 |  |  |
-| [`trusted-types-sandbox-no-allow-scripts.html`](https://wpt.fyi/results/trusted-types/trusted-types-sandbox-no-allow-scripts.html) | Pass | 1 / 1 |  |  |
-| [`trusted-types-secondary-document.html`](https://wpt.fyi/results/trusted-types/trusted-types-secondary-document.html) | Pass | 97 / 97 |  |  |
-| [`trusted-types-source-file-path.html`](https://wpt.fyi/results/trusted-types/trusted-types-source-file-path.html) | Pass | 3 / 3 |  |  |
-| [`trusted-types-svg-script-set-href.html`](https://wpt.fyi/results/trusted-types/trusted-types-svg-script-set-href.html) | Pass | 18 / 18 |  |  |
-| [`trusted-types-tojson.html`](https://wpt.fyi/results/trusted-types/trusted-types-tojson.html) | Pass | 1 / 1 |  |  |
-| [`trusted-types-wildcard-with-trailing-characters.html`](https://wpt.fyi/results/trusted-types/trusted-types-wildcard-with-trailing-characters.html) | Pass | 1 / 1 |  |  |
-| [`tt-block-eval.html`](https://wpt.fyi/results/trusted-types/tt-block-eval.html) | Pass | 3 / 3 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`DOMParser-parseFromString-regression.html`](https://wpt.fyi/results/trusted-types/DOMParser-parseFromString-regression.html) | Pass | 1 / 1 | CFS |  |  |
+| [`DOMParser-parseFromString.html`](https://wpt.fyi/results/trusted-types/DOMParser-parseFromString.html) | Pass | 2 / 2 | CFS |  |  |
+| [`DedicatedWorker-block-eval-function-constructor.html`](https://wpt.fyi/results/trusted-types/DedicatedWorker-block-eval-function-constructor.html) | Pass | 6 / 6 | CFS |  |  |
+| [`DedicatedWorker-constructor-from-DedicatedWorker.html`](https://wpt.fyi/results/trusted-types/DedicatedWorker-constructor-from-DedicatedWorker.html) | Pass | 3 / 3 | CFS |  |  |
+| [`DedicatedWorker-constructor-from-SharedWorker.html`](https://wpt.fyi/results/trusted-types/DedicatedWorker-constructor-from-SharedWorker.html) | Pass | 3 / 3 | FS |  |  |
+| [`DedicatedWorker-constructor.https.html`](https://wpt.fyi/results/trusted-types/DedicatedWorker-constructor.https.html) | Pass | 3 / 3 | CFS |  |  |
+| [`DedicatedWorker-eval.html`](https://wpt.fyi/results/trusted-types/DedicatedWorker-eval.html) | Pass | 8 / 8 | CFS |  |  |
+| [`DedicatedWorker-importScripts.html`](https://wpt.fyi/results/trusted-types/DedicatedWorker-importScripts.html) | Pass | 8 / 8 | CFS |  |  |
+| [`DedicatedWorker-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/DedicatedWorker-setTimeout-setInterval.html) | Pass | 6 / 6 | CFS |  |  |
+| [`Document-execCommand.html`](https://wpt.fyi/results/trusted-types/Document-execCommand.html) | Pass | 2 / 2 | CFS |  |  |
+| [`Document-parseHTMLUnsafe-respects-current-globals-CSP.html`](https://wpt.fyi/results/trusted-types/Document-parseHTMLUnsafe-respects-current-globals-CSP.html) | Pass | 2 / 2 | CFS |  |  |
+| [`Document-write-appending-line-feed.html`](https://wpt.fyi/results/trusted-types/Document-write-appending-line-feed.html) | Pass | 6 / 6 | CFS |  |  |
+| [`Document-write-exception-order.xhtml`](https://wpt.fyi/results/trusted-types/Document-write-exception-order.xhtml) | Pass | 3 / 3 | CFS |  |  |
+| [`Document-write.html`](https://wpt.fyi/results/trusted-types/Document-write.html) | Pass | 8 / 8 | CFS |  |  |
+| [`Element-insertAdjacentHTML.html`](https://wpt.fyi/results/trusted-types/Element-insertAdjacentHTML.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Element-outerHTML.html`](https://wpt.fyi/results/trusted-types/Element-outerHTML.html) | Pass | 1 / 1 | CFS |  |  |
+| [`Element-setAttribute-respects-Elements-node-documents-globals-CSP-after-adoption-from-TT-realm.html`](https://wpt.fyi/results/trusted-types/Element-setAttribute-respects-Elements-node-documents-globals-CSP-after-adoption-from-TT-realm.html) | Pass | 4 / 4 | CFS |  |  |
+| [`Element-setAttribute-respects-Elements-node-documents-globals-CSP-after-adoption-from-non-TT-realm.html`](https://wpt.fyi/results/trusted-types/Element-setAttribute-respects-Elements-node-documents-globals-CSP-after-adoption-from-non-TT-realm.html) | Pass | 4 / 4 | CFS |  |  |
+| [`Element-setAttribute.html`](https://wpt.fyi/results/trusted-types/Element-setAttribute.html) | Pass | 5 / 5 | CFS |  |  |
+| [`Element-setAttributeNS.html`](https://wpt.fyi/results/trusted-types/Element-setAttributeNS.html) | Pass | 4 / 4 | CFS |  |  |
+| [`Element-toggleAttribute.html`](https://wpt.fyi/results/trusted-types/Element-toggleAttribute.html) | Pass | 2 / 2 | CFS |  |  |
+| [`GlobalEventHandlers-onclick.html`](https://wpt.fyi/results/trusted-types/GlobalEventHandlers-onclick.html) | Pass | 3 / 3 | CFS |  |  |
+| [`HTMLElement-generic.html`](https://wpt.fyi/results/trusted-types/HTMLElement-generic.html) | Pass | 72 / 72 | CFS |  |  |
+| [`HTMLScriptElement-internal-slot.html`](https://wpt.fyi/results/trusted-types/HTMLScriptElement-internal-slot.html) | Pass | 9 / 9 | CFS |  |  |
+| [`Node-multiple-arguments-tt-enforced.html`](https://wpt.fyi/results/trusted-types/Node-multiple-arguments-tt-enforced.html) | Pass | 90 / 90 | CFS |  |  |
+| [`Node-multiple-arguments.html`](https://wpt.fyi/results/trusted-types/Node-multiple-arguments.html) | Pass | 90 / 90 | CFS |  |  |
+| [`Range-createContextualFragment-createParserOptions-dom-mutations.html`](https://wpt.fyi/results/trusted-types/Range-createContextualFragment-createParserOptions-dom-mutations.html) | Pass | 4 / 4 | CFS |  |  |
+| [`Range-createContextualFragment.html`](https://wpt.fyi/results/trusted-types/Range-createContextualFragment.html) | Pass | 1 / 1 | CFS |  |  |
+| [`SVGScriptElement-internal-slot.html`](https://wpt.fyi/results/trusted-types/SVGScriptElement-internal-slot.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ServiceWorker-block-eval-function-constructor.https.html`](https://wpt.fyi/results/trusted-types/ServiceWorker-block-eval-function-constructor.https.html) | Pass | 6 / 6 | CFS |  |  |
+| [`ServiceWorker-eval.https.html`](https://wpt.fyi/results/trusted-types/ServiceWorker-eval.https.html) | Pass | 8 / 8 | CFS |  |  |
+| [`ServiceWorker-importScripts.https.html`](https://wpt.fyi/results/trusted-types/ServiceWorker-importScripts.https.html) | Pass | 8 / 8 | CFS |  |  |
+| [`ServiceWorkerContainer-register-from-DedicatedWorker.https.html`](https://wpt.fyi/results/trusted-types/ServiceWorkerContainer-register-from-DedicatedWorker.https.html) | Pass | 4 / 4 | CFS |  |  |
+| [`ServiceWorkerContainer-register-from-ServiceWorker.https.html`](https://wpt.fyi/results/trusted-types/ServiceWorkerContainer-register-from-ServiceWorker.https.html) | Pass | 4 / 4 | CFS |  |  |
+| [`ServiceWorkerContainer-register-from-SharedWorker.https.html`](https://wpt.fyi/results/trusted-types/ServiceWorkerContainer-register-from-SharedWorker.https.html) | Pass | 4 / 4 | CFS |  |  |
+| [`ServiceWorkerContainer-register.https.html`](https://wpt.fyi/results/trusted-types/ServiceWorkerContainer-register.https.html) | Pass | 3 / 3 | CFS |  |  |
+| [`SharedWorker-block-eval-function-constructor.html`](https://wpt.fyi/results/trusted-types/SharedWorker-block-eval-function-constructor.html) | Pass | 6 / 6 | CFS |  |  |
+| [`SharedWorker-constructor.https.html`](https://wpt.fyi/results/trusted-types/SharedWorker-constructor.https.html) | Pass | 3 / 3 | CFS |  |  |
+| [`SharedWorker-eval.html`](https://wpt.fyi/results/trusted-types/SharedWorker-eval.html) | Pass | 8 / 8 | CFS |  |  |
+| [`SharedWorker-importScripts.html`](https://wpt.fyi/results/trusted-types/SharedWorker-importScripts.html) | Pass | 8 / 8 | CFS |  |  |
+| [`SharedWorker-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/SharedWorker-setTimeout-setInterval.html) | Pass | 6 / 6 | CFS |  |  |
+| [`TrustedType-AttributeNodes.html`](https://wpt.fyi/results/trusted-types/TrustedType-AttributeNodes.html) | Pass | 33 / 33 | CFS |  |  |
+| [`TrustedTypePolicy-CSP-no-name.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicy-CSP-no-name.html) | Pass | 1 / 1 | CFS |  |  |
+| [`TrustedTypePolicy-CSP-wildcard.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicy-CSP-wildcard.html) | Pass | 1 / 1 | CFS |  |  |
+| [`TrustedTypePolicy-createXXX.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicy-createXXX.html) | Pass | 29 / 29 | CFS |  |  |
+| [`TrustedTypePolicyFactory-constants.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-constants.html) | Pass | 6 / 6 | CFS |  |  |
+| [`TrustedTypePolicyFactory-createPolicy-createXYZTests.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-createXYZTests.html) | Pass | 28 / 28 | CFS |  |  |
+| [`TrustedTypePolicyFactory-createPolicy-cspTests-case.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-case.html) | Pass | 2 / 2 | CFS |  |  |
+| [`TrustedTypePolicyFactory-createPolicy-cspTests-case2.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-case2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`TrustedTypePolicyFactory-createPolicy-cspTests-noNamesGiven.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-noNamesGiven.html) | Pass | 1 / 1 | CFS |  |  |
+| [`TrustedTypePolicyFactory-createPolicy-cspTests-none-none-name.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-none-none-name.html) | Pass | 2 / 2 | CFS |  |  |
+| [`TrustedTypePolicyFactory-createPolicy-cspTests-none-none.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-none-none.html) | Pass | 2 / 2 | CFS |  |  |
+| [`TrustedTypePolicyFactory-createPolicy-cspTests-none-skip.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-none-skip.html) | Pass | 3 / 3 | CFS |  |  |
+| [`TrustedTypePolicyFactory-createPolicy-cspTests-none.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-none.html) | Pass | 2 / 2 | CFS |  |  |
+| [`TrustedTypePolicyFactory-createPolicy-cspTests-wildcard.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests-wildcard.html) | Pass | 1 / 1 | CFS |  |  |
+| [`TrustedTypePolicyFactory-createPolicy-cspTests.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-cspTests.html) | Pass | 4 / 4 | CFS |  |  |
+| [`TrustedTypePolicyFactory-createPolicy-non-tt-policy-name.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-non-tt-policy-name.html) | Pass | 5 / 5 | CFS |  |  |
+| [`TrustedTypePolicyFactory-createPolicy-unenforced.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-createPolicy-unenforced.html) | Pass | 1 / 1 | CFS |  |  |
+| [`TrustedTypePolicyFactory-defaultPolicy.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-defaultPolicy.html) | Pass | 3 / 3 | CFS |  |  |
+| [`TrustedTypePolicyFactory-getAttributeType-namespace.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-getAttributeType-namespace.html) | Pass | 21 / 21 | CFS |  |  |
+| [`TrustedTypePolicyFactory-getAttributeType-svg.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-getAttributeType-svg.html) | Pass | 4 / 4 | CFS |  |  |
+| [`TrustedTypePolicyFactory-getAttributeType.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-getAttributeType.html) | Pass | 23 / 23 | CFS |  |  |
+| [`TrustedTypePolicyFactory-isXXX.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-isXXX.html) | Pass | 4 / 4 | CFS |  |  |
+| [`Window-TrustedTypes.html`](https://wpt.fyi/results/trusted-types/Window-TrustedTypes.html) | Pass | 2 / 2 | CFS |  |  |
+| [`Window-block-eval-function-constructor.html`](https://wpt.fyi/results/trusted-types/Window-block-eval-function-constructor.html) | Pass | 6 / 6 | CFS |  |  |
+| [`Window-setTimeout-setInterval-default-policy-before-csp.html`](https://wpt.fyi/results/trusted-types/Window-setTimeout-setInterval-default-policy-before-csp.html) | Pass | 2 / 2 | CFS |  |  |
+| [`Window-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/Window-setTimeout-setInterval.html) | Pass | 6 / 6 | CFS |  |  |
+| [`block-Document-execCommand.html`](https://wpt.fyi/results/trusted-types/block-Document-execCommand.html) | Pass | 6 / 6 | CFS |  |  |
+| [`block-string-assignment-to-DOMParser-parseFromString.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-DOMParser-parseFromString.html) | Pass | 5 / 5 | CFS |  |  |
+| [`block-string-assignment-to-DedicatedWorker-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-DedicatedWorker-setTimeout-setInterval.html) | Pass | 9 / 9 | CFS |  |  |
+| [`block-string-assignment-to-Document-parseHTMLUnsafe.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Document-parseHTMLUnsafe.html) | Pass | 5 / 5 | CFS |  |  |
+| [`block-string-assignment-to-Document-write.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Document-write.html) | Pass | 20 / 20 | CFS |  |  |
+| [`block-string-assignment-to-Element-insertAdjacentHTML.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Element-insertAdjacentHTML.html) | Pass | 7 / 7 | CFS |  |  |
+| [`block-string-assignment-to-Element-outerHTML.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Element-outerHTML.html) | Pass | 7 / 7 | CFS |  |  |
+| [`block-string-assignment-to-Element-setAttribute.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Element-setAttribute.html) | Pass | 14 / 14 | CFS |  |  |
+| [`block-string-assignment-to-Element-setAttributeNS.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Element-setAttributeNS.html) | Pass | 11 / 11 | CFS |  |  |
+| [`block-string-assignment-to-Element-setHTMLUnsafe.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Element-setHTMLUnsafe.html) | Pass | 5 / 5 | CFS |  |  |
+| [`block-string-assignment-to-HTMLElement-generic.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-HTMLElement-generic.html) | Pass | 9 / 9 | CFS |  |  |
+| [`block-string-assignment-to-HTMLIFrameElement-srcdoc.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-HTMLIFrameElement-srcdoc.html) | Pass | 5 / 5 | CFS |  |  |
+| [`block-string-assignment-to-Range-createContextualFragment.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Range-createContextualFragment.html) | Pass | 5 / 5 | CFS |  |  |
+| [`block-string-assignment-to-ShadowRoot-innerHTML.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-ShadowRoot-innerHTML.html) | Pass | 5 / 5 | CFS |  |  |
+| [`block-string-assignment-to-ShadowRoot-setHTMLUnsafe.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-ShadowRoot-setHTMLUnsafe.html) | Pass | 5 / 5 | CFS |  |  |
+| [`block-string-assignment-to-SharedWorker-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-SharedWorker-setTimeout-setInterval.html) | Pass | 9 / 9 | CFS |  |  |
+| [`block-string-assignment-to-Window-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-Window-setTimeout-setInterval.html) | Pass | 9 / 9 | CFS |  |  |
+| [`block-string-assignment-to-attribute-via-attribute-node.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-attribute-via-attribute-node.html) | Pass | 7 / 7 | CFS |  |  |
+| [`block-string-assignment-to-text-and-url-sinks.html`](https://wpt.fyi/results/trusted-types/block-string-assignment-to-text-and-url-sinks.html) | Pass | 11 / 11 | CFS |  |  |
+| [`block-text-node-insertion-into-script-element.html`](https://wpt.fyi/results/trusted-types/block-text-node-insertion-into-script-element.html) | Pass | 10 / 10 | CFS |  |  |
+| [`block-text-node-insertion-into-svg-script-element.html`](https://wpt.fyi/results/trusted-types/block-text-node-insertion-into-svg-script-element.html) | Pass | 9 / 9 | CFS |  |  |
+| [`csp-block-eval.html`](https://wpt.fyi/results/trusted-types/csp-block-eval.html) | Pass | 2 / 2 | CFS |  |  |
+| [`default-policy-callback-arguments.html`](https://wpt.fyi/results/trusted-types/default-policy-callback-arguments.html) | Pass | 5 / 5 | FS |  |  |
+| [`default-policy-report-only.html`](https://wpt.fyi/results/trusted-types/default-policy-report-only.html) | Pass | 19 / 19 | CFS |  |  |
+| [`default-policy.html`](https://wpt.fyi/results/trusted-types/default-policy.html) | Pass | 19 / 19 | CFS |  |  |
+| [`empty-default-policy-report-only.html`](https://wpt.fyi/results/trusted-types/empty-default-policy-report-only.html) | Pass | 4 / 4 | CFS |  |  |
+| [`empty-default-policy.html`](https://wpt.fyi/results/trusted-types/empty-default-policy.html) | Pass | 4 / 4 | CFS |  |  |
+| [`eval-csp-no-tt.html`](https://wpt.fyi/results/trusted-types/eval-csp-no-tt.html) | Pass | 7 / 7 | CFS |  |  |
+| [`eval-csp-tt-default-policy-mutate.html`](https://wpt.fyi/results/trusted-types/eval-csp-tt-default-policy-mutate.html) | Pass | 18 / 18 | CFS |  |  |
+| [`eval-csp-tt-default-policy.html`](https://wpt.fyi/results/trusted-types/eval-csp-tt-default-policy.html) | Pass | 72 / 72 | CFS |  |  |
+| [`eval-csp-tt-no-default-policy.html`](https://wpt.fyi/results/trusted-types/eval-csp-tt-no-default-policy.html) | Pass | 39 / 39 | CFS |  |  |
+| [`eval-function-constructor-sink.html`](https://wpt.fyi/results/trusted-types/eval-function-constructor-sink.html) | Pass | 3 / 3 | FS |  |  |
+| [`eval-function-constructor-untrusted-arguments-and-applying-default-policy.html`](https://wpt.fyi/results/trusted-types/eval-function-constructor-untrusted-arguments-and-applying-default-policy.html) | Pass | 12 / 12 | CF |  |  |
+| [`eval-function-constructor-untrusted-arguments-and-default-policy-throwing.html`](https://wpt.fyi/results/trusted-types/eval-function-constructor-untrusted-arguments-and-default-policy-throwing.html) | Pass | 2 / 2 | CFS |  |  |
+| [`eval-function-constructor.html`](https://wpt.fyi/results/trusted-types/eval-function-constructor.html) | Pass | 65 / 65 | CF |  |  |
+| [`eval-no-csp-no-tt-default-policy.html`](https://wpt.fyi/results/trusted-types/eval-no-csp-no-tt-default-policy.html) | Pass | 7 / 7 | CFS |  |  |
+| [`eval-no-csp-no-tt.html`](https://wpt.fyi/results/trusted-types/eval-no-csp-no-tt.html) | Pass | 10 / 10 | CFS |  |  |
+| [`eval-with-non-trusted-script-object.html`](https://wpt.fyi/results/trusted-types/eval-with-non-trusted-script-object.html) | Pass | 1 / 1 | CFS |  |  |
+| [`eval-with-permissive-csp.html`](https://wpt.fyi/results/trusted-types/eval-with-permissive-csp.html) | Pass | 9 / 9 | CFS |  |  |
+| [`get-trusted-types-compliant-attribute-value.html`](https://wpt.fyi/results/trusted-types/get-trusted-types-compliant-attribute-value.html) | Pass | 5 / 5 | CFS |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/trusted-types/idlharness.window.js) | Pass | 109 / 109 | C |  |  |
+| [`inheriting-csp-for-local-schemes.html`](https://wpt.fyi/results/trusted-types/inheriting-csp-for-local-schemes.html) | Pass | 10 / 10 | CFS |  |  |
+| [`legacy-trusted-script-urls.html`](https://wpt.fyi/results/trusted-types/legacy-trusted-script-urls.html) | Pass | 4 / 4 | FS |  |  |
+| [`legacy-trusted-scripts.html`](https://wpt.fyi/results/trusted-types/legacy-trusted-scripts.html) | Pass | 1 / 1 | CFS |  |  |
+| [`modify-attributes-in-callback.html`](https://wpt.fyi/results/trusted-types/modify-attributes-in-callback.html) | Pass | 9 / 9 | CFS |  |  |
+| [`navigate-to-javascript-url-001.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigate-to-javascript-url-002.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigate-to-javascript-url-003.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-003.html) | Pass | 1 / 1 | FS |  |  |
+| [`navigate-to-javascript-url-004.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigate-to-javascript-url-005.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigate-to-javascript-url-006.sub.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-006.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigate-to-javascript-url-008.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-008.html) | Pass | 1 / 1 | FS |  |  |
+| [`navigate-to-javascript-url-009.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-009.html) | Pass | 2 / 2 | CFS |  |  |
+| [`navigate-to-javascript-url-010.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-010.html) | Pass | 3 / 3 | CF |  |  |
+| [`navigate-to-javascript-url-csp-headers.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-csp-headers.html) | Pass | 14 / 14 | CFS |  |  |
+| [`no-require-trusted-types-for-report-only.html`](https://wpt.fyi/results/trusted-types/no-require-trusted-types-for-report-only.html) | Pass | 9 / 9 | CFS |  |  |
+| [`no-require-trusted-types-for.html`](https://wpt.fyi/results/trusted-types/no-require-trusted-types-for.html) | Pass | 9 / 9 | CFS |  |  |
+| [`policy-without-return-value.sub.html`](https://wpt.fyi/results/trusted-types/policy-without-return-value.sub.html) | Pass | 4 / 4 | CFS |  |  |
+| [`require-trusted-types-for-TypeError-belongs-to-the-global-object-realm.html`](https://wpt.fyi/results/trusted-types/require-trusted-types-for-TypeError-belongs-to-the-global-object-realm.html) | Pass | 2 / 2 | CFS |  |  |
+| [`require-trusted-types-for-report-only.html`](https://wpt.fyi/results/trusted-types/require-trusted-types-for-report-only.html) | Pass | 4 / 4 | CFS |  |  |
+| [`require-trusted-types-for.html`](https://wpt.fyi/results/trusted-types/require-trusted-types-for.html) | Pass | 4 / 4 | CFS |  |  |
+| [`script-enforcement-001-outerHTML.xhtml`](https://wpt.fyi/results/trusted-types/script-enforcement-001-outerHTML.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`script-enforcement-001.html`](https://wpt.fyi/results/trusted-types/script-enforcement-001.html) | Pass | 35 / 35 | CF |  |  |
+| [`script-enforcement-002-outerHTML.xhtml`](https://wpt.fyi/results/trusted-types/script-enforcement-002-outerHTML.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`script-enforcement-002.html`](https://wpt.fyi/results/trusted-types/script-enforcement-002.html) | Pass | 33 / 33 | CF |  |  |
+| [`script-enforcement-003.html`](https://wpt.fyi/results/trusted-types/script-enforcement-003.html) | Pass | 33 / 33 | CF |  |  |
+| [`script-enforcement-004.html`](https://wpt.fyi/results/trusted-types/script-enforcement-004.html) | Pass | 31 / 31 | CF |  |  |
+| [`script-enforcement-005.html`](https://wpt.fyi/results/trusted-types/script-enforcement-005.html) | Pass | 4 / 4 | CFS |  |  |
+| [`script-enforcement-006.html`](https://wpt.fyi/results/trusted-types/script-enforcement-006.html) | Pass | 4 / 4 | CFS |  |  |
+| [`script-enforcement-007.html`](https://wpt.fyi/results/trusted-types/script-enforcement-007.html) | Pass | 4 / 4 | CFS |  |  |
+| [`script-enforcement-008.https.html`](https://wpt.fyi/results/trusted-types/script-enforcement-008.https.html) | Pass | 5 / 5 | CFS |  |  |
+| [`script-enforcement-009.https.html`](https://wpt.fyi/results/trusted-types/script-enforcement-009.https.html) | Pass | 5 / 5 | CFS |  |  |
+| [`script-enforcement-010.html`](https://wpt.fyi/results/trusted-types/script-enforcement-010.html) | Pass | 2 / 2 | CFS |  |  |
+| [`script-enforcement-011.html`](https://wpt.fyi/results/trusted-types/script-enforcement-011.html) | Pass | 2 / 2 | CFS |  |  |
+| [`script-enforcement-012.html`](https://wpt.fyi/results/trusted-types/script-enforcement-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`script-enforcement-013.html`](https://wpt.fyi/results/trusted-types/script-enforcement-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`script-enforcement-014.html`](https://wpt.fyi/results/trusted-types/script-enforcement-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`script-enforcement-015.html`](https://wpt.fyi/results/trusted-types/script-enforcement-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`script-enforcement-016.html`](https://wpt.fyi/results/trusted-types/script-enforcement-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`script-enforcement-017.html`](https://wpt.fyi/results/trusted-types/script-enforcement-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`set-attributes-no-require-trusted-types.html`](https://wpt.fyi/results/trusted-types/set-attributes-no-require-trusted-types.html) | Pass | 202 / 202 | CFS |  |  |
+| [`set-attributes-require-trusted-types-default-policy.html`](https://wpt.fyi/results/trusted-types/set-attributes-require-trusted-types-default-policy.html) | Pass | 264 / 264 | CFS |  |  |
+| [`set-attributes-require-trusted-types-no-default-policy-error-cases.html`](https://wpt.fyi/results/trusted-types/set-attributes-require-trusted-types-no-default-policy-error-cases.html) | Pass | 8 / 8 | CFS |  |  |
+| [`set-attributes-require-trusted-types-no-default-policy.html`](https://wpt.fyi/results/trusted-types/set-attributes-require-trusted-types-no-default-policy.html) | Pass | 264 / 264 | CFS |  |  |
+| [`setTimeout-setInterval-csp-tt-default-policy.html`](https://wpt.fyi/results/trusted-types/setTimeout-setInterval-csp-tt-default-policy.html) | Pass | 16 / 16 | CFS |  |  |
+| [`setTimeout-setInterval-csp-tt-no-default-policy.html`](https://wpt.fyi/results/trusted-types/setTimeout-setInterval-csp-tt-no-default-policy.html) | Pass | 8 / 8 | CFS |  |  |
+| [`should-sink-type-mismatch-violation-be-blocked-by-csp-001.html`](https://wpt.fyi/results/trusted-types/should-sink-type-mismatch-violation-be-blocked-by-csp-001.html) | Pass | 15 / 15 | CF |  |  |
+| [`should-sink-type-mismatch-violation-be-blocked-by-csp-002-worker.html`](https://wpt.fyi/results/trusted-types/should-sink-type-mismatch-violation-be-blocked-by-csp-002-worker.html) | Pass | 2 / 2 | CF |  |  |
+| [`should-sink-type-mismatch-violation-be-blocked-by-csp-003.html`](https://wpt.fyi/results/trusted-types/should-sink-type-mismatch-violation-be-blocked-by-csp-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`should-trusted-type-policy-creation-be-blocked-by-csp-001.html`](https://wpt.fyi/results/trusted-types/should-trusted-type-policy-creation-be-blocked-by-csp-001.html) | Pass | 24 / 24 | CFS |  |  |
+| [`should-trusted-type-policy-creation-be-blocked-by-csp-002.html`](https://wpt.fyi/results/trusted-types/should-trusted-type-policy-creation-be-blocked-by-csp-002.html) | Pass | 21 / 21 | CF |  |  |
+| [`should-trusted-type-policy-creation-be-blocked-by-csp-003.html`](https://wpt.fyi/results/trusted-types/should-trusted-type-policy-creation-be-blocked-by-csp-003.html) | Pass | 6 / 6 | CFS |  |  |
+| [`should-trusted-type-policy-creation-be-blocked-by-csp-004-worker.html`](https://wpt.fyi/results/trusted-types/should-trusted-type-policy-creation-be-blocked-by-csp-004-worker.html) | Pass | 16 / 16 | CF |  |  |
+| [`should-trusted-type-policy-creation-be-blocked-by-csp-005.html`](https://wpt.fyi/results/trusted-types/should-trusted-type-policy-creation-be-blocked-by-csp-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`trusted-types-createHTMLDocument.html`](https://wpt.fyi/results/trusted-types/trusted-types-createHTMLDocument.html) | Pass | 13 / 13 | CFS |  |  |
+| [`trusted-types-duplicate-names-list-report-only.html`](https://wpt.fyi/results/trusted-types/trusted-types-duplicate-names-list-report-only.html) | Pass | 1 / 1 | CFS |  |  |
+| [`trusted-types-duplicate-names-list.html`](https://wpt.fyi/results/trusted-types/trusted-types-duplicate-names-list.html) | Pass | 1 / 1 | CFS |  |  |
+| [`trusted-types-duplicate-names-without-enforcement.html`](https://wpt.fyi/results/trusted-types/trusted-types-duplicate-names-without-enforcement.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-duplicate-names.html`](https://wpt.fyi/results/trusted-types/trusted-types-duplicate-names.html) | Pass | 1 / 1 | CFS |  |  |
+| [`trusted-types-eval-reporting-no-unsafe-eval.html`](https://wpt.fyi/results/trusted-types/trusted-types-eval-reporting-no-unsafe-eval.html) | Pass | 3 / 3 | CFS |  |  |
+| [`trusted-types-eval-reporting-report-only.html`](https://wpt.fyi/results/trusted-types/trusted-types-eval-reporting-report-only.html) | Pass | 3 / 3 | CFS |  |  |
+| [`trusted-types-event-handlers.html`](https://wpt.fyi/results/trusted-types/trusted-types-event-handlers.html) | Fail | 113 / 115 | CFS | NOT IMPLEMENTED | the `onfullscreenchange` and `onfullscreenerror` event handler content attributes of the elements (Fullscreen API) |
+| [`trusted-types-navigation.html`](https://wpt.fyi/results/trusted-types/trusted-types-navigation.html) | Pass | 36 / 36 | FS |  |  |
+| [`trusted-types-report-only.html`](https://wpt.fyi/results/trusted-types/trusted-types-report-only.html) | Pass | 5 / 5 | CFS |  |  |
+| [`trusted-types-reporting-check-report-DedicatedWorker-create-policy.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-check-report-DedicatedWorker-create-policy.html) | Pass | 4 / 4 | CF |  |  |
+| [`trusted-types-reporting-check-report-DedicatedWorker-sink-mismatch.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-check-report-DedicatedWorker-sink-mismatch.html) | Pass | 5 / 5 | CF |  |  |
+| [`trusted-types-reporting-check-report-Window-create-policy.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-check-report-Window-create-policy.html) | Pass | 4 / 4 | CFS |  |  |
+| [`trusted-types-reporting-check-report-Window-sink-mismatch.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-check-report-Window-sink-mismatch.html) | Pass | 5 / 5 | CFS |  |  |
+| [`trusted-types-reporting-clipping-of-sample.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-clipping-of-sample.html) | Pass | 12 / 12 | CFS |  |  |
+| [`trusted-types-reporting-for-DOMParser-parseFromString.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-DOMParser-parseFromString.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-DedicatedWorker-DedicatedWorker-constructor.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-DedicatedWorker-DedicatedWorker-constructor.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-DedicatedWorker-ServiceWorkerContainer-register.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-DedicatedWorker-ServiceWorkerContainer-register.https.html) | Pass | 2 / 2 | FS |  |  |
+| [`trusted-types-reporting-for-DedicatedWorker-eval.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-DedicatedWorker-eval.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-DedicatedWorker-function-constructor.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-DedicatedWorker-function-constructor.html) | Pass | 12 / 12 | CFS |  |  |
+| [`trusted-types-reporting-for-DedicatedWorker-importScripts.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-DedicatedWorker-importScripts.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-DedicatedWorker-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-DedicatedWorker-setTimeout-setInterval.html) | Pass | 4 / 4 | CFS |  |  |
+| [`trusted-types-reporting-for-Document-execCommand.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Document-execCommand.html) | Pass | 3 / 3 | CFS |  |  |
+| [`trusted-types-reporting-for-Document-parseHTMLUnsafe.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Document-parseHTMLUnsafe.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-Document-write.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Document-write.html) | Pass | 4 / 4 | CFS |  |  |
+| [`trusted-types-reporting-for-Element-innerHTML.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Element-innerHTML.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-Element-insertAdjacentHTML.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Element-insertAdjacentHTML.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-Element-outerHTML.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Element-outerHTML.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-Element-setAttribute.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Element-setAttribute.html) | Pass | 10 / 10 | CFS |  |  |
+| [`trusted-types-reporting-for-Element-setHTMLUnsafe.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Element-setHTMLUnsafe.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-HTMLIFrameElement-srcdoc.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-HTMLIFrameElement-srcdoc.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-HTMLScriptElement-children-change.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-HTMLScriptElement-children-change.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-HTMLScriptElement-innerHTML.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-HTMLScriptElement-innerHTML.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-HTMLScriptElement.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-HTMLScriptElement.html) | Pass | 8 / 8 | CFS |  |  |
+| [`trusted-types-reporting-for-Range-createContextualFragment.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Range-createContextualFragment.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-SVGScriptElement-children-change.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SVGScriptElement-children-change.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-SVGScriptElement-innerHTML.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SVGScriptElement-innerHTML.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-ServiceWorker-ServiceWorkerContainer-register.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-ServiceWorker-ServiceWorkerContainer-register.https.html) | Pass | 2 / 2 | FS |  |  |
+| [`trusted-types-reporting-for-ServiceWorker-eval.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-ServiceWorker-eval.https.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-ServiceWorker-function-constructor.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-ServiceWorker-function-constructor.https.html) | Pass | 12 / 12 | CFS |  |  |
+| [`trusted-types-reporting-for-ServiceWorker-importScripts.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-ServiceWorker-importScripts.https.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-ServiceWorker-setTimeout-setInterval.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-ServiceWorker-setTimeout-setInterval.https.html) | Pass | 4 / 4 | CFS |  |  |
+| [`trusted-types-reporting-for-ShadowRoot-innerHTML.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-ShadowRoot-innerHTML.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-ShadowRoot-setHTMLUnsafe.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-ShadowRoot-setHTMLUnsafe.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-SharedWorker-DedicatedWorker-constructor.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SharedWorker-DedicatedWorker-constructor.html) | Pass | 2 / 2 | FS |  |  |
+| [`trusted-types-reporting-for-SharedWorker-ServiceWorkerContainer-register.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SharedWorker-ServiceWorkerContainer-register.https.html) | Pass | 2 / 2 | FS |  |  |
+| [`trusted-types-reporting-for-SharedWorker-eval.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SharedWorker-eval.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-SharedWorker-function-constructor.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SharedWorker-function-constructor.html) | Pass | 12 / 12 | CFS |  |  |
+| [`trusted-types-reporting-for-SharedWorker-importScripts.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SharedWorker-importScripts.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-SharedWorker-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-SharedWorker-setTimeout-setInterval.html) | Pass | 4 / 4 | CFS |  |  |
+| [`trusted-types-reporting-for-Window-DedicatedWorker-constructor.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Window-DedicatedWorker-constructor.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-Window-ServiceWorkerContainer-register.https.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Window-ServiceWorkerContainer-register.https.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-Window-SharedWorker-constructor.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Window-SharedWorker-constructor.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-Window-eval.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Window-eval.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-reporting-for-Window-function-constructor.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Window-function-constructor.html) | Pass | 12 / 12 | CFS |  |  |
+| [`trusted-types-reporting-for-Window-setTimeout-setInterval.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-for-Window-setTimeout-setInterval.html) | Pass | 4 / 4 | CFS |  |  |
+| [`trusted-types-reporting.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting.html) | Pass | 8 / 8 | CFS |  |  |
+| [`trusted-types-sandbox-allow-scripts.html`](https://wpt.fyi/results/trusted-types/trusted-types-sandbox-allow-scripts.html) | Pass | 2 / 2 | CFS |  |  |
+| [`trusted-types-sandbox-no-allow-scripts.html`](https://wpt.fyi/results/trusted-types/trusted-types-sandbox-no-allow-scripts.html) | Pass | 1 / 1 | CFS |  |  |
+| [`trusted-types-secondary-document.html`](https://wpt.fyi/results/trusted-types/trusted-types-secondary-document.html) | Pass | 97 / 97 | FS |  |  |
+| [`trusted-types-source-file-path.html`](https://wpt.fyi/results/trusted-types/trusted-types-source-file-path.html) | Pass | 3 / 3 | CFS |  |  |
+| [`trusted-types-svg-script-set-href.html`](https://wpt.fyi/results/trusted-types/trusted-types-svg-script-set-href.html) | Pass | 18 / 18 | CFS |  |  |
+| [`trusted-types-tojson.html`](https://wpt.fyi/results/trusted-types/trusted-types-tojson.html) | Pass | 1 / 1 | CFS |  |  |
+| [`trusted-types-wildcard-with-trailing-characters.html`](https://wpt.fyi/results/trusted-types/trusted-types-wildcard-with-trailing-characters.html) | Pass | 1 / 1 | CFS |  |  |
+| [`tt-block-eval.html`](https://wpt.fyi/results/trusted-types/tt-block-eval.html) | Pass | 3 / 3 | CFS |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`Element-setAttribute-setAttributeNS-sinks.tentative.html`](https://wpt.fyi/results/trusted-types/Element-setAttribute-setAttributeNS-sinks.tentative.html) | Pass | 7 / 7 |  |  |
-| [`HTMLScriptElement-in-xhtml-document.tentative.https.xhtml`](https://wpt.fyi/results/trusted-types/HTMLScriptElement-in-xhtml-document.tentative.https.xhtml) | Pass | 1 / 1 |  |  |
-| [`TrustedTypePolicyFactory-getAttributeType-event-handler-content-attributes.tentative.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-getAttributeType-event-handler-content-attributes.tentative.html) | Pass | 95 / 95 |  |  |
-| [`TrustedTypePolicyFactory-getPropertyType.tentative.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-getPropertyType.tentative.html) | Pass | 28 / 28 |  |  |
-| [`TrustedTypePolicyFactory-metadata.tentative.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-metadata.tentative.html) | Pass | 64 / 64 |  |  |
-| [`set-attributes-mutations-in-callback.tentative.html`](https://wpt.fyi/results/trusted-types/set-attributes-mutations-in-callback.tentative.html) | Pass | 248 / 248 |  |  |
-| [`set-event-handlers-content-attributes.tentative.html`](https://wpt.fyi/results/trusted-types/set-event-handlers-content-attributes.tentative.html) | Pass | 535 / 535 |  |  |
-| [`trusted-types-from-literal.tentative.html`](https://wpt.fyi/results/trusted-types/trusted-types-from-literal.tentative.html) | Fail | 24 / 45 | NOT IMPLEMENTED | `TrustedHTML.fromLiteral()`, `TrustedScript.fromLiteral()` and `TrustedScriptURL.fromLiteral()` (tentative) |
-| [`trusted-types-reporting-clipping-of-sample.tentative.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-clipping-of-sample.tentative.html) | Pass | 8 / 8 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`Element-setAttribute-setAttributeNS-sinks.tentative.html`](https://wpt.fyi/results/trusted-types/Element-setAttribute-setAttributeNS-sinks.tentative.html) | Pass | 7 / 7 | CFS |  |  |
+| [`HTMLScriptElement-in-xhtml-document.tentative.https.xhtml`](https://wpt.fyi/results/trusted-types/HTMLScriptElement-in-xhtml-document.tentative.https.xhtml) | Pass | 1 / 1 | CFS |  |  |
+| [`TrustedTypePolicyFactory-getAttributeType-event-handler-content-attributes.tentative.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-getAttributeType-event-handler-content-attributes.tentative.html) | Pass | 95 / 95 | CFS |  |  |
+| [`TrustedTypePolicyFactory-getPropertyType.tentative.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-getPropertyType.tentative.html) | Pass | 28 / 28 | CFS |  |  |
+| [`TrustedTypePolicyFactory-metadata.tentative.html`](https://wpt.fyi/results/trusted-types/TrustedTypePolicyFactory-metadata.tentative.html) | Pass | 64 / 64 | CFS |  |  |
+| [`set-attributes-mutations-in-callback.tentative.html`](https://wpt.fyi/results/trusted-types/set-attributes-mutations-in-callback.tentative.html) | Pass | 248 / 248 | FS |  |  |
+| [`set-event-handlers-content-attributes.tentative.html`](https://wpt.fyi/results/trusted-types/set-event-handlers-content-attributes.tentative.html) | Pass | 535 / 535 | F |  |  |
+| [`trusted-types-from-literal.tentative.html`](https://wpt.fyi/results/trusted-types/trusted-types-from-literal.tentative.html) | Fail | 24 / 45 | C | NOT IMPLEMENTED | `TrustedHTML.fromLiteral()`, `TrustedScript.fromLiteral()` and `TrustedScriptURL.fromLiteral()` (tentative) |
+| [`trusted-types-reporting-clipping-of-sample.tentative.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-clipping-of-sample.tentative.html) | Pass | 8 / 8 | F |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`cjk-string-assignment-to-paragraph.html`](https://wpt.fyi/results/trusted-types/cjk-string-assignment-to-paragraph.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`cjk-string-assignment-to-paragraph.html`](https://wpt.fyi/results/trusted-types/cjk-string-assignment-to-paragraph.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`navigate-to-javascript-url-007-crash.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-007-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`navigate-to-javascript-url-007-crash.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-007-crash.html) | Pass | 1 / 1 | CFS |  |  |

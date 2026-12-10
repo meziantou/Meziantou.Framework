@@ -17,17 +17,17 @@ description: "The results of the web-platform-tests of network-error-logging, an
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`no-report-on-failed-cors-preflight.https.html`](https://wpt.fyi/results/network-error-logging/no-report-on-failed-cors-preflight.https.html) | Pass | 1 / 1 |  |  |
-| [`no-report-on-subdomain-404.https.html`](https://wpt.fyi/results/network-error-logging/no-report-on-subdomain-404.https.html) | Pass | 1 / 1 |  |  |
-| [`no-report-on-subdomain-success.https.html`](https://wpt.fyi/results/network-error-logging/no-report-on-subdomain-success.https.html) | Pass | 1 / 1 |  |  |
-| [`no-report-on-unexpired-cached-response.https.html`](https://wpt.fyi/results/network-error-logging/no-report-on-unexpired-cached-response.https.html) | Pass | 1 / 1 |  |  |
-| [`reports-are-not-observable.https.html`](https://wpt.fyi/results/network-error-logging/reports-are-not-observable.https.html) | Pass | 1 / 1 |  |  |
-| [`sends-report-on-404.https.html`](https://wpt.fyi/results/network-error-logging/sends-report-on-404.https.html) | Pass | 1 / 1 |  |  |
-| [`sends-report-on-cache-validation.https.html`](https://wpt.fyi/results/network-error-logging/sends-report-on-cache-validation.https.html) | Pass | 1 / 1 |  |  |
-| [`sends-report-on-redirect.https.html`](https://wpt.fyi/results/network-error-logging/sends-report-on-redirect.https.html) | Pass | 1 / 1 |  |  |
-| [`sends-report-on-subdomain-dns-failure.https.html`](https://wpt.fyi/results/network-error-logging/sends-report-on-subdomain-dns-failure.https.html) | Pass | 1 / 1 |  |  |
-| [`sends-report-on-success-v1.https.html`](https://wpt.fyi/results/network-error-logging/sends-report-on-success-v1.https.html) | Pass | 1 / 1 |  |  |
-| [`sends-report-on-success-with-subdomain-policy.https.html`](https://wpt.fyi/results/network-error-logging/sends-report-on-success-with-subdomain-policy.https.html) | Pass | 1 / 1 |  |  |
-| [`sends-report-on-success.https.html`](https://wpt.fyi/results/network-error-logging/sends-report-on-success.https.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`no-report-on-failed-cors-preflight.https.html`](https://wpt.fyi/results/network-error-logging/no-report-on-failed-cors-preflight.https.html) | Pass | 1 / 1 | C |  |  |
+| [`no-report-on-subdomain-404.https.html`](https://wpt.fyi/results/network-error-logging/no-report-on-subdomain-404.https.html) | Pass | 1 / 1 | C |  |  |
+| [`no-report-on-subdomain-success.https.html`](https://wpt.fyi/results/network-error-logging/no-report-on-subdomain-success.https.html) | Pass | 1 / 1 | C |  |  |
+| [`no-report-on-unexpired-cached-response.https.html`](https://wpt.fyi/results/network-error-logging/no-report-on-unexpired-cached-response.https.html) | Pass | 1 / 1 | C |  |  |
+| [`reports-are-not-observable.https.html`](https://wpt.fyi/results/network-error-logging/reports-are-not-observable.https.html) | Pass | 1 / 1 | C |  |  |
+| [`sends-report-on-404.https.html`](https://wpt.fyi/results/network-error-logging/sends-report-on-404.https.html) | Pass | 1 / 1 | C |  |  |
+| [`sends-report-on-cache-validation.https.html`](https://wpt.fyi/results/network-error-logging/sends-report-on-cache-validation.https.html) | Pass | 1 / 1 | C |  |  |
+| [`sends-report-on-redirect.https.html`](https://wpt.fyi/results/network-error-logging/sends-report-on-redirect.https.html) | Pass | 1 / 1 | C |  |  |
+| [`sends-report-on-subdomain-dns-failure.https.html`](https://wpt.fyi/results/network-error-logging/sends-report-on-subdomain-dns-failure.https.html) | Pass | 1 / 1 | C |  |  |
+| [`sends-report-on-success-v1.https.html`](https://wpt.fyi/results/network-error-logging/sends-report-on-success-v1.https.html) | Pass | 1 / 1 | none |  |  |
+| [`sends-report-on-success-with-subdomain-policy.https.html`](https://wpt.fyi/results/network-error-logging/sends-report-on-success-with-subdomain-policy.https.html) | Pass | 1 / 1 | C |  |  |
+| [`sends-report-on-success.https.html`](https://wpt.fyi/results/network-error-logging/sends-report-on-success.https.html) | Pass | 1 / 1 | C |  |  |

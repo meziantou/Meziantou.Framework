@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of print, and why the tests 
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`crashtests/reload-crash.html`](https://wpt.fyi/results/print/crashtests/reload-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`crashtests/reload-crash.html`](https://wpt.fyi/results/print/crashtests/reload-crash.html) | Pass | 1 / 1 | none |  |  |

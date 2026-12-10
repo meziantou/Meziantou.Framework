@@ -17,21 +17,21 @@ description: "The results of the web-platform-tests of page-visibility, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`iframe-session-history.html`](https://wpt.fyi/results/page-visibility/iframe-session-history.html) | Pass | 1 / 1 |  |  |
-| [`iframe-unload.html`](https://wpt.fyi/results/page-visibility/iframe-unload.html) | Pass | 1 / 1 |  |  |
-| [`minimize.html`](https://wpt.fyi/results/page-visibility/minimize.html) | Pass | 3 / 3 |  |  |
-| [`onvisibilitychange.html`](https://wpt.fyi/results/page-visibility/onvisibilitychange.html) | Pass | 1 / 1 |  |  |
-| [`test_attributes_exist.html`](https://wpt.fyi/results/page-visibility/test_attributes_exist.html) | Pass | 4 / 4 |  |  |
-| [`test_child_document.html`](https://wpt.fyi/results/page-visibility/test_child_document.html) | Pass | 14 / 14 |  |  |
-| [`test_default_view.html`](https://wpt.fyi/results/page-visibility/test_default_view.html) | Pass | 7 / 7 |  |  |
-| [`test_read_only.html`](https://wpt.fyi/results/page-visibility/test_read_only.html) | Pass | 4 / 4 |  |  |
-| [`unload-bubbles.html`](https://wpt.fyi/results/page-visibility/unload-bubbles.html) | Pass | 1 / 1 |  |  |
-| [`unload.html`](https://wpt.fyi/results/page-visibility/unload.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`iframe-session-history.html`](https://wpt.fyi/results/page-visibility/iframe-session-history.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-unload.html`](https://wpt.fyi/results/page-visibility/iframe-unload.html) | Pass | 1 / 1 | FS |  |  |
+| [`minimize.html`](https://wpt.fyi/results/page-visibility/minimize.html) | Pass | 3 / 3 | CFS |  |  |
+| [`onvisibilitychange.html`](https://wpt.fyi/results/page-visibility/onvisibilitychange.html) | Pass | 1 / 1 | FS |  |  |
+| [`test_attributes_exist.html`](https://wpt.fyi/results/page-visibility/test_attributes_exist.html) | Pass | 4 / 4 | CFS |  |  |
+| [`test_child_document.html`](https://wpt.fyi/results/page-visibility/test_child_document.html) | Pass | 14 / 14 | CFS |  |  |
+| [`test_default_view.html`](https://wpt.fyi/results/page-visibility/test_default_view.html) | Pass | 7 / 7 | CFS |  |  |
+| [`test_read_only.html`](https://wpt.fyi/results/page-visibility/test_read_only.html) | Pass | 4 / 4 | CFS |  |  |
+| [`unload-bubbles.html`](https://wpt.fyi/results/page-visibility/unload-bubbles.html) | Pass | 1 / 1 | CFS |  |  |
+| [`unload.html`](https://wpt.fyi/results/page-visibility/unload.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`visibility-state-entry.tentative.html`](https://wpt.fyi/results/page-visibility/visibility-state-entry.tentative.html) | Pass | 4 / 4 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`visibility-state-entry.tentative.html`](https://wpt.fyi/results/page-visibility/visibility-state-entry.tentative.html) | Pass | 4 / 4 | C |  |  |

@@ -152,10 +152,10 @@ public static partial class JavaScriptEngineFuzzTargets
 
         foreach (var seed in GetRegExpSeeds())
         {
-            // A RegExp seed is the pattern, NUL, the index of the flags in RegExpFlags, and the subject
+            // A RegExp seed is the pattern, NUL, the flags (see RegExpFlagBits), and the subject
             var bytes = seed.Data.Span;
             var pattern = FuzzInput.ReadUntil(ref bytes, Separator);
-            var flags = FuzzInput.Pick(RegExpFlags, FuzzInput.ReadByte(ref bytes));
+            var flags = DecodeRegExpFlags(FuzzInput.ReadByte(ref bytes));
             var flagsIndex = Array.IndexOf(RegExpParserFlags, new string([.. flags.Where(c => c is 'i' or 'm' or 's' or 'u' or 'v').Order()]));
             yield return new FuzzSeed("parser-" + seed.Name, (byte[])[(byte)Math.Max(0, flagsIndex), .. pattern]);
         }

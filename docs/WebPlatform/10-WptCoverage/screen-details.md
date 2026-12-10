@@ -19,17 +19,17 @@ description: "The results of the web-platform-tests of screen-details, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
+- **TEST BUG**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`permission.https.window.js`](https://wpt.fyi/results/screen-details/permission.https.window.js) | Pass | 2 / 2 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`permission.https.window.js`](https://wpt.fyi/results/screen-details/permission.https.window.js) | Pass | 2 / 2 | C |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`getScreenDetails.tentative.https.window.js`](https://wpt.fyi/results/screen-details/getScreenDetails.tentative.https.window.js) | Timeout | 3 / 5 | TEST BUG | 2 of 5 subtests: the test waits for the `unload` event of the initial about:blank document of a removed iframe, which is not fired (as tested by dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.js); the last subtest does not run after the timeout |
-| [`isExtended.tentative.https.window.js`](https://wpt.fyi/results/screen-details/isExtended.tentative.https.window.js) | Pass | 2 / 2 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`getScreenDetails.tentative.https.window.js`](https://wpt.fyi/results/screen-details/getScreenDetails.tentative.https.window.js) | Timeout | 3 / 5 | none | TEST BUG | 2 of 5 subtests: the test waits for the `unload` event of the initial about:blank document of a removed iframe, which is not fired (as tested by dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.js); the last subtest does not run after the timeout |
+| [`isExtended.tentative.https.window.js`](https://wpt.fyi/results/screen-details/isExtended.tentative.https.window.js) | Pass | 2 / 2 | C |  |  |

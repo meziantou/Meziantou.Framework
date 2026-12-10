@@ -14,6 +14,9 @@ internal struct StringAccumulator
 
     public readonly bool IsEmpty => !_usesBuilder && _value is null;
 
+    /// <summary>Gets a value indicating whether the concatenated value ends with <paramref name="value"/>.</summary>
+    public readonly bool EndsWith(char value) => _usesBuilder ? _builder![^1] == value : _value is { Length: > 0 } s && s[^1] == value;
+
     public void Append(string value)
     {
         if (value.Length == 0)

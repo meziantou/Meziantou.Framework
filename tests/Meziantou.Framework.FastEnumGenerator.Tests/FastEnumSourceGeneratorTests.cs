@@ -96,6 +96,59 @@ public sealed class FastEnumSourceGeneratorTests
     }
 
     [Fact]
+    public async Task GenerateMetadataAwareMethods_ForEnumOfReferencedAssemblyWithInternalAttribute()
+    {
+        // DisplayNameAttribute cannot be applied to fields, so the library declares its own internal copy,
+        // which the consuming compilation cannot resolve by name
+        var librarySourceCode = """
+            using System.ComponentModel.DataAnnotations;
+            using System.Runtime.Serialization;
+
+            namespace System.ComponentModel
+            {
+                [global::System.AttributeUsage(global::System.AttributeTargets.Field)]
+                internal sealed class DisplayNameAttribute : global::System.Attribute
+                {
+                    public DisplayNameAttribute(string displayName) { DisplayName = displayName; }
+                    public string DisplayName { get; }
+                }
+            }
+
+            namespace Library
+            {
+                public enum Color
+                {
+                    [Display(Name = "Blue metadata")]
+                    Blue = 1,
+                    [EnumMember(Value = "Red metadata")]
+                    Red = 2,
+                    [System.ComponentModel.DisplayName("Green metadata")]
+                    Green = 4,
+                }
+            }
+            """;
+
+        var parseOptions = CreateParseOptions(LanguageVersion.Preview, interceptorsEnabled: false);
+        var libraryCompilation = (await CreateCompilation([CSharpSyntaxTree.ParseText(librarySourceCode, parseOptions)])).WithAssemblyName("Library");
+        using var libraryStream = new MemoryStream();
+        var libraryEmitResult = libraryCompilation.Emit(libraryStream);
+        Assert.True(libraryEmitResult.Success, string.Join('\n', libraryEmitResult.Diagnostics));
+
+        var sourceCode = """
+            [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Library.Color))]
+            """;
+        var compilation = (await CreateCompilation([CSharpSyntaxTree.ParseText(sourceCode, parseOptions)])).AddReferences(MetadataReference.CreateFromImage(libraryStream.ToArray()));
+
+        GeneratorDriver driver = CreateDriver(parseOptions, interceptorsEnabled: false);
+        var (runResult, _) = RunGenerator(ref driver, compilation);
+        var generatedTree = Assert.Single(runResult.GeneratedTrees, static tree => tree.FilePath.Contains("FastEnumExtensions.", StringComparison.Ordinal));
+        var generatedCode = (await generatedTree.GetRootAsync(XunitCancellationToken)).ToFullString();
+        Assert.Contains("\"Blue metadata\"", generatedCode);
+        Assert.Contains("\"Red metadata\"", generatedCode);
+        Assert.Contains("\"Green metadata\"", generatedCode);
+    }
+
+    [Fact]
     public async Task GenerateCSharp14ExtensionMembers()
     {
         var sourceCode = """

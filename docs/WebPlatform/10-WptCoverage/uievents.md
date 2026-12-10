@@ -19,91 +19,91 @@ description: "The results of the web-platform-tests of uievents, and why the tes
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 3
+- **TEST BUG**: 1 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`click/auxclick_event.html`](https://wpt.fyi/results/uievents/click/auxclick_event.html) | Pass | 3 / 3 |  |  |
-| [`click/click_event_target_child_parent.html`](https://wpt.fyi/results/uievents/click/click_event_target_child_parent.html) | Pass | 1 / 1 |  |  |
-| [`click/click_event_target_siblings.html`](https://wpt.fyi/results/uievents/click/click_event_target_siblings.html) | Pass | 1 / 1 |  |  |
-| [`click/click_events_on_input.html`](https://wpt.fyi/results/uievents/click/click_events_on_input.html) | Pass | 1 / 1 |  |  |
-| [`click/contextmenu_event.html`](https://wpt.fyi/results/uievents/click/contextmenu_event.html) | Pass | 1 / 1 |  |  |
-| [`click/dblclick_event_mouse.html`](https://wpt.fyi/results/uievents/click/dblclick_event_mouse.html) | Pass | 1 / 1 |  |  |
-| [`click/dblclick_event_on_text_control_inputs.html`](https://wpt.fyi/results/uievents/click/dblclick_event_on_text_control_inputs.html) | Pass | 1 / 1 |  |  |
-| [`constructors/event-getmodifierstate.html`](https://wpt.fyi/results/uievents/constructors/event-getmodifierstate.html) | Pass | 16 / 16 |  |  |
-| [`constructors/inputevent-constructor.html`](https://wpt.fyi/results/uievents/constructors/inputevent-constructor.html) | Pass | 7 / 7 |  |  |
-| [`focusevents/blur-relatedTarget.html`](https://wpt.fyi/results/uievents/focusevents/blur-relatedTarget.html) | Pass | 2 / 2 |  |  |
-| [`getModifierState.html`](https://wpt.fyi/results/uievents/getModifierState.html) | Pass | 7 / 7 |  |  |
-| [`historical.html`](https://wpt.fyi/results/uievents/historical.html) | Pass | 2 / 2 |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/uievents/idlharness.window.js) | Pass | 163 / 163 |  |  |
-| [`interface/click-event.htm`](https://wpt.fyi/results/uievents/interface/click-event.htm) | Pass | 1 / 1 |  |  |
-| [`interface/keyboard-accesskey-click-event.html`](https://wpt.fyi/results/uievents/interface/keyboard-accesskey-click-event.html) | Pass | 3 / 3 |  |  |
-| [`interface/keyboard-click-event.html`](https://wpt.fyi/results/uievents/interface/keyboard-click-event.html) | Pass | 4 / 4 |  |  |
-| [`keyboard/keyboardevent-composed.html`](https://wpt.fyi/results/uievents/keyboard/keyboardevent-composed.html) | Pass | 3 / 3 |  |  |
-| [`keyboard/keyboardevent-legacy.html`](https://wpt.fyi/results/uievents/keyboard/keyboardevent-legacy.html) | Pass | 1 / 1 |  |  |
-| [`keyboard/keydown-input-events.html`](https://wpt.fyi/results/uievents/keyboard/keydown-input-events.html) | Pass | 2 / 2 |  |  |
-| [`keyboard/keypress-not-fired-for-modifier-shortcuts.html`](https://wpt.fyi/results/uievents/keyboard/keypress-not-fired-for-modifier-shortcuts.html) | Pass | 2 / 2 |  |  |
-| [`keyboard/modifier-keys-combinations.html`](https://wpt.fyi/results/uievents/keyboard/modifier-keys-combinations.html) | Pass | 4 / 4 |  |  |
-| [`keyboard/modifier-keys.html`](https://wpt.fyi/results/uievents/keyboard/modifier-keys.html) | Pass | 4 / 4 |  |  |
-| [`legacy-domevents-tests/approved/dispatchEvent.click.checkbox.html`](https://wpt.fyi/results/uievents/legacy-domevents-tests/approved/dispatchEvent.click.checkbox.html) | Pass | 2 / 2 |  |  |
-| [`legacy-domevents-tests/approved/stopImmediatePropagation.effect.html`](https://wpt.fyi/results/uievents/legacy-domevents-tests/approved/stopImmediatePropagation.effect.html) | Pass | 1 / 1 |  |  |
-| [`legacy-domevents-tests/approved/stopPropagation.deferred.effect.html`](https://wpt.fyi/results/uievents/legacy-domevents-tests/approved/stopPropagation.deferred.effect.html) | Pass | 1 / 1 |  |  |
-| [`legacy-domevents-tests/submissions/Microsoft/converted/EventListener.dispatch.new.event.html`](https://wpt.fyi/results/uievents/legacy-domevents-tests/submissions/Microsoft/converted/EventListener.dispatch.new.event.html) | Pass | 1 / 1 |  |  |
-| [`legacy/Event-subclasses-init.html`](https://wpt.fyi/results/uievents/legacy/Event-subclasses-init.html) | Pass | 4 / 4 |  |  |
-| [`mouse/attributes.html`](https://wpt.fyi/results/uievents/mouse/attributes.html) | Pass | 1 / 1 |  |  |
-| [`mouse/cancel-mousedown-in-subframe.html`](https://wpt.fyi/results/uievents/mouse/cancel-mousedown-in-subframe.html) | Pass | 2 / 2 |  |  |
-| [`mouse/layer-coords-transform.html`](https://wpt.fyi/results/uievents/mouse/layer-coords-transform.html) | Pass | 2 / 2 |  |  |
-| [`mouse/layout_change_should_fire_mouseover.html`](https://wpt.fyi/results/uievents/mouse/layout_change_should_fire_mouseover.html) | Pass | 1 / 1 |  |  |
-| [`mouse/mouse_boundary_events_after_removing_last_over_element.html`](https://wpt.fyi/results/uievents/mouse/mouse_boundary_events_after_removing_last_over_element.html) | Pass | 2 / 2 |  |  |
-| [`mouse/mouse_boundary_events_modifier_no_mouse_movement.html`](https://wpt.fyi/results/uievents/mouse/mouse_boundary_events_modifier_no_mouse_movement.html) | Pass | 24 / 24 |  |  |
-| [`mouse/mouse_boundary_events_on_image_map.html`](https://wpt.fyi/results/uievents/mouse/mouse_boundary_events_on_image_map.html) | Pass | 8 / 8 |  |  |
-| [`mouse/mouse_buttons_back_forward.html`](https://wpt.fyi/results/uievents/mouse/mouse_buttons_back_forward.html) | Pass | 1 / 1 |  |  |
-| [`mouse/mouseenter-mouseleave-on-drag.html`](https://wpt.fyi/results/uievents/mouse/mouseenter-mouseleave-on-drag.html) | Pass | 3 / 3 |  |  |
-| [`mouse/mouseevent-constructor-button-range.html`](https://wpt.fyi/results/uievents/mouse/mouseevent-constructor-button-range.html) | Pass | 59 / 59 |  |  |
-| [`mouse/mouseevent_move_button.html`](https://wpt.fyi/results/uievents/mouse/mouseevent_move_button.html) | Pass | 1 / 1 |  |  |
-| [`mouse/mousemove-action-interpolation.html`](https://wpt.fyi/results/uievents/mouse/mousemove-action-interpolation.html) | Pass | 1 / 1 |  |  |
-| [`mouse/mousemove_after_mouseover_target_removed.html`](https://wpt.fyi/results/uievents/mouse/mousemove_after_mouseover_target_removed.html) | Pass | 4 / 4 |  |  |
-| [`mouse/mousemove_prevent_default_action.html`](https://wpt.fyi/results/uievents/mouse/mousemove_prevent_default_action.html) | Pass | 2 / 2 |  |  |
-| [`mouse/mouseover-at-removing-mousedown-target.html`](https://wpt.fyi/results/uievents/mouse/mouseover-at-removing-mousedown-target.html) | Pass | 60 / 60 |  |  |
-| [`order-of-events/focus-events/focus-automated-blink-webkit.html`](https://wpt.fyi/results/uievents/order-of-events/focus-events/focus-automated-blink-webkit.html) | Fail | 1 / 2 | TEST BUG | the test documents Blink's behavior: when the focus moves from `#c` to an `<input>` of the iframe, the focus chain of the new target ends with the iframe element (its navigable container) once the common `Document` is popped, so HTML's "focus update steps" give the `blur` and `focusout` of `#c` the iframe as related target ("If entry is the last entry in old chain, and entry is an Element, and the last entry in new chain is also an Element"); the test expects null |
-| [`order-of-events/focus-events/focus-contained.html`](https://wpt.fyi/results/uievents/order-of-events/focus-events/focus-contained.html) | Pass | 1 / 1 |  |  |
-| [`order-of-events/focus-events/focus-management-expectations.html`](https://wpt.fyi/results/uievents/order-of-events/focus-events/focus-management-expectations.html) | Pass | 1 / 1 |  |  |
-| [`order-of-events/focus-events/focus.html`](https://wpt.fyi/results/uievents/order-of-events/focus-events/focus.html) | Pass | 1 / 1 |  |  |
-| [`order-of-events/mouse-events/click-cancel.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/click-cancel.html) | Pass | 1 / 1 |  |  |
-| [`order-of-events/mouse-events/click-on-body.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/click-on-body.html) | Pass | 1 / 1 |  |  |
-| [`order-of-events/mouse-events/click-on-div.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/click-on-div.html) | Pass | 1 / 1 |  |  |
-| [`order-of-events/mouse-events/click-on-html.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/click-on-html.html) | Pass | 1 / 1 |  |  |
-| [`order-of-events/mouse-events/click-order.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/click-order.html) | Pass | 1 / 1 |  |  |
-| [`order-of-events/mouse-events/mouseevents-mousemove.htm`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/mouseevents-mousemove.htm) | Pass | 1 / 1 |  |  |
-| [`order-of-events/mouse-events/mousemove-across.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/mousemove-across.html) | Pass | 1 / 1 |  |  |
-| [`order-of-events/mouse-events/mousemove-between.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/mousemove-between.html) | Pass | 1 / 1 |  |  |
-| [`order-of-events/mouse-events/mouseover-out.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/mouseover-out.html) | Pass | 1 / 1 |  |  |
-| [`order-of-events/mouse-events/wheel-basic.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/wheel-basic.html) | Pass | 1 / 1 |  |  |
-| [`order-of-events/mouse-events/wheel-multiple-sources-deadlock.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/wheel-multiple-sources-deadlock.html) | Pass | 1 / 1 |  |  |
-| [`order-of-events/mouse-events/wheel-scrolling.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/wheel-scrolling.html) | Pass | 1 / 1 |  |  |
-| [`textInput/api.html`](https://wpt.fyi/results/uievents/textInput/api.html) | Pass | 9 / 9 |  |  |
-| [`textInput/backspace.html`](https://wpt.fyi/results/uievents/textInput/backspace.html) | Pass | 3 / 3 |  |  |
-| [`textInput/basic.html`](https://wpt.fyi/results/uievents/textInput/basic.html) | Pass | 3 / 3 |  |  |
-| [`textInput/delete-selection.html`](https://wpt.fyi/results/uievents/textInput/delete-selection.html) | Pass | 3 / 3 |  |  |
-| [`textInput/delete.html`](https://wpt.fyi/results/uievents/textInput/delete.html) | Pass | 3 / 3 |  |  |
-| [`textInput/enter-input.html`](https://wpt.fyi/results/uievents/textInput/enter-input.html) | Pass | 1 / 1 |  |  |
-| [`textInput/enter-textarea-contenteditable.html`](https://wpt.fyi/results/uievents/textInput/enter-textarea-contenteditable.html) | Pass | 2 / 2 |  |  |
-| [`ui_event_pseudo_target.html`](https://wpt.fyi/results/uievents/ui_event_pseudo_target.html) | Pass | 2 / 2 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`click/auxclick_event.html`](https://wpt.fyi/results/uievents/click/auxclick_event.html) | Pass | 3 / 3 | CF |  |  |
+| [`click/click_event_target_child_parent.html`](https://wpt.fyi/results/uievents/click/click_event_target_child_parent.html) | Pass | 1 / 1 | CF |  |  |
+| [`click/click_event_target_siblings.html`](https://wpt.fyi/results/uievents/click/click_event_target_siblings.html) | Pass | 1 / 1 | CFS |  |  |
+| [`click/click_events_on_input.html`](https://wpt.fyi/results/uievents/click/click_events_on_input.html) | Pass | 1 / 1 | CFS |  |  |
+| [`click/contextmenu_event.html`](https://wpt.fyi/results/uievents/click/contextmenu_event.html) | Pass | 1 / 1 | CFS |  |  |
+| [`click/dblclick_event_mouse.html`](https://wpt.fyi/results/uievents/click/dblclick_event_mouse.html) | Pass | 1 / 1 | CFS |  |  |
+| [`click/dblclick_event_on_text_control_inputs.html`](https://wpt.fyi/results/uievents/click/dblclick_event_on_text_control_inputs.html) | Pass | 1 / 1 | CFS |  |  |
+| [`constructors/event-getmodifierstate.html`](https://wpt.fyi/results/uievents/constructors/event-getmodifierstate.html) | Pass | 16 / 16 | CFS |  |  |
+| [`constructors/inputevent-constructor.html`](https://wpt.fyi/results/uievents/constructors/inputevent-constructor.html) | Pass | 7 / 7 | CFS |  |  |
+| [`focusevents/blur-relatedTarget.html`](https://wpt.fyi/results/uievents/focusevents/blur-relatedTarget.html) | Pass | 2 / 2 | CFS |  |  |
+| [`getModifierState.html`](https://wpt.fyi/results/uievents/getModifierState.html) | Pass | 7 / 7 | CFS |  |  |
+| [`historical.html`](https://wpt.fyi/results/uievents/historical.html) | Pass | 2 / 2 | CFS |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/uievents/idlharness.window.js) | Pass | 163 / 163 | CFS |  |  |
+| [`interface/click-event.htm`](https://wpt.fyi/results/uievents/interface/click-event.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`interface/keyboard-accesskey-click-event.html`](https://wpt.fyi/results/uievents/interface/keyboard-accesskey-click-event.html) | Pass | 3 / 3 | CF |  |  |
+| [`interface/keyboard-click-event.html`](https://wpt.fyi/results/uievents/interface/keyboard-click-event.html) | Pass | 4 / 4 | CFS |  |  |
+| [`keyboard/keyboardevent-composed.html`](https://wpt.fyi/results/uievents/keyboard/keyboardevent-composed.html) | Pass | 3 / 3 | CFS |  |  |
+| [`keyboard/keyboardevent-legacy.html`](https://wpt.fyi/results/uievents/keyboard/keyboardevent-legacy.html) | Pass | 1 / 1 | CFS |  |  |
+| [`keyboard/keydown-input-events.html`](https://wpt.fyi/results/uievents/keyboard/keydown-input-events.html) | Pass | 2 / 2 | CFS |  |  |
+| [`keyboard/keypress-not-fired-for-modifier-shortcuts.html`](https://wpt.fyi/results/uievents/keyboard/keypress-not-fired-for-modifier-shortcuts.html) | Pass | 2 / 2 | CF |  |  |
+| [`keyboard/modifier-keys-combinations.html`](https://wpt.fyi/results/uievents/keyboard/modifier-keys-combinations.html) | Pass | 4 / 4 | CF |  |  |
+| [`keyboard/modifier-keys.html`](https://wpt.fyi/results/uievents/keyboard/modifier-keys.html) | Pass | 4 / 4 | CF |  |  |
+| [`legacy-domevents-tests/approved/dispatchEvent.click.checkbox.html`](https://wpt.fyi/results/uievents/legacy-domevents-tests/approved/dispatchEvent.click.checkbox.html) | Pass | 2 / 2 | CFS |  |  |
+| [`legacy-domevents-tests/approved/stopImmediatePropagation.effect.html`](https://wpt.fyi/results/uievents/legacy-domevents-tests/approved/stopImmediatePropagation.effect.html) | Pass | 1 / 1 | CFS |  |  |
+| [`legacy-domevents-tests/approved/stopPropagation.deferred.effect.html`](https://wpt.fyi/results/uievents/legacy-domevents-tests/approved/stopPropagation.deferred.effect.html) | Pass | 1 / 1 | CFS |  |  |
+| [`legacy-domevents-tests/submissions/Microsoft/converted/EventListener.dispatch.new.event.html`](https://wpt.fyi/results/uievents/legacy-domevents-tests/submissions/Microsoft/converted/EventListener.dispatch.new.event.html) | Pass | 1 / 1 | CFS |  |  |
+| [`legacy/Event-subclasses-init.html`](https://wpt.fyi/results/uievents/legacy/Event-subclasses-init.html) | Pass | 4 / 4 | CFS |  |  |
+| [`mouse/attributes.html`](https://wpt.fyi/results/uievents/mouse/attributes.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mouse/cancel-mousedown-in-subframe.html`](https://wpt.fyi/results/uievents/mouse/cancel-mousedown-in-subframe.html) | Pass | 2 / 2 | CFS |  |  |
+| [`mouse/layer-coords-transform.html`](https://wpt.fyi/results/uievents/mouse/layer-coords-transform.html) | Pass | 2 / 2 | CFS |  |  |
+| [`mouse/layout_change_should_fire_mouseover.html`](https://wpt.fyi/results/uievents/mouse/layout_change_should_fire_mouseover.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mouse/mouse_boundary_events_after_removing_last_over_element.html`](https://wpt.fyi/results/uievents/mouse/mouse_boundary_events_after_removing_last_over_element.html) | Pass | 2 / 2 | CF |  |  |
+| [`mouse/mouse_boundary_events_modifier_no_mouse_movement.html`](https://wpt.fyi/results/uievents/mouse/mouse_boundary_events_modifier_no_mouse_movement.html) | Pass | 24 / 24 | F |  |  |
+| [`mouse/mouse_boundary_events_on_image_map.html`](https://wpt.fyi/results/uievents/mouse/mouse_boundary_events_on_image_map.html) | Pass | 8 / 8 | F |  |  |
+| [`mouse/mouse_buttons_back_forward.html`](https://wpt.fyi/results/uievents/mouse/mouse_buttons_back_forward.html) | Pass | 1 / 1 | CF |  |  |
+| [`mouse/mouseenter-mouseleave-on-drag.html`](https://wpt.fyi/results/uievents/mouse/mouseenter-mouseleave-on-drag.html) | Pass | 3 / 3 | CFS |  |  |
+| [`mouse/mouseevent-constructor-button-range.html`](https://wpt.fyi/results/uievents/mouse/mouseevent-constructor-button-range.html) | Pass | 59 / 59 | FS |  |  |
+| [`mouse/mouseevent_move_button.html`](https://wpt.fyi/results/uievents/mouse/mouseevent_move_button.html) | Pass | 1 / 1 | CFS |  |  |
+| [`mouse/mousemove-action-interpolation.html`](https://wpt.fyi/results/uievents/mouse/mousemove-action-interpolation.html) | Pass | 1 / 1 | F |  |  |
+| [`mouse/mousemove_after_mouseover_target_removed.html`](https://wpt.fyi/results/uievents/mouse/mousemove_after_mouseover_target_removed.html) | Pass | 4 / 4 | CFS |  |  |
+| [`mouse/mousemove_prevent_default_action.html`](https://wpt.fyi/results/uievents/mouse/mousemove_prevent_default_action.html) | Pass | 2 / 2 | CFS |  |  |
+| [`mouse/mouseover-at-removing-mousedown-target.html`](https://wpt.fyi/results/uievents/mouse/mouseover-at-removing-mousedown-target.html) | Pass | 60 / 60 | CFS |  |  |
+| [`order-of-events/focus-events/focus-automated-blink-webkit.html`](https://wpt.fyi/results/uievents/order-of-events/focus-events/focus-automated-blink-webkit.html) | Fail | 1 / 2 | CFS | TEST BUG | the test documents Blink's behavior: when the focus moves from `#c` to an `<input>` of the iframe, the focus chain of the new target ends with the iframe element (its navigable container) once the common `Document` is popped, so HTML's "focus update steps" give the `blur` and `focusout` of `#c` the iframe as related target ("If entry is the last entry in old chain, and entry is an Element, and the last entry in new chain is also an Element", https://html.spec.whatwg.org/multipage/interaction.html#focus-update-steps); the test expects null, which Chrome, Firefox and Safari all give because they never use an element of another document chain as the related target when the focus moves into a child navigable |
+| [`order-of-events/focus-events/focus-contained.html`](https://wpt.fyi/results/uievents/order-of-events/focus-events/focus-contained.html) | Pass | 1 / 1 | CFS |  |  |
+| [`order-of-events/focus-events/focus-management-expectations.html`](https://wpt.fyi/results/uievents/order-of-events/focus-events/focus-management-expectations.html) | Pass | 1 / 1 | CFS |  |  |
+| [`order-of-events/focus-events/focus.html`](https://wpt.fyi/results/uievents/order-of-events/focus-events/focus.html) | Pass | 1 / 1 | CFS |  |  |
+| [`order-of-events/mouse-events/click-cancel.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/click-cancel.html) | Pass | 1 / 1 | CFS |  |  |
+| [`order-of-events/mouse-events/click-on-body.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/click-on-body.html) | Pass | 1 / 1 | CFS |  |  |
+| [`order-of-events/mouse-events/click-on-div.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/click-on-div.html) | Pass | 1 / 1 | CFS |  |  |
+| [`order-of-events/mouse-events/click-on-html.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/click-on-html.html) | Pass | 1 / 1 | CFS |  |  |
+| [`order-of-events/mouse-events/click-order.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/click-order.html) | Pass | 1 / 1 | CFS |  |  |
+| [`order-of-events/mouse-events/mouseevents-mousemove.htm`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/mouseevents-mousemove.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`order-of-events/mouse-events/mousemove-across.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/mousemove-across.html) | Pass | 1 / 1 | CFS |  |  |
+| [`order-of-events/mouse-events/mousemove-between.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/mousemove-between.html) | Pass | 1 / 1 | CFS |  |  |
+| [`order-of-events/mouse-events/mouseover-out.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/mouseover-out.html) | Pass | 1 / 1 | CFS |  |  |
+| [`order-of-events/mouse-events/wheel-basic.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/wheel-basic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`order-of-events/mouse-events/wheel-multiple-sources-deadlock.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/wheel-multiple-sources-deadlock.html) | Pass | 1 / 1 | CFS |  |  |
+| [`order-of-events/mouse-events/wheel-scrolling.html`](https://wpt.fyi/results/uievents/order-of-events/mouse-events/wheel-scrolling.html) | Pass | 1 / 1 | CFS |  |  |
+| [`textInput/api.html`](https://wpt.fyi/results/uievents/textInput/api.html) | Pass | 9 / 9 | CFS |  |  |
+| [`textInput/backspace.html`](https://wpt.fyi/results/uievents/textInput/backspace.html) | Pass | 3 / 3 | CFS |  |  |
+| [`textInput/basic.html`](https://wpt.fyi/results/uievents/textInput/basic.html) | Pass | 3 / 3 | CF |  |  |
+| [`textInput/delete-selection.html`](https://wpt.fyi/results/uievents/textInput/delete-selection.html) | Pass | 3 / 3 | CFS |  |  |
+| [`textInput/delete.html`](https://wpt.fyi/results/uievents/textInput/delete.html) | Pass | 3 / 3 | CFS |  |  |
+| [`textInput/enter-input.html`](https://wpt.fyi/results/uievents/textInput/enter-input.html) | Pass | 1 / 1 | CFS |  |  |
+| [`textInput/enter-textarea-contenteditable.html`](https://wpt.fyi/results/uievents/textInput/enter-textarea-contenteditable.html) | Pass | 2 / 2 | CF |  |  |
+| [`ui_event_pseudo_target.html`](https://wpt.fyi/results/uievents/ui_event_pseudo_target.html) | Pass | 2 / 2 | C |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`mouse/mouse_boundary_events_after_reappending_last_over_target.tentative.html`](https://wpt.fyi/results/uievents/mouse/mouse_boundary_events_after_reappending_last_over_target.tentative.html) | Fail | 3 / 11 | NOT IMPLEMENTED | the boundary events (`mouseover`, `mouseout`...) and `:hover` when the element under an unmoved pointer changes (the hit testing does not run again at the rendering update) |
-| [`mouse/mouseevent-pagexy-with-crossorigin-view.tentative.html`](https://wpt.fyi/results/uievents/mouse/mouseevent-pagexy-with-crossorigin-view.tentative.html) | Fail | 4 / 6 | NOT IMPLEMENTED | 2 of 6 subtests: the tentative scroll offset of the `view` in `pageX` and `pageY`: the library adds the scroll position of the window of the realm the event was created in (`MouseEvent.AssociatedWindow`), whatever its `view`; the test expects the scroll position of a same-origin `view` (an event created in the parent with the window of a scrolled same-origin iframe as `view` gives 10 instead of 210), and no offset for a cross-origin `view` (an iframe that creates an event with `window.parent` as `view` gets its own scroll position added) |
-| [`mouse/offset_and_page_after_dispatch.tentative.html`](https://wpt.fyi/results/uievents/mouse/offset_and_page_after_dispatch.tentative.html) | Pass | 7 / 7 |  |  |
-| [`mouse/synthetic-mouse-enter-leave-over-out-button-state-after-target-removed.tentative.html`](https://wpt.fyi/results/uievents/mouse/synthetic-mouse-enter-leave-over-out-button-state-after-target-removed.tentative.html) | Fail | 18 / 22 | NOT IMPLEMENTED | the tentative test expects `mouseout` and `mouseleave` at the element a `mousedown` or `mouseup` listener removed: the library fires no boundary event at a removed target (the legacy mouse pointer moves to its parent, which gets `mouseover`), as Pointer Events specifies for the pointer boundary events |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`mouse/mouse_boundary_events_after_reappending_last_over_target.tentative.html`](https://wpt.fyi/results/uievents/mouse/mouse_boundary_events_after_reappending_last_over_target.tentative.html) | Fail | 3 / 11 | none | NOT IMPLEMENTED | the boundary events (`mouseover`, `mouseout`...) and `:hover` when the element under an unmoved pointer changes (the hit testing does not run again at the rendering update) |
+| [`mouse/mouseevent-pagexy-with-crossorigin-view.tentative.html`](https://wpt.fyi/results/uievents/mouse/mouseevent-pagexy-with-crossorigin-view.tentative.html) | Fail | 4 / 6 | none | NOT IMPLEMENTED | 2 of 6 subtests: the tentative scroll offset of the `view` in `pageX` and `pageY`: the library adds the scroll position of the window of the realm the event was created in (`MouseEvent.AssociatedWindow`), whatever its `view`; the test expects the scroll position of a same-origin `view` (an event created in the parent with the window of a scrolled same-origin iframe as `view` gives 10 instead of 210), and no offset for a cross-origin `view` (an iframe that creates an event with `window.parent` as `view` gets its own scroll position added) |
+| [`mouse/offset_and_page_after_dispatch.tentative.html`](https://wpt.fyi/results/uievents/mouse/offset_and_page_after_dispatch.tentative.html) | Pass | 7 / 7 | CFS |  |  |
+| [`mouse/synthetic-mouse-enter-leave-over-out-button-state-after-target-removed.tentative.html`](https://wpt.fyi/results/uievents/mouse/synthetic-mouse-enter-leave-over-out-button-state-after-target-removed.tentative.html) | Fail | 18 / 22 | none | NOT IMPLEMENTED | the tentative test expects `mouseout` and `mouseleave` at the element a `mousedown` or `mouseup` listener removed: the library fires no boundary event at a removed target (the legacy mouse pointer moves to its parent, which gets `mouseover`), as Pointer Events specifies for the pointer boundary events |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`mouse/crashtests/retrieve_coords_after_moving_target_outside_subdoc_and_hide_the_subdoc.html`](https://wpt.fyi/results/uievents/mouse/crashtests/retrieve_coords_after_moving_target_outside_subdoc_and_hide_the_subdoc.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`mouse/crashtests/retrieve_coords_after_moving_target_outside_subdoc_and_hide_the_subdoc.html`](https://wpt.fyi/results/uievents/mouse/crashtests/retrieve_coords_after_moving_target_outside_subdoc_and_hide_the_subdoc.html) | Pass | 1 / 1 | CFS |  |  |

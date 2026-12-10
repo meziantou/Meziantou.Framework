@@ -19,21 +19,21 @@ description: "The results of the web-platform-tests of svg-aam, and why the test
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2
+- **TEST BUG**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`name/comp_host_language_label.html`](https://wpt.fyi/results/svg-aam/name/comp_host_language_label.html) | Pass | 18 / 18 |  |  |
-| [`name/comp_label.html`](https://wpt.fyi/results/svg-aam/name/comp_label.html) | Pass | 4 / 4 |  |  |
-| [`name/comp_labelledby.html`](https://wpt.fyi/results/svg-aam/name/comp_labelledby.html) | Pass | 9 / 9 |  |  |
-| [`role/roles-generic.html`](https://wpt.fyi/results/svg-aam/role/roles-generic.html) | Pass | 9 / 9 |  |  |
-| [`role/roles.html`](https://wpt.fyi/results/svg-aam/role/roles.html) | Pass | 4 / 4 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`name/comp_host_language_label.html`](https://wpt.fyi/results/svg-aam/name/comp_host_language_label.html) | Pass | 18 / 18 | CFS |  |  |
+| [`name/comp_label.html`](https://wpt.fyi/results/svg-aam/name/comp_label.html) | Pass | 4 / 4 | CFS |  |  |
+| [`name/comp_labelledby.html`](https://wpt.fyi/results/svg-aam/name/comp_labelledby.html) | Pass | 9 / 9 | CFS |  |  |
+| [`role/roles-generic.html`](https://wpt.fyi/results/svg-aam/role/roles-generic.html) | Pass | 9 / 9 | CFS |  |  |
+| [`role/roles.html`](https://wpt.fyi/results/svg-aam/role/roles.html) | Pass | 4 / 4 | CFS |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`role/role-img.tentative.html`](https://wpt.fyi/results/svg-aam/role/role-img.tentative.html) | Fail | 4 / 7 | TEST BUG | the `<image>` elements are not in an `<svg>` element: the HTML parser creates `<img>` elements ("Change the token's tag name to img"), which are void, so the `<title>` elements are their siblings. As HTML-AAM says (and `html-aam/img-src-srcset-roles.tentative.html` tests), an `<img>` without `src`, `srcset` nor accessible name represents nothing and is generic, not an image |
-| [`role/roles.tentative.html`](https://wpt.fyi/results/svg-aam/role/roles.tentative.html) | Fail | 0 / 3 | TEST BUG | the tentative test expects the placeholder role `UNDEFINED in SVG-AAM, but possibly graphics-document`, which no engine returns |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`role/role-img.tentative.html`](https://wpt.fyi/results/svg-aam/role/role-img.tentative.html) | Fail | 4 / 7 | none | TEST BUG | the `<image>` elements are not in an `<svg>` element: the HTML parser creates `<img>` elements ("Change the token's tag name to img"), which are void, so the `<title>` elements are their siblings. As HTML-AAM says (and `html-aam/img-src-srcset-roles.tentative.html` tests), an `<img>` without `src`, `srcset` nor accessible name represents nothing and is generic, not an image |
+| [`role/roles.tentative.html`](https://wpt.fyi/results/svg-aam/role/roles.tentative.html) | Fail | 0 / 3 | none | TEST BUG | the tentative test expects the placeholder role `UNDEFINED in SVG-AAM, but possibly graphics-document`, which no engine returns |

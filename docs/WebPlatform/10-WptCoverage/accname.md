@@ -25,30 +25,30 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`aria-owns.html`](https://wpt.fyi/results/accname/aria-owns.html) | Pass | 9 / 9 |  |  |  |
-| [`basic.html`](https://wpt.fyi/results/accname/basic.html) | Pass | 2 / 2 |  |  |  |
-| [`name/comp_embedded_control.html`](https://wpt.fyi/results/accname/name/comp_embedded_control.html) | Pass | 29 / 29 |  |  |  |
-| [`name/comp_hidden_not_referenced.html`](https://wpt.fyi/results/accname/name/comp_hidden_not_referenced.html) | Pass | 8 / 8 |  |  |  |
-| [`name/comp_host_language_label.html`](https://wpt.fyi/results/accname/name/comp_host_language_label.html) | Pass | 88 / 88 |  |  |  |
-| [`name/comp_label.html`](https://wpt.fyi/results/accname/name/comp_label.html) | Pass | 131 / 131 |  |  |  |
-| [`name/comp_labeledby_non_standard.html`](https://wpt.fyi/results/accname/name/comp_labeledby_non_standard.html) | Pass | 3 / 3 |  |  |  |
-| [`name/comp_labelledby.html`](https://wpt.fyi/results/accname/name/comp_labelledby.html) | Pass | 10 / 10 |  |  |  |
-| [`name/comp_labelledby_hidden_nodes.html`](https://wpt.fyi/results/accname/name/comp_labelledby_hidden_nodes.html) | Pass | 27 / 27 |  |  |  |
-| [`name/comp_name_from_content.html`](https://wpt.fyi/results/accname/name/comp_name_from_content.html) | Pass | 79 / 79 |  |  |  |
-| [`name/comp_name_from_content_alt_counter_invalidation.html`](https://wpt.fyi/results/accname/name/comp_name_from_content_alt_counter_invalidation.html) | Pass | 3 / 3 |  |  |  |
-| [`name/comp_name_from_content_alt_counter_multi_instance.html`](https://wpt.fyi/results/accname/name/comp_name_from_content_alt_counter_multi_instance.html) | Pass | 3 / 3 |  |  |  |
-| [`name/comp_name_from_content_display_contents.html`](https://wpt.fyi/results/accname/name/comp_name_from_content_display_contents.html) | Pass | 13 / 13 |  |  |  |
-| [`name/comp_text_node.html`](https://wpt.fyi/results/accname/name/comp_text_node.html) | Pass | 50 / 50 |  |  |  |
-| [`name/comp_tooltip.html`](https://wpt.fyi/results/accname/name/comp_tooltip.html) | Pass | 22 / 22 |  |  |  |
-| [`name/shadowdom/basic.html`](https://wpt.fyi/results/accname/name/shadowdom/basic.html) | Pass | 2 / 2 |  |  |  |
-| [`name/shadowdom/slot.html`](https://wpt.fyi/results/accname/name/shadowdom/slot.html) | Pass | 4 / 4 |  |  |  |
+| [`aria-owns.html`](https://wpt.fyi/results/accname/aria-owns.html) | Pass | 9 / 9 | C F S |  |  |
+| [`basic.html`](https://wpt.fyi/results/accname/basic.html) | Pass | 2 / 2 | C F S |  |  |
+| [`name/comp_embedded_control.html`](https://wpt.fyi/results/accname/name/comp_embedded_control.html) | Pass | 29 / 29 | C F S |  |  |
+| [`name/comp_hidden_not_referenced.html`](https://wpt.fyi/results/accname/name/comp_hidden_not_referenced.html) | Pass | 8 / 8 | C F S |  |  |
+| [`name/comp_host_language_label.html`](https://wpt.fyi/results/accname/name/comp_host_language_label.html) | Pass | 88 / 88 | C F S |  |  |
+| [`name/comp_label.html`](https://wpt.fyi/results/accname/name/comp_label.html) | Pass | 131 / 131 | C F S |  |  |
+| [`name/comp_labeledby_non_standard.html`](https://wpt.fyi/results/accname/name/comp_labeledby_non_standard.html) | Pass | 3 / 3 | F |  |  |
+| [`name/comp_labelledby.html`](https://wpt.fyi/results/accname/name/comp_labelledby.html) | Pass | 10 / 10 | C F S |  |  |
+| [`name/comp_labelledby_hidden_nodes.html`](https://wpt.fyi/results/accname/name/comp_labelledby_hidden_nodes.html) | Pass | 27 / 27 | C F S |  |  |
+| [`name/comp_name_from_content.html`](https://wpt.fyi/results/accname/name/comp_name_from_content.html) | Pass | 79 / 79 | none |  |  |
+| [`name/comp_name_from_content_alt_counter_invalidation.html`](https://wpt.fyi/results/accname/name/comp_name_from_content_alt_counter_invalidation.html) | Pass | 3 / 3 | C |  |  |
+| [`name/comp_name_from_content_alt_counter_multi_instance.html`](https://wpt.fyi/results/accname/name/comp_name_from_content_alt_counter_multi_instance.html) | Pass | 3 / 3 | C |  |  |
+| [`name/comp_name_from_content_display_contents.html`](https://wpt.fyi/results/accname/name/comp_name_from_content_display_contents.html) | Pass | 13 / 13 | C F |  |  |
+| [`name/comp_text_node.html`](https://wpt.fyi/results/accname/name/comp_text_node.html) | Pass | 50 / 50 | C F S |  |  |
+| [`name/comp_tooltip.html`](https://wpt.fyi/results/accname/name/comp_tooltip.html) | Pass | 22 / 22 | C F S |  |  |
+| [`name/shadowdom/basic.html`](https://wpt.fyi/results/accname/name/shadowdom/basic.html) | Pass | 2 / 2 | C F S |  |  |
+| [`name/shadowdom/slot.html`](https://wpt.fyi/results/accname/name/shadowdom/slot.html) | Pass | 4 / 4 | C F S |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`name/comp_content_visibility.tentative.html`](https://wpt.fyi/results/accname/name/comp_content_visibility.tentative.html) | Fail | 3 / 6 | none | TEST BUG | 3 of 6 subtests: the tentative test expects the `SPEC_AMBIGUOUS_LOG_VALUE` placeholder as the accessible name of the heading, button and link in a skipped `content-visibility: auto` subtree (an open spec ambiguity), which no engine returns; the roles pass |
-| [`name/comp_host_language_label.tentative.html`](https://wpt.fyi/results/accname/name/comp_host_language_label.tentative.html) | Pass | 9 / 9 |  |  |  |
-| [`name/comp_name_from_heading.tentative.html`](https://wpt.fyi/results/accname/name/comp_name_from_heading.tentative.html) | Pass | 6 / 6 |  |  |  |
-| [`name/comp_name_from_pseudo_content_marker.tentative.html`](https://wpt.fyi/results/accname/name/comp_name_from_pseudo_content_marker.tentative.html) | Pass | 10 / 10 |  |  |  |
-| [`name/comp_tooltip.tentative.html`](https://wpt.fyi/results/accname/name/comp_tooltip.tentative.html) | Pass | 1 / 1 |  |  |  |
+| [`name/comp_host_language_label.tentative.html`](https://wpt.fyi/results/accname/name/comp_host_language_label.tentative.html) | Pass | 9 / 9 | C S |  |  |
+| [`name/comp_name_from_heading.tentative.html`](https://wpt.fyi/results/accname/name/comp_name_from_heading.tentative.html) | Pass | 6 / 6 | S |  |  |
+| [`name/comp_name_from_pseudo_content_marker.tentative.html`](https://wpt.fyi/results/accname/name/comp_name_from_pseudo_content_marker.tentative.html) | Pass | 10 / 10 | F |  |  |
+| [`name/comp_tooltip.tentative.html`](https://wpt.fyi/results/accname/name/comp_tooltip.tentative.html) | Pass | 1 / 1 | C S |  |  |

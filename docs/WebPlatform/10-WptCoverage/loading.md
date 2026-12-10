@@ -19,56 +19,56 @@ description: "The results of the web-platform-tests of loading, and why the test
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`early-hints/404-with-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/404-with-early-hints.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/arbitrary-header-in-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/arbitrary-header-in-early-hints.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/coep-early-hints-none-final-require-corp.h2.window.js`](https://wpt.fyi/results/loading/early-hints/coep-early-hints-none-final-require-corp.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/coep-early-hints-require-corp-final-none.h2.window.js`](https://wpt.fyi/results/loading/early-hints/coep-early-hints-require-corp-final-none.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/csp-early-hints-absent-final-absent.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-absent-final-absent.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/csp-early-hints-absent-final-allowed.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-absent-final-allowed.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/csp-early-hints-absent-final-disallowed.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-absent-final-disallowed.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/csp-early-hints-allowed-final-absent.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-allowed-final-absent.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/csp-early-hints-allowed-final-allowed.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-allowed-final-allowed.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/csp-early-hints-allowed-final-disallowed.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-allowed-final-disallowed.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/csp-early-hints-disallowed-final-absent.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-disallowed-final-absent.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/csp-early-hints-disallowed-final-allowed.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-disallowed-final-allowed.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/csp-early-hints-disallowed-final-disallowed.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-disallowed-final-disallowed.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/early-hints-response-time.h2.html`](https://wpt.fyi/results/loading/early-hints/early-hints-response-time.h2.html) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/embed-object.h2.window.js`](https://wpt.fyi/results/loading/early-hints/embed-object.h2.window.js) | Pass | 2 / 2 |  |  |  |
-| [`early-hints/iframe-coep-disallow.h2.html`](https://wpt.fyi/results/loading/early-hints/iframe-coep-disallow.h2.html) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/iframe-pdf.h2.window.js`](https://wpt.fyi/results/loading/early-hints/iframe-pdf.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/iframe-x-frame-options-deny.h2.window.js`](https://wpt.fyi/results/loading/early-hints/iframe-x-frame-options-deny.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/invalid-headers-in-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/invalid-headers-in-early-hints.h2.window.js) | Pass | 2 / 2 |  |  |  |
-| [`early-hints/modulepreload-as-worker-cross-origin.h2.window.js`](https://wpt.fyi/results/loading/early-hints/modulepreload-as-worker-cross-origin.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/modulepreload-as-worker.h2.window.js`](https://wpt.fyi/results/loading/early-hints/modulepreload-as-worker.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/modulepreload-cross-origin.h2.window.js`](https://wpt.fyi/results/loading/early-hints/modulepreload-cross-origin.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/modulepreload-in-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/modulepreload-in-early-hints.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/multiple-early-hints-responses.h2.window.js`](https://wpt.fyi/results/loading/early-hints/multiple-early-hints-responses.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/preconnect-in-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preconnect-in-early-hints.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/preload-fetch.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-fetch.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/preload-fetchpriority.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-fetchpriority.h2.window.js) | Pass | 3 / 3 |  |  |  |
-| [`early-hints/preload-finished-before-final-response.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-finished-before-final-response.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/preload-finished-while-receiving-final-response-body.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-finished-while-receiving-final-response-body.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/preload-in-flight-when-consumed.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-in-flight-when-consumed.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/preload-initiator-type.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-initiator-type.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/preload-integrity-mismatch.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-integrity-mismatch.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/preload-integrity.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-integrity.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/preload-with-csp-document-disallow.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-with-csp-document-disallow.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/preload-with-invalid-as.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-with-invalid-as.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/preload-without-as.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-without-as.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/preload-without-csp-document-disallow.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-without-csp-document-disallow.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/redirect-cross-origin-between-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/redirect-cross-origin-between-early-hints.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/redirect-cross-origin.h2.window.js`](https://wpt.fyi/results/loading/early-hints/redirect-cross-origin.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/redirect-same-origin-between-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/redirect-same-origin-between-early-hints.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/redirect-same-origin.h2.window.js`](https://wpt.fyi/results/loading/early-hints/redirect-same-origin.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/referrer-policy-no-referrer.h2.window.js`](https://wpt.fyi/results/loading/early-hints/referrer-policy-no-referrer.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/referrer-policy-origin-when-cross-origin.h2.window.js`](https://wpt.fyi/results/loading/early-hints/referrer-policy-origin-when-cross-origin.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/referrer-policy-origin.h2.window.js`](https://wpt.fyi/results/loading/early-hints/referrer-policy-origin.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/referrer-policy-same-origin.h2.window.js`](https://wpt.fyi/results/loading/early-hints/referrer-policy-same-origin.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`early-hints/referrer-policy-unsafe-url.h2.window.js`](https://wpt.fyi/results/loading/early-hints/referrer-policy-unsafe-url.h2.window.js) | Pass | 1 / 1 |  |  |  |
-| [`preloader-css-import-no-quote.html`](https://wpt.fyi/results/loading/preloader-css-import-no-quote.html) | Pass | 1 / 1 |  |  |  |
-| [`preloader-css-import-no-semicolon.html`](https://wpt.fyi/results/loading/preloader-css-import-no-semicolon.html) | Pass | 1 / 1 |  |  |  |
-| [`preloader-css-import-no-space.html`](https://wpt.fyi/results/loading/preloader-css-import-no-space.html) | Pass | 1 / 1 |  |  |  |
-| [`preloader-css-import-single-quote.html`](https://wpt.fyi/results/loading/preloader-css-import-single-quote.html) | Pass | 1 / 1 |  |  |  |
-| [`preloader-css-import.html`](https://wpt.fyi/results/loading/preloader-css-import.html) | Pass | 1 / 1 |  |  |  |
-| [`preloader-link-media.html`](https://wpt.fyi/results/loading/preloader-link-media.html) | Pass | 1 / 1 |  |  |  |
-| [`preloader-template.html`](https://wpt.fyi/results/loading/preloader-template.html) | Pass | 1 / 1 |  |  |  |
+| [`early-hints/404-with-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/404-with-early-hints.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/arbitrary-header-in-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/arbitrary-header-in-early-hints.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/coep-early-hints-none-final-require-corp.h2.window.js`](https://wpt.fyi/results/loading/early-hints/coep-early-hints-none-final-require-corp.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/coep-early-hints-require-corp-final-none.h2.window.js`](https://wpt.fyi/results/loading/early-hints/coep-early-hints-require-corp-final-none.h2.window.js) | Pass | 1 / 1 | C S |  |  |
+| [`early-hints/csp-early-hints-absent-final-absent.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-absent-final-absent.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/csp-early-hints-absent-final-allowed.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-absent-final-allowed.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/csp-early-hints-absent-final-disallowed.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-absent-final-disallowed.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/csp-early-hints-allowed-final-absent.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-allowed-final-absent.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/csp-early-hints-allowed-final-allowed.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-allowed-final-allowed.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/csp-early-hints-allowed-final-disallowed.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-allowed-final-disallowed.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/csp-early-hints-disallowed-final-absent.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-disallowed-final-absent.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/csp-early-hints-disallowed-final-allowed.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-disallowed-final-allowed.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/csp-early-hints-disallowed-final-disallowed.h2.window.js`](https://wpt.fyi/results/loading/early-hints/csp-early-hints-disallowed-final-disallowed.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/early-hints-response-time.h2.html`](https://wpt.fyi/results/loading/early-hints/early-hints-response-time.h2.html) | Pass | 1 / 1 | C S |  |  |
+| [`early-hints/embed-object.h2.window.js`](https://wpt.fyi/results/loading/early-hints/embed-object.h2.window.js) | Pass | 2 / 2 | C F |  |  |
+| [`early-hints/iframe-coep-disallow.h2.html`](https://wpt.fyi/results/loading/early-hints/iframe-coep-disallow.h2.html) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/iframe-pdf.h2.window.js`](https://wpt.fyi/results/loading/early-hints/iframe-pdf.h2.window.js) | Pass | 1 / 1 | C S |  |  |
+| [`early-hints/iframe-x-frame-options-deny.h2.window.js`](https://wpt.fyi/results/loading/early-hints/iframe-x-frame-options-deny.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/invalid-headers-in-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/invalid-headers-in-early-hints.h2.window.js) | Pass | 2 / 2 | C F |  |  |
+| [`early-hints/modulepreload-as-worker-cross-origin.h2.window.js`](https://wpt.fyi/results/loading/early-hints/modulepreload-as-worker-cross-origin.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/modulepreload-as-worker.h2.window.js`](https://wpt.fyi/results/loading/early-hints/modulepreload-as-worker.h2.window.js) | Pass | 1 / 1 | F |  |  |
+| [`early-hints/modulepreload-cross-origin.h2.window.js`](https://wpt.fyi/results/loading/early-hints/modulepreload-cross-origin.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/modulepreload-in-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/modulepreload-in-early-hints.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/multiple-early-hints-responses.h2.window.js`](https://wpt.fyi/results/loading/early-hints/multiple-early-hints-responses.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/preconnect-in-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preconnect-in-early-hints.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/preload-fetch.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-fetch.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/preload-fetchpriority.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-fetchpriority.h2.window.js) | Pass | 3 / 3 | C F |  |  |
+| [`early-hints/preload-finished-before-final-response.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-finished-before-final-response.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/preload-finished-while-receiving-final-response-body.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-finished-while-receiving-final-response-body.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/preload-in-flight-when-consumed.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-in-flight-when-consumed.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/preload-initiator-type.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-initiator-type.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/preload-integrity-mismatch.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-integrity-mismatch.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/preload-integrity.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-integrity.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/preload-with-csp-document-disallow.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-with-csp-document-disallow.h2.window.js) | Pass | 1 / 1 | C S |  |  |
+| [`early-hints/preload-with-invalid-as.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-with-invalid-as.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/preload-without-as.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-without-as.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/preload-without-csp-document-disallow.h2.window.js`](https://wpt.fyi/results/loading/early-hints/preload-without-csp-document-disallow.h2.window.js) | Pass | 1 / 1 | C S |  |  |
+| [`early-hints/redirect-cross-origin-between-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/redirect-cross-origin-between-early-hints.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/redirect-cross-origin.h2.window.js`](https://wpt.fyi/results/loading/early-hints/redirect-cross-origin.h2.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`early-hints/redirect-same-origin-between-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/redirect-same-origin-between-early-hints.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/redirect-same-origin.h2.window.js`](https://wpt.fyi/results/loading/early-hints/redirect-same-origin.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/referrer-policy-no-referrer.h2.window.js`](https://wpt.fyi/results/loading/early-hints/referrer-policy-no-referrer.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/referrer-policy-origin-when-cross-origin.h2.window.js`](https://wpt.fyi/results/loading/early-hints/referrer-policy-origin-when-cross-origin.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/referrer-policy-origin.h2.window.js`](https://wpt.fyi/results/loading/early-hints/referrer-policy-origin.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/referrer-policy-same-origin.h2.window.js`](https://wpt.fyi/results/loading/early-hints/referrer-policy-same-origin.h2.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`early-hints/referrer-policy-unsafe-url.h2.window.js`](https://wpt.fyi/results/loading/early-hints/referrer-policy-unsafe-url.h2.window.js) | Pass | 1 / 1 | C |  |  |
+| [`preloader-css-import-no-quote.html`](https://wpt.fyi/results/loading/preloader-css-import-no-quote.html) | Pass | 1 / 1 | C F S |  |  |
+| [`preloader-css-import-no-semicolon.html`](https://wpt.fyi/results/loading/preloader-css-import-no-semicolon.html) | Pass | 1 / 1 | C F S |  |  |
+| [`preloader-css-import-no-space.html`](https://wpt.fyi/results/loading/preloader-css-import-no-space.html) | Pass | 1 / 1 | C F S |  |  |
+| [`preloader-css-import-single-quote.html`](https://wpt.fyi/results/loading/preloader-css-import-single-quote.html) | Pass | 1 / 1 | C F S |  |  |
+| [`preloader-css-import.html`](https://wpt.fyi/results/loading/preloader-css-import.html) | Pass | 1 / 1 | C F S |  |  |
+| [`preloader-link-media.html`](https://wpt.fyi/results/loading/preloader-link-media.html) | Pass | 1 / 1 | C F S |  |  |
+| [`preloader-template.html`](https://wpt.fyi/results/loading/preloader-template.html) | Pass | 1 / 1 | C F S |  |  |

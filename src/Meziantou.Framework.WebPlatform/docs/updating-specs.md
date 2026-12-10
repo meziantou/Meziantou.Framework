@@ -79,8 +79,8 @@ Sources:
     from the WPT manifest and the expectations, reasons and results of the browsers of `tests/Meziantou.Framework.WebPlatform.Wpt`. `--check`
     fails if the committed files are outdated or if a test that does not pass has no reason.
   - `wpt-browsers`: downloads the results of Chrome, Firefox and Safari on wpt.fyi (the first aligned runs after the pinned
-    WPT revision) and rewrites `tests/Meziantou.Framework.WebPlatform.Wpt/wpt-browsers.json` for the tests that the library
-    does not pass, which the coverage pages show ([Reasons](web-platform-tests.md#reasons)).
+    WPT revision) and rewrites `tests/Meziantou.Framework.WebPlatform.Wpt/wpt-browsers.json` for the tests of the coverage
+    pages, which show them ([Reasons](web-platform-tests.md#reasons)).
 - `tools/Meziantou.Framework.WebPlatform.SpecGen`: regenerates every `*.g.cs` file from `tests/Meziantou.Framework.WebPlatform.SpecData/`. `--check` fails if the committed files are outdated.
   - `ElementInterfacesGenerator` generates the HTML, SVG and MathML element classes (from the webref IDL and element
     definitions), the element factories, the reflected IDL attributes (`[Reflect]`, `[ReflectURL]`...), the enumerated

@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of css/css-parser-api, and w
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`idlharness.html`](https://wpt.fyi/results/css/css-parser-api/idlharness.html) | Pass | 71 / 71 |  |  |  |
+| [`idlharness.html`](https://wpt.fyi/results/css/css-parser-api/idlharness.html) | Pass | 71 / 71 | none |  |  |

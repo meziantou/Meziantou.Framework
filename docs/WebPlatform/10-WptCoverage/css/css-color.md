@@ -27,77 +27,77 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animation/color-composition.html`](https://wpt.fyi/results/css/css-color/animation/color-composition.html) | Pass | 20 / 20 |  |  |  |
-| [`animation/color-interpolation.html`](https://wpt.fyi/results/css/css-color/animation/color-interpolation.html) | Pass | 192 / 192 |  |  |  |
-| [`animation/opacity-interpolation.html`](https://wpt.fyi/results/css/css-color/animation/opacity-interpolation.html) | Pass | 120 / 120 |  |  |  |
-| [`canvas-display-p3-gamut-mapping.html`](https://wpt.fyi/results/css/css-color/canvas-display-p3-gamut-mapping.html) | Pass | 17 / 17 |  |  |  |
-| [`canvas-srgb-gamut-mapping.html`](https://wpt.fyi/results/css/css-color/canvas-srgb-gamut-mapping.html) | Pass | 20 / 20 |  |  |  |
-| [`color-initial-canvastext.html`](https://wpt.fyi/results/css/css-color/color-initial-canvastext.html) | Pass | 2 / 2 |  |  |  |
-| [`color-mix-currentcolor-parent-change.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-parent-change.html) | Pass | 1 / 1 |  |  |  |
-| [`color-mix-currentcolor-visited-getcomputedstyle.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-visited-getcomputedstyle.html) | Pass | 1 / 1 |  |  |  |
-| [`color-mix-missing-components.html`](https://wpt.fyi/results/css/css-color/color-mix-missing-components.html) | Pass | 3 / 3 |  |  |  |
-| [`color-mix-variadic-computed-integration.html`](https://wpt.fyi/results/css/css-color/color-mix-variadic-computed-integration.html) | Pass | 9 / 9 |  |  |  |
-| [`color-mix-variadic-invalidation.html`](https://wpt.fyi/results/css/css-color/color-mix-variadic-invalidation.html) | Pass | 5 / 5 |  |  |  |
-| [`computed-color.html`](https://wpt.fyi/results/css/css-color/computed-color.html) | Pass | 10 / 10 |  |  |  |
-| [`contrast-color-currentcolor-inherited.html`](https://wpt.fyi/results/css/css-color/contrast-color-currentcolor-inherited.html) | Pass | 1 / 1 |  |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/css-color/inheritance.html) | Pass | 4 / 4 |  |  |  |
-| [`light-dark-basic.html`](https://wpt.fyi/results/css/css-color/light-dark-basic.html) | Pass | 2 / 2 |  |  |  |
-| [`light-dark-currentcolor-in-color.html`](https://wpt.fyi/results/css/css-color/light-dark-currentcolor-in-color.html) | Pass | 1 / 1 |  |  |  |
-| [`light-dark-image.html`](https://wpt.fyi/results/css/css-color/light-dark-image.html) | Pass | 35 / 35 |  |  |  |
-| [`nested-color-mix-with-currentcolor.html`](https://wpt.fyi/results/css/css-color/nested-color-mix-with-currentcolor.html) | Pass | 2 / 2 |  |  |  |
-| [`none-components-treated-as-zero.html`](https://wpt.fyi/results/css/css-color/none-components-treated-as-zero.html) | Pass | 18 / 18 |  |  |  |
-| [`parsing/alpha-color-computed.html`](https://wpt.fyi/results/css/css-color/parsing/alpha-color-computed.html) | Pass | 33 / 33 |  |  |  |
-| [`parsing/alpha-color-parsing-invalid.html`](https://wpt.fyi/results/css/css-color/parsing/alpha-color-parsing-invalid.html) | Pass | 23 / 23 |  |  |  |
-| [`parsing/alpha-color-parsing-valid.html`](https://wpt.fyi/results/css/css-color/parsing/alpha-color-parsing-valid.html) | Pass | 45 / 45 |  |  |  |
-| [`parsing/color-computed-color-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-color-function.html) | Pass | 468 / 468 |  |  |  |
-| [`parsing/color-computed-color-mix-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-color-mix-function.html) | Pass | 983 / 983 |  |  |  |
-| [`parsing/color-computed-contrast-color-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-contrast-color-function.html) | Pass | 17 / 17 |  |  |  |
-| [`parsing/color-computed-hex-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-hex-color.html) | Pass | 6 / 6 |  |  |  |
-| [`parsing/color-computed-hsl.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-hsl.html) | Pass | 3,753 / 3,753 |  |  |  |
-| [`parsing/color-computed-hwb.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-hwb.html) | Pass | 70 / 70 |  |  |  |
-| [`parsing/color-computed-lab.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-lab.html) | Pass | 136 / 136 |  |  |  |
-| [`parsing/color-computed-named-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-named-color.html) | Pass | 455 / 455 |  |  |  |
-| [`parsing/color-computed-none.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-none.html) | Pass | 678 / 678 |  |  |  |
+| [`animation/color-composition.html`](https://wpt.fyi/results/css/css-color/animation/color-composition.html) | Pass | 20 / 20 | C F S |  |  |
+| [`animation/color-interpolation.html`](https://wpt.fyi/results/css/css-color/animation/color-interpolation.html) | Pass | 192 / 192 | C F S |  |  |
+| [`animation/opacity-interpolation.html`](https://wpt.fyi/results/css/css-color/animation/opacity-interpolation.html) | Pass | 120 / 120 | C F S |  |  |
+| [`canvas-display-p3-gamut-mapping.html`](https://wpt.fyi/results/css/css-color/canvas-display-p3-gamut-mapping.html) | Pass | 17 / 17 | none |  |  |
+| [`canvas-srgb-gamut-mapping.html`](https://wpt.fyi/results/css/css-color/canvas-srgb-gamut-mapping.html) | Pass | 20 / 20 | none |  |  |
+| [`color-initial-canvastext.html`](https://wpt.fyi/results/css/css-color/color-initial-canvastext.html) | Pass | 2 / 2 | C F S |  |  |
+| [`color-mix-currentcolor-parent-change.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-parent-change.html) | Pass | 1 / 1 | C F S |  |  |
+| [`color-mix-currentcolor-visited-getcomputedstyle.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-visited-getcomputedstyle.html) | Pass | 1 / 1 | C F S |  |  |
+| [`color-mix-missing-components.html`](https://wpt.fyi/results/css/css-color/color-mix-missing-components.html) | Pass | 3 / 3 | C F S |  |  |
+| [`color-mix-variadic-computed-integration.html`](https://wpt.fyi/results/css/css-color/color-mix-variadic-computed-integration.html) | Pass | 9 / 9 | C F S |  |  |
+| [`color-mix-variadic-invalidation.html`](https://wpt.fyi/results/css/css-color/color-mix-variadic-invalidation.html) | Pass | 5 / 5 | C F S |  |  |
+| [`computed-color.html`](https://wpt.fyi/results/css/css-color/computed-color.html) | Pass | 10 / 10 | C F S |  |  |
+| [`contrast-color-currentcolor-inherited.html`](https://wpt.fyi/results/css/css-color/contrast-color-currentcolor-inherited.html) | Pass | 1 / 1 | C F S |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-color/inheritance.html) | Pass | 4 / 4 | C F S |  |  |
+| [`light-dark-basic.html`](https://wpt.fyi/results/css/css-color/light-dark-basic.html) | Pass | 2 / 2 | C F S |  |  |
+| [`light-dark-currentcolor-in-color.html`](https://wpt.fyi/results/css/css-color/light-dark-currentcolor-in-color.html) | Pass | 1 / 1 | C F S |  |  |
+| [`light-dark-image.html`](https://wpt.fyi/results/css/css-color/light-dark-image.html) | Pass | 35 / 35 | C F S |  |  |
+| [`nested-color-mix-with-currentcolor.html`](https://wpt.fyi/results/css/css-color/nested-color-mix-with-currentcolor.html) | Pass | 2 / 2 | C F S |  |  |
+| [`none-components-treated-as-zero.html`](https://wpt.fyi/results/css/css-color/none-components-treated-as-zero.html) | Pass | 18 / 18 | C F S |  |  |
+| [`parsing/alpha-color-computed.html`](https://wpt.fyi/results/css/css-color/parsing/alpha-color-computed.html) | Pass | 33 / 33 | C F S |  |  |
+| [`parsing/alpha-color-parsing-invalid.html`](https://wpt.fyi/results/css/css-color/parsing/alpha-color-parsing-invalid.html) | Pass | 23 / 23 | C F S |  |  |
+| [`parsing/alpha-color-parsing-valid.html`](https://wpt.fyi/results/css/css-color/parsing/alpha-color-parsing-valid.html) | Pass | 45 / 45 | C F S |  |  |
+| [`parsing/color-computed-color-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-color-function.html) | Pass | 468 / 468 | C F S |  |  |
+| [`parsing/color-computed-color-mix-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-color-mix-function.html) | Pass | 983 / 983 | none |  |  |
+| [`parsing/color-computed-contrast-color-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-contrast-color-function.html) | Pass | 17 / 17 | C F S |  |  |
+| [`parsing/color-computed-hex-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-hex-color.html) | Pass | 6 / 6 | C F S |  |  |
+| [`parsing/color-computed-hsl.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-hsl.html) | Pass | 3,753 / 3,753 | F |  |  |
+| [`parsing/color-computed-hwb.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-hwb.html) | Pass | 70 / 70 | C F S |  |  |
+| [`parsing/color-computed-lab.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-lab.html) | Pass | 136 / 136 | C S |  |  |
+| [`parsing/color-computed-named-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-named-color.html) | Pass | 455 / 455 | C F S |  |  |
+| [`parsing/color-computed-none.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-none.html) | Pass | 678 / 678 | none |  |  |
 | [`parsing/color-computed-powerless.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-powerless.html) | Fail | 568 / 570 | none | TEST BUG | a computed value with a negative lightness or a hue that serializes as 360 cannot round-trip, as parsing clamps the lightness and normalizes the hue (fails in every browser) |
-| [`parsing/color-computed-relative-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-relative-color.html) | Pass | 1,187 / 1,187 |  |  |  |
-| [`parsing/color-computed-rgb.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-rgb.html) | Pass | 99 / 99 |  |  |  |
-| [`parsing/color-computed.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed.html) | Pass | 16 / 16 |  |  |  |
-| [`parsing/color-invalid-color-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-color-function.html) | Pass | 125 / 125 |  |  |  |
-| [`parsing/color-invalid-color-layers-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-color-layers-function.html) | Pass | 93 / 93 |  |  |  |
-| [`parsing/color-invalid-color-mix-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-color-mix-function.html) | Pass | 147 / 147 |  |  |  |
-| [`parsing/color-invalid-contrast-color-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-contrast-color-function.html) | Pass | 9 / 9 |  |  |  |
-| [`parsing/color-invalid-hex-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-hex-color.html) | Pass | 10 / 10 |  |  |  |
-| [`parsing/color-invalid-hsl.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-hsl.html) | Pass | 23 / 23 |  |  |  |
-| [`parsing/color-invalid-hwb.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-hwb.html) | Pass | 6 / 6 |  |  |  |
-| [`parsing/color-invalid-lab.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-lab.html) | Pass | 18 / 18 |  |  |  |
-| [`parsing/color-invalid-named-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-named-color.html) | Pass | 184 / 184 |  |  |  |
-| [`parsing/color-invalid-relative-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-relative-color.html) | Pass | 161 / 161 |  |  |  |
-| [`parsing/color-invalid-rgb.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-rgb.html) | Pass | 30 / 30 |  |  |  |
-| [`parsing/color-invalid.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid.html) | Pass | 12 / 12 |  |  |  |
-| [`parsing/color-mix-out-of-gamut.html`](https://wpt.fyi/results/css/css-color/parsing/color-mix-out-of-gamut.html) | Pass | 18 / 18 |  |  |  |
-| [`parsing/color-valid-color-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-color-function.html) | Pass | 340 / 340 |  |  |  |
-| [`parsing/color-valid-color-layers-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-color-layers-function.html) | Pass | 170 / 170 |  |  |  |
-| [`parsing/color-valid-color-mix-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-color-mix-function.html) | Pass | 695 / 695 |  |  |  |
-| [`parsing/color-valid-contrast-color-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-contrast-color-function.html) | Pass | 17 / 17 |  |  |  |
-| [`parsing/color-valid-hsl.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-hsl.html) | Pass | 60 / 60 |  |  |  |
-| [`parsing/color-valid-hwb.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-hwb.html) | Pass | 39 / 39 |  |  |  |
-| [`parsing/color-valid-lab.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-lab.html) | Pass | 158 / 158 |  |  |  |
-| [`parsing/color-valid-relative-color-opaque-alpha.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-relative-color-opaque-alpha.html) | Pass | 8 / 8 |  |  |  |
-| [`parsing/color-valid-relative-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-relative-color.html) | Pass | 1,147 / 1,147 |  |  |  |
-| [`parsing/color-valid-rgb.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-rgb.html) | Pass | 70 / 70 |  |  |  |
-| [`parsing/color-valid-system-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-system-color.html) | Pass | 19 / 19 |  |  |  |
-| [`parsing/color-valid.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid.html) | Pass | 17 / 17 |  |  |  |
-| [`parsing/contrast-color-function-calc-container.html`](https://wpt.fyi/results/css/css-color/parsing/contrast-color-function-calc-container.html) | Pass | 2 / 2 |  |  |  |
-| [`parsing/opacity-computed.html`](https://wpt.fyi/results/css/css-color/parsing/opacity-computed.html) | Pass | 33 / 33 |  |  |  |
-| [`parsing/opacity-invalid.html`](https://wpt.fyi/results/css/css-color/parsing/opacity-invalid.html) | Pass | 4 / 4 |  |  |  |
-| [`parsing/opacity-valid.html`](https://wpt.fyi/results/css/css-color/parsing/opacity-valid.html) | Pass | 33 / 33 |  |  |  |
-| [`parsing/relative-color-out-of-gamut.html`](https://wpt.fyi/results/css/css-color/parsing/relative-color-out-of-gamut.html) | Pass | 27 / 27 |  |  |  |
-| [`relative-color-with-system-color.html`](https://wpt.fyi/results/css/css-color/relative-color-with-system-color.html) | Pass | 3 / 3 |  |  |  |
-| [`relative-color-with-zoom.html`](https://wpt.fyi/results/css/css-color/relative-color-with-zoom.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-visited-getcomputedstyle.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-visited-getcomputedstyle.html) | Pass | 1 / 1 |  |  |  |
-| [`system-color-compute.html`](https://wpt.fyi/results/css/css-color/system-color-compute.html) | Pass | 27 / 27 |  |  |  |
-| [`system-color-consistency.html`](https://wpt.fyi/results/css/css-color/system-color-consistency.html) | Pass | 62 / 62 |  |  |  |
-| [`system-color-support.html`](https://wpt.fyi/results/css/css-color/system-color-support.html) | Pass | 21 / 21 |  |  |  |
+| [`parsing/color-computed-relative-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-relative-color.html) | Pass | 1,187 / 1,187 | none |  |  |
+| [`parsing/color-computed-rgb.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed-rgb.html) | Pass | 99 / 99 | C S |  |  |
+| [`parsing/color-computed.html`](https://wpt.fyi/results/css/css-color/parsing/color-computed.html) | Pass | 16 / 16 | C F S |  |  |
+| [`parsing/color-invalid-color-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-color-function.html) | Pass | 125 / 125 | C F S |  |  |
+| [`parsing/color-invalid-color-layers-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-color-layers-function.html) | Pass | 93 / 93 | C F S |  |  |
+| [`parsing/color-invalid-color-mix-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-color-mix-function.html) | Pass | 147 / 147 | C F S |  |  |
+| [`parsing/color-invalid-contrast-color-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-contrast-color-function.html) | Pass | 9 / 9 | C F S |  |  |
+| [`parsing/color-invalid-hex-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-hex-color.html) | Pass | 10 / 10 | C F S |  |  |
+| [`parsing/color-invalid-hsl.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-hsl.html) | Pass | 23 / 23 | C F S |  |  |
+| [`parsing/color-invalid-hwb.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-hwb.html) | Pass | 6 / 6 | C F S |  |  |
+| [`parsing/color-invalid-lab.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-lab.html) | Pass | 18 / 18 | C F S |  |  |
+| [`parsing/color-invalid-named-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-named-color.html) | Pass | 184 / 184 | C F S |  |  |
+| [`parsing/color-invalid-relative-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-relative-color.html) | Pass | 161 / 161 | C F S |  |  |
+| [`parsing/color-invalid-rgb.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid-rgb.html) | Pass | 30 / 30 | C F S |  |  |
+| [`parsing/color-invalid.html`](https://wpt.fyi/results/css/css-color/parsing/color-invalid.html) | Pass | 12 / 12 | F S |  |  |
+| [`parsing/color-mix-out-of-gamut.html`](https://wpt.fyi/results/css/css-color/parsing/color-mix-out-of-gamut.html) | Pass | 18 / 18 | C F S |  |  |
+| [`parsing/color-valid-color-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-color-function.html) | Pass | 340 / 340 | C S |  |  |
+| [`parsing/color-valid-color-layers-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-color-layers-function.html) | Pass | 170 / 170 | none |  |  |
+| [`parsing/color-valid-color-mix-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-color-mix-function.html) | Pass | 695 / 695 | none |  |  |
+| [`parsing/color-valid-contrast-color-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-contrast-color-function.html) | Pass | 17 / 17 | C F S |  |  |
+| [`parsing/color-valid-hsl.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-hsl.html) | Pass | 60 / 60 | C S |  |  |
+| [`parsing/color-valid-hwb.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-hwb.html) | Pass | 39 / 39 | C |  |  |
+| [`parsing/color-valid-lab.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-lab.html) | Pass | 158 / 158 | C S |  |  |
+| [`parsing/color-valid-relative-color-opaque-alpha.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-relative-color-opaque-alpha.html) | Pass | 8 / 8 | C F S |  |  |
+| [`parsing/color-valid-relative-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-relative-color.html) | Pass | 1,147 / 1,147 | C S |  |  |
+| [`parsing/color-valid-rgb.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-rgb.html) | Pass | 70 / 70 | C S |  |  |
+| [`parsing/color-valid-system-color.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-system-color.html) | Pass | 19 / 19 | C F S |  |  |
+| [`parsing/color-valid.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid.html) | Pass | 17 / 17 | C F S |  |  |
+| [`parsing/contrast-color-function-calc-container.html`](https://wpt.fyi/results/css/css-color/parsing/contrast-color-function-calc-container.html) | Pass | 2 / 2 | C F S |  |  |
+| [`parsing/opacity-computed.html`](https://wpt.fyi/results/css/css-color/parsing/opacity-computed.html) | Pass | 33 / 33 | C F S |  |  |
+| [`parsing/opacity-invalid.html`](https://wpt.fyi/results/css/css-color/parsing/opacity-invalid.html) | Pass | 4 / 4 | F S |  |  |
+| [`parsing/opacity-valid.html`](https://wpt.fyi/results/css/css-color/parsing/opacity-valid.html) | Pass | 33 / 33 | F S |  |  |
+| [`parsing/relative-color-out-of-gamut.html`](https://wpt.fyi/results/css/css-color/parsing/relative-color-out-of-gamut.html) | Pass | 27 / 27 | F S |  |  |
+| [`relative-color-with-system-color.html`](https://wpt.fyi/results/css/css-color/relative-color-with-system-color.html) | Pass | 3 / 3 | F |  |  |
+| [`relative-color-with-zoom.html`](https://wpt.fyi/results/css/css-color/relative-color-with-zoom.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-visited-getcomputedstyle.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-visited-getcomputedstyle.html) | Pass | 1 / 1 | C F S |  |  |
+| [`system-color-compute.html`](https://wpt.fyi/results/css/css-color/system-color-compute.html) | Pass | 27 / 27 | C F S |  |  |
+| [`system-color-consistency.html`](https://wpt.fyi/results/css/css-color/system-color-consistency.html) | Pass | 62 / 62 | C F |  |  |
+| [`system-color-support.html`](https://wpt.fyi/results/css/css-color/system-color-support.html) | Pass | 21 / 21 | none |  |  |
 
 ## Tentative tests
 
@@ -111,332 +111,332 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`a98rgb-001.html`](https://wpt.fyi/results/css/css-color/a98rgb-001.html) | Pass | 1 / 1 |  |  |  |
-| [`a98rgb-002.html`](https://wpt.fyi/results/css/css-color/a98rgb-002.html) | Pass | 1 / 1 |  |  |  |
-| [`a98rgb-003.html`](https://wpt.fyi/results/css/css-color/a98rgb-003.html) | Pass | 1 / 1 |  |  |  |
-| [`a98rgb-004.html`](https://wpt.fyi/results/css/css-color/a98rgb-004.html) | Pass | 1 / 1 |  |  |  |
-| [`animation/contrast-color-interpolation.html`](https://wpt.fyi/results/css/css-color/animation/contrast-color-interpolation.html) | Pass | 1 / 1 |  |  |  |
-| [`animation/opacity-animation-ending-correctly-001.html`](https://wpt.fyi/results/css/css-color/animation/opacity-animation-ending-correctly-001.html) | Pass | 1 / 1 |  |  |  |
-| [`animation/opacity-animation-ending-correctly-002.html`](https://wpt.fyi/results/css/css-color/animation/opacity-animation-ending-correctly-002.html) | Pass | 1 / 1 |  |  |  |
-| [`at-color-profile-001.html`](https://wpt.fyi/results/css/css-color/at-color-profile-001.html) | Pass | 1 / 1 |  |  |  |
-| [`background-color-hsl-001.html`](https://wpt.fyi/results/css/css-color/background-color-hsl-001.html) | Pass | 1 / 1 |  |  |  |
-| [`background-color-hsl-002.html`](https://wpt.fyi/results/css/css-color/background-color-hsl-002.html) | Pass | 1 / 1 |  |  |  |
-| [`background-color-hsl-003.html`](https://wpt.fyi/results/css/css-color/background-color-hsl-003.html) | Pass | 1 / 1 |  |  |  |
-| [`background-color-hsl-004.html`](https://wpt.fyi/results/css/css-color/background-color-hsl-004.html) | Pass | 1 / 1 |  |  |  |
-| [`background-color-rgb-001.html`](https://wpt.fyi/results/css/css-color/background-color-rgb-001.html) | Pass | 1 / 1 |  |  |  |
-| [`background-color-rgb-002.html`](https://wpt.fyi/results/css/css-color/background-color-rgb-002.html) | Pass | 1 / 1 |  |  |  |
-| [`background-color-rgb-003.html`](https://wpt.fyi/results/css/css-color/background-color-rgb-003.html) | Pass | 1 / 1 |  |  |  |
-| [`body-opacity-0-to-1-stacking-context.html`](https://wpt.fyi/results/css/css-color/body-opacity-0-to-1-stacking-context.html) | Pass | 1 / 1 |  |  |  |
-| [`border-bottom-color.xht`](https://wpt.fyi/results/css/css-color/border-bottom-color.xht) | Pass | 1 / 1 |  |  |  |
-| [`border-color-currentcolor.html`](https://wpt.fyi/results/css/css-color/border-color-currentcolor.html) | Pass | 1 / 1 |  |  |  |
-| [`border-left-color.xht`](https://wpt.fyi/results/css/css-color/border-left-color.xht) | Pass | 1 / 1 |  |  |  |
-| [`border-right-color.xht`](https://wpt.fyi/results/css/css-color/border-right-color.xht) | Pass | 1 / 1 |  |  |  |
-| [`border-top-color.xht`](https://wpt.fyi/results/css/css-color/border-top-color.xht) | Pass | 1 / 1 |  |  |  |
-| [`canvas-change-opacity.html`](https://wpt.fyi/results/css/css-color/canvas-change-opacity.html) | Pass | 1 / 1 |  |  |  |
-| [`clip-opacity-out-of-flow.html`](https://wpt.fyi/results/css/css-color/clip-opacity-out-of-flow.html) | Pass | 1 / 1 |  |  |  |
-| [`color-001.html`](https://wpt.fyi/results/css/css-color/color-001.html) | Pass | 1 / 1 |  |  |  |
-| [`color-002.html`](https://wpt.fyi/results/css/css-color/color-002.html) | Pass | 1 / 1 |  |  |  |
-| [`color-003.html`](https://wpt.fyi/results/css/css-color/color-003.html) | Pass | 1 / 1 |  |  |  |
-| [`color-layers-no-blend-mode.html`](https://wpt.fyi/results/css/css-color/color-layers-no-blend-mode.html) | Pass | 1 / 1 |  |  |  |
-| [`color-mix-basic-001.html`](https://wpt.fyi/results/css/css-color/color-mix-basic-001.html) | Pass | 1 / 1 |  |  |  |
-| [`color-mix-currentcolor-001.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-001.html) | Pass | 1 / 1 |  |  |  |
-| [`color-mix-currentcolor-002.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-002.html) | Pass | 1 / 1 |  |  |  |
-| [`color-mix-currentcolor-003.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-003.html) | Pass | 1 / 1 |  |  |  |
-| [`color-mix-currentcolor-nested-for-color-property.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-nested-for-color-property.html) | Pass | 1 / 1 |  |  |  |
-| [`color-mix-currentcolor-visited.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-visited.html) | Pass | 1 / 1 |  |  |  |
+| [`a98rgb-001.html`](https://wpt.fyi/results/css/css-color/a98rgb-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`a98rgb-002.html`](https://wpt.fyi/results/css/css-color/a98rgb-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`a98rgb-003.html`](https://wpt.fyi/results/css/css-color/a98rgb-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`a98rgb-004.html`](https://wpt.fyi/results/css/css-color/a98rgb-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animation/contrast-color-interpolation.html`](https://wpt.fyi/results/css/css-color/animation/contrast-color-interpolation.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animation/opacity-animation-ending-correctly-001.html`](https://wpt.fyi/results/css/css-color/animation/opacity-animation-ending-correctly-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animation/opacity-animation-ending-correctly-002.html`](https://wpt.fyi/results/css/css-color/animation/opacity-animation-ending-correctly-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`at-color-profile-001.html`](https://wpt.fyi/results/css/css-color/at-color-profile-001.html) | Pass | 1 / 1 | none |  |  |
+| [`background-color-hsl-001.html`](https://wpt.fyi/results/css/css-color/background-color-hsl-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-color-hsl-002.html`](https://wpt.fyi/results/css/css-color/background-color-hsl-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-color-hsl-003.html`](https://wpt.fyi/results/css/css-color/background-color-hsl-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-color-hsl-004.html`](https://wpt.fyi/results/css/css-color/background-color-hsl-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-color-rgb-001.html`](https://wpt.fyi/results/css/css-color/background-color-rgb-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-color-rgb-002.html`](https://wpt.fyi/results/css/css-color/background-color-rgb-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`background-color-rgb-003.html`](https://wpt.fyi/results/css/css-color/background-color-rgb-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`body-opacity-0-to-1-stacking-context.html`](https://wpt.fyi/results/css/css-color/body-opacity-0-to-1-stacking-context.html) | Pass | 1 / 1 | C F S |  |  |
+| [`border-bottom-color.xht`](https://wpt.fyi/results/css/css-color/border-bottom-color.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`border-color-currentcolor.html`](https://wpt.fyi/results/css/css-color/border-color-currentcolor.html) | Pass | 1 / 1 | F S |  |  |
+| [`border-left-color.xht`](https://wpt.fyi/results/css/css-color/border-left-color.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`border-right-color.xht`](https://wpt.fyi/results/css/css-color/border-right-color.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`border-top-color.xht`](https://wpt.fyi/results/css/css-color/border-top-color.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`canvas-change-opacity.html`](https://wpt.fyi/results/css/css-color/canvas-change-opacity.html) | Pass | 1 / 1 | C F S |  |  |
+| [`clip-opacity-out-of-flow.html`](https://wpt.fyi/results/css/css-color/clip-opacity-out-of-flow.html) | Pass | 1 / 1 | C F S |  |  |
+| [`color-001.html`](https://wpt.fyi/results/css/css-color/color-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`color-002.html`](https://wpt.fyi/results/css/css-color/color-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`color-003.html`](https://wpt.fyi/results/css/css-color/color-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`color-layers-no-blend-mode.html`](https://wpt.fyi/results/css/css-color/color-layers-no-blend-mode.html) | Pass | 1 / 1 | S |  |  |
+| [`color-mix-basic-001.html`](https://wpt.fyi/results/css/css-color/color-mix-basic-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`color-mix-currentcolor-001.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`color-mix-currentcolor-002.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`color-mix-currentcolor-003.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`color-mix-currentcolor-nested-for-color-property.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-nested-for-color-property.html) | Pass | 1 / 1 | C F S |  |  |
+| [`color-mix-currentcolor-visited.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-visited.html) | Pass | 1 / 1 | C S |  |  |
 | [`color-mix-non-srgb-001.html`](https://wpt.fyi/results/css/css-color/color-mix-non-srgb-001.html) | Fail | 0 / 1 | C F S | TEST BUG | the references are the colors of the test clipped to sRGB per channel, as the browsers paint them, while the library CSS gamut maps the colors outside of sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced at constant lightness and hue): `color-mix(in lab, red, green)` is painted (160,108,0) instead of the clipped (161,108,0) |
-| [`color-mix-percents-01.html`](https://wpt.fyi/results/css/css-color/color-mix-percents-01.html) | Pass | 1 / 1 |  |  |  |
-| [`color-mix-percents-02.html`](https://wpt.fyi/results/css/css-color/color-mix-percents-02.html) | Pass | 1 / 1 |  |  |  |
-| [`color-svg-visited.html`](https://wpt.fyi/results/css/css-color/color-svg-visited.html) | Pass | 1 / 1 |  |  |  |
-| [`composited-filters-under-opacity.html`](https://wpt.fyi/results/css/css-color/composited-filters-under-opacity.html) | Pass | 1 / 1 |  |  |  |
-| [`contrast-color-001.html`](https://wpt.fyi/results/css/css-color/contrast-color-001.html) | Pass | 1 / 1 |  |  |  |
-| [`contrast-color-style-query.html`](https://wpt.fyi/results/css/css-color/contrast-color-style-query.html) | Pass | 1 / 1 |  |  |  |
-| [`currentcolor-001.html`](https://wpt.fyi/results/css/css-color/currentcolor-001.html) | Pass | 1 / 1 |  |  |  |
-| [`currentcolor-002.html`](https://wpt.fyi/results/css/css-color/currentcolor-002.html) | Pass | 1 / 1 |  |  |  |
+| [`color-mix-percents-01.html`](https://wpt.fyi/results/css/css-color/color-mix-percents-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`color-mix-percents-02.html`](https://wpt.fyi/results/css/css-color/color-mix-percents-02.html) | Pass | 1 / 1 | C F S |  |  |
+| [`color-svg-visited.html`](https://wpt.fyi/results/css/css-color/color-svg-visited.html) | Pass | 1 / 1 | C |  |  |
+| [`composited-filters-under-opacity.html`](https://wpt.fyi/results/css/css-color/composited-filters-under-opacity.html) | Pass | 1 / 1 | C F S |  |  |
+| [`contrast-color-001.html`](https://wpt.fyi/results/css/css-color/contrast-color-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`contrast-color-style-query.html`](https://wpt.fyi/results/css/css-color/contrast-color-style-query.html) | Pass | 1 / 1 | C F S |  |  |
+| [`currentcolor-001.html`](https://wpt.fyi/results/css/css-color/currentcolor-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`currentcolor-002.html`](https://wpt.fyi/results/css/css-color/currentcolor-002.html) | Pass | 1 / 1 | C F S |  |  |
 | [`currentcolor-003.html`](https://wpt.fyi/results/css/css-color/currentcolor-003.html) | Fail | 0 / 1 | F | BUG | the `currentcolor` of `filter: drop-shadow()` on an inline box whose first fragment is on a first line with a `::first-line` color: the filter applies to the box as a whole (all its fragments) with the color of the style of the box, where the shadow of the fragment of the first line is expected in the `::first-line` color (the backgrounds, borders, outlines and shadows of the fragments are painted in it; only Firefox passes this test) |
-| [`currentcolor-004.html`](https://wpt.fyi/results/css/css-color/currentcolor-004.html) | Pass | 1 / 1 |  |  |  |
-| [`currentcolor-005.html`](https://wpt.fyi/results/css/css-color/currentcolor-005.html) | Pass | 1 / 1 |  |  |  |
-| [`currentcolor-visited-fallback.html`](https://wpt.fyi/results/css/css-color/currentcolor-visited-fallback.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-001.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-001.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-002.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-002.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-003.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-003.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-004.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-004.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-005.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-005.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-006.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-006.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-007.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-007.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-008.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-008.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-009.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-009.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-010.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-010.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-011.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-011.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-012.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-012.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-013.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-013.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-014.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-014.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-015.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-015.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-016.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-016.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-017.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-017.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-018.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-018.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-019.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-019.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-020.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-020.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-021.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-021.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-022.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-022.html) | Pass | 1 / 1 |  |  |  |
-| [`deprecated-sameas-023.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-023.html) | Pass | 1 / 1 |  |  |  |
-| [`display-p3-001.html`](https://wpt.fyi/results/css/css-color/display-p3-001.html) | Pass | 1 / 1 |  |  |  |
-| [`display-p3-002.html`](https://wpt.fyi/results/css/css-color/display-p3-002.html) | Pass | 1 / 1 |  |  |  |
-| [`display-p3-003.html`](https://wpt.fyi/results/css/css-color/display-p3-003.html) | Pass | 1 / 1 |  |  |  |
-| [`display-p3-004.html`](https://wpt.fyi/results/css/css-color/display-p3-004.html) | Pass | 1 / 1 |  |  |  |
-| [`display-p3-005.html`](https://wpt.fyi/results/css/css-color/display-p3-005.html) | Pass | 1 / 1 |  |  |  |
-| [`display-p3-006.html`](https://wpt.fyi/results/css/css-color/display-p3-006.html) | Pass | 1 / 1 |  |  |  |
-| [`display-p3-linear-001.html`](https://wpt.fyi/results/css/css-color/display-p3-linear-001.html) | Pass | 1 / 1 |  |  |  |
-| [`display-p3-linear-002.html`](https://wpt.fyi/results/css/css-color/display-p3-linear-002.html) | Pass | 1 / 1 |  |  |  |
-| [`display-p3-linear-003.html`](https://wpt.fyi/results/css/css-color/display-p3-linear-003.html) | Pass | 1 / 1 |  |  |  |
-| [`display-p3-linear-004.html`](https://wpt.fyi/results/css/css-color/display-p3-linear-004.html) | Pass | 1 / 1 |  |  |  |
-| [`display-p3-linear-005.html`](https://wpt.fyi/results/css/css-color/display-p3-linear-005.html) | Pass | 1 / 1 |  |  |  |
-| [`display-p3-linear-006.html`](https://wpt.fyi/results/css/css-color/display-p3-linear-006.html) | Pass | 1 / 1 |  |  |  |
-| [`filters-under-will-change-opacity.html`](https://wpt.fyi/results/css/css-color/filters-under-will-change-opacity.html) | Pass | 1 / 1 |  |  |  |
-| [`hex-001.html`](https://wpt.fyi/results/css/css-color/hex-001.html) | Pass | 1 / 1 |  |  |  |
-| [`hex-002.html`](https://wpt.fyi/results/css/css-color/hex-002.html) | Pass | 1 / 1 |  |  |  |
-| [`hex-003.html`](https://wpt.fyi/results/css/css-color/hex-003.html) | Pass | 1 / 1 |  |  |  |
-| [`hex-004.html`](https://wpt.fyi/results/css/css-color/hex-004.html) | Pass | 1 / 1 |  |  |  |
-| [`hsl-001.html`](https://wpt.fyi/results/css/css-color/hsl-001.html) | Pass | 1 / 1 |  |  |  |
-| [`hsl-002.html`](https://wpt.fyi/results/css/css-color/hsl-002.html) | Pass | 1 / 1 |  |  |  |
-| [`hsl-003.html`](https://wpt.fyi/results/css/css-color/hsl-003.html) | Pass | 1 / 1 |  |  |  |
-| [`hsl-004.html`](https://wpt.fyi/results/css/css-color/hsl-004.html) | Pass | 1 / 1 |  |  |  |
-| [`hsl-005.html`](https://wpt.fyi/results/css/css-color/hsl-005.html) | Pass | 1 / 1 |  |  |  |
-| [`hsl-006.html`](https://wpt.fyi/results/css/css-color/hsl-006.html) | Pass | 1 / 1 |  |  |  |
-| [`hsl-007.html`](https://wpt.fyi/results/css/css-color/hsl-007.html) | Pass | 1 / 1 |  |  |  |
-| [`hsl-008.html`](https://wpt.fyi/results/css/css-color/hsl-008.html) | Pass | 1 / 1 |  |  |  |
+| [`currentcolor-004.html`](https://wpt.fyi/results/css/css-color/currentcolor-004.html) | Pass | 1 / 1 | C S |  |  |
+| [`currentcolor-005.html`](https://wpt.fyi/results/css/css-color/currentcolor-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`currentcolor-visited-fallback.html`](https://wpt.fyi/results/css/css-color/currentcolor-visited-fallback.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-001.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-002.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-003.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-004.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-005.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-006.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-007.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-008.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-008.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-009.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-009.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-010.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-010.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-011.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-011.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-012.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-012.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-013.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-013.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-014.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-014.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-015.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-015.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-016.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-016.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-017.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-017.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-018.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-018.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-019.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-019.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-020.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-020.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-021.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-021.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-022.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-022.html) | Pass | 1 / 1 | C F S |  |  |
+| [`deprecated-sameas-023.html`](https://wpt.fyi/results/css/css-color/deprecated-sameas-023.html) | Pass | 1 / 1 | C F S |  |  |
+| [`display-p3-001.html`](https://wpt.fyi/results/css/css-color/display-p3-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`display-p3-002.html`](https://wpt.fyi/results/css/css-color/display-p3-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`display-p3-003.html`](https://wpt.fyi/results/css/css-color/display-p3-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`display-p3-004.html`](https://wpt.fyi/results/css/css-color/display-p3-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`display-p3-005.html`](https://wpt.fyi/results/css/css-color/display-p3-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`display-p3-006.html`](https://wpt.fyi/results/css/css-color/display-p3-006.html) | Pass | 1 / 1 | C F |  |  |
+| [`display-p3-linear-001.html`](https://wpt.fyi/results/css/css-color/display-p3-linear-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`display-p3-linear-002.html`](https://wpt.fyi/results/css/css-color/display-p3-linear-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`display-p3-linear-003.html`](https://wpt.fyi/results/css/css-color/display-p3-linear-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`display-p3-linear-004.html`](https://wpt.fyi/results/css/css-color/display-p3-linear-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`display-p3-linear-005.html`](https://wpt.fyi/results/css/css-color/display-p3-linear-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`display-p3-linear-006.html`](https://wpt.fyi/results/css/css-color/display-p3-linear-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`filters-under-will-change-opacity.html`](https://wpt.fyi/results/css/css-color/filters-under-will-change-opacity.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hex-001.html`](https://wpt.fyi/results/css/css-color/hex-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hex-002.html`](https://wpt.fyi/results/css/css-color/hex-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hex-003.html`](https://wpt.fyi/results/css/css-color/hex-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hex-004.html`](https://wpt.fyi/results/css/css-color/hex-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsl-001.html`](https://wpt.fyi/results/css/css-color/hsl-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsl-002.html`](https://wpt.fyi/results/css/css-color/hsl-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsl-003.html`](https://wpt.fyi/results/css/css-color/hsl-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsl-004.html`](https://wpt.fyi/results/css/css-color/hsl-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsl-005.html`](https://wpt.fyi/results/css/css-color/hsl-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsl-006.html`](https://wpt.fyi/results/css/css-color/hsl-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsl-007.html`](https://wpt.fyi/results/css/css-color/hsl-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsl-008.html`](https://wpt.fyi/results/css/css-color/hsl-008.html) | Pass | 1 / 1 | C F S |  |  |
 | [`hsl-009.html`](https://wpt.fyi/results/css/css-color/hsl-009.html) | Fail | 0 / 1 | S | TEST BUG | the reference box only matches when its out-of-sRGB `color(srgb ...)` is clipped channel by channel, as in the browsers, while the colors outside of the gamut of the display must be CSS gamut mapped (https://drafts.csswg.org/css-color-4/#css-gamut-mapping, which `canvas-srgb-gamut-mapping.html` checks against clipping); the `hsl()` color is a legacy sRGB color whose channels are in [0, 255] (https://drafts.csswg.org/css-color-4/#css-serialization-of-srgb, its computed value is the clamped `rgb()` color in the browsers), so the two boxes differ once gamut mapped: `hsl(60 5701% 100.96%)` paints (118,118,255) and `color(srgb 0.462304 0.462304 1.556896)` (148,167,255) |
 | [`hsl-010.html`](https://wpt.fyi/results/css/css-color/hsl-010.html) | Fail | 0 / 1 | S | TEST BUG | the reference box only matches when its out-of-sRGB `color(srgb ...)` is clipped channel by channel, as in the browsers, while the colors outside of the gamut of the display must be CSS gamut mapped (https://drafts.csswg.org/css-color-4/#css-gamut-mapping, which `canvas-srgb-gamut-mapping.html` checks against clipping); the `hsl()` color is a legacy sRGB color whose channels are in [0, 255] (https://drafts.csswg.org/css-color-4/#css-serialization-of-srgb, its computed value is the clamped `rgb()` color in the browsers), so the two boxes differ once gamut mapped: `hsl(240 7176% -0.85%)` paints (153,153,0) and `color(srgb 0.60146 0.60146 -0.61846)` (136,150,0) |
 | [`hsl-011.html`](https://wpt.fyi/results/css/css-color/hsl-011.html) | Fail | 0 / 1 | C F S | TEST BUG | the reference box only matches when its out-of-sRGB `color(srgb ...)` is clipped channel by channel, as in the browsers, while the colors outside of the gamut of the display must be CSS gamut mapped (https://drafts.csswg.org/css-color-4/#css-gamut-mapping, which `canvas-srgb-gamut-mapping.html` checks against clipping); the `hsl()` color is a legacy sRGB color whose channels are in [0, 255] (https://drafts.csswg.org/css-color-4/#css-serialization-of-srgb, its computed value is the clamped `rgb()` color in the browsers), so the two boxes differ once gamut mapped: `hsl(120 140% 50%)` paints (0,255,0) and `color(srgb -0.2 1.2 -0.2)` (247,255,246) |
-| [`hsl-clamp-negative-saturation.html`](https://wpt.fyi/results/css/css-color/hsl-clamp-negative-saturation.html) | Pass | 1 / 1 |  |  |  |
-| [`hsla-001.html`](https://wpt.fyi/results/css/css-color/hsla-001.html) | Pass | 1 / 1 |  |  |  |
-| [`hsla-002.html`](https://wpt.fyi/results/css/css-color/hsla-002.html) | Pass | 1 / 1 |  |  |  |
-| [`hsla-003.html`](https://wpt.fyi/results/css/css-color/hsla-003.html) | Pass | 1 / 1 |  |  |  |
-| [`hsla-004.html`](https://wpt.fyi/results/css/css-color/hsla-004.html) | Pass | 1 / 1 |  |  |  |
-| [`hsla-005.html`](https://wpt.fyi/results/css/css-color/hsla-005.html) | Pass | 1 / 1 |  |  |  |
-| [`hsla-006.html`](https://wpt.fyi/results/css/css-color/hsla-006.html) | Pass | 1 / 1 |  |  |  |
-| [`hsla-007.html`](https://wpt.fyi/results/css/css-color/hsla-007.html) | Pass | 1 / 1 |  |  |  |
-| [`hsla-008.html`](https://wpt.fyi/results/css/css-color/hsla-008.html) | Pass | 1 / 1 |  |  |  |
-| [`hsla-clamp-negative-saturation.html`](https://wpt.fyi/results/css/css-color/hsla-clamp-negative-saturation.html) | Pass | 1 / 1 |  |  |  |
-| [`hwb-001.html`](https://wpt.fyi/results/css/css-color/hwb-001.html) | Pass | 1 / 1 |  |  |  |
-| [`hwb-002.html`](https://wpt.fyi/results/css/css-color/hwb-002.html) | Pass | 1 / 1 |  |  |  |
-| [`hwb-003.html`](https://wpt.fyi/results/css/css-color/hwb-003.html) | Pass | 1 / 1 |  |  |  |
-| [`hwb-004.html`](https://wpt.fyi/results/css/css-color/hwb-004.html) | Pass | 1 / 1 |  |  |  |
-| [`hwb-005.html`](https://wpt.fyi/results/css/css-color/hwb-005.html) | Pass | 1 / 1 |  |  |  |
-| [`inline-opacity-float-child.html`](https://wpt.fyi/results/css/css-color/inline-opacity-float-child.html) | Pass | 1 / 1 |  |  |  |
-| [`lab-001.html`](https://wpt.fyi/results/css/css-color/lab-001.html) | Pass | 1 / 1 |  |  |  |
-| [`lab-002.html`](https://wpt.fyi/results/css/css-color/lab-002.html) | Pass | 1 / 1 |  |  |  |
-| [`lab-003.html`](https://wpt.fyi/results/css/css-color/lab-003.html) | Pass | 1 / 1 |  |  |  |
-| [`lab-004.html`](https://wpt.fyi/results/css/css-color/lab-004.html) | Pass | 1 / 1 |  |  |  |
-| [`lab-005.html`](https://wpt.fyi/results/css/css-color/lab-005.html) | Pass | 1 / 1 |  |  |  |
-| [`lab-006.html`](https://wpt.fyi/results/css/css-color/lab-006.html) | Pass | 1 / 1 |  |  |  |
-| [`lab-007.html`](https://wpt.fyi/results/css/css-color/lab-007.html) | Pass | 1 / 1 |  |  |  |
-| [`lab-008.html`](https://wpt.fyi/results/css/css-color/lab-008.html) | Pass | 1 / 1 |  |  |  |
-| [`lab-l-over-100-1.html`](https://wpt.fyi/results/css/css-color/lab-l-over-100-1.html) | Pass | 1 / 1 |  |  |  |
-| [`lab-l-over-100-2.html`](https://wpt.fyi/results/css/css-color/lab-l-over-100-2.html) | Pass | 1 / 1 |  |  |  |
-| [`lch-001.html`](https://wpt.fyi/results/css/css-color/lch-001.html) | Pass | 1 / 1 |  |  |  |
-| [`lch-002.html`](https://wpt.fyi/results/css/css-color/lch-002.html) | Pass | 1 / 1 |  |  |  |
-| [`lch-003.html`](https://wpt.fyi/results/css/css-color/lch-003.html) | Pass | 1 / 1 |  |  |  |
-| [`lch-004.html`](https://wpt.fyi/results/css/css-color/lch-004.html) | Pass | 1 / 1 |  |  |  |
-| [`lch-005.html`](https://wpt.fyi/results/css/css-color/lch-005.html) | Pass | 1 / 1 |  |  |  |
-| [`lch-006.html`](https://wpt.fyi/results/css/css-color/lch-006.html) | Pass | 1 / 1 |  |  |  |
-| [`lch-007.html`](https://wpt.fyi/results/css/css-color/lch-007.html) | Pass | 1 / 1 |  |  |  |
-| [`lch-008.html`](https://wpt.fyi/results/css/css-color/lch-008.html) | Pass | 1 / 1 |  |  |  |
-| [`lch-009.html`](https://wpt.fyi/results/css/css-color/lch-009.html) | Pass | 1 / 1 |  |  |  |
-| [`lch-010.html`](https://wpt.fyi/results/css/css-color/lch-010.html) | Pass | 1 / 1 |  |  |  |
-| [`lch-l-over-100-1.html`](https://wpt.fyi/results/css/css-color/lch-l-over-100-1.html) | Pass | 1 / 1 |  |  |  |
-| [`lch-l-over-100-2.html`](https://wpt.fyi/results/css/css-color/lch-l-over-100-2.html) | Pass | 1 / 1 |  |  |  |
-| [`light-dark-currentcolor.html`](https://wpt.fyi/results/css/css-color/light-dark-currentcolor.html) | Pass | 1 / 1 |  |  |  |
-| [`light-dark-image-none-interpolation.html`](https://wpt.fyi/results/css/css-color/light-dark-image-none-interpolation.html) | Pass | 1 / 1 |  |  |  |
-| [`light-dark-image-none.html`](https://wpt.fyi/results/css/css-color/light-dark-image-none.html) | Pass | 1 / 1 |  |  |  |
-| [`light-dark-inheritance.html`](https://wpt.fyi/results/css/css-color/light-dark-inheritance.html) | Pass | 1 / 1 |  |  |  |
-| [`named-001.html`](https://wpt.fyi/results/css/css-color/named-001.html) | Pass | 1 / 1 |  |  |  |
-| [`oklab-001.html`](https://wpt.fyi/results/css/css-color/oklab-001.html) | Pass | 1 / 1 |  |  |  |
-| [`oklab-002.html`](https://wpt.fyi/results/css/css-color/oklab-002.html) | Pass | 1 / 1 |  |  |  |
-| [`oklab-003.html`](https://wpt.fyi/results/css/css-color/oklab-003.html) | Pass | 1 / 1 |  |  |  |
-| [`oklab-004.html`](https://wpt.fyi/results/css/css-color/oklab-004.html) | Pass | 1 / 1 |  |  |  |
-| [`oklab-005.html`](https://wpt.fyi/results/css/css-color/oklab-005.html) | Pass | 1 / 1 |  |  |  |
-| [`oklab-006.html`](https://wpt.fyi/results/css/css-color/oklab-006.html) | Pass | 1 / 1 |  |  |  |
-| [`oklab-007.html`](https://wpt.fyi/results/css/css-color/oklab-007.html) | Pass | 1 / 1 |  |  |  |
-| [`oklab-008.html`](https://wpt.fyi/results/css/css-color/oklab-008.html) | Pass | 1 / 1 |  |  |  |
-| [`oklab-009.html`](https://wpt.fyi/results/css/css-color/oklab-009.html) | Pass | 1 / 1 |  |  |  |
-| [`oklab-l-almost-0.html`](https://wpt.fyi/results/css/css-color/oklab-l-almost-0.html) | Pass | 1 / 1 |  |  |  |
-| [`oklab-l-almost-1.html`](https://wpt.fyi/results/css/css-color/oklab-l-almost-1.html) | Pass | 1 / 1 |  |  |  |
-| [`oklab-l-over-1-1.html`](https://wpt.fyi/results/css/css-color/oklab-l-over-1-1.html) | Pass | 1 / 1 |  |  |  |
-| [`oklab-l-over-1-2.html`](https://wpt.fyi/results/css/css-color/oklab-l-over-1-2.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-001.html`](https://wpt.fyi/results/css/css-color/oklch-001.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-002.html`](https://wpt.fyi/results/css/css-color/oklch-002.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-003.html`](https://wpt.fyi/results/css/css-color/oklch-003.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-004.html`](https://wpt.fyi/results/css/css-color/oklch-004.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-005.html`](https://wpt.fyi/results/css/css-color/oklch-005.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-006.html`](https://wpt.fyi/results/css/css-color/oklch-006.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-007.html`](https://wpt.fyi/results/css/css-color/oklch-007.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-008.html`](https://wpt.fyi/results/css/css-color/oklch-008.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-009.html`](https://wpt.fyi/results/css/css-color/oklch-009.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-010.html`](https://wpt.fyi/results/css/css-color/oklch-010.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-011.html`](https://wpt.fyi/results/css/css-color/oklch-011.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-l-almost-0.html`](https://wpt.fyi/results/css/css-color/oklch-l-almost-0.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-l-almost-1.html`](https://wpt.fyi/results/css/css-color/oklch-l-almost-1.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-l-over-1-1.html`](https://wpt.fyi/results/css/css-color/oklch-l-over-1-1.html) | Pass | 1 / 1 |  |  |  |
-| [`oklch-l-over-1-2.html`](https://wpt.fyi/results/css/css-color/oklch-l-over-1-2.html) | Pass | 1 / 1 |  |  |  |
-| [`opacity-overlapping-letters.html`](https://wpt.fyi/results/css/css-color/opacity-overlapping-letters.html) | Pass | 1 / 1 |  |  |  |
-| [`out-of-gamut-legacy-rgb.html`](https://wpt.fyi/results/css/css-color/out-of-gamut-legacy-rgb.html) | Pass | 1 / 1 |  |  |  |
-| [`predefined-001.html`](https://wpt.fyi/results/css/css-color/predefined-001.html) | Pass | 1 / 1 |  |  |  |
-| [`predefined-002.html`](https://wpt.fyi/results/css/css-color/predefined-002.html) | Pass | 1 / 1 |  |  |  |
-| [`predefined-005.html`](https://wpt.fyi/results/css/css-color/predefined-005.html) | Pass | 1 / 1 |  |  |  |
-| [`predefined-006.html`](https://wpt.fyi/results/css/css-color/predefined-006.html) | Pass | 1 / 1 |  |  |  |
-| [`predefined-007.html`](https://wpt.fyi/results/css/css-color/predefined-007.html) | Pass | 1 / 1 |  |  |  |
-| [`predefined-008.html`](https://wpt.fyi/results/css/css-color/predefined-008.html) | Pass | 1 / 1 |  |  |  |
-| [`predefined-009.html`](https://wpt.fyi/results/css/css-color/predefined-009.html) | Pass | 1 / 1 |  |  |  |
-| [`predefined-010.html`](https://wpt.fyi/results/css/css-color/predefined-010.html) | Pass | 1 / 1 |  |  |  |
-| [`predefined-011.html`](https://wpt.fyi/results/css/css-color/predefined-011.html) | Pass | 1 / 1 |  |  |  |
-| [`predefined-012.html`](https://wpt.fyi/results/css/css-color/predefined-012.html) | Pass | 1 / 1 |  |  |  |
-| [`predefined-016.html`](https://wpt.fyi/results/css/css-color/predefined-016.html) | Pass | 1 / 1 |  |  |  |
-| [`prophoto-rgb-001.html`](https://wpt.fyi/results/css/css-color/prophoto-rgb-001.html) | Pass | 1 / 1 |  |  |  |
-| [`prophoto-rgb-002.html`](https://wpt.fyi/results/css/css-color/prophoto-rgb-002.html) | Pass | 1 / 1 |  |  |  |
-| [`prophoto-rgb-003.html`](https://wpt.fyi/results/css/css-color/prophoto-rgb-003.html) | Pass | 1 / 1 |  |  |  |
-| [`prophoto-rgb-004.html`](https://wpt.fyi/results/css/css-color/prophoto-rgb-004.html) | Pass | 1 / 1 |  |  |  |
-| [`prophoto-rgb-005.html`](https://wpt.fyi/results/css/css-color/prophoto-rgb-005.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-001.html`](https://wpt.fyi/results/css/css-color/rec2020-001.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-002.html`](https://wpt.fyi/results/css/css-color/rec2020-002.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-003.html`](https://wpt.fyi/results/css/css-color/rec2020-003.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-004.html`](https://wpt.fyi/results/css/css-color/rec2020-004.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-005.html`](https://wpt.fyi/results/css/css-color/rec2020-005.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-gamma-001.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-001.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-gamma-002.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-002.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-gamma-003.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-003.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-gamma-004.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-004.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-gamma-005.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-005.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-gamma-006.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-006.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-gamma-007.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-007.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-gamma-008.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-008.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-gamma-009.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-009.html) | Pass | 1 / 1 |  |  |  |
-| [`rec2020-gamma-010.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-010.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-a98rgb-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-a98rgb-01.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-displayp3-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-displayp3-01.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-hsl-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-hsl-01.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-hsl-02.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-hsl-02.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-hwb-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-hwb-01.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-lab-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-lab-01.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-lch-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-lch-01.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-oklab-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-oklab-01.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-oklch-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-oklch-01.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-prophoto-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-prophoto-01.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-rec2020-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-rec2020-01.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-rec2020-02.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-rec2020-02.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-rgb-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-rgb-01.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-rgb-02.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-rgb-02.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-xyzd50-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-xyzd50-01.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-currentcolor-xyzd65-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-xyzd65-01.html) | Pass | 1 / 1 |  |  |  |
-| [`rgb-001.html`](https://wpt.fyi/results/css/css-color/rgb-001.html) | Pass | 1 / 1 |  |  |  |
-| [`rgb-002.html`](https://wpt.fyi/results/css/css-color/rgb-002.html) | Pass | 1 / 1 |  |  |  |
-| [`rgb-003.html`](https://wpt.fyi/results/css/css-color/rgb-003.html) | Pass | 1 / 1 |  |  |  |
-| [`rgb-004.html`](https://wpt.fyi/results/css/css-color/rgb-004.html) | Pass | 1 / 1 |  |  |  |
-| [`rgb-005.html`](https://wpt.fyi/results/css/css-color/rgb-005.html) | Pass | 1 / 1 |  |  |  |
-| [`rgb-006.html`](https://wpt.fyi/results/css/css-color/rgb-006.html) | Pass | 1 / 1 |  |  |  |
-| [`rgb-007.html`](https://wpt.fyi/results/css/css-color/rgb-007.html) | Pass | 1 / 1 |  |  |  |
-| [`rgb-008.html`](https://wpt.fyi/results/css/css-color/rgb-008.html) | Pass | 1 / 1 |  |  |  |
-| [`rgba-001.html`](https://wpt.fyi/results/css/css-color/rgba-001.html) | Pass | 1 / 1 |  |  |  |
-| [`rgba-002.html`](https://wpt.fyi/results/css/css-color/rgba-002.html) | Pass | 1 / 1 |  |  |  |
-| [`rgba-003.html`](https://wpt.fyi/results/css/css-color/rgba-003.html) | Pass | 1 / 1 |  |  |  |
-| [`rgba-004.html`](https://wpt.fyi/results/css/css-color/rgba-004.html) | Pass | 1 / 1 |  |  |  |
-| [`rgba-005.html`](https://wpt.fyi/results/css/css-color/rgba-005.html) | Pass | 1 / 1 |  |  |  |
-| [`rgba-006.html`](https://wpt.fyi/results/css/css-color/rgba-006.html) | Pass | 1 / 1 |  |  |  |
-| [`rgba-007.html`](https://wpt.fyi/results/css/css-color/rgba-007.html) | Pass | 1 / 1 |  |  |  |
-| [`rgba-008.html`](https://wpt.fyi/results/css/css-color/rgba-008.html) | Pass | 1 / 1 |  |  |  |
-| [`srgb-linear-001.html`](https://wpt.fyi/results/css/css-color/srgb-linear-001.html) | Pass | 1 / 1 |  |  |  |
-| [`srgb-linear-002.html`](https://wpt.fyi/results/css/css-color/srgb-linear-002.html) | Pass | 1 / 1 |  |  |  |
-| [`srgb-linear-003.html`](https://wpt.fyi/results/css/css-color/srgb-linear-003.html) | Pass | 1 / 1 |  |  |  |
-| [`srgb-linear-004.html`](https://wpt.fyi/results/css/css-color/srgb-linear-004.html) | Pass | 1 / 1 |  |  |  |
-| [`system-color-hightlights-vs-getSelection-001.html`](https://wpt.fyi/results/css/css-color/system-color-hightlights-vs-getSelection-001.html) | Pass | 1 / 1 |  |  |  |
-| [`system-color-hightlights-vs-getSelection-002.html`](https://wpt.fyi/results/css/css-color/system-color-hightlights-vs-getSelection-002.html) | Pass | 1 / 1 |  |  |  |
-| [`t31-color-currentColor-b.xht`](https://wpt.fyi/results/css/css-color/t31-color-currentColor-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t31-color-text-a.xht`](https://wpt.fyi/results/css/css-color/t31-color-text-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t32-opacity-basic-0.0-a.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-basic-0.0-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t32-opacity-basic-0.6-a.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-basic-0.6-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t32-opacity-basic-1.0-a.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-basic-1.0-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t32-opacity-clamping-0.0-b.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-clamping-0.0-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t32-opacity-clamping-1.0-b.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-clamping-1.0-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t32-opacity-offscreen-b.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-offscreen-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t32-opacity-offscreen-multiple-boxes-1-c.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-offscreen-multiple-boxes-1-c.xht) | Pass | 1 / 1 |  |  |  |
-| [`t32-opacity-offscreen-multiple-boxes-2-c.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-offscreen-multiple-boxes-2-c.xht) | Pass | 1 / 1 |  |  |  |
-| [`t32-opacity-offscreen-with-alpha-c.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-offscreen-with-alpha-c.xht) | Pass | 1 / 1 |  |  |  |
-| [`t32-opacity-zorder-c.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-zorder-c.xht) | Pass | 1 / 1 |  |  |  |
-| [`t41-html4-keywords-a.xht`](https://wpt.fyi/results/css/css-color/t41-html4-keywords-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t421-rgb-clip-outside-gamut-b.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-clip-outside-gamut-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t421-rgb-func-int-a.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-func-int-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t421-rgb-func-no-mixed-f.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-func-no-mixed-f.xht) | Pass | 1 / 1 |  |  |  |
-| [`t421-rgb-func-pct-a.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-func-pct-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t421-rgb-func-whitespace-b.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-func-whitespace-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t421-rgb-hex-parsing-f.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-hex-parsing-f.xht) | Pass | 1 / 1 |  |  |  |
-| [`t421-rgb-hex3-a.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-hex3-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t421-rgb-hex3-expand-b.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-hex3-expand-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t421-rgb-hex6-a.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-hex6-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t421-rgb-values-meaning-b.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-values-meaning-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t422-rgba-a0.0-a.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-a0.0-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t422-rgba-a0.6-a.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-a0.6-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t422-rgba-a1.0-a.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-a1.0-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t422-rgba-clamping-a0.0-b.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-clamping-a0.0-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t422-rgba-clamping-a1.0-b.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-clamping-a1.0-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t422-rgba-clip-outside-device-gamut-b.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-clip-outside-device-gamut-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t422-rgba-func-int-a.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-func-int-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t422-rgba-func-no-mixed-f.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-func-no-mixed-f.xht) | Pass | 1 / 1 |  |  |  |
-| [`t422-rgba-func-pct-a.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-func-pct-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t422-rgba-func-whitespace-b.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-func-whitespace-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t422-rgba-values-meaning-b.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-values-meaning-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t423-transparent-1-a.xht`](https://wpt.fyi/results/css/css-color/t423-transparent-1-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t423-transparent-2-a.xht`](https://wpt.fyi/results/css/css-color/t423-transparent-2-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-basic-a.xht`](https://wpt.fyi/results/css/css-color/t424-hsl-basic-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-h-rotating-b.xht`](https://wpt.fyi/results/css/css-color/t424-hsl-h-rotating-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-parsing-f.xht`](https://wpt.fyi/results/css/css-color/t424-hsl-parsing-f.xht) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-1.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-1.html) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-10.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-10.html) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-11.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-11.html) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-12.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-12.html) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-13.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-13.html) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-14.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-14.html) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-15.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-15.html) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-2.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-2.html) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-3.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-3.html) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-4.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-4.html) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-5.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-5.html) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-6.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-6.html) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-7.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-7.html) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-8.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-8.html) | Pass | 1 / 1 |  |  |  |
-| [`t424-hsl-values-b-9.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-9.html) | Pass | 1 / 1 |  |  |  |
-| [`t425-hsla-basic-a.xht`](https://wpt.fyi/results/css/css-color/t425-hsla-basic-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t425-hsla-h-rotating-b.xht`](https://wpt.fyi/results/css/css-color/t425-hsla-h-rotating-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t425-hsla-parsing-f.xht`](https://wpt.fyi/results/css/css-color/t425-hsla-parsing-f.xht) | Pass | 1 / 1 |  |  |  |
-| [`t425-hsla-values-b.xht`](https://wpt.fyi/results/css/css-color/t425-hsla-values-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t43-svg-keywords-a.xht`](https://wpt.fyi/results/css/css-color/t43-svg-keywords-a.xht) | Pass | 1 / 1 |  |  |  |
-| [`t44-currentcolor-background-b.xht`](https://wpt.fyi/results/css/css-color/t44-currentcolor-background-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t44-currentcolor-border-b.xht`](https://wpt.fyi/results/css/css-color/t44-currentcolor-border-b.xht) | Pass | 1 / 1 |  |  |  |
-| [`t44-currentcolor-inherited-c.xht`](https://wpt.fyi/results/css/css-color/t44-currentcolor-inherited-c.xht) | Pass | 1 / 1 |  |  |  |
-| [`tagged-images-001.html`](https://wpt.fyi/results/css/css-color/tagged-images-001.html) | Pass | 1 / 1 |  |  |  |
-| [`tagged-images-002.html`](https://wpt.fyi/results/css/css-color/tagged-images-002.html) | Pass | 1 / 1 |  |  |  |
-| [`tagged-images-003.html`](https://wpt.fyi/results/css/css-color/tagged-images-003.html) | Pass | 1 / 1 |  |  |  |
-| [`tagged-images-004.html`](https://wpt.fyi/results/css/css-color/tagged-images-004.html) | Pass | 1 / 1 |  |  |  |
-| [`untagged-images-001.html`](https://wpt.fyi/results/css/css-color/untagged-images-001.html) | Pass | 1 / 1 |  |  |  |
-| [`xyz-001.html`](https://wpt.fyi/results/css/css-color/xyz-001.html) | Pass | 1 / 1 |  |  |  |
-| [`xyz-002.html`](https://wpt.fyi/results/css/css-color/xyz-002.html) | Pass | 1 / 1 |  |  |  |
-| [`xyz-003.html`](https://wpt.fyi/results/css/css-color/xyz-003.html) | Pass | 1 / 1 |  |  |  |
-| [`xyz-004.html`](https://wpt.fyi/results/css/css-color/xyz-004.html) | Pass | 1 / 1 |  |  |  |
-| [`xyz-005.html`](https://wpt.fyi/results/css/css-color/xyz-005.html) | Pass | 1 / 1 |  |  |  |
-| [`xyz-d50-001.html`](https://wpt.fyi/results/css/css-color/xyz-d50-001.html) | Pass | 1 / 1 |  |  |  |
-| [`xyz-d50-002.html`](https://wpt.fyi/results/css/css-color/xyz-d50-002.html) | Pass | 1 / 1 |  |  |  |
-| [`xyz-d50-003.html`](https://wpt.fyi/results/css/css-color/xyz-d50-003.html) | Pass | 1 / 1 |  |  |  |
+| [`hsl-clamp-negative-saturation.html`](https://wpt.fyi/results/css/css-color/hsl-clamp-negative-saturation.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsla-001.html`](https://wpt.fyi/results/css/css-color/hsla-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsla-002.html`](https://wpt.fyi/results/css/css-color/hsla-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsla-003.html`](https://wpt.fyi/results/css/css-color/hsla-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsla-004.html`](https://wpt.fyi/results/css/css-color/hsla-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsla-005.html`](https://wpt.fyi/results/css/css-color/hsla-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsla-006.html`](https://wpt.fyi/results/css/css-color/hsla-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsla-007.html`](https://wpt.fyi/results/css/css-color/hsla-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsla-008.html`](https://wpt.fyi/results/css/css-color/hsla-008.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hsla-clamp-negative-saturation.html`](https://wpt.fyi/results/css/css-color/hsla-clamp-negative-saturation.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hwb-001.html`](https://wpt.fyi/results/css/css-color/hwb-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hwb-002.html`](https://wpt.fyi/results/css/css-color/hwb-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hwb-003.html`](https://wpt.fyi/results/css/css-color/hwb-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hwb-004.html`](https://wpt.fyi/results/css/css-color/hwb-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`hwb-005.html`](https://wpt.fyi/results/css/css-color/hwb-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`inline-opacity-float-child.html`](https://wpt.fyi/results/css/css-color/inline-opacity-float-child.html) | Pass | 1 / 1 | C F |  |  |
+| [`lab-001.html`](https://wpt.fyi/results/css/css-color/lab-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lab-002.html`](https://wpt.fyi/results/css/css-color/lab-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lab-003.html`](https://wpt.fyi/results/css/css-color/lab-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lab-004.html`](https://wpt.fyi/results/css/css-color/lab-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lab-005.html`](https://wpt.fyi/results/css/css-color/lab-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lab-006.html`](https://wpt.fyi/results/css/css-color/lab-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lab-007.html`](https://wpt.fyi/results/css/css-color/lab-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lab-008.html`](https://wpt.fyi/results/css/css-color/lab-008.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lab-l-over-100-1.html`](https://wpt.fyi/results/css/css-color/lab-l-over-100-1.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lab-l-over-100-2.html`](https://wpt.fyi/results/css/css-color/lab-l-over-100-2.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lch-001.html`](https://wpt.fyi/results/css/css-color/lch-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lch-002.html`](https://wpt.fyi/results/css/css-color/lch-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lch-003.html`](https://wpt.fyi/results/css/css-color/lch-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lch-004.html`](https://wpt.fyi/results/css/css-color/lch-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lch-005.html`](https://wpt.fyi/results/css/css-color/lch-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lch-006.html`](https://wpt.fyi/results/css/css-color/lch-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lch-007.html`](https://wpt.fyi/results/css/css-color/lch-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lch-008.html`](https://wpt.fyi/results/css/css-color/lch-008.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lch-009.html`](https://wpt.fyi/results/css/css-color/lch-009.html) | Pass | 1 / 1 | none |  |  |
+| [`lch-010.html`](https://wpt.fyi/results/css/css-color/lch-010.html) | Pass | 1 / 1 | none |  |  |
+| [`lch-l-over-100-1.html`](https://wpt.fyi/results/css/css-color/lch-l-over-100-1.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lch-l-over-100-2.html`](https://wpt.fyi/results/css/css-color/lch-l-over-100-2.html) | Pass | 1 / 1 | C F S |  |  |
+| [`light-dark-currentcolor.html`](https://wpt.fyi/results/css/css-color/light-dark-currentcolor.html) | Pass | 1 / 1 | C F S |  |  |
+| [`light-dark-image-none-interpolation.html`](https://wpt.fyi/results/css/css-color/light-dark-image-none-interpolation.html) | Pass | 1 / 1 | C F S |  |  |
+| [`light-dark-image-none.html`](https://wpt.fyi/results/css/css-color/light-dark-image-none.html) | Pass | 1 / 1 | C F S |  |  |
+| [`light-dark-inheritance.html`](https://wpt.fyi/results/css/css-color/light-dark-inheritance.html) | Pass | 1 / 1 | C F S |  |  |
+| [`named-001.html`](https://wpt.fyi/results/css/css-color/named-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklab-001.html`](https://wpt.fyi/results/css/css-color/oklab-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklab-002.html`](https://wpt.fyi/results/css/css-color/oklab-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklab-003.html`](https://wpt.fyi/results/css/css-color/oklab-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklab-004.html`](https://wpt.fyi/results/css/css-color/oklab-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklab-005.html`](https://wpt.fyi/results/css/css-color/oklab-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklab-006.html`](https://wpt.fyi/results/css/css-color/oklab-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklab-007.html`](https://wpt.fyi/results/css/css-color/oklab-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklab-008.html`](https://wpt.fyi/results/css/css-color/oklab-008.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklab-009.html`](https://wpt.fyi/results/css/css-color/oklab-009.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklab-l-almost-0.html`](https://wpt.fyi/results/css/css-color/oklab-l-almost-0.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklab-l-almost-1.html`](https://wpt.fyi/results/css/css-color/oklab-l-almost-1.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklab-l-over-1-1.html`](https://wpt.fyi/results/css/css-color/oklab-l-over-1-1.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklab-l-over-1-2.html`](https://wpt.fyi/results/css/css-color/oklab-l-over-1-2.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklch-001.html`](https://wpt.fyi/results/css/css-color/oklch-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklch-002.html`](https://wpt.fyi/results/css/css-color/oklch-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklch-003.html`](https://wpt.fyi/results/css/css-color/oklch-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklch-004.html`](https://wpt.fyi/results/css/css-color/oklch-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklch-005.html`](https://wpt.fyi/results/css/css-color/oklch-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklch-006.html`](https://wpt.fyi/results/css/css-color/oklch-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklch-007.html`](https://wpt.fyi/results/css/css-color/oklch-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklch-008.html`](https://wpt.fyi/results/css/css-color/oklch-008.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklch-009.html`](https://wpt.fyi/results/css/css-color/oklch-009.html) | Pass | 1 / 1 | none |  |  |
+| [`oklch-010.html`](https://wpt.fyi/results/css/css-color/oklch-010.html) | Pass | 1 / 1 | none |  |  |
+| [`oklch-011.html`](https://wpt.fyi/results/css/css-color/oklch-011.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklch-l-almost-0.html`](https://wpt.fyi/results/css/css-color/oklch-l-almost-0.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklch-l-almost-1.html`](https://wpt.fyi/results/css/css-color/oklch-l-almost-1.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklch-l-over-1-1.html`](https://wpt.fyi/results/css/css-color/oklch-l-over-1-1.html) | Pass | 1 / 1 | C F S |  |  |
+| [`oklch-l-over-1-2.html`](https://wpt.fyi/results/css/css-color/oklch-l-over-1-2.html) | Pass | 1 / 1 | C F S |  |  |
+| [`opacity-overlapping-letters.html`](https://wpt.fyi/results/css/css-color/opacity-overlapping-letters.html) | Pass | 1 / 1 | C S |  |  |
+| [`out-of-gamut-legacy-rgb.html`](https://wpt.fyi/results/css/css-color/out-of-gamut-legacy-rgb.html) | Pass | 1 / 1 | C F S |  |  |
+| [`predefined-001.html`](https://wpt.fyi/results/css/css-color/predefined-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`predefined-002.html`](https://wpt.fyi/results/css/css-color/predefined-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`predefined-005.html`](https://wpt.fyi/results/css/css-color/predefined-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`predefined-006.html`](https://wpt.fyi/results/css/css-color/predefined-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`predefined-007.html`](https://wpt.fyi/results/css/css-color/predefined-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`predefined-008.html`](https://wpt.fyi/results/css/css-color/predefined-008.html) | Pass | 1 / 1 | C F S |  |  |
+| [`predefined-009.html`](https://wpt.fyi/results/css/css-color/predefined-009.html) | Pass | 1 / 1 | C F S |  |  |
+| [`predefined-010.html`](https://wpt.fyi/results/css/css-color/predefined-010.html) | Pass | 1 / 1 | C F S |  |  |
+| [`predefined-011.html`](https://wpt.fyi/results/css/css-color/predefined-011.html) | Pass | 1 / 1 | none |  |  |
+| [`predefined-012.html`](https://wpt.fyi/results/css/css-color/predefined-012.html) | Pass | 1 / 1 | none |  |  |
+| [`predefined-016.html`](https://wpt.fyi/results/css/css-color/predefined-016.html) | Pass | 1 / 1 | C F S |  |  |
+| [`prophoto-rgb-001.html`](https://wpt.fyi/results/css/css-color/prophoto-rgb-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`prophoto-rgb-002.html`](https://wpt.fyi/results/css/css-color/prophoto-rgb-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`prophoto-rgb-003.html`](https://wpt.fyi/results/css/css-color/prophoto-rgb-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`prophoto-rgb-004.html`](https://wpt.fyi/results/css/css-color/prophoto-rgb-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`prophoto-rgb-005.html`](https://wpt.fyi/results/css/css-color/prophoto-rgb-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rec2020-001.html`](https://wpt.fyi/results/css/css-color/rec2020-001.html) | Pass | 1 / 1 | none |  |  |
+| [`rec2020-002.html`](https://wpt.fyi/results/css/css-color/rec2020-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rec2020-003.html`](https://wpt.fyi/results/css/css-color/rec2020-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rec2020-004.html`](https://wpt.fyi/results/css/css-color/rec2020-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rec2020-005.html`](https://wpt.fyi/results/css/css-color/rec2020-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rec2020-gamma-001.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-001.html) | Pass | 1 / 1 | none |  |  |
+| [`rec2020-gamma-002.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-002.html) | Pass | 1 / 1 | none |  |  |
+| [`rec2020-gamma-003.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-003.html) | Pass | 1 / 1 | none |  |  |
+| [`rec2020-gamma-004.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-004.html) | Pass | 1 / 1 | none |  |  |
+| [`rec2020-gamma-005.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-005.html) | Pass | 1 / 1 | none |  |  |
+| [`rec2020-gamma-006.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-006.html) | Pass | 1 / 1 | none |  |  |
+| [`rec2020-gamma-007.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-007.html) | Pass | 1 / 1 | none |  |  |
+| [`rec2020-gamma-008.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-008.html) | Pass | 1 / 1 | none |  |  |
+| [`rec2020-gamma-009.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-009.html) | Pass | 1 / 1 | none |  |  |
+| [`rec2020-gamma-010.html`](https://wpt.fyi/results/css/css-color/rec2020-gamma-010.html) | Pass | 1 / 1 | none |  |  |
+| [`relative-currentcolor-a98rgb-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-a98rgb-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-displayp3-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-displayp3-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-hsl-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-hsl-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-hsl-02.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-hsl-02.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-hwb-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-hwb-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-lab-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-lab-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-lch-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-lch-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-oklab-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-oklab-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-oklch-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-oklch-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-prophoto-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-prophoto-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-rec2020-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-rec2020-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-rec2020-02.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-rec2020-02.html) | Pass | 1 / 1 | none |  |  |
+| [`relative-currentcolor-rgb-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-rgb-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-rgb-02.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-rgb-02.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-xyzd50-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-xyzd50-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-currentcolor-xyzd65-01.html`](https://wpt.fyi/results/css/css-color/relative-currentcolor-xyzd65-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgb-001.html`](https://wpt.fyi/results/css/css-color/rgb-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgb-002.html`](https://wpt.fyi/results/css/css-color/rgb-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgb-003.html`](https://wpt.fyi/results/css/css-color/rgb-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgb-004.html`](https://wpt.fyi/results/css/css-color/rgb-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgb-005.html`](https://wpt.fyi/results/css/css-color/rgb-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgb-006.html`](https://wpt.fyi/results/css/css-color/rgb-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgb-007.html`](https://wpt.fyi/results/css/css-color/rgb-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgb-008.html`](https://wpt.fyi/results/css/css-color/rgb-008.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgba-001.html`](https://wpt.fyi/results/css/css-color/rgba-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgba-002.html`](https://wpt.fyi/results/css/css-color/rgba-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgba-003.html`](https://wpt.fyi/results/css/css-color/rgba-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgba-004.html`](https://wpt.fyi/results/css/css-color/rgba-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgba-005.html`](https://wpt.fyi/results/css/css-color/rgba-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgba-006.html`](https://wpt.fyi/results/css/css-color/rgba-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgba-007.html`](https://wpt.fyi/results/css/css-color/rgba-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`rgba-008.html`](https://wpt.fyi/results/css/css-color/rgba-008.html) | Pass | 1 / 1 | C F S |  |  |
+| [`srgb-linear-001.html`](https://wpt.fyi/results/css/css-color/srgb-linear-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`srgb-linear-002.html`](https://wpt.fyi/results/css/css-color/srgb-linear-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`srgb-linear-003.html`](https://wpt.fyi/results/css/css-color/srgb-linear-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`srgb-linear-004.html`](https://wpt.fyi/results/css/css-color/srgb-linear-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`system-color-hightlights-vs-getSelection-001.html`](https://wpt.fyi/results/css/css-color/system-color-hightlights-vs-getSelection-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`system-color-hightlights-vs-getSelection-002.html`](https://wpt.fyi/results/css/css-color/system-color-hightlights-vs-getSelection-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t31-color-currentColor-b.xht`](https://wpt.fyi/results/css/css-color/t31-color-currentColor-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t31-color-text-a.xht`](https://wpt.fyi/results/css/css-color/t31-color-text-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t32-opacity-basic-0.0-a.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-basic-0.0-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t32-opacity-basic-0.6-a.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-basic-0.6-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t32-opacity-basic-1.0-a.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-basic-1.0-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t32-opacity-clamping-0.0-b.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-clamping-0.0-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t32-opacity-clamping-1.0-b.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-clamping-1.0-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t32-opacity-offscreen-b.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-offscreen-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t32-opacity-offscreen-multiple-boxes-1-c.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-offscreen-multiple-boxes-1-c.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t32-opacity-offscreen-multiple-boxes-2-c.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-offscreen-multiple-boxes-2-c.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t32-opacity-offscreen-with-alpha-c.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-offscreen-with-alpha-c.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t32-opacity-zorder-c.xht`](https://wpt.fyi/results/css/css-color/t32-opacity-zorder-c.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t41-html4-keywords-a.xht`](https://wpt.fyi/results/css/css-color/t41-html4-keywords-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t421-rgb-clip-outside-gamut-b.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-clip-outside-gamut-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t421-rgb-func-int-a.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-func-int-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t421-rgb-func-no-mixed-f.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-func-no-mixed-f.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t421-rgb-func-pct-a.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-func-pct-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t421-rgb-func-whitespace-b.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-func-whitespace-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t421-rgb-hex-parsing-f.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-hex-parsing-f.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t421-rgb-hex3-a.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-hex3-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t421-rgb-hex3-expand-b.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-hex3-expand-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t421-rgb-hex6-a.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-hex6-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t421-rgb-values-meaning-b.xht`](https://wpt.fyi/results/css/css-color/t421-rgb-values-meaning-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t422-rgba-a0.0-a.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-a0.0-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t422-rgba-a0.6-a.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-a0.6-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t422-rgba-a1.0-a.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-a1.0-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t422-rgba-clamping-a0.0-b.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-clamping-a0.0-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t422-rgba-clamping-a1.0-b.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-clamping-a1.0-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t422-rgba-clip-outside-device-gamut-b.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-clip-outside-device-gamut-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t422-rgba-func-int-a.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-func-int-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t422-rgba-func-no-mixed-f.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-func-no-mixed-f.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t422-rgba-func-pct-a.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-func-pct-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t422-rgba-func-whitespace-b.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-func-whitespace-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t422-rgba-values-meaning-b.xht`](https://wpt.fyi/results/css/css-color/t422-rgba-values-meaning-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t423-transparent-1-a.xht`](https://wpt.fyi/results/css/css-color/t423-transparent-1-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t423-transparent-2-a.xht`](https://wpt.fyi/results/css/css-color/t423-transparent-2-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-basic-a.xht`](https://wpt.fyi/results/css/css-color/t424-hsl-basic-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-h-rotating-b.xht`](https://wpt.fyi/results/css/css-color/t424-hsl-h-rotating-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-parsing-f.xht`](https://wpt.fyi/results/css/css-color/t424-hsl-parsing-f.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-1.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-1.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-10.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-10.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-11.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-11.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-12.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-12.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-13.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-13.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-14.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-14.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-15.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-15.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-2.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-2.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-3.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-3.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-4.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-4.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-5.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-5.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-6.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-6.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-7.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-7.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-8.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-8.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t424-hsl-values-b-9.html`](https://wpt.fyi/results/css/css-color/t424-hsl-values-b-9.html) | Pass | 1 / 1 | C F S |  |  |
+| [`t425-hsla-basic-a.xht`](https://wpt.fyi/results/css/css-color/t425-hsla-basic-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t425-hsla-h-rotating-b.xht`](https://wpt.fyi/results/css/css-color/t425-hsla-h-rotating-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t425-hsla-parsing-f.xht`](https://wpt.fyi/results/css/css-color/t425-hsla-parsing-f.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t425-hsla-values-b.xht`](https://wpt.fyi/results/css/css-color/t425-hsla-values-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t43-svg-keywords-a.xht`](https://wpt.fyi/results/css/css-color/t43-svg-keywords-a.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t44-currentcolor-background-b.xht`](https://wpt.fyi/results/css/css-color/t44-currentcolor-background-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t44-currentcolor-border-b.xht`](https://wpt.fyi/results/css/css-color/t44-currentcolor-border-b.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`t44-currentcolor-inherited-c.xht`](https://wpt.fyi/results/css/css-color/t44-currentcolor-inherited-c.xht) | Pass | 1 / 1 | C F S |  |  |
+| [`tagged-images-001.html`](https://wpt.fyi/results/css/css-color/tagged-images-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`tagged-images-002.html`](https://wpt.fyi/results/css/css-color/tagged-images-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`tagged-images-003.html`](https://wpt.fyi/results/css/css-color/tagged-images-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`tagged-images-004.html`](https://wpt.fyi/results/css/css-color/tagged-images-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`untagged-images-001.html`](https://wpt.fyi/results/css/css-color/untagged-images-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`xyz-001.html`](https://wpt.fyi/results/css/css-color/xyz-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`xyz-002.html`](https://wpt.fyi/results/css/css-color/xyz-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`xyz-003.html`](https://wpt.fyi/results/css/css-color/xyz-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`xyz-004.html`](https://wpt.fyi/results/css/css-color/xyz-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`xyz-005.html`](https://wpt.fyi/results/css/css-color/xyz-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`xyz-d50-001.html`](https://wpt.fyi/results/css/css-color/xyz-d50-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`xyz-d50-002.html`](https://wpt.fyi/results/css/css-color/xyz-d50-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`xyz-d50-003.html`](https://wpt.fyi/results/css/css-color/xyz-d50-003.html) | Pass | 1 / 1 | C F S |  |  |
 | [`xyz-d50-004.html`](https://wpt.fyi/results/css/css-color/xyz-d50-004.html) | Fail | 0 / 1 | C F S | TEST BUG | the reference is `color(xyz-d50 0 1 0)` converted to sRGB with 6 digits (`color(srgb -1.20716 1.3163 -0.489014)`), the same color only when both are clipped per channel as in the browsers: the library CSS gamut maps them (https://drafts.csswg.org/css-color-4/#css-gamut-mapping), and the rounding of the reference moves the mapped color by one level (152,255,198 instead of 152,255,199) |
-| [`xyz-d50-005.html`](https://wpt.fyi/results/css/css-color/xyz-d50-005.html) | Pass | 1 / 1 |  |  |  |
-| [`xyz-d65-001.html`](https://wpt.fyi/results/css/css-color/xyz-d65-001.html) | Pass | 1 / 1 |  |  |  |
-| [`xyz-d65-002.html`](https://wpt.fyi/results/css/css-color/xyz-d65-002.html) | Pass | 1 / 1 |  |  |  |
-| [`xyz-d65-003.html`](https://wpt.fyi/results/css/css-color/xyz-d65-003.html) | Pass | 1 / 1 |  |  |  |
-| [`xyz-d65-004.html`](https://wpt.fyi/results/css/css-color/xyz-d65-004.html) | Pass | 1 / 1 |  |  |  |
-| [`xyz-d65-005.html`](https://wpt.fyi/results/css/css-color/xyz-d65-005.html) | Pass | 1 / 1 |  |  |  |
+| [`xyz-d50-005.html`](https://wpt.fyi/results/css/css-color/xyz-d50-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`xyz-d65-001.html`](https://wpt.fyi/results/css/css-color/xyz-d65-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`xyz-d65-002.html`](https://wpt.fyi/results/css/css-color/xyz-d65-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`xyz-d65-003.html`](https://wpt.fyi/results/css/css-color/xyz-d65-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`xyz-d65-004.html`](https://wpt.fyi/results/css/css-color/xyz-d65-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`xyz-d65-005.html`](https://wpt.fyi/results/css/css-color/xyz-d65-005.html) | Pass | 1 / 1 | C F S |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/firefox-bug-2072488.html`](https://wpt.fyi/results/css/css-color/crashtests/firefox-bug-2072488.html) | Pass | 1 / 1 |  |  |  |
-| [`crashtests/light-dark-animation-crash.html`](https://wpt.fyi/results/css/css-color/crashtests/light-dark-animation-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`crashtests/stop-color-invalid-rgb.html`](https://wpt.fyi/results/css/css-color/crashtests/stop-color-invalid-rgb.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/firefox-bug-2072488.html`](https://wpt.fyi/results/css/css-color/crashtests/firefox-bug-2072488.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/light-dark-animation-crash.html`](https://wpt.fyi/results/css/css-color/crashtests/light-dark-animation-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/stop-color-invalid-rgb.html`](https://wpt.fyi/results/css/css-color/crashtests/stop-color-invalid-rgb.html) | Pass | 1 / 1 | C F S |  |  |

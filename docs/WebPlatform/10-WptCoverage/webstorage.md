@@ -19,57 +19,57 @@ description: "The results of the web-platform-tests of webstorage, and why the t
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`defineProperty.window.js`](https://wpt.fyi/results/webstorage/defineProperty.window.js) | Pass | 12 / 12 |  |  |  |
-| [`document-domain.html`](https://wpt.fyi/results/webstorage/document-domain.html) | Pass | 1 / 1 |  |  |  |
-| [`event_basic.html`](https://wpt.fyi/results/webstorage/event_basic.html) | Pass | 2 / 2 |  |  |  |
-| [`event_body_attribute.html`](https://wpt.fyi/results/webstorage/event_body_attribute.html) | Pass | 2 / 2 |  |  |  |
-| [`event_case_sensitive.html`](https://wpt.fyi/results/webstorage/event_case_sensitive.html) | Pass | 2 / 2 |  |  |  |
-| [`event_constructor.window.js`](https://wpt.fyi/results/webstorage/event_constructor.window.js) | Pass | 6 / 6 |  |  |  |
-| [`event_initstorageevent.window.js`](https://wpt.fyi/results/webstorage/event_initstorageevent.window.js) | Pass | 5 / 5 |  |  |  |
-| [`event_local_key.html`](https://wpt.fyi/results/webstorage/event_local_key.html) | Pass | 1 / 1 |  |  |  |
-| [`event_local_newvalue.html`](https://wpt.fyi/results/webstorage/event_local_newvalue.html) | Pass | 1 / 1 |  |  |  |
-| [`event_local_oldvalue.html`](https://wpt.fyi/results/webstorage/event_local_oldvalue.html) | Pass | 1 / 1 |  |  |  |
-| [`event_local_removeitem.html`](https://wpt.fyi/results/webstorage/event_local_removeitem.html) | Pass | 1 / 1 |  |  |  |
-| [`event_local_storagearea.html`](https://wpt.fyi/results/webstorage/event_local_storagearea.html) | Pass | 1 / 1 |  |  |  |
-| [`event_local_url.html`](https://wpt.fyi/results/webstorage/event_local_url.html) | Pass | 1 / 1 |  |  |  |
-| [`event_local_window_open_oldvalue.html`](https://wpt.fyi/results/webstorage/event_local_window_open_oldvalue.html) | Pass | 1 / 1 |  |  |  |
-| [`event_no_duplicates.html`](https://wpt.fyi/results/webstorage/event_no_duplicates.html) | Pass | 8 / 8 |  |  |  |
-| [`event_session_key.html`](https://wpt.fyi/results/webstorage/event_session_key.html) | Pass | 1 / 1 |  |  |  |
-| [`event_session_newvalue.html`](https://wpt.fyi/results/webstorage/event_session_newvalue.html) | Pass | 1 / 1 |  |  |  |
-| [`event_session_oldvalue.html`](https://wpt.fyi/results/webstorage/event_session_oldvalue.html) | Pass | 1 / 1 |  |  |  |
-| [`event_session_removeitem.html`](https://wpt.fyi/results/webstorage/event_session_removeitem.html) | Pass | 1 / 1 |  |  |  |
-| [`event_session_storagearea.html`](https://wpt.fyi/results/webstorage/event_session_storagearea.html) | Pass | 1 / 1 |  |  |  |
-| [`event_session_url.html`](https://wpt.fyi/results/webstorage/event_session_url.html) | Pass | 1 / 1 |  |  |  |
-| [`event_session_window_open_scope.html`](https://wpt.fyi/results/webstorage/event_session_window_open_scope.html) | Pass | 1 / 1 |  |  |  |
-| [`event_setattribute.html`](https://wpt.fyi/results/webstorage/event_setattribute.html) | Pass | 2 / 2 |  |  |  |
-| [`localstorage-about-blank-3P-iframe-opens-3P-window.partitioned.html`](https://wpt.fyi/results/webstorage/localstorage-about-blank-3P-iframe-opens-3P-window.partitioned.html) | Pass | 1 / 1 |  |  |  |
-| [`localstorage-basic-partitioned.sub.html`](https://wpt.fyi/results/webstorage/localstorage-basic-partitioned.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`localstorage-cross-origin-iframe.https.window.js`](https://wpt.fyi/results/webstorage/localstorage-cross-origin-iframe.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`localstorage-share-data-unrelated-origins.html`](https://wpt.fyi/results/webstorage/localstorage-share-data-unrelated-origins.html) | Pass | 1 / 1 |  |  |  |
-| [`missing_arguments.window.js`](https://wpt.fyi/results/webstorage/missing_arguments.window.js) | Pass | 10 / 10 |  |  |  |
-| [`sessionStorage-basic-partitioned.sub.html`](https://wpt.fyi/results/webstorage/sessionStorage-basic-partitioned.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`set.window.js`](https://wpt.fyi/results/webstorage/set.window.js) | Pass | 20 / 20 |  |  |  |
-| [`storage_builtins.window.js`](https://wpt.fyi/results/webstorage/storage_builtins.window.js) | Pass | 2 / 2 |  |  |  |
-| [`storage_clear.window.js`](https://wpt.fyi/results/webstorage/storage_clear.window.js) | Pass | 2 / 2 |  |  |  |
-| [`storage_enumerate.window.js`](https://wpt.fyi/results/webstorage/storage_enumerate.window.js) | Pass | 6 / 6 |  |  |  |
-| [`storage_functions_not_overwritten.window.js`](https://wpt.fyi/results/webstorage/storage_functions_not_overwritten.window.js) | Pass | 2 / 2 |  |  |  |
-| [`storage_getitem.window.js`](https://wpt.fyi/results/webstorage/storage_getitem.window.js) | Pass | 8 / 8 |  |  |  |
-| [`storage_in.window.js`](https://wpt.fyi/results/webstorage/storage_in.window.js) | Pass | 4 / 4 |  |  |  |
-| [`storage_indexing.window.js`](https://wpt.fyi/results/webstorage/storage_indexing.window.js) | Pass | 8 / 8 |  |  |  |
-| [`storage_key.window.js`](https://wpt.fyi/results/webstorage/storage_key.window.js) | Pass | 22 / 22 |  |  |  |
-| [`storage_key_empty_string.window.js`](https://wpt.fyi/results/webstorage/storage_key_empty_string.window.js) | Pass | 2 / 2 |  |  |  |
-| [`storage_length.window.js`](https://wpt.fyi/results/webstorage/storage_length.window.js) | Pass | 4 / 4 |  |  |  |
-| [`storage_local_quota_independent_from_session.window.js`](https://wpt.fyi/results/webstorage/storage_local_quota_independent_from_session.window.js) | Pass | 1 / 1 |  |  |  |
-| [`storage_local_setitem_quotaexceedederr.window.js`](https://wpt.fyi/results/webstorage/storage_local_setitem_quotaexceedederr.window.js) | Pass | 1 / 1 |  |  |  |
-| [`storage_local_window_open.window.js`](https://wpt.fyi/results/webstorage/storage_local_window_open.window.js) | Pass | 1 / 1 |  |  |  |
-| [`storage_removeitem.window.js`](https://wpt.fyi/results/webstorage/storage_removeitem.window.js) | Pass | 8 / 8 |  |  |  |
-| [`storage_session_quota_independent_from_local.window.js`](https://wpt.fyi/results/webstorage/storage_session_quota_independent_from_local.window.js) | Pass | 1 / 1 |  |  |  |
-| [`storage_session_setitem_quotaexceedederr.window.js`](https://wpt.fyi/results/webstorage/storage_session_setitem_quotaexceedederr.window.js) | Pass | 1 / 1 |  |  |  |
-| [`storage_session_window_noopener.window.js`](https://wpt.fyi/results/webstorage/storage_session_window_noopener.window.js) | Pass | 1 / 1 |  |  |  |
-| [`storage_session_window_open.window.js`](https://wpt.fyi/results/webstorage/storage_session_window_open.window.js) | Pass | 1 / 1 |  |  |  |
-| [`storage_session_window_reopen.window.js`](https://wpt.fyi/results/webstorage/storage_session_window_reopen.window.js) | Pass | 1 / 1 |  |  |  |
-| [`storage_set_value_enumerate.window.js`](https://wpt.fyi/results/webstorage/storage_set_value_enumerate.window.js) | Pass | 2 / 2 |  |  |  |
-| [`storage_setitem.window.js`](https://wpt.fyi/results/webstorage/storage_setitem.window.js) | Pass | 1,106 / 1,106 |  |  |  |
-| [`storage_string_conversion.window.js`](https://wpt.fyi/results/webstorage/storage_string_conversion.window.js) | Pass | 2 / 2 |  |  |  |
-| [`storage_supported_property_names.window.js`](https://wpt.fyi/results/webstorage/storage_supported_property_names.window.js) | Pass | 4 / 4 |  |  |  |
-| [`symbol-props.window.js`](https://wpt.fyi/results/webstorage/symbol-props.window.js) | Pass | 14 / 14 |  |  |  |
+| [`defineProperty.window.js`](https://wpt.fyi/results/webstorage/defineProperty.window.js) | Pass | 12 / 12 | C F S |  |  |
+| [`document-domain.html`](https://wpt.fyi/results/webstorage/document-domain.html) | Pass | 1 / 1 | C F |  |  |
+| [`event_basic.html`](https://wpt.fyi/results/webstorage/event_basic.html) | Pass | 2 / 2 | C F S |  |  |
+| [`event_body_attribute.html`](https://wpt.fyi/results/webstorage/event_body_attribute.html) | Pass | 2 / 2 | C F S |  |  |
+| [`event_case_sensitive.html`](https://wpt.fyi/results/webstorage/event_case_sensitive.html) | Pass | 2 / 2 | C F S |  |  |
+| [`event_constructor.window.js`](https://wpt.fyi/results/webstorage/event_constructor.window.js) | Pass | 6 / 6 | C F S |  |  |
+| [`event_initstorageevent.window.js`](https://wpt.fyi/results/webstorage/event_initstorageevent.window.js) | Pass | 5 / 5 | C F S |  |  |
+| [`event_local_key.html`](https://wpt.fyi/results/webstorage/event_local_key.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event_local_newvalue.html`](https://wpt.fyi/results/webstorage/event_local_newvalue.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event_local_oldvalue.html`](https://wpt.fyi/results/webstorage/event_local_oldvalue.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event_local_removeitem.html`](https://wpt.fyi/results/webstorage/event_local_removeitem.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event_local_storagearea.html`](https://wpt.fyi/results/webstorage/event_local_storagearea.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event_local_url.html`](https://wpt.fyi/results/webstorage/event_local_url.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event_local_window_open_oldvalue.html`](https://wpt.fyi/results/webstorage/event_local_window_open_oldvalue.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event_no_duplicates.html`](https://wpt.fyi/results/webstorage/event_no_duplicates.html) | Pass | 8 / 8 | C F S |  |  |
+| [`event_session_key.html`](https://wpt.fyi/results/webstorage/event_session_key.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event_session_newvalue.html`](https://wpt.fyi/results/webstorage/event_session_newvalue.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event_session_oldvalue.html`](https://wpt.fyi/results/webstorage/event_session_oldvalue.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event_session_removeitem.html`](https://wpt.fyi/results/webstorage/event_session_removeitem.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event_session_storagearea.html`](https://wpt.fyi/results/webstorage/event_session_storagearea.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event_session_url.html`](https://wpt.fyi/results/webstorage/event_session_url.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event_session_window_open_scope.html`](https://wpt.fyi/results/webstorage/event_session_window_open_scope.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event_setattribute.html`](https://wpt.fyi/results/webstorage/event_setattribute.html) | Pass | 2 / 2 | C F S |  |  |
+| [`localstorage-about-blank-3P-iframe-opens-3P-window.partitioned.html`](https://wpt.fyi/results/webstorage/localstorage-about-blank-3P-iframe-opens-3P-window.partitioned.html) | Pass | 1 / 1 | C F S |  |  |
+| [`localstorage-basic-partitioned.sub.html`](https://wpt.fyi/results/webstorage/localstorage-basic-partitioned.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`localstorage-cross-origin-iframe.https.window.js`](https://wpt.fyi/results/webstorage/localstorage-cross-origin-iframe.https.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`localstorage-share-data-unrelated-origins.html`](https://wpt.fyi/results/webstorage/localstorage-share-data-unrelated-origins.html) | Pass | 1 / 1 | C F S |  |  |
+| [`missing_arguments.window.js`](https://wpt.fyi/results/webstorage/missing_arguments.window.js) | Pass | 10 / 10 | C F S |  |  |
+| [`sessionStorage-basic-partitioned.sub.html`](https://wpt.fyi/results/webstorage/sessionStorage-basic-partitioned.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`set.window.js`](https://wpt.fyi/results/webstorage/set.window.js) | Pass | 20 / 20 | none |  |  |
+| [`storage_builtins.window.js`](https://wpt.fyi/results/webstorage/storage_builtins.window.js) | Pass | 2 / 2 | F S |  |  |
+| [`storage_clear.window.js`](https://wpt.fyi/results/webstorage/storage_clear.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`storage_enumerate.window.js`](https://wpt.fyi/results/webstorage/storage_enumerate.window.js) | Pass | 6 / 6 | C F S |  |  |
+| [`storage_functions_not_overwritten.window.js`](https://wpt.fyi/results/webstorage/storage_functions_not_overwritten.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`storage_getitem.window.js`](https://wpt.fyi/results/webstorage/storage_getitem.window.js) | Pass | 8 / 8 | C F S |  |  |
+| [`storage_in.window.js`](https://wpt.fyi/results/webstorage/storage_in.window.js) | Pass | 4 / 4 | C F S |  |  |
+| [`storage_indexing.window.js`](https://wpt.fyi/results/webstorage/storage_indexing.window.js) | Pass | 8 / 8 | C F S |  |  |
+| [`storage_key.window.js`](https://wpt.fyi/results/webstorage/storage_key.window.js) | Pass | 22 / 22 | C F S |  |  |
+| [`storage_key_empty_string.window.js`](https://wpt.fyi/results/webstorage/storage_key_empty_string.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`storage_length.window.js`](https://wpt.fyi/results/webstorage/storage_length.window.js) | Pass | 4 / 4 | C F S |  |  |
+| [`storage_local_quota_independent_from_session.window.js`](https://wpt.fyi/results/webstorage/storage_local_quota_independent_from_session.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`storage_local_setitem_quotaexceedederr.window.js`](https://wpt.fyi/results/webstorage/storage_local_setitem_quotaexceedederr.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`storage_local_window_open.window.js`](https://wpt.fyi/results/webstorage/storage_local_window_open.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`storage_removeitem.window.js`](https://wpt.fyi/results/webstorage/storage_removeitem.window.js) | Pass | 8 / 8 | C F S |  |  |
+| [`storage_session_quota_independent_from_local.window.js`](https://wpt.fyi/results/webstorage/storage_session_quota_independent_from_local.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`storage_session_setitem_quotaexceedederr.window.js`](https://wpt.fyi/results/webstorage/storage_session_setitem_quotaexceedederr.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`storage_session_window_noopener.window.js`](https://wpt.fyi/results/webstorage/storage_session_window_noopener.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`storage_session_window_open.window.js`](https://wpt.fyi/results/webstorage/storage_session_window_open.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`storage_session_window_reopen.window.js`](https://wpt.fyi/results/webstorage/storage_session_window_reopen.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`storage_set_value_enumerate.window.js`](https://wpt.fyi/results/webstorage/storage_set_value_enumerate.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`storage_setitem.window.js`](https://wpt.fyi/results/webstorage/storage_setitem.window.js) | Pass | 1,106 / 1,106 | C F S |  |  |
+| [`storage_string_conversion.window.js`](https://wpt.fyi/results/webstorage/storage_string_conversion.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`storage_supported_property_names.window.js`](https://wpt.fyi/results/webstorage/storage_supported_property_names.window.js) | Pass | 4 / 4 | C F S |  |  |
+| [`symbol-props.window.js`](https://wpt.fyi/results/webstorage/symbol-props.window.js) | Pass | 14 / 14 | C F S |  |  |

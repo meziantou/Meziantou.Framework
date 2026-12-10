@@ -25,32 +25,32 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`ImageCapture-MediaTrackSupportedConstraints.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-MediaTrackSupportedConstraints.https.html) | Pass | 1 / 1 |  |  |  |
-| [`ImageCapture-creation.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-creation.https.html) | Pass | 4 / 4 |  |  |  |
-| [`ImageCapture-grabFrame.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-grabFrame.https.html) | Pass | 1 / 1 |  |  |  |
-| [`ImageCapture-track.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-track.https.html) | Pass | 1 / 1 |  |  |  |
-| [`MediaStreamTrack-applyConstraints-fast.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints-fast.html) | Pass | 3 / 3 |  |  |  |
-| [`MediaStreamTrack-applyConstraints-getSettings.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints-getSettings.https.html) | Pass | 4 / 4 |  |  |  |
-| [`MediaStreamTrack-applyConstraints-reject.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints-reject.https.html) | Pass | 48 / 48 |  |  |  |
-| [`MediaStreamTrack-applyConstraints.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints.https.html) | Pass | 1 / 1 |  |  |  |
+| [`ImageCapture-MediaTrackSupportedConstraints.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-MediaTrackSupportedConstraints.https.html) | Pass | 1 / 1 | C |  |  |
+| [`ImageCapture-creation.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-creation.https.html) | Pass | 4 / 4 | C |  |  |
+| [`ImageCapture-grabFrame.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-grabFrame.https.html) | Pass | 1 / 1 | C S |  |  |
+| [`ImageCapture-track.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-track.https.html) | Pass | 1 / 1 | C S |  |  |
+| [`MediaStreamTrack-applyConstraints-fast.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints-fast.html) | Pass | 3 / 3 | C |  |  |
+| [`MediaStreamTrack-applyConstraints-getSettings.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints-getSettings.https.html) | Pass | 4 / 4 | none |  |  |
+| [`MediaStreamTrack-applyConstraints-reject.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints-reject.https.html) | Pass | 48 / 48 | C |  |  |
+| [`MediaStreamTrack-applyConstraints.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints.https.html) | Pass | 1 / 1 | C |  |  |
 | [`MediaStreamTrack-clone.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-clone.https.html) | Fail | 2 / 3 | C | TEST BUG | the test expects the `torch` capability to be a boolean, as in Chromium: it is a `sequence<boolean>` in the specification and the IDL of WPT (https://w3c.github.io/mediacapture-image/#dom-mediatrackcapabilities-torch), so the library returns `[false, true]` (the subtest that compares the capabilities of a clone compares two arrays with `assert_equals`; 1 subtest of 3) |
-| [`MediaStreamTrack-getCapabilities-fast.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getCapabilities-fast.html) | Pass | 1 / 1 |  |  |  |
+| [`MediaStreamTrack-getCapabilities-fast.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getCapabilities-fast.html) | Pass | 1 / 1 | C F S |  |  |
 | [`MediaStreamTrack-getCapabilities.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getCapabilities.https.html) | Fail | 2 / 4 | C | TEST BUG | the test expects the `torch` capability to be a boolean, as in Chromium: it is a `sequence<boolean>` in the specification and the IDL of WPT (https://w3c.github.io/mediacapture-image/#dom-mediatrackcapabilities-torch), so the library returns `[false, true]` (2 subtests of 4) |
-| [`MediaStreamTrack-getConstraints.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getConstraints.https.html) | Pass | 32 / 32 |  |  |  |
-| [`MediaStreamTrack-getSettings-fast.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getSettings-fast.html) | Pass | 1 / 1 |  |  |  |
-| [`MediaStreamTrack-getSettings.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getSettings.https.html) | Pass | 4 / 4 |  |  |  |
-| [`detached-HTMLCanvasElement.html`](https://wpt.fyi/results/mediacapture-image/detached-HTMLCanvasElement.html) | Pass | 1 / 1 |  |  |  |
-| [`getPhotoCapabilities.https.html`](https://wpt.fyi/results/mediacapture-image/getPhotoCapabilities.https.html) | Pass | 3 / 3 |  |  |  |
-| [`getPhotoSettings.https.html`](https://wpt.fyi/results/mediacapture-image/getPhotoSettings.https.html) | Pass | 3 / 3 |  |  |  |
-| [`getusermedia.https.html`](https://wpt.fyi/results/mediacapture-image/getusermedia.https.html) | Pass | 9 / 9 |  |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/mediacapture-image/idlharness.https.window.js) | Pass | 29 / 29 |  |  |  |
-| [`takePhoto-reject.https.html`](https://wpt.fyi/results/mediacapture-image/takePhoto-reject.https.html) | Pass | 6 / 6 |  |  |  |
-| [`takePhoto-with-PhotoSettings.https.html`](https://wpt.fyi/results/mediacapture-image/takePhoto-with-PhotoSettings.https.html) | Pass | 1 / 1 |  |  |  |
-| [`takePhoto-without-PhotoCapabilities.https.window.js`](https://wpt.fyi/results/mediacapture-image/takePhoto-without-PhotoCapabilities.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`takePhoto.https.html`](https://wpt.fyi/results/mediacapture-image/takePhoto.https.html) | Pass | 3 / 3 |  |  |  |
+| [`MediaStreamTrack-getConstraints.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getConstraints.https.html) | Pass | 32 / 32 | C |  |  |
+| [`MediaStreamTrack-getSettings-fast.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getSettings-fast.html) | Pass | 1 / 1 | C F S |  |  |
+| [`MediaStreamTrack-getSettings.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getSettings.https.html) | Pass | 4 / 4 | C |  |  |
+| [`detached-HTMLCanvasElement.html`](https://wpt.fyi/results/mediacapture-image/detached-HTMLCanvasElement.html) | Pass | 1 / 1 | C S |  |  |
+| [`getPhotoCapabilities.https.html`](https://wpt.fyi/results/mediacapture-image/getPhotoCapabilities.https.html) | Pass | 3 / 3 | C |  |  |
+| [`getPhotoSettings.https.html`](https://wpt.fyi/results/mediacapture-image/getPhotoSettings.https.html) | Pass | 3 / 3 | C |  |  |
+| [`getusermedia.https.html`](https://wpt.fyi/results/mediacapture-image/getusermedia.https.html) | Pass | 9 / 9 | C |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/mediacapture-image/idlharness.https.window.js) | Pass | 29 / 29 | C S |  |  |
+| [`takePhoto-reject.https.html`](https://wpt.fyi/results/mediacapture-image/takePhoto-reject.https.html) | Pass | 6 / 6 | C |  |  |
+| [`takePhoto-with-PhotoSettings.https.html`](https://wpt.fyi/results/mediacapture-image/takePhoto-with-PhotoSettings.https.html) | Pass | 1 / 1 | C |  |  |
+| [`takePhoto-without-PhotoCapabilities.https.window.js`](https://wpt.fyi/results/mediacapture-image/takePhoto-without-PhotoCapabilities.https.window.js) | Pass | 1 / 1 | C |  |  |
+| [`takePhoto.https.html`](https://wpt.fyi/results/mediacapture-image/takePhoto.https.html) | Pass | 3 / 3 | C |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`ImageCapture-grabFrame-crash.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-grabFrame-crash.https.html) | Pass | 1 / 1 |  |  |  |
+| [`ImageCapture-grabFrame-crash.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-grabFrame-crash.https.html) | Pass | 1 / 1 | C F S |  |  |

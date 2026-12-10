@@ -19,5 +19,5 @@ description: "The results of the web-platform-tests of html-media-capture, and w
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`capture_reflect.html`](https://wpt.fyi/results/html-media-capture/capture_reflect.html) | Pass | 6 / 6 |  |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/html-media-capture/idlharness.window.js) | Pass | 16 / 16 |  |  |  |
+| [`capture_reflect.html`](https://wpt.fyi/results/html-media-capture/capture_reflect.html) | Pass | 6 / 6 | none |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/html-media-capture/idlharness.window.js) | Pass | 16 / 16 | none |  |  |

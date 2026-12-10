@@ -27,6 +27,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`apply_the_modifiers.html`](https://wpt.fyi/results/payment-method-basic-card/apply_the_modifiers.html) | Timeout | 0 / 0 | none | TEST RUNNER | manual test (a person must click the buttons that start the subtests, and check the payment sheet), it times out |
-| [`historical.https.html`](https://wpt.fyi/results/payment-method-basic-card/historical.https.html) | Pass | 1 / 1 |  |  |  |
+| [`historical.https.html`](https://wpt.fyi/results/payment-method-basic-card/historical.https.html) | Pass | 1 / 1 | C S |  |  |
 | [`payment-request-canmakepayment-method.https.html`](https://wpt.fyi/results/payment-method-basic-card/payment-request-canmakepayment-method.https.html) | Fail | 2 / 3 | none | TEST BUG | the test constructs a request with 500 `this-is-not-supported` payment methods, whose duplicates the constructor rejects with a `RangeError` (https://w3c.github.io/payment-request/#constructor: "If seenPMIs contains pmi throw a RangeError"); Chromium fails it too |
 | [`steps_for_selecting_the_payment_handler.html`](https://wpt.fyi/results/payment-method-basic-card/steps_for_selecting_the_payment_handler.html) | Timeout | 0 / 0 | none | TEST RUNNER | manual test (a person must click the buttons that start the subtests, and check the payment sheet), it times out |

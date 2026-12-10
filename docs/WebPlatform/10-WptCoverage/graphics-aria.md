@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of graphics-aria, and why th
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`graphics-roles.html`](https://wpt.fyi/results/graphics-aria/graphics-roles.html) | Pass | 3 / 3 |  |  |  |
+| [`graphics-roles.html`](https://wpt.fyi/results/graphics-aria/graphics-roles.html) | Pass | 3 / 3 | C S |  |  |

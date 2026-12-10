@@ -19,6 +19,6 @@ description: "The results of the web-platform-tests of viewport-segments, and wh
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`viewport-segments-change-event.https.html`](https://wpt.fyi/results/viewport-segments/viewport-segments-change-event.https.html) | Pass | 1 / 1 |  |  |  |
-| [`viewport-segments-env-variables.https.html`](https://wpt.fyi/results/viewport-segments/viewport-segments-env-variables.https.html) | Pass | 1 / 1 |  |  |  |
-| [`viewport-segments-segments-property.https.html`](https://wpt.fyi/results/viewport-segments/viewport-segments-segments-property.https.html) | Pass | 1 / 1 |  |  |  |
+| [`viewport-segments-change-event.https.html`](https://wpt.fyi/results/viewport-segments/viewport-segments-change-event.https.html) | Pass | 1 / 1 | C |  |  |
+| [`viewport-segments-env-variables.https.html`](https://wpt.fyi/results/viewport-segments/viewport-segments-env-variables.https.html) | Pass | 1 / 1 | C |  |  |
+| [`viewport-segments-segments-property.https.html`](https://wpt.fyi/results/viewport-segments/viewport-segments-segments-property.https.html) | Pass | 1 / 1 | C |  |  |

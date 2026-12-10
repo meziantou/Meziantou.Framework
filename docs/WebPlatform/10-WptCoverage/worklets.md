@@ -25,24 +25,24 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animation-worklet-credentials.https.html`](https://wpt.fyi/results/worklets/animation-worklet-credentials.https.html) | Pass | 8 / 8 |  |  |  |
-| [`animation-worklet-csp.https.html`](https://wpt.fyi/results/worklets/animation-worklet-csp.https.html) | Pass | 24 / 24 |  |  |  |
-| [`animation-worklet-import.https.html`](https://wpt.fyi/results/worklets/animation-worklet-import.https.html) | Pass | 18 / 18 |  |  |  |
-| [`animation-worklet-referrer.https.html`](https://wpt.fyi/results/worklets/animation-worklet-referrer.https.html) | Pass | 18 / 18 |  |  |  |
-| [`animation-worklet-service-worker-interception.https.html`](https://wpt.fyi/results/worklets/animation-worklet-service-worker-interception.https.html) | Pass | 3 / 3 |  |  |  |
-| [`audio-worklet-credentials.https.html`](https://wpt.fyi/results/worklets/audio-worklet-credentials.https.html) | Pass | 8 / 8 |  |  |  |
-| [`audio-worklet-csp.https.html`](https://wpt.fyi/results/worklets/audio-worklet-csp.https.html) | Pass | 24 / 24 |  |  |  |
-| [`audio-worklet-import.https.html`](https://wpt.fyi/results/worklets/audio-worklet-import.https.html) | Pass | 18 / 18 |  |  |  |
-| [`audio-worklet-referrer.https.html`](https://wpt.fyi/results/worklets/audio-worklet-referrer.https.html) | Pass | 18 / 18 |  |  |  |
-| [`audio-worklet-service-worker-interception.https.html`](https://wpt.fyi/results/worklets/audio-worklet-service-worker-interception.https.html) | Pass | 3 / 3 |  |  |  |
+| [`animation-worklet-credentials.https.html`](https://wpt.fyi/results/worklets/animation-worklet-credentials.https.html) | Pass | 8 / 8 | none |  |  |
+| [`animation-worklet-csp.https.html`](https://wpt.fyi/results/worklets/animation-worklet-csp.https.html) | Pass | 24 / 24 | none |  |  |
+| [`animation-worklet-import.https.html`](https://wpt.fyi/results/worklets/animation-worklet-import.https.html) | Pass | 18 / 18 | none |  |  |
+| [`animation-worklet-referrer.https.html`](https://wpt.fyi/results/worklets/animation-worklet-referrer.https.html) | Pass | 18 / 18 | none |  |  |
+| [`animation-worklet-service-worker-interception.https.html`](https://wpt.fyi/results/worklets/animation-worklet-service-worker-interception.https.html) | Pass | 3 / 3 | none |  |  |
+| [`audio-worklet-credentials.https.html`](https://wpt.fyi/results/worklets/audio-worklet-credentials.https.html) | Pass | 8 / 8 | C F S |  |  |
+| [`audio-worklet-csp.https.html`](https://wpt.fyi/results/worklets/audio-worklet-csp.https.html) | Pass | 24 / 24 | C F S |  |  |
+| [`audio-worklet-import.https.html`](https://wpt.fyi/results/worklets/audio-worklet-import.https.html) | Pass | 18 / 18 | C F S |  |  |
+| [`audio-worklet-referrer.https.html`](https://wpt.fyi/results/worklets/audio-worklet-referrer.https.html) | Pass | 18 / 18 | C S |  |  |
+| [`audio-worklet-service-worker-interception.https.html`](https://wpt.fyi/results/worklets/audio-worklet-service-worker-interception.https.html) | Pass | 3 / 3 | C F S |  |  |
 | [`idlharness.https.any.js`](https://wpt.fyi/results/worklets/idlharness.https.any.js) | Fail | 0 / 2 | none | TEST BUG | the test fetches `/interfaces/worklets.idl`, which does not exist in the web-platform-tests (the Worklets specification was merged into the HTML Standard, whose IDL is tested by html/dom/idlharness) |
-| [`layout-worklet-credentials.https.html`](https://wpt.fyi/results/worklets/layout-worklet-credentials.https.html) | Pass | 8 / 8 |  |  |  |
-| [`layout-worklet-csp.https.html`](https://wpt.fyi/results/worklets/layout-worklet-csp.https.html) | Pass | 24 / 24 |  |  |  |
-| [`layout-worklet-import.https.html`](https://wpt.fyi/results/worklets/layout-worklet-import.https.html) | Pass | 18 / 18 |  |  |  |
-| [`layout-worklet-referrer.https.html`](https://wpt.fyi/results/worklets/layout-worklet-referrer.https.html) | Pass | 18 / 18 |  |  |  |
-| [`layout-worklet-service-worker-interception.https.html`](https://wpt.fyi/results/worklets/layout-worklet-service-worker-interception.https.html) | Pass | 3 / 3 |  |  |  |
-| [`paint-worklet-credentials.https.html`](https://wpt.fyi/results/worklets/paint-worklet-credentials.https.html) | Pass | 8 / 8 |  |  |  |
-| [`paint-worklet-csp.https.html`](https://wpt.fyi/results/worklets/paint-worklet-csp.https.html) | Pass | 24 / 24 |  |  |  |
-| [`paint-worklet-import.https.html`](https://wpt.fyi/results/worklets/paint-worklet-import.https.html) | Pass | 18 / 18 |  |  |  |
-| [`paint-worklet-referrer.https.html`](https://wpt.fyi/results/worklets/paint-worklet-referrer.https.html) | Pass | 18 / 18 |  |  |  |
-| [`paint-worklet-service-worker-interception.https.html`](https://wpt.fyi/results/worklets/paint-worklet-service-worker-interception.https.html) | Pass | 3 / 3 |  |  |  |
+| [`layout-worklet-credentials.https.html`](https://wpt.fyi/results/worklets/layout-worklet-credentials.https.html) | Pass | 8 / 8 | C |  |  |
+| [`layout-worklet-csp.https.html`](https://wpt.fyi/results/worklets/layout-worklet-csp.https.html) | Pass | 24 / 24 | C |  |  |
+| [`layout-worklet-import.https.html`](https://wpt.fyi/results/worklets/layout-worklet-import.https.html) | Pass | 18 / 18 | C |  |  |
+| [`layout-worklet-referrer.https.html`](https://wpt.fyi/results/worklets/layout-worklet-referrer.https.html) | Pass | 18 / 18 | C |  |  |
+| [`layout-worklet-service-worker-interception.https.html`](https://wpt.fyi/results/worklets/layout-worklet-service-worker-interception.https.html) | Pass | 3 / 3 | C |  |  |
+| [`paint-worklet-credentials.https.html`](https://wpt.fyi/results/worklets/paint-worklet-credentials.https.html) | Pass | 8 / 8 | C |  |  |
+| [`paint-worklet-csp.https.html`](https://wpt.fyi/results/worklets/paint-worklet-csp.https.html) | Pass | 24 / 24 | C |  |  |
+| [`paint-worklet-import.https.html`](https://wpt.fyi/results/worklets/paint-worklet-import.https.html) | Pass | 18 / 18 | C |  |  |
+| [`paint-worklet-referrer.https.html`](https://wpt.fyi/results/worklets/paint-worklet-referrer.https.html) | Pass | 18 / 18 | C |  |  |
+| [`paint-worklet-service-worker-interception.https.html`](https://wpt.fyi/results/worklets/paint-worklet-service-worker-interception.https.html) | Pass | 3 / 3 | C |  |  |

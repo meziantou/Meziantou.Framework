@@ -26,30 +26,30 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`buckets/detached-iframe.https.html`](https://wpt.fyi/results/storage/buckets/detached-iframe.https.html) | Pass | 3 / 3 |  |  |  |
-| [`buckets/idlharness-worker.https.any.js`](https://wpt.fyi/results/storage/buckets/idlharness-worker.https.any.js) | Pass | 150 / 150 |  |  |  |
-| [`buckets/opaque-origin.https.window.js`](https://wpt.fyi/results/storage/buckets/opaque-origin.https.window.js) | Pass | 2 / 2 |  |  |  |
-| [`estimate-indexeddb.https.any.js`](https://wpt.fyi/results/storage/estimate-indexeddb.https.any.js) | Pass | 2 / 2 |  |  |  |
-| [`estimate-parallel.https.any.js`](https://wpt.fyi/results/storage/estimate-parallel.https.any.js) | Pass | 2 / 2 |  |  |  |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/storage/idlharness.https.any.js) | Pass | 66 / 66 |  |  |  |
-| [`opaque-origin.https.window.js`](https://wpt.fyi/results/storage/opaque-origin.https.window.js) | Pass | 6 / 6 |  |  |  |
-| [`permission-query.https.any.js`](https://wpt.fyi/results/storage/permission-query.https.any.js) | Pass | 2 / 2 |  |  |  |
-| [`persisted.https.any.js`](https://wpt.fyi/results/storage/persisted.https.any.js) | Pass | 4 / 4 |  |  |  |
-| [`storagemanager-estimate.https.any.js`](https://wpt.fyi/results/storage/storagemanager-estimate.https.any.js) | Pass | 4 / 4 |  |  |  |
-| [`storagemanager-persist-persisted-match.https.window.js`](https://wpt.fyi/results/storage/storagemanager-persist-persisted-match.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`storagemanager-persist.https.window.js`](https://wpt.fyi/results/storage/storagemanager-persist.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`storagemanager-persist.https.worker.js`](https://wpt.fyi/results/storage/storagemanager-persist.https.worker.js) | Pass | 1 / 1 |  |  |  |
-| [`storagemanager-persisted.https.any.js`](https://wpt.fyi/results/storage/storagemanager-persisted.https.any.js) | Pass | 2 / 2 |  |  |  |
+| [`buckets/detached-iframe.https.html`](https://wpt.fyi/results/storage/buckets/detached-iframe.https.html) | Pass | 3 / 3 | C |  |  |
+| [`buckets/idlharness-worker.https.any.js`](https://wpt.fyi/results/storage/buckets/idlharness-worker.https.any.js) | Pass | 150 / 150 | C |  |  |
+| [`buckets/opaque-origin.https.window.js`](https://wpt.fyi/results/storage/buckets/opaque-origin.https.window.js) | Pass | 2 / 2 | C |  |  |
+| [`estimate-indexeddb.https.any.js`](https://wpt.fyi/results/storage/estimate-indexeddb.https.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`estimate-parallel.https.any.js`](https://wpt.fyi/results/storage/estimate-parallel.https.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/storage/idlharness.https.any.js) | Pass | 66 / 66 | C F S |  |  |
+| [`opaque-origin.https.window.js`](https://wpt.fyi/results/storage/opaque-origin.https.window.js) | Pass | 6 / 6 | C F S |  |  |
+| [`permission-query.https.any.js`](https://wpt.fyi/results/storage/permission-query.https.any.js) | Pass | 2 / 2 | C F |  |  |
+| [`persisted.https.any.js`](https://wpt.fyi/results/storage/persisted.https.any.js) | Pass | 4 / 4 | C F S |  |  |
+| [`storagemanager-estimate.https.any.js`](https://wpt.fyi/results/storage/storagemanager-estimate.https.any.js) | Pass | 4 / 4 | C F S |  |  |
+| [`storagemanager-persist-persisted-match.https.window.js`](https://wpt.fyi/results/storage/storagemanager-persist-persisted-match.https.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`storagemanager-persist.https.window.js`](https://wpt.fyi/results/storage/storagemanager-persist.https.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`storagemanager-persist.https.worker.js`](https://wpt.fyi/results/storage/storagemanager-persist.https.worker.js) | Pass | 1 / 1 | C F S |  |  |
+| [`storagemanager-persisted.https.any.js`](https://wpt.fyi/results/storage/storagemanager-persisted.https.any.js) | Pass | 2 / 2 | C F S |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`buckets/bucket-quota-indexeddb.tentative.https.any.js`](https://wpt.fyi/results/storage/buckets/bucket-quota-indexeddb.tentative.https.any.js) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the quota of the storage buckets for IndexedDB: the quota of a bucket only limits its origin private file system, so the transaction that stores 2 MB in a bucket with a 1.5 MB quota commits |
-| [`buckets/bucket-storage-policy.tentative.https.any.js`](https://wpt.fyi/results/storage/buckets/bucket-storage-policy.tentative.https.any.js) | Pass | 3 / 3 |  |  |  |
-| [`buckets/bucket_names.tentative.https.any.js`](https://wpt.fyi/results/storage/buckets/bucket_names.tentative.https.any.js) | Pass | 87 / 87 |  |  |  |
-| [`buckets/buckets_basic.tentative.https.any.js`](https://wpt.fyi/results/storage/buckets/buckets_basic.tentative.https.any.js) | Pass | 9 / 9 |  |  |  |
-| [`buckets/buckets_storage_policy.tentative.https.any.js`](https://wpt.fyi/results/storage/buckets/buckets_storage_policy.tentative.https.any.js) | Pass | 3 / 3 |  |  |  |
+| [`buckets/bucket-storage-policy.tentative.https.any.js`](https://wpt.fyi/results/storage/buckets/bucket-storage-policy.tentative.https.any.js) | Pass | 3 / 3 | C |  |  |
+| [`buckets/bucket_names.tentative.https.any.js`](https://wpt.fyi/results/storage/buckets/bucket_names.tentative.https.any.js) | Pass | 87 / 87 | C |  |  |
+| [`buckets/buckets_basic.tentative.https.any.js`](https://wpt.fyi/results/storage/buckets/buckets_basic.tentative.https.any.js) | Pass | 9 / 9 | C |  |  |
+| [`buckets/buckets_storage_policy.tentative.https.any.js`](https://wpt.fyi/results/storage/buckets/buckets_storage_policy.tentative.https.any.js) | Pass | 3 / 3 | C |  |  |
 | [`buckets/storage_bucket_object.tentative.https.any.js`](https://wpt.fyi/results/storage/buckets/storage_bucket_object.tentative.https.any.js) | Fail | 18 / 27 | C | TEST BUG | 3 subtests: `StorageBucket.durability()` and the `durability` option of `open()`, which the Storage Buckets specification no longer defines (its IDL has no `durability`) |
 | [`estimate-usage-details-caches.https.tentative.any.js`](https://wpt.fyi/results/storage/estimate-usage-details-caches.https.tentative.any.js) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the `usageDetails` member of `StorageEstimate` (the usage per storage endpoint), an extension of Chromium that is not in the Storage Standard |
 | [`estimate-usage-details-indexeddb.https.tentative.any.js`](https://wpt.fyi/results/storage/estimate-usage-details-indexeddb.https.tentative.any.js) | Fail | 0 / 4 | C | NOT IMPLEMENTED | the `usageDetails` member of `StorageEstimate` (the usage per storage endpoint), an extension of Chromium that is not in the Storage Standard |

@@ -19,7 +19,7 @@ description: "The results of the web-platform-tests of gpc, and why the tests th
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`global_privacy_control.testdriver.html`](https://wpt.fyi/results/gpc/global_privacy_control.testdriver.html) | Pass | 1 / 1 |  |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/gpc/idlharness.any.js) | Pass | 57 / 57 |  |  |  |
-| [`navigator-globalPrivacyControl.https.html`](https://wpt.fyi/results/gpc/navigator-globalPrivacyControl.https.html) | Pass | 8 / 8 |  |  |  |
-| [`sec-gpc.https.html`](https://wpt.fyi/results/gpc/sec-gpc.https.html) | Pass | 16 / 16 |  |  |  |
+| [`global_privacy_control.testdriver.html`](https://wpt.fyi/results/gpc/global_privacy_control.testdriver.html) | Pass | 1 / 1 | C F |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/gpc/idlharness.any.js) | Pass | 57 / 57 | C F |  |  |
+| [`navigator-globalPrivacyControl.https.html`](https://wpt.fyi/results/gpc/navigator-globalPrivacyControl.https.html) | Pass | 8 / 8 | C F |  |  |
+| [`sec-gpc.https.html`](https://wpt.fyi/results/gpc/sec-gpc.https.html) | Pass | 16 / 16 | C F |  |  |

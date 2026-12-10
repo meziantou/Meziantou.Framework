@@ -19,13 +19,13 @@ description: "The results of the web-platform-tests of audio-output, and why the
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`enumerateDevices-permissions-policy.https.html`](https://wpt.fyi/results/audio-output/enumerateDevices-permissions-policy.https.html) | Pass | 1 / 1 |  |  |  |
-| [`enumerateDevices-with-selectAudioOutput.https.html`](https://wpt.fyi/results/audio-output/enumerateDevices-with-selectAudioOutput.https.html) | Pass | 3 / 3 |  |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/audio-output/idlharness.https.window.js) | Pass | 20 / 20 |  |  |  |
-| [`removeTrack-after-setSinkId.https.html`](https://wpt.fyi/results/audio-output/removeTrack-after-setSinkId.https.html) | Pass | 1 / 1 |  |  |  |
-| [`secure-context.html`](https://wpt.fyi/results/audio-output/secure-context.html) | Pass | 2 / 2 |  |  |  |
-| [`selectAudioOutput-permissions-policy.https.sub.html`](https://wpt.fyi/results/audio-output/selectAudioOutput-permissions-policy.https.sub.html) | Pass | 5 / 5 |  |  |  |
-| [`selectAudioOutput-sans-user-activation.https.html`](https://wpt.fyi/results/audio-output/selectAudioOutput-sans-user-activation.https.html) | Pass | 1 / 1 |  |  |  |
-| [`setSinkId-permissions-policy.https.sub.html`](https://wpt.fyi/results/audio-output/setSinkId-permissions-policy.https.sub.html) | Pass | 5 / 5 |  |  |  |
-| [`setSinkId-with-selectAudioOutput.https.html`](https://wpt.fyi/results/audio-output/setSinkId-with-selectAudioOutput.https.html) | Pass | 4 / 4 |  |  |  |
-| [`setSinkId.https.html`](https://wpt.fyi/results/audio-output/setSinkId.https.html) | Pass | 3 / 3 |  |  |  |
+| [`enumerateDevices-permissions-policy.https.html`](https://wpt.fyi/results/audio-output/enumerateDevices-permissions-policy.https.html) | Pass | 1 / 1 | F S |  |  |
+| [`enumerateDevices-with-selectAudioOutput.https.html`](https://wpt.fyi/results/audio-output/enumerateDevices-with-selectAudioOutput.https.html) | Pass | 3 / 3 | F |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/audio-output/idlharness.https.window.js) | Pass | 20 / 20 | F |  |  |
+| [`removeTrack-after-setSinkId.https.html`](https://wpt.fyi/results/audio-output/removeTrack-after-setSinkId.https.html) | Pass | 1 / 1 | F |  |  |
+| [`secure-context.html`](https://wpt.fyi/results/audio-output/secure-context.html) | Pass | 2 / 2 | F |  |  |
+| [`selectAudioOutput-permissions-policy.https.sub.html`](https://wpt.fyi/results/audio-output/selectAudioOutput-permissions-policy.https.sub.html) | Pass | 5 / 5 | F |  |  |
+| [`selectAudioOutput-sans-user-activation.https.html`](https://wpt.fyi/results/audio-output/selectAudioOutput-sans-user-activation.https.html) | Pass | 1 / 1 | F |  |  |
+| [`setSinkId-permissions-policy.https.sub.html`](https://wpt.fyi/results/audio-output/setSinkId-permissions-policy.https.sub.html) | Pass | 5 / 5 | F |  |  |
+| [`setSinkId-with-selectAudioOutput.https.html`](https://wpt.fyi/results/audio-output/setSinkId-with-selectAudioOutput.https.html) | Pass | 4 / 4 | F |  |  |
+| [`setSinkId.https.html`](https://wpt.fyi/results/audio-output/setSinkId.https.html) | Pass | 3 / 3 | C F |  |  |

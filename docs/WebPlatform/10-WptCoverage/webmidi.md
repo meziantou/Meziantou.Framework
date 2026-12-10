@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of webmidi, and why the test
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`idlharness.https.window.js`](https://wpt.fyi/results/webmidi/idlharness.https.window.js) | Pass | 127 / 127 |  |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/webmidi/idlharness.https.window.js) | Pass | 127 / 127 | none |  |  |

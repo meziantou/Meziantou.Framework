@@ -30,7 +30,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`permissions-policy/local-fonts-allowed-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/font-access/permissions-policy/local-fonts-allowed-by-permissions-policy.https.sub.html) | Fail | 1 / 3 | C | NOT IMPLEMENTED | Local Font Access API |
 | [`permissions-policy/local-fonts-default-permissions-policy.https.sub.html`](https://wpt.fyi/results/font-access/permissions-policy/local-fonts-default-permissions-policy.https.sub.html) | Fail | 1 / 3 | C | NOT IMPLEMENTED | Local Font Access API |
 | [`permissions-policy/local-fonts-disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/font-access/permissions-policy/local-fonts-disabled-by-permissions-policy.https.sub.html) | Fail | 2 / 3 | C | NOT IMPLEMENTED | Local Font Access API |
-| [`permissions-policy/local-fonts-supported-by-permissions-policy.html`](https://wpt.fyi/results/font-access/permissions-policy/local-fonts-supported-by-permissions-policy.html) | Pass | 1 / 1 |  |  |  |
+| [`permissions-policy/local-fonts-supported-by-permissions-policy.html`](https://wpt.fyi/results/font-access/permissions-policy/local-fonts-supported-by-permissions-policy.html) | Pass | 1 / 1 | C |  |  |
 
 ## Tentative tests
 

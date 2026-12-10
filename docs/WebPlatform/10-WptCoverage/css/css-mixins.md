@@ -26,76 +26,76 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`functions/at-function-cssom.html`](https://wpt.fyi/results/css/css-mixins/functions/at-function-cssom.html) | Pass | 37 / 37 |  |  |  |
-| [`functions/at-function-parsing.html`](https://wpt.fyi/results/css/css-mixins/functions/at-function-parsing.html) | Pass | 93 / 93 |  |  |  |
-| [`functions/dashed-function-cycles.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-cycles.html) | Pass | 30 / 30 |  |  |  |
-| [`functions/dashed-function-eval.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-eval.html) | Pass | 94 / 94 |  |  |  |
-| [`functions/dashed-function-parsing.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-parsing.html) | Pass | 52 / 52 |  |  |  |
-| [`functions/dashed-function-standard-property.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-standard-property.html) | Pass | 4 / 4 |  |  |  |
-| [`functions/function-attr.html`](https://wpt.fyi/results/css/css-mixins/functions/function-attr.html) | Pass | 19 / 19 |  |  |  |
-| [`functions/function-conditionals.html`](https://wpt.fyi/results/css/css-mixins/functions/function-conditionals.html) | Pass | 22 / 22 |  |  |  |
-| [`functions/function-container-dynamic.html`](https://wpt.fyi/results/css/css-mixins/functions/function-container-dynamic.html) | Pass | 1 / 1 |  |  |  |
-| [`functions/function-container-self.html`](https://wpt.fyi/results/css/css-mixins/functions/function-container-self.html) | Pass | 1 / 1 |  |  |  |
-| [`functions/function-container-style.html`](https://wpt.fyi/results/css/css-mixins/functions/function-container-style.html) | Pass | 2 / 2 |  |  |  |
+| [`functions/at-function-cssom.html`](https://wpt.fyi/results/css/css-mixins/functions/at-function-cssom.html) | Pass | 37 / 37 | none |  |  |
+| [`functions/at-function-parsing.html`](https://wpt.fyi/results/css/css-mixins/functions/at-function-parsing.html) | Pass | 93 / 93 | C S |  |  |
+| [`functions/dashed-function-cycles.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-cycles.html) | Pass | 30 / 30 | S |  |  |
+| [`functions/dashed-function-eval.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-eval.html) | Pass | 94 / 94 | S |  |  |
+| [`functions/dashed-function-parsing.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-parsing.html) | Pass | 52 / 52 | C S |  |  |
+| [`functions/dashed-function-standard-property.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-standard-property.html) | Pass | 4 / 4 | C S |  |  |
+| [`functions/function-attr.html`](https://wpt.fyi/results/css/css-mixins/functions/function-attr.html) | Pass | 19 / 19 | C S |  |  |
+| [`functions/function-conditionals.html`](https://wpt.fyi/results/css/css-mixins/functions/function-conditionals.html) | Pass | 22 / 22 | C S |  |  |
+| [`functions/function-container-dynamic.html`](https://wpt.fyi/results/css/css-mixins/functions/function-container-dynamic.html) | Pass | 1 / 1 | C S |  |  |
+| [`functions/function-container-self.html`](https://wpt.fyi/results/css/css-mixins/functions/function-container-self.html) | Pass | 1 / 1 | C S |  |  |
+| [`functions/function-container-style.html`](https://wpt.fyi/results/css/css-mixins/functions/function-container-style.html) | Pass | 2 / 2 | C S |  |  |
 | [`functions/function-definition-scope.html`](https://wpt.fyi/results/css/css-mixins/functions/function-definition-scope.html) | Error | 0 / 0 | none | TEST BUG | the test was moved to `css/css-mixins/functions/` (web-platform-tests/wpt#65854) without updating its `<script src="resources/utils.js">`, which now requests the missing `css/css-mixins/functions/resources/utils.js` (instead of `../resources/utils.js`): `test_all_shadows` is not defined, in every browser |
-| [`functions/function-in-media.html`](https://wpt.fyi/results/css/css-mixins/functions/function-in-media.html) | Pass | 1 / 1 |  |  |  |
-| [`functions/function-invalidation.html`](https://wpt.fyi/results/css/css-mixins/functions/function-invalidation.html) | Pass | 4 / 4 |  |  |  |
-| [`functions/function-layer.html`](https://wpt.fyi/results/css/css-mixins/functions/function-layer.html) | Pass | 7 / 7 |  |  |  |
-| [`functions/function-media-dynamic.html`](https://wpt.fyi/results/css/css-mixins/functions/function-media-dynamic.html) | Pass | 1 / 1 |  |  |  |
+| [`functions/function-in-media.html`](https://wpt.fyi/results/css/css-mixins/functions/function-in-media.html) | Pass | 1 / 1 | C |  |  |
+| [`functions/function-invalidation.html`](https://wpt.fyi/results/css/css-mixins/functions/function-invalidation.html) | Pass | 4 / 4 | C S |  |  |
+| [`functions/function-layer.html`](https://wpt.fyi/results/css/css-mixins/functions/function-layer.html) | Pass | 7 / 7 | C S |  |  |
+| [`functions/function-media-dynamic.html`](https://wpt.fyi/results/css/css-mixins/functions/function-media-dynamic.html) | Pass | 1 / 1 | C |  |  |
 | [`functions/function-parameter-scoping.html`](https://wpt.fyi/results/css/css-mixins/functions/function-parameter-scoping.html) | Error | 0 / 0 | none | TEST BUG | the test was moved to `css/css-mixins/functions/` (web-platform-tests/wpt#65854) without updating its `<script src="resources/utils.js">`, which now requests the missing `css/css-mixins/functions/resources/utils.js` (instead of `../resources/utils.js`): `test_all_templates` is not defined, in every browser |
-| [`functions/function-property-context.html`](https://wpt.fyi/results/css/css-mixins/functions/function-property-context.html) | Pass | 4 / 4 |  |  |  |
+| [`functions/function-property-context.html`](https://wpt.fyi/results/css/css-mixins/functions/function-property-context.html) | Pass | 4 / 4 | C S |  |  |
 | [`functions/function-relative-units.html`](https://wpt.fyi/results/css/css-mixins/functions/function-relative-units.html) | Error | 0 / 0 | none | TEST BUG | the test was moved to `css/css-mixins/functions/` (web-platform-tests/wpt#65854) without updating its `<script src="resources/utils.js">`, which now requests the missing `css/css-mixins/functions/resources/utils.js` (instead of `../resources/utils.js`): `test_all_templates` is not defined, in every browser |
-| [`functions/function-shadow-animations.html`](https://wpt.fyi/results/css/css-mixins/functions/function-shadow-animations.html) | Pass | 3 / 3 |  |  |  |
-| [`functions/function-shadow-cache.html`](https://wpt.fyi/results/css/css-mixins/functions/function-shadow-cache.html) | Pass | 1 / 1 |  |  |  |
-| [`functions/function-shadow-container.html`](https://wpt.fyi/results/css/css-mixins/functions/function-shadow-container.html) | Pass | 3 / 3 |  |  |  |
-| [`functions/function-shadow-invalidation.html`](https://wpt.fyi/results/css/css-mixins/functions/function-shadow-invalidation.html) | Pass | 1 / 1 |  |  |  |
-| [`functions/function-shadow.html`](https://wpt.fyi/results/css/css-mixins/functions/function-shadow.html) | Pass | 13 / 13 |  |  |  |
-| [`functions/local-attr-substitution.html`](https://wpt.fyi/results/css/css-mixins/functions/local-attr-substitution.html) | Pass | 7 / 7 |  |  |  |
-| [`functions/local-if-substitution.html`](https://wpt.fyi/results/css/css-mixins/functions/local-if-substitution.html) | Pass | 24 / 24 |  |  |  |
-| [`functions/local-inherit-substitution.html`](https://wpt.fyi/results/css/css-mixins/functions/local-inherit-substitution.html) | Pass | 5 / 5 |  |  |  |
-| [`functions/local-var-substitution.html`](https://wpt.fyi/results/css/css-mixins/functions/local-var-substitution.html) | Pass | 4 / 4 |  |  |  |
-| [`mixins/apply-nested-declarations.html`](https://wpt.fyi/results/css/css-mixins/mixins/apply-nested-declarations.html) | Pass | 2 / 2 |  |  |  |
-| [`mixins/apply-top-level.html`](https://wpt.fyi/results/css/css-mixins/mixins/apply-top-level.html) | Pass | 1 / 1 |  |  |  |
-| [`mixins/apply-within-mixin.html`](https://wpt.fyi/results/css/css-mixins/mixins/apply-within-mixin.html) | Pass | 1 / 1 |  |  |  |
-| [`mixins/contents-nested-declarations-fallback.html`](https://wpt.fyi/results/css/css-mixins/mixins/contents-nested-declarations-fallback.html) | Pass | 2 / 2 |  |  |  |
-| [`mixins/contents-nested-declarations.html`](https://wpt.fyi/results/css/css-mixins/mixins/contents-nested-declarations.html) | Pass | 2 / 2 |  |  |  |
-| [`mixins/contents-rule.html`](https://wpt.fyi/results/css/css-mixins/mixins/contents-rule.html) | Pass | 8 / 8 |  |  |  |
-| [`mixins/important.html`](https://wpt.fyi/results/css/css-mixins/mixins/important.html) | Pass | 4 / 4 |  |  |  |
-| [`mixins/mixin-basic.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-basic.html) | Pass | 1 / 1 |  |  |  |
-| [`mixins/mixin-conditionals.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-conditionals.html) | Pass | 7 / 7 |  |  |  |
-| [`mixins/mixin-cross-stylesheet.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-cross-stylesheet.html) | Pass | 1 / 1 |  |  |  |
-| [`mixins/mixin-declarations.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-declarations.html) | Pass | 1 / 1 |  |  |  |
-| [`mixins/mixin-from-import-with-media-queries.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-from-import-with-media-queries.html) | Pass | 1 / 1 |  |  |  |
-| [`mixins/mixin-from-import.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-from-import.html) | Pass | 1 / 1 |  |  |  |
-| [`mixins/mixin-layers.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-layers.html) | Pass | 4 / 4 |  |  |  |
-| [`mixins/mixin-locals.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-locals.html) | Pass | 9 / 9 |  |  |  |
-| [`mixins/mixin-media-query-invalidation-2.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-media-query-invalidation-2.html) | Pass | 1 / 1 |  |  |  |
-| [`mixins/mixin-media-query-invalidation.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-media-query-invalidation.html) | Pass | 1 / 1 |  |  |  |
-| [`mixins/mixin-parameters.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-parameters.html) | Pass | 24 / 24 |  |  |  |
+| [`functions/function-shadow-animations.html`](https://wpt.fyi/results/css/css-mixins/functions/function-shadow-animations.html) | Pass | 3 / 3 | C S |  |  |
+| [`functions/function-shadow-cache.html`](https://wpt.fyi/results/css/css-mixins/functions/function-shadow-cache.html) | Pass | 1 / 1 | C S |  |  |
+| [`functions/function-shadow-container.html`](https://wpt.fyi/results/css/css-mixins/functions/function-shadow-container.html) | Pass | 3 / 3 | C S |  |  |
+| [`functions/function-shadow-invalidation.html`](https://wpt.fyi/results/css/css-mixins/functions/function-shadow-invalidation.html) | Pass | 1 / 1 | C |  |  |
+| [`functions/function-shadow.html`](https://wpt.fyi/results/css/css-mixins/functions/function-shadow.html) | Pass | 13 / 13 | C S |  |  |
+| [`functions/local-attr-substitution.html`](https://wpt.fyi/results/css/css-mixins/functions/local-attr-substitution.html) | Pass | 7 / 7 | C S |  |  |
+| [`functions/local-if-substitution.html`](https://wpt.fyi/results/css/css-mixins/functions/local-if-substitution.html) | Pass | 24 / 24 | C S |  |  |
+| [`functions/local-inherit-substitution.html`](https://wpt.fyi/results/css/css-mixins/functions/local-inherit-substitution.html) | Pass | 5 / 5 | C S |  |  |
+| [`functions/local-var-substitution.html`](https://wpt.fyi/results/css/css-mixins/functions/local-var-substitution.html) | Pass | 4 / 4 | C S |  |  |
+| [`mixins/apply-nested-declarations.html`](https://wpt.fyi/results/css/css-mixins/mixins/apply-nested-declarations.html) | Pass | 2 / 2 | C |  |  |
+| [`mixins/apply-top-level.html`](https://wpt.fyi/results/css/css-mixins/mixins/apply-top-level.html) | Pass | 1 / 1 | C F S |  |  |
+| [`mixins/apply-within-mixin.html`](https://wpt.fyi/results/css/css-mixins/mixins/apply-within-mixin.html) | Pass | 1 / 1 | C |  |  |
+| [`mixins/contents-nested-declarations-fallback.html`](https://wpt.fyi/results/css/css-mixins/mixins/contents-nested-declarations-fallback.html) | Pass | 2 / 2 | C |  |  |
+| [`mixins/contents-nested-declarations.html`](https://wpt.fyi/results/css/css-mixins/mixins/contents-nested-declarations.html) | Pass | 2 / 2 | C |  |  |
+| [`mixins/contents-rule.html`](https://wpt.fyi/results/css/css-mixins/mixins/contents-rule.html) | Pass | 8 / 8 | C |  |  |
+| [`mixins/important.html`](https://wpt.fyi/results/css/css-mixins/mixins/important.html) | Pass | 4 / 4 | C |  |  |
+| [`mixins/mixin-basic.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-basic.html) | Pass | 1 / 1 | C |  |  |
+| [`mixins/mixin-conditionals.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-conditionals.html) | Pass | 7 / 7 | none |  |  |
+| [`mixins/mixin-cross-stylesheet.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-cross-stylesheet.html) | Pass | 1 / 1 | C |  |  |
+| [`mixins/mixin-declarations.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-declarations.html) | Pass | 1 / 1 | C |  |  |
+| [`mixins/mixin-from-import-with-media-queries.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-from-import-with-media-queries.html) | Pass | 1 / 1 | C |  |  |
+| [`mixins/mixin-from-import.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-from-import.html) | Pass | 1 / 1 | C |  |  |
+| [`mixins/mixin-layers.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-layers.html) | Pass | 4 / 4 | none |  |  |
+| [`mixins/mixin-locals.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-locals.html) | Pass | 9 / 9 | C |  |  |
+| [`mixins/mixin-media-query-invalidation-2.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-media-query-invalidation-2.html) | Pass | 1 / 1 | C |  |  |
+| [`mixins/mixin-media-query-invalidation.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-media-query-invalidation.html) | Pass | 1 / 1 | C |  |  |
+| [`mixins/mixin-parameters.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-parameters.html) | Pass | 24 / 24 | C |  |  |
 | [`mixins/mixin-parsing.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-parsing.html) | Fail | 26 / 27 | C | NOT IMPLEMENTED | the `@navigation` at-rule (view transitions) |
-| [`mixins/mixin-shadow-dom.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-shadow-dom.html) | Pass | 15 / 15 |  |  |  |
-| [`mixins/mixin-shared-across-documents.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-shared-across-documents.html) | Pass | 1 / 1 |  |  |  |
-| [`mixins/mixin-shared-sheet-no-mixins-in-scope.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-shared-sheet-no-mixins-in-scope.html) | Pass | 2 / 2 |  |  |  |
+| [`mixins/mixin-shadow-dom.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-shadow-dom.html) | Pass | 15 / 15 | C |  |  |
+| [`mixins/mixin-shared-across-documents.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-shared-across-documents.html) | Pass | 1 / 1 | C |  |  |
+| [`mixins/mixin-shared-sheet-no-mixins-in-scope.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-shared-sheet-no-mixins-in-scope.html) | Pass | 2 / 2 | C |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`functions/dashed-function-named-arg.tentative.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-named-arg.tentative.html) | Pass | 15 / 15 |  |  |  |
-| [`functions/function-parameter-types.tentative.html`](https://wpt.fyi/results/css/css-mixins/functions/function-parameter-types.tentative.html) | Pass | 8 / 8 |  |  |  |
+| [`functions/dashed-function-named-arg.tentative.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-named-arg.tentative.html) | Pass | 15 / 15 | C S |  |  |
+| [`functions/function-parameter-types.tentative.html`](https://wpt.fyi/results/css/css-mixins/functions/function-parameter-types.tentative.html) | Pass | 8 / 8 | C S |  |  |
 | [`mixins/mixin-cssom.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-cssom.tentative.html) | Fail | 33 / 37 | C | TEST BUG | 4 of 37 subtests: the tentative test expects the Chromium serialization of the `@apply` arguments (`{--custom: red}` kept in braces, the unclosed string `'red` as `"red"`, the URL of `url(https://example.test/red` escaped); an argument is serialized "as if it had been the specified value of a custom property", "exactly as written", and only wrapped in `{}` when it contains a top-level comma or `{}` block (https://drafts.csswg.org/css-mixins-1/#serialize-a-function-argument) |
-| [`mixins/mixin-cycle.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-cycle.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`mixins/mixin-invalidation.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-invalidation.tentative.html) | Pass | 3 / 3 |  |  |  |
-| [`mixins/mixin-parameter-inheritance.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-parameter-inheritance.tentative.html) | Pass | 17 / 17 |  |  |  |
-| [`mixins/mixin-unscoped.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-unscoped.tentative.html) | Pass | 12 / 12 |  |  |  |
+| [`mixins/mixin-cycle.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-cycle.tentative.html) | Pass | 1 / 1 | C |  |  |
+| [`mixins/mixin-invalidation.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-invalidation.tentative.html) | Pass | 3 / 3 | C |  |  |
+| [`mixins/mixin-parameter-inheritance.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-parameter-inheritance.tentative.html) | Pass | 17 / 17 | C |  |  |
+| [`mixins/mixin-unscoped.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-unscoped.tentative.html) | Pass | 12 / 12 | C |  |  |
 | [`private/css-private-invalidation.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-invalidation.tentative.html) | Fail | 7 / 8 | C | NOT IMPLEMENTED | 1 of 8 subtests: the `CSSStyleRule` API of `CSSPrivateRule` (w3c/csswg-drafts#14427: `cssRules`, `insertRule()`, `selectorText`, `style`, `styleMap`): it is a plain `CSSRule`, so the test cannot change the private declarations with `styleMap.set()` |
-| [`private/css-private-lexical-scope.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-lexical-scope.tentative.html) | Pass | 11 / 11 |  |  |  |
-| [`private/css-private-mixins-cssom.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-mixins-cssom.tentative.html) | Pass | 4 / 4 |  |  |  |
-| [`private/css-private-mixins-nesting.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-mixins-nesting.tentative.html) | Pass | 7 / 7 |  |  |  |
-| [`private/css-private-mixins.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-mixins.tentative.html) | Pass | 16 / 16 |  |  |  |
-| [`private/css-private-per-source-block.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-per-source-block.tentative.html) | Pass | 2 / 2 |  |  |  |
-| [`private/css-private-rule-types.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-rule-types.tentative.html) | Pass | 10 / 10 |  |  |  |
-| [`private/private-cssom-insert-rule.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/private-cssom-insert-rule.tentative.html) | Pass | 4 / 4 |  |  |  |
-| [`private/private-cssom-serialization.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/private-cssom-serialization.tentative.html) | Pass | 16 / 16 |  |  |  |
+| [`private/css-private-lexical-scope.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-lexical-scope.tentative.html) | Pass | 11 / 11 | C |  |  |
+| [`private/css-private-mixins-cssom.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-mixins-cssom.tentative.html) | Pass | 4 / 4 | C |  |  |
+| [`private/css-private-mixins-nesting.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-mixins-nesting.tentative.html) | Pass | 7 / 7 | C |  |  |
+| [`private/css-private-mixins.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-mixins.tentative.html) | Pass | 16 / 16 | C |  |  |
+| [`private/css-private-per-source-block.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-per-source-block.tentative.html) | Pass | 2 / 2 | C |  |  |
+| [`private/css-private-rule-types.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-rule-types.tentative.html) | Pass | 10 / 10 | C |  |  |
+| [`private/private-cssom-insert-rule.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/private-cssom-insert-rule.tentative.html) | Pass | 4 / 4 | C |  |  |
+| [`private/private-cssom-serialization.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/private-cssom-serialization.tentative.html) | Pass | 16 / 16 | C |  |  |
 | [`private/private-cssom-style-api.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/private-cssom-style-api.tentative.html) | Fail | 0 / 10 | C | NOT IMPLEMENTED | the `CSSStyleRule` API of `CSSPrivateRule` (w3c/csswg-drafts#14427: `cssRules`, `insertRule()`, `selectorText`, `style`, `styleMap`): it is a plain `CSSRule` |
 | [`private/private-shared-stylesheet.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/private-shared-stylesheet.tentative.html) | Fail | 1 / 3 | C | NOT IMPLEMENTED | 2 of 3 subtests: the `CSSStyleRule` API of `CSSPrivateRule` (w3c/csswg-drafts#14427: `cssRules`, `insertRule()`, `selectorText`, `style`, `styleMap`): it is a plain `CSSRule`, so the test cannot change the private declarations with `styleMap.set()` or `style.removeProperty()` |

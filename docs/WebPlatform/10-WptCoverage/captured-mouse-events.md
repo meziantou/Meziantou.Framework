@@ -19,7 +19,7 @@ description: "The results of the web-platform-tests of captured-mouse-events, an
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`capture-controller-oncapturedmousechange.https.html`](https://wpt.fyi/results/captured-mouse-events/capture-controller-oncapturedmousechange.https.html) | Pass | 2 / 2 |  |  |  |
-| [`captured-mouse-event-constructor-inherited.html`](https://wpt.fyi/results/captured-mouse-events/captured-mouse-event-constructor-inherited.html) | Pass | 2 / 2 |  |  |  |
-| [`captured-mouse-event-constructor.html`](https://wpt.fyi/results/captured-mouse-events/captured-mouse-event-constructor.html) | Pass | 4 / 4 |  |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/captured-mouse-events/idlharness.https.window.js) | Pass | 18 / 18 |  |  |  |
+| [`capture-controller-oncapturedmousechange.https.html`](https://wpt.fyi/results/captured-mouse-events/capture-controller-oncapturedmousechange.https.html) | Pass | 2 / 2 | none |  |  |
+| [`captured-mouse-event-constructor-inherited.html`](https://wpt.fyi/results/captured-mouse-events/captured-mouse-event-constructor-inherited.html) | Pass | 2 / 2 | none |  |  |
+| [`captured-mouse-event-constructor.html`](https://wpt.fyi/results/captured-mouse-events/captured-mouse-event-constructor.html) | Pass | 4 / 4 | none |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/captured-mouse-events/idlharness.https.window.js) | Pass | 18 / 18 | none |  |  |

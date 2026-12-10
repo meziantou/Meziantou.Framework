@@ -90,15 +90,15 @@ internal static partial class WptCoverage
 
         var browsers = WptBrowsers.Read(Path.Combine(wptProjectDirectory, WptBrowsers.FileName));
         var pages = new Writer(tests, commit, browsers).Write();
-        var nonPassingTests = tests.Where(t => !t.IsPassing).Select(t => t.Path).ToList();
+        var testPaths = tests.Select(t => t.Path).ToList();
         return new CoverageResult(
             pages,
             [.. tests.Where(t => !t.IsPassing && t.Reasons is null).Select(t => t.Path)],
             [.. notRunReasons.UnusedPatterns.Select(p => "notRun: " + p), .. failingReasons.UnusedPatterns.Select(p => "failing: " + p), .. failingReftestReasons.UnusedPatterns.Select(p => "failingReftests: " + p), .. failingCrashtestReasons.UnusedPatterns.Select(p => "failingCrashtests: " + p)],
             invalidReasons,
             staleExpectations,
-            nonPassingTests,
-            [.. nonPassingTests.Where(path => !browsers.Tests.ContainsKey(path) && !MountedTests.Contains(path, StringComparer.Ordinal))]);
+            testPaths,
+            [.. testPaths.Where(path => !browsers.Tests.ContainsKey(path) && !MountedTests.Contains(path, StringComparer.Ordinal))]);
 
         void AddTests(HashSet<string> paths, Dictionary<string, TestResult> results, ReasonPatterns failing, TestKind kind)
         {
@@ -272,7 +272,7 @@ internal static partial class WptCoverage
 
     /// <summary>
     /// The generated files (by path relative to <see cref="OutputDirectory"/>), the non-passing tests that have no reason, the reason patterns that match no test,
-    /// the errors of the invalid reasons, the stale expectations, the tests that do not pass (failing or disabled), and the ones that have no result of the
+    /// the errors of the invalid reasons, the stale expectations, the tests (passing, failing or disabled), and the ones that have no result of the
     /// browsers in <see cref="WptBrowsers.FileName"/>.
     /// </summary>
     internal sealed record CoverageResult(
@@ -281,7 +281,7 @@ internal static partial class WptCoverage
         IReadOnlyList<string> UnusedReasons,
         IReadOnlyList<string> InvalidReasons,
         IReadOnlyList<string> StaleExpectations,
-        IReadOnlyList<string> NonPassingTests,
+        IReadOnlyList<string> Tests,
         IReadOnlyList<string> MissingBrowserResults);
 
     private const string RequiresKind = "REQUIRES";
@@ -453,7 +453,7 @@ internal static partial class WptCoverage
             Line("- **Pass rate**: the passing tests among the tests that are run (the tests that are not disabled).");
             if (browsers.Revision is { } browsersRevision)
             {
-                Line("- **Passed by** (in the pages of the sections, for the tests that do not pass): the browsers that pass every variant of the test on [wpt.fyi](https://wpt.fyi): " +
+                Line("- **Passed by** (in the pages of the sections): the browsers that pass every variant of the test on [wpt.fyi](https://wpt.fyi): " +
                     string.Join(", ", WptBrowsers.Browsers.Select(b => $"`{b.Letter}` {b.Name}")) + $", `none` when no browser passes it, and `{WptBrowsers.Unknown}` after the letter of a browser that does not run every variant of the test and passes the ones it runs. " +
                     $"The results are the ones of the first aligned runs of wpt.fyi after the revision of the tests, at the revision [`{browsersRevision[..Math.Min(12, browsersRevision.Length)]}`](https://github.com/web-platform-tests/wpt/tree/{browsersRevision}) " +
                     $"({string.Join(", ", browsers.Runs.Select(r => $"{WptBrowsers.Browsers.FirstOrDefault(b => b.Product == r.Product).Name ?? r.Product} {r.Version}"))}). " +
@@ -625,7 +625,7 @@ internal static partial class WptCoverage
                     var (kind, description) = test.IsPassing ? ("", "")
                         : test.Reasons is null ? ("", "*No reason documented*")
                         : (FormatKinds(test.Reasons), Escape(string.Join("; ", test.Reasons.Select(r => r.Description))));
-                    var browserResult = test.IsPassing ? "" : FormatBrowsers(test.Path);
+                    var browserResult = FormatBrowsers(test.Path);
                     Line($"| [`{Escape(name)}`](https://wpt.fyi/results/{test.Path}) | {GetResult(test)} | {subtests} | {browserResult} | {kind} | {description} |");
                 }
             }

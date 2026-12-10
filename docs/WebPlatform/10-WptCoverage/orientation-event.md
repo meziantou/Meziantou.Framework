@@ -19,32 +19,32 @@ description: "The results of the web-platform-tests of orientation-event, and wh
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`device-orientation-events-of-detached-documents.https.html`](https://wpt.fyi/results/orientation-event/device-orientation-events-of-detached-documents.https.html) | Pass | 1 / 1 |  |  |  |
-| [`device-orientation-events-unavailable-on-insecure-origins.html`](https://wpt.fyi/results/orientation-event/device-orientation-events-unavailable-on-insecure-origins.html) | Pass | 4 / 4 |  |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/orientation-event/idlharness.https.window.js) | Pass | 76 / 76 |  |  |  |
-| [`motion/add-during-dispatch.https.html`](https://wpt.fyi/results/orientation-event/motion/add-during-dispatch.https.html) | Pass | 1 / 1 |  |  |  |
-| [`motion/add-listener-from-callback.https.html`](https://wpt.fyi/results/orientation-event/motion/add-listener-from-callback.https.html) | Pass | 1 / 1 |  |  |  |
-| [`motion/create-event.https.html`](https://wpt.fyi/results/orientation-event/motion/create-event.https.html) | Pass | 1 / 1 |  |  |  |
-| [`motion/multiple-event-listeners.https.html`](https://wpt.fyi/results/orientation-event/motion/multiple-event-listeners.https.html) | Pass | 1 / 1 |  |  |  |
-| [`motion/null-values.https.html`](https://wpt.fyi/results/orientation-event/motion/null-values.https.html) | Pass | 1 / 1 |  |  |  |
-| [`motion/optional-event-properties.https.html`](https://wpt.fyi/results/orientation-event/motion/optional-event-properties.https.html) | Pass | 17 / 17 |  |  |  |
-| [`motion/page-visibility.https.html`](https://wpt.fyi/results/orientation-event/motion/page-visibility.https.html) | Pass | 1 / 1 |  |  |  |
-| [`motion/permission-denied.https.html`](https://wpt.fyi/results/orientation-event/motion/permission-denied.https.html) | Pass | 1 / 1 |  |  |  |
-| [`motion/requestPermission-fully-active.https.window.js`](https://wpt.fyi/results/orientation-event/motion/requestPermission-fully-active.https.window.js) | Pass | 2 / 2 |  |  |  |
-| [`motion/requestPermission.https.window.js`](https://wpt.fyi/results/orientation-event/motion/requestPermission.https.window.js) | Pass | 4 / 4 |  |  |  |
-| [`motion/rounding.https.html`](https://wpt.fyi/results/orientation-event/motion/rounding.https.html) | Pass | 1 / 1 |  |  |  |
-| [`orientation/absolute-fallback.https.html`](https://wpt.fyi/results/orientation-event/orientation/absolute-fallback.https.html) | Pass | 1 / 1 |  |  |  |
-| [`orientation/add-listener-from-callback.https.html`](https://wpt.fyi/results/orientation-event/orientation/add-listener-from-callback.https.html) | Pass | 1 / 1 |  |  |  |
-| [`orientation/basic-operation-absolute.https.html`](https://wpt.fyi/results/orientation-event/orientation/basic-operation-absolute.https.html) | Pass | 2 / 2 |  |  |  |
-| [`orientation/basic-operation.https.html`](https://wpt.fyi/results/orientation-event/orientation/basic-operation.https.html) | Pass | 2 / 2 |  |  |  |
-| [`orientation/create-event.https.html`](https://wpt.fyi/results/orientation-event/orientation/create-event.https.html) | Pass | 1 / 1 |  |  |  |
-| [`orientation/multiple-event-listeners.https.html`](https://wpt.fyi/results/orientation-event/orientation/multiple-event-listeners.https.html) | Pass | 1 / 1 |  |  |  |
-| [`orientation/no-synchronous-events.https.html`](https://wpt.fyi/results/orientation-event/orientation/no-synchronous-events.https.html) | Pass | 1 / 1 |  |  |  |
-| [`orientation/null-values.https.html`](https://wpt.fyi/results/orientation-event/orientation/null-values.https.html) | Pass | 2 / 2 |  |  |  |
-| [`orientation/optional-event-properties.https.html`](https://wpt.fyi/results/orientation-event/orientation/optional-event-properties.https.html) | Pass | 8 / 8 |  |  |  |
-| [`orientation/page-visibility.https.html`](https://wpt.fyi/results/orientation-event/orientation/page-visibility.https.html) | Pass | 1 / 1 |  |  |  |
-| [`orientation/permission-denied.https.html`](https://wpt.fyi/results/orientation-event/orientation/permission-denied.https.html) | Pass | 2 / 2 |  |  |  |
-| [`orientation/requestPermission-fully-active.https.window.js`](https://wpt.fyi/results/orientation-event/orientation/requestPermission-fully-active.https.window.js) | Pass | 2 / 2 |  |  |  |
-| [`orientation/requestPermission.https.window.js`](https://wpt.fyi/results/orientation-event/orientation/requestPermission.https.window.js) | Pass | 4 / 4 |  |  |  |
-| [`orientation/rounding.https.html`](https://wpt.fyi/results/orientation-event/orientation/rounding.https.html) | Pass | 1 / 1 |  |  |  |
-| [`orientation/updates.https.html`](https://wpt.fyi/results/orientation-event/orientation/updates.https.html) | Pass | 2 / 2 |  |  |  |
+| [`device-orientation-events-of-detached-documents.https.html`](https://wpt.fyi/results/orientation-event/device-orientation-events-of-detached-documents.https.html) | Pass | 1 / 1 | C |  |  |
+| [`device-orientation-events-unavailable-on-insecure-origins.html`](https://wpt.fyi/results/orientation-event/device-orientation-events-unavailable-on-insecure-origins.html) | Pass | 4 / 4 | C |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/orientation-event/idlharness.https.window.js) | Pass | 76 / 76 | C |  |  |
+| [`motion/add-during-dispatch.https.html`](https://wpt.fyi/results/orientation-event/motion/add-during-dispatch.https.html) | Pass | 1 / 1 | C |  |  |
+| [`motion/add-listener-from-callback.https.html`](https://wpt.fyi/results/orientation-event/motion/add-listener-from-callback.https.html) | Pass | 1 / 1 | C |  |  |
+| [`motion/create-event.https.html`](https://wpt.fyi/results/orientation-event/motion/create-event.https.html) | Pass | 1 / 1 | C |  |  |
+| [`motion/multiple-event-listeners.https.html`](https://wpt.fyi/results/orientation-event/motion/multiple-event-listeners.https.html) | Pass | 1 / 1 | C |  |  |
+| [`motion/null-values.https.html`](https://wpt.fyi/results/orientation-event/motion/null-values.https.html) | Pass | 1 / 1 | C |  |  |
+| [`motion/optional-event-properties.https.html`](https://wpt.fyi/results/orientation-event/motion/optional-event-properties.https.html) | Pass | 17 / 17 | C |  |  |
+| [`motion/page-visibility.https.html`](https://wpt.fyi/results/orientation-event/motion/page-visibility.https.html) | Pass | 1 / 1 | C |  |  |
+| [`motion/permission-denied.https.html`](https://wpt.fyi/results/orientation-event/motion/permission-denied.https.html) | Pass | 1 / 1 | C |  |  |
+| [`motion/requestPermission-fully-active.https.window.js`](https://wpt.fyi/results/orientation-event/motion/requestPermission-fully-active.https.window.js) | Pass | 2 / 2 | none |  |  |
+| [`motion/requestPermission.https.window.js`](https://wpt.fyi/results/orientation-event/motion/requestPermission.https.window.js) | Pass | 4 / 4 | C |  |  |
+| [`motion/rounding.https.html`](https://wpt.fyi/results/orientation-event/motion/rounding.https.html) | Pass | 1 / 1 | C |  |  |
+| [`orientation/absolute-fallback.https.html`](https://wpt.fyi/results/orientation-event/orientation/absolute-fallback.https.html) | Pass | 1 / 1 | C |  |  |
+| [`orientation/add-listener-from-callback.https.html`](https://wpt.fyi/results/orientation-event/orientation/add-listener-from-callback.https.html) | Pass | 1 / 1 | C |  |  |
+| [`orientation/basic-operation-absolute.https.html`](https://wpt.fyi/results/orientation-event/orientation/basic-operation-absolute.https.html) | Pass | 2 / 2 | C |  |  |
+| [`orientation/basic-operation.https.html`](https://wpt.fyi/results/orientation-event/orientation/basic-operation.https.html) | Pass | 2 / 2 | C |  |  |
+| [`orientation/create-event.https.html`](https://wpt.fyi/results/orientation-event/orientation/create-event.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`orientation/multiple-event-listeners.https.html`](https://wpt.fyi/results/orientation-event/orientation/multiple-event-listeners.https.html) | Pass | 1 / 1 | C |  |  |
+| [`orientation/no-synchronous-events.https.html`](https://wpt.fyi/results/orientation-event/orientation/no-synchronous-events.https.html) | Pass | 1 / 1 | C |  |  |
+| [`orientation/null-values.https.html`](https://wpt.fyi/results/orientation-event/orientation/null-values.https.html) | Pass | 2 / 2 | C |  |  |
+| [`orientation/optional-event-properties.https.html`](https://wpt.fyi/results/orientation-event/orientation/optional-event-properties.https.html) | Pass | 8 / 8 | C F |  |  |
+| [`orientation/page-visibility.https.html`](https://wpt.fyi/results/orientation-event/orientation/page-visibility.https.html) | Pass | 1 / 1 | C |  |  |
+| [`orientation/permission-denied.https.html`](https://wpt.fyi/results/orientation-event/orientation/permission-denied.https.html) | Pass | 2 / 2 | C |  |  |
+| [`orientation/requestPermission-fully-active.https.window.js`](https://wpt.fyi/results/orientation-event/orientation/requestPermission-fully-active.https.window.js) | Pass | 2 / 2 | none |  |  |
+| [`orientation/requestPermission.https.window.js`](https://wpt.fyi/results/orientation-event/orientation/requestPermission.https.window.js) | Pass | 4 / 4 | C |  |  |
+| [`orientation/rounding.https.html`](https://wpt.fyi/results/orientation-event/orientation/rounding.https.html) | Pass | 1 / 1 | C |  |  |
+| [`orientation/updates.https.html`](https://wpt.fyi/results/orientation-event/orientation/updates.https.html) | Pass | 2 / 2 | C |  |  |

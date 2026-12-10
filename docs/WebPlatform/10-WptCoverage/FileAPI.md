@@ -25,89 +25,89 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`Blob-methods-from-detached-frame.html`](https://wpt.fyi/results/FileAPI/Blob-methods-from-detached-frame.html) | Pass | 5 / 5 |  |  |  |
-| [`BlobURL/cross-partition-navigation.https.html`](https://wpt.fyi/results/FileAPI/BlobURL/cross-partition-navigation.https.html) | Pass | 5 / 5 |  |  |  |
-| [`BlobURL/cross-partition-self-fetch.https.html`](https://wpt.fyi/results/FileAPI/BlobURL/cross-partition-self-fetch.https.html) | Pass | 1 / 1 |  |  |  |
-| [`BlobURL/cross-partition-worker-creation.https.html`](https://wpt.fyi/results/FileAPI/BlobURL/cross-partition-worker-creation.https.html) | Pass | 2 / 2 |  |  |  |
-| [`BlobURL/cross-partition.https.html`](https://wpt.fyi/results/FileAPI/BlobURL/cross-partition.https.html) | Pass | 8 / 8 |  |  |  |
-| [`BlobURL/opaque-origin.html`](https://wpt.fyi/results/FileAPI/BlobURL/opaque-origin.html) | Pass | 2 / 2 |  |  |  |
-| [`FileReader/progress_event_bubbles_cancelable.html`](https://wpt.fyi/results/FileAPI/FileReader/progress_event_bubbles_cancelable.html) | Pass | 1 / 1 |  |  |  |
-| [`FileReader/workers.html`](https://wpt.fyi/results/FileAPI/FileReader/workers.html) | Pass | 1 / 1 |  |  |  |
-| [`FileReaderSync.worker.js`](https://wpt.fyi/results/FileAPI/FileReaderSync.worker.js) | Pass | 10 / 10 |  |  |  |
-| [`blob/Blob-array-buffer-data-isolation.html`](https://wpt.fyi/results/FileAPI/blob/Blob-array-buffer-data-isolation.html) | Pass | 5 / 5 |  |  |  |
-| [`blob/Blob-array-buffer.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-array-buffer.any.js) | Pass | 10 / 10 |  |  |  |
-| [`blob/Blob-bytes.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-bytes.any.js) | Pass | 10 / 10 |  |  |  |
-| [`blob/Blob-constructor-detached-buffer.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-constructor-detached-buffer.any.js) | Pass | 8 / 8 |  |  |  |
-| [`blob/Blob-constructor-dom.window.js`](https://wpt.fyi/results/FileAPI/blob/Blob-constructor-dom.window.js) | Pass | 4 / 4 |  |  |  |
-| [`blob/Blob-constructor-endings.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-constructor-endings.any.js) | Pass | 22 / 22 |  |  |  |
-| [`blob/Blob-constructor-endings.html`](https://wpt.fyi/results/FileAPI/blob/Blob-constructor-endings.html) | Pass | 34 / 34 |  |  |  |
-| [`blob/Blob-constructor.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-constructor.any.js) | Pass | 146 / 146 |  |  |  |
-| [`blob/Blob-in-worker.worker.js`](https://wpt.fyi/results/FileAPI/blob/Blob-in-worker.worker.js) | Pass | 1 / 1 |  |  |  |
-| [`blob/Blob-newobject.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-newobject.any.js) | Pass | 12 / 12 |  |  |  |
-| [`blob/Blob-slice-overflow.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-slice-overflow.any.js) | Pass | 8 / 8 |  |  |  |
-| [`blob/Blob-slice.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-slice.any.js) | Pass | 300 / 300 |  |  |  |
-| [`blob/Blob-stream.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-stream.any.js) | Pass | 12 / 12 |  |  |  |
-| [`blob/Blob-text.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-text.any.js) | Pass | 32 / 32 |  |  |  |
-| [`blob/Blob-textStream.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-textStream.any.js) | Pass | 24 / 24 |  |  |  |
-| [`file/File-constructor-endings.any.js`](https://wpt.fyi/results/FileAPI/file/File-constructor-endings.any.js) | Pass | 22 / 22 |  |  |  |
-| [`file/File-constructor-endings.html`](https://wpt.fyi/results/FileAPI/file/File-constructor-endings.html) | Pass | 34 / 34 |  |  |  |
-| [`file/File-constructor.any.js`](https://wpt.fyi/results/FileAPI/file/File-constructor.any.js) | Pass | 100 / 100 |  |  |  |
-| [`file/File-lastModified.html`](https://wpt.fyi/results/FileAPI/file/File-lastModified.html) | Pass | 1 / 1 |  |  |  |
-| [`file/Worker-read-file-constructor.worker.js`](https://wpt.fyi/results/FileAPI/file/Worker-read-file-constructor.worker.js) | Pass | 1 / 1 |  |  |  |
-| [`file/send-file-form-controls.html`](https://wpt.fyi/results/FileAPI/file/send-file-form-controls.html) | Pass | 12 / 12 |  |  |  |
-| [`file/send-file-form-iso-2022-jp.html`](https://wpt.fyi/results/FileAPI/file/send-file-form-iso-2022-jp.html) | Pass | 6 / 6 |  |  |  |
-| [`file/send-file-form-punctuation.html`](https://wpt.fyi/results/FileAPI/file/send-file-form-punctuation.html) | Pass | 27 / 27 |  |  |  |
-| [`file/send-file-form-utf-8.html`](https://wpt.fyi/results/FileAPI/file/send-file-form-utf-8.html) | Pass | 6 / 6 |  |  |  |
-| [`file/send-file-form-windows-1252.html`](https://wpt.fyi/results/FileAPI/file/send-file-form-windows-1252.html) | Pass | 6 / 6 |  |  |  |
-| [`file/send-file-form-x-user-defined.html`](https://wpt.fyi/results/FileAPI/file/send-file-form-x-user-defined.html) | Pass | 6 / 6 |  |  |  |
-| [`file/send-file-form.html`](https://wpt.fyi/results/FileAPI/file/send-file-form.html) | Pass | 1 / 1 |  |  |  |
-| [`file/send-file-formdata-controls.any.js`](https://wpt.fyi/results/FileAPI/file/send-file-formdata-controls.any.js) | Pass | 24 / 24 |  |  |  |
-| [`file/send-file-formdata-punctuation.any.js`](https://wpt.fyi/results/FileAPI/file/send-file-formdata-punctuation.any.js) | Pass | 54 / 54 |  |  |  |
-| [`file/send-file-formdata-utf-8.any.js`](https://wpt.fyi/results/FileAPI/file/send-file-formdata-utf-8.any.js) | Pass | 12 / 12 |  |  |  |
-| [`file/send-file-formdata.any.js`](https://wpt.fyi/results/FileAPI/file/send-file-formdata.any.js) | Pass | 2 / 2 |  |  |  |
-| [`fileReader.any.js`](https://wpt.fyi/results/FileAPI/fileReader.any.js) | Pass | 8 / 8 |  |  |  |
-| [`filelist-section/filelist.html`](https://wpt.fyi/results/FileAPI/filelist-section/filelist.html) | Pass | 7 / 7 |  |  |  |
-| [`historical.https.html`](https://wpt.fyi/results/FileAPI/historical.https.html) | Pass | 13 / 13 |  |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/FileAPI/idlharness.any.js) | Pass | 231 / 231 |  |  |  |
-| [`idlharness.html`](https://wpt.fyi/results/FileAPI/idlharness.html) | Pass | 69 / 69 |  |  |  |
-| [`idlharness.worker.js`](https://wpt.fyi/results/FileAPI/idlharness.worker.js) | Pass | 83 / 83 |  |  |  |
-| [`reading-data-section/Determining-Encoding.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/Determining-Encoding.any.js) | Pass | 12 / 12 |  |  |  |
-| [`reading-data-section/FileReader-event-handler-attributes.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/FileReader-event-handler-attributes.any.js) | Pass | 12 / 12 |  |  |  |
-| [`reading-data-section/FileReader-multiple-reads.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/FileReader-multiple-reads.any.js) | Pass | 18 / 18 |  |  |  |
-| [`reading-data-section/filereader_abort.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_abort.any.js) | Pass | 6 / 6 |  |  |  |
-| [`reading-data-section/filereader_error.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_error.any.js) | Pass | 2 / 2 |  |  |  |
-| [`reading-data-section/filereader_events.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_events.any.js) | Pass | 4 / 4 |  |  |  |
-| [`reading-data-section/filereader_readAsArrayBuffer.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_readAsArrayBuffer.any.js) | Pass | 2 / 2 |  |  |  |
-| [`reading-data-section/filereader_readAsBinaryString.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_readAsBinaryString.any.js) | Pass | 2 / 2 |  |  |  |
-| [`reading-data-section/filereader_readAsDataURL.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_readAsDataURL.any.js) | Pass | 8 / 8 |  |  |  |
-| [`reading-data-section/filereader_readAsDataURL.html`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_readAsDataURL.html) | Pass | 1 / 1 |  |  |  |
-| [`reading-data-section/filereader_readAsText.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_readAsText.any.js) | Pass | 4 / 4 |  |  |  |
-| [`reading-data-section/filereader_readAsText_blob_type_charset.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_readAsText_blob_type_charset.any.js) | Pass | 6 / 6 |  |  |  |
-| [`reading-data-section/filereader_readystate.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_readystate.any.js) | Pass | 2 / 2 |  |  |  |
-| [`reading-data-section/filereader_result.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_result.any.js) | Pass | 24 / 24 |  |  |  |
-| [`unicode.any.js`](https://wpt.fyi/results/FileAPI/unicode.any.js) | Pass | 8 / 8 |  |  |  |
-| [`url/cross-global-revoke.sub.html`](https://wpt.fyi/results/FileAPI/url/cross-global-revoke.sub.html) | Pass | 3 / 3 |  |  |  |
-| [`url/multi-global-origin-serialization.sub.html`](https://wpt.fyi/results/FileAPI/url/multi-global-origin-serialization.sub.html) | Pass | 1 / 1 |  |  |  |
+| [`Blob-methods-from-detached-frame.html`](https://wpt.fyi/results/FileAPI/Blob-methods-from-detached-frame.html) | Pass | 5 / 5 | C F S |  |  |
+| [`BlobURL/cross-partition-navigation.https.html`](https://wpt.fyi/results/FileAPI/BlobURL/cross-partition-navigation.https.html) | Pass | 5 / 5 | C |  |  |
+| [`BlobURL/cross-partition-self-fetch.https.html`](https://wpt.fyi/results/FileAPI/BlobURL/cross-partition-self-fetch.https.html) | Pass | 1 / 1 | C |  |  |
+| [`BlobURL/cross-partition-worker-creation.https.html`](https://wpt.fyi/results/FileAPI/BlobURL/cross-partition-worker-creation.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`BlobURL/cross-partition.https.html`](https://wpt.fyi/results/FileAPI/BlobURL/cross-partition.https.html) | Pass | 8 / 8 | C F |  |  |
+| [`BlobURL/opaque-origin.html`](https://wpt.fyi/results/FileAPI/BlobURL/opaque-origin.html) | Pass | 2 / 2 | C F S |  |  |
+| [`FileReader/progress_event_bubbles_cancelable.html`](https://wpt.fyi/results/FileAPI/FileReader/progress_event_bubbles_cancelable.html) | Pass | 1 / 1 | C F S |  |  |
+| [`FileReader/workers.html`](https://wpt.fyi/results/FileAPI/FileReader/workers.html) | Pass | 1 / 1 | C F S |  |  |
+| [`FileReaderSync.worker.js`](https://wpt.fyi/results/FileAPI/FileReaderSync.worker.js) | Pass | 10 / 10 | C F S |  |  |
+| [`blob/Blob-array-buffer-data-isolation.html`](https://wpt.fyi/results/FileAPI/blob/Blob-array-buffer-data-isolation.html) | Pass | 5 / 5 | C F S |  |  |
+| [`blob/Blob-array-buffer.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-array-buffer.any.js) | Pass | 10 / 10 | C F S |  |  |
+| [`blob/Blob-bytes.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-bytes.any.js) | Pass | 10 / 10 | C F S |  |  |
+| [`blob/Blob-constructor-detached-buffer.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-constructor-detached-buffer.any.js) | Pass | 8 / 8 | C F S |  |  |
+| [`blob/Blob-constructor-dom.window.js`](https://wpt.fyi/results/FileAPI/blob/Blob-constructor-dom.window.js) | Pass | 4 / 4 | C F S |  |  |
+| [`blob/Blob-constructor-endings.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-constructor-endings.any.js) | Pass | 22 / 22 | C F S |  |  |
+| [`blob/Blob-constructor-endings.html`](https://wpt.fyi/results/FileAPI/blob/Blob-constructor-endings.html) | Pass | 34 / 34 | C F S |  |  |
+| [`blob/Blob-constructor.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-constructor.any.js) | Pass | 146 / 146 | C F S |  |  |
+| [`blob/Blob-in-worker.worker.js`](https://wpt.fyi/results/FileAPI/blob/Blob-in-worker.worker.js) | Pass | 1 / 1 | C F S |  |  |
+| [`blob/Blob-newobject.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-newobject.any.js) | Pass | 12 / 12 | C F S |  |  |
+| [`blob/Blob-slice-overflow.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-slice-overflow.any.js) | Pass | 8 / 8 | C F S |  |  |
+| [`blob/Blob-slice.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-slice.any.js) | Pass | 300 / 300 | C F S |  |  |
+| [`blob/Blob-stream.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-stream.any.js) | Pass | 12 / 12 | C F S |  |  |
+| [`blob/Blob-text.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-text.any.js) | Pass | 32 / 32 | F S |  |  |
+| [`blob/Blob-textStream.any.js`](https://wpt.fyi/results/FileAPI/blob/Blob-textStream.any.js) | Pass | 24 / 24 | C |  |  |
+| [`file/File-constructor-endings.any.js`](https://wpt.fyi/results/FileAPI/file/File-constructor-endings.any.js) | Pass | 22 / 22 | C F S |  |  |
+| [`file/File-constructor-endings.html`](https://wpt.fyi/results/FileAPI/file/File-constructor-endings.html) | Pass | 34 / 34 | C F S |  |  |
+| [`file/File-constructor.any.js`](https://wpt.fyi/results/FileAPI/file/File-constructor.any.js) | Pass | 100 / 100 | C F S |  |  |
+| [`file/File-lastModified.html`](https://wpt.fyi/results/FileAPI/file/File-lastModified.html) | Pass | 1 / 1 | C F S |  |  |
+| [`file/Worker-read-file-constructor.worker.js`](https://wpt.fyi/results/FileAPI/file/Worker-read-file-constructor.worker.js) | Pass | 1 / 1 | C F S |  |  |
+| [`file/send-file-form-controls.html`](https://wpt.fyi/results/FileAPI/file/send-file-form-controls.html) | Pass | 12 / 12 | C F S |  |  |
+| [`file/send-file-form-iso-2022-jp.html`](https://wpt.fyi/results/FileAPI/file/send-file-form-iso-2022-jp.html) | Pass | 6 / 6 | C F S |  |  |
+| [`file/send-file-form-punctuation.html`](https://wpt.fyi/results/FileAPI/file/send-file-form-punctuation.html) | Pass | 27 / 27 | C F S |  |  |
+| [`file/send-file-form-utf-8.html`](https://wpt.fyi/results/FileAPI/file/send-file-form-utf-8.html) | Pass | 6 / 6 | C F S |  |  |
+| [`file/send-file-form-windows-1252.html`](https://wpt.fyi/results/FileAPI/file/send-file-form-windows-1252.html) | Pass | 6 / 6 | C F S |  |  |
+| [`file/send-file-form-x-user-defined.html`](https://wpt.fyi/results/FileAPI/file/send-file-form-x-user-defined.html) | Pass | 6 / 6 | C F S |  |  |
+| [`file/send-file-form.html`](https://wpt.fyi/results/FileAPI/file/send-file-form.html) | Pass | 1 / 1 | C F S |  |  |
+| [`file/send-file-formdata-controls.any.js`](https://wpt.fyi/results/FileAPI/file/send-file-formdata-controls.any.js) | Pass | 24 / 24 | C F S |  |  |
+| [`file/send-file-formdata-punctuation.any.js`](https://wpt.fyi/results/FileAPI/file/send-file-formdata-punctuation.any.js) | Pass | 54 / 54 | C F S |  |  |
+| [`file/send-file-formdata-utf-8.any.js`](https://wpt.fyi/results/FileAPI/file/send-file-formdata-utf-8.any.js) | Pass | 12 / 12 | C F S |  |  |
+| [`file/send-file-formdata.any.js`](https://wpt.fyi/results/FileAPI/file/send-file-formdata.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`fileReader.any.js`](https://wpt.fyi/results/FileAPI/fileReader.any.js) | Pass | 8 / 8 | C F S |  |  |
+| [`filelist-section/filelist.html`](https://wpt.fyi/results/FileAPI/filelist-section/filelist.html) | Pass | 7 / 7 | C F S |  |  |
+| [`historical.https.html`](https://wpt.fyi/results/FileAPI/historical.https.html) | Pass | 13 / 13 | F S |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/FileAPI/idlharness.any.js) | Pass | 231 / 231 | C |  |  |
+| [`idlharness.html`](https://wpt.fyi/results/FileAPI/idlharness.html) | Pass | 69 / 69 | C |  |  |
+| [`idlharness.worker.js`](https://wpt.fyi/results/FileAPI/idlharness.worker.js) | Pass | 83 / 83 | C |  |  |
+| [`reading-data-section/Determining-Encoding.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/Determining-Encoding.any.js) | Pass | 12 / 12 | C F S |  |  |
+| [`reading-data-section/FileReader-event-handler-attributes.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/FileReader-event-handler-attributes.any.js) | Pass | 12 / 12 | C F S |  |  |
+| [`reading-data-section/FileReader-multiple-reads.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/FileReader-multiple-reads.any.js) | Pass | 18 / 18 | C |  |  |
+| [`reading-data-section/filereader_abort.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_abort.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`reading-data-section/filereader_error.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_error.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`reading-data-section/filereader_events.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_events.any.js) | Pass | 4 / 4 | C F S |  |  |
+| [`reading-data-section/filereader_readAsArrayBuffer.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_readAsArrayBuffer.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`reading-data-section/filereader_readAsBinaryString.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_readAsBinaryString.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`reading-data-section/filereader_readAsDataURL.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_readAsDataURL.any.js) | Pass | 8 / 8 | C F S |  |  |
+| [`reading-data-section/filereader_readAsDataURL.html`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_readAsDataURL.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reading-data-section/filereader_readAsText.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_readAsText.any.js) | Pass | 4 / 4 | C F S |  |  |
+| [`reading-data-section/filereader_readAsText_blob_type_charset.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_readAsText_blob_type_charset.any.js) | Pass | 6 / 6 | F S |  |  |
+| [`reading-data-section/filereader_readystate.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_readystate.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`reading-data-section/filereader_result.any.js`](https://wpt.fyi/results/FileAPI/reading-data-section/filereader_result.any.js) | Pass | 24 / 24 | C F S |  |  |
+| [`unicode.any.js`](https://wpt.fyi/results/FileAPI/unicode.any.js) | Pass | 8 / 8 | C F S |  |  |
+| [`url/cross-global-revoke.sub.html`](https://wpt.fyi/results/FileAPI/url/cross-global-revoke.sub.html) | Pass | 3 / 3 | C F S |  |  |
+| [`url/multi-global-origin-serialization.sub.html`](https://wpt.fyi/results/FileAPI/url/multi-global-origin-serialization.sub.html) | Pass | 1 / 1 | C F S |  |  |
 | [`url/sandboxed-iframe.html`](https://wpt.fyi/results/FileAPI/url/sandboxed-iframe.html) | Fail | 37 / 40 | none | TEST BUG | the iframes created by the sandboxed document inherit its sandboxing flags, so the document loaded from the blob URL gets a new opaque origin (https://html.spec.whatwg.org/multipage/browsers.html#determining-the-origin, step 1) and is cross-origin with its creator; the two iframe subtests fail the same way in Chrome, Firefox and Safari; the page of the sandboxed iframe loads `url-with-fetch.any.js` without its `META: script=/common/gc.js`, so its call to `garbageCollect()` throws a `ReferenceError` (in every browser) |
-| [`url/unicode-origin.sub.html`](https://wpt.fyi/results/FileAPI/url/unicode-origin.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`url/url-charset.window.js`](https://wpt.fyi/results/FileAPI/url/url-charset.window.js) | Pass | 2 / 2 |  |  |  |
-| [`url/url-format.any.js`](https://wpt.fyi/results/FileAPI/url/url-format.any.js) | Pass | 12 / 12 |  |  |  |
-| [`url/url-in-tags-revoke.window.js`](https://wpt.fyi/results/FileAPI/url/url-in-tags-revoke.window.js) | Pass | 7 / 7 |  |  |  |
-| [`url/url-in-tags.window.js`](https://wpt.fyi/results/FileAPI/url/url-in-tags.window.js) | Pass | 4 / 4 |  |  |  |
-| [`url/url-lifetime.html`](https://wpt.fyi/results/FileAPI/url/url-lifetime.html) | Pass | 2 / 2 |  |  |  |
-| [`url/url-reload.window.js`](https://wpt.fyi/results/FileAPI/url/url-reload.window.js) | Pass | 2 / 2 |  |  |  |
-| [`url/url-with-fetch.any.js`](https://wpt.fyi/results/FileAPI/url/url-with-fetch.any.js) | Pass | 32 / 32 |  |  |  |
-| [`url/url-with-xhr.any.js`](https://wpt.fyi/results/FileAPI/url/url-with-xhr.any.js) | Pass | 28 / 28 |  |  |  |
+| [`url/unicode-origin.sub.html`](https://wpt.fyi/results/FileAPI/url/unicode-origin.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`url/url-charset.window.js`](https://wpt.fyi/results/FileAPI/url/url-charset.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`url/url-format.any.js`](https://wpt.fyi/results/FileAPI/url/url-format.any.js) | Pass | 12 / 12 | C F S |  |  |
+| [`url/url-in-tags-revoke.window.js`](https://wpt.fyi/results/FileAPI/url/url-in-tags-revoke.window.js) | Pass | 7 / 7 | C F S |  |  |
+| [`url/url-in-tags.window.js`](https://wpt.fyi/results/FileAPI/url/url-in-tags.window.js) | Pass | 4 / 4 | C F S |  |  |
+| [`url/url-lifetime.html`](https://wpt.fyi/results/FileAPI/url/url-lifetime.html) | Pass | 2 / 2 | C F S |  |  |
+| [`url/url-reload.window.js`](https://wpt.fyi/results/FileAPI/url/url-reload.window.js) | Pass | 2 / 2 | F S |  |  |
+| [`url/url-with-fetch.any.js`](https://wpt.fyi/results/FileAPI/url/url-with-fetch.any.js) | Pass | 32 / 32 | C F S |  |  |
+| [`url/url-with-xhr.any.js`](https://wpt.fyi/results/FileAPI/url/url-with-xhr.any.js) | Pass | 28 / 28 | C F S |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`url/url_xmlhttprequest_img.html`](https://wpt.fyi/results/FileAPI/url/url_xmlhttprequest_img.html) | Pass | 1 / 1 |  |  |  |
+| [`url/url_xmlhttprequest_img.html`](https://wpt.fyi/results/FileAPI/url/url_xmlhttprequest_img.html) | Pass | 1 / 1 | C F S |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`blob/Blob-stream-byob-crash.html`](https://wpt.fyi/results/FileAPI/blob/Blob-stream-byob-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`blob/Blob-stream-sync-xhr-crash.html`](https://wpt.fyi/results/FileAPI/blob/Blob-stream-sync-xhr-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`blob/Blob-stream-byob-crash.html`](https://wpt.fyi/results/FileAPI/blob/Blob-stream-byob-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`blob/Blob-stream-sync-xhr-crash.html`](https://wpt.fyi/results/FileAPI/blob/Blob-stream-sync-xhr-crash.html) | Pass | 1 / 1 | C F S |  |  |

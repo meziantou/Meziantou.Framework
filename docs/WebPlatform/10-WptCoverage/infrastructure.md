@@ -27,15 +27,15 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`assumptions/allowed-to-play.html`](https://wpt.fyi/results/infrastructure/assumptions/allowed-to-play.html) | Pass | 2 / 2 |  |  |  |
-| [`assumptions/cookie.html`](https://wpt.fyi/results/infrastructure/assumptions/cookie.html) | Pass | 1 / 1 |  |  |  |
-| [`assumptions/document-fonts-ready.html`](https://wpt.fyi/results/infrastructure/assumptions/document-fonts-ready.html) | Pass | 1 / 1 |  |  |  |
-| [`assumptions/html-elements.html`](https://wpt.fyi/results/infrastructure/assumptions/html-elements.html) | Pass | 11 / 11 |  |  |  |
+| [`assumptions/allowed-to-play.html`](https://wpt.fyi/results/infrastructure/assumptions/allowed-to-play.html) | Pass | 2 / 2 | C F S |  |  |
+| [`assumptions/cookie.html`](https://wpt.fyi/results/infrastructure/assumptions/cookie.html) | Pass | 1 / 1 | C F S |  |  |
+| [`assumptions/document-fonts-ready.html`](https://wpt.fyi/results/infrastructure/assumptions/document-fonts-ready.html) | Pass | 1 / 1 | C F S |  |  |
+| [`assumptions/html-elements.html`](https://wpt.fyi/results/infrastructure/assumptions/html-elements.html) | Pass | 11 / 11 | C F S |  |  |
 | [`assumptions/non-local-ports.sub.window.js`](https://wpt.fyi/results/infrastructure/assumptions/non-local-ports.sub.window.js) | Fail | 4 / 5 | C F | NOT IMPLEMENTED | Local Network Access: a fetch from the `http-public` address space to a local address is not blocked |
-| [`assumptions/non-secure-context.any.js`](https://wpt.fyi/results/infrastructure/assumptions/non-secure-context.any.js) | Pass | 4 / 4 |  |  |  |
-| [`channels/test_call.html`](https://wpt.fyi/results/infrastructure/channels/test_call.html) | Pass | 1 / 1 |  |  |  |
-| [`channels/test_postMessage.html`](https://wpt.fyi/results/infrastructure/channels/test_postMessage.html) | Pass | 1 / 1 |  |  |  |
-| [`channels/test_serialize.html`](https://wpt.fyi/results/infrastructure/channels/test_serialize.html) | Pass | 24 / 24 |  |  |  |
+| [`assumptions/non-secure-context.any.js`](https://wpt.fyi/results/infrastructure/assumptions/non-secure-context.any.js) | Pass | 4 / 4 | C F S |  |  |
+| [`channels/test_call.html`](https://wpt.fyi/results/infrastructure/channels/test_call.html) | Pass | 1 / 1 | C F S |  |  |
+| [`channels/test_postMessage.html`](https://wpt.fyi/results/infrastructure/channels/test_postMessage.html) | Pass | 1 / 1 | C F S |  |  |
+| [`channels/test_serialize.html`](https://wpt.fyi/results/infrastructure/channels/test_serialize.html) | Pass | 24 / 24 | C F S |  |  |
 | [`expected-fail/failing-test.html`](https://wpt.fyi/results/infrastructure/expected-fail/failing-test.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`expected-fail/timeout.html`](https://wpt.fyi/results/infrastructure/expected-fail/timeout.html) | Timeout | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`expected-fail/uncaught-exception-following-subtest.html`](https://wpt.fyi/results/infrastructure/expected-fail/uncaught-exception-following-subtest.html) | Error | 1 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
@@ -44,156 +44,156 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`expected-fail/unhandled-rejection-following-subtest.html`](https://wpt.fyi/results/infrastructure/expected-fail/unhandled-rejection-following-subtest.html) | Error | 1 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`expected-fail/unhandled-rejection-single-test.html`](https://wpt.fyi/results/infrastructure/expected-fail/unhandled-rejection-single-test.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`expected-fail/unhandled-rejection.html`](https://wpt.fyi/results/infrastructure/expected-fail/unhandled-rejection.html) | Error | 0 / 0 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
-| [`expected-fail/user-prompt.html`](https://wpt.fyi/results/infrastructure/expected-fail/user-prompt.html) | Pass | 6 / 6 |  |  |  |
+| [`expected-fail/user-prompt.html`](https://wpt.fyi/results/infrastructure/expected-fail/user-prompt.html) | Pass | 6 / 6 | none |  |  |
 | [`expected-fail/window-onload-test.html`](https://wpt.fyi/results/infrastructure/expected-fail/window-onload-test.html) | Fail | 1 / 6 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
-| [`server/context.any.js`](https://wpt.fyi/results/infrastructure/server/context.any.js) | Pass | 5 / 5 |  |  |  |
-| [`server/http2-context.sub.h2.any.js`](https://wpt.fyi/results/infrastructure/server/http2-context.sub.h2.any.js) | Pass | 9 / 9 |  |  |  |
-| [`server/http2-websocket.sub.h2.any.js`](https://wpt.fyi/results/infrastructure/server/http2-websocket.sub.h2.any.js) | Pass | 2 / 2 |  |  |  |
-| [`server/order-of-metas.any.js`](https://wpt.fyi/results/infrastructure/server/order-of-metas.any.js) | Pass | 11 / 11 |  |  |  |
-| [`server/order-of-metas.window.js`](https://wpt.fyi/results/infrastructure/server/order-of-metas.window.js) | Pass | 4 / 4 |  |  |  |
-| [`server/secure-context.https.any.js`](https://wpt.fyi/results/infrastructure/server/secure-context.https.any.js) | Pass | 6 / 6 |  |  |  |
-| [`server/subdomain-flag.www.sub.window.js`](https://wpt.fyi/results/infrastructure/server/subdomain-flag.www.sub.window.js) | Pass | 1 / 1 |  |  |  |
+| [`server/context.any.js`](https://wpt.fyi/results/infrastructure/server/context.any.js) | Pass | 5 / 5 | C F S |  |  |
+| [`server/http2-context.sub.h2.any.js`](https://wpt.fyi/results/infrastructure/server/http2-context.sub.h2.any.js) | Pass | 9 / 9 | C F S |  |  |
+| [`server/http2-websocket.sub.h2.any.js`](https://wpt.fyi/results/infrastructure/server/http2-websocket.sub.h2.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`server/order-of-metas.any.js`](https://wpt.fyi/results/infrastructure/server/order-of-metas.any.js) | Pass | 11 / 11 | C F S |  |  |
+| [`server/order-of-metas.window.js`](https://wpt.fyi/results/infrastructure/server/order-of-metas.window.js) | Pass | 4 / 4 | C F S |  |  |
+| [`server/secure-context.https.any.js`](https://wpt.fyi/results/infrastructure/server/secure-context.https.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`server/subdomain-flag.www.sub.window.js`](https://wpt.fyi/results/infrastructure/server/subdomain-flag.www.sub.window.js) | Pass | 1 / 1 | C F S |  |  |
 | [`server/test-pac.sub.html`](https://wpt.fyi/results/infrastructure/server/test-pac.sub.html) | Fail | 0 / 2 | C F | TEST RUNNER | the proxy auto-configuration file set by the metadata of wptrunner (`pac`) is not emulated |
-| [`server/title.any.js`](https://wpt.fyi/results/infrastructure/server/title.any.js) | Pass | 3 / 3 |  |  |  |
-| [`server/webtransport-h3.https.sub.any.js`](https://wpt.fyi/results/infrastructure/server/webtransport-h3.https.sub.any.js) | Pass | 3 / 3 |  |  |  |
-| [`server/wpt-server-http.sub.html`](https://wpt.fyi/results/infrastructure/server/wpt-server-http.sub.html) | Pass | 29 / 29 |  |  |  |
-| [`server/wpt-server-websocket.sub.html`](https://wpt.fyi/results/infrastructure/server/wpt-server-websocket.sub.html) | Pass | 12 / 12 |  |  |  |
-| [`server/wpt-server-wpt-flags.sub.html`](https://wpt.fyi/results/infrastructure/server/wpt-server-wpt-flags.sub.html) | Pass | 3 / 3 |  |  |  |
-| [`testdriver/actions/actionsWithKeyPressed.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/actionsWithKeyPressed.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/crossOrigin.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/crossOrigin.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/elementPosition.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/elementPosition.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/elementTiming.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/elementTiming.html) | Pass | 1 / 1 |  |  |  |
+| [`server/title.any.js`](https://wpt.fyi/results/infrastructure/server/title.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`server/webtransport-h3.https.sub.any.js`](https://wpt.fyi/results/infrastructure/server/webtransport-h3.https.sub.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`server/wpt-server-http.sub.html`](https://wpt.fyi/results/infrastructure/server/wpt-server-http.sub.html) | Pass | 29 / 29 | C F S |  |  |
+| [`server/wpt-server-websocket.sub.html`](https://wpt.fyi/results/infrastructure/server/wpt-server-websocket.sub.html) | Pass | 12 / 12 | C F S |  |  |
+| [`server/wpt-server-wpt-flags.sub.html`](https://wpt.fyi/results/infrastructure/server/wpt-server-wpt-flags.sub.html) | Pass | 3 / 3 | C F S |  |  |
+| [`testdriver/actions/actionsWithKeyPressed.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/actionsWithKeyPressed.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/actions/crossOrigin.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/crossOrigin.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/actions/elementPosition.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/elementPosition.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/actions/elementTiming.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/elementTiming.html) | Pass | 1 / 1 | C F S |  |  |
 | [`testdriver/actions/eventOrder.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/eventOrder.html) | Fail | 1 / 2 | C F | TEST RUNNER | the mouse pointer sources of the test driver share the one mouse of the library (`UserInput.Mouse`): the moves of the first tick leave it on `b`, and the press of the second source is the press of a button that is already pressed, so only the `mousedown` of `b` fires, where WebDriver tracks the position and the buttons of each source (`a`, then `b`) |
-| [`testdriver/actions/iframe.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/iframe.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/mouseClickCount.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/mouseClickCount.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/multiDevice.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiDevice.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/multiTouchPoints.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiTouchPoints.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/multiTouchPointsReleaseFirstPoint.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiTouchPointsReleaseFirstPoint.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/multiTouchPointsReleaseSecondPoint.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiTouchPointsReleaseSecondPoint.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/multiTouchPointsSimultaneousMove.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiTouchPointsSimultaneousMove.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/multiTouchPointsTwoTouchStarts.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiTouchPointsTwoTouchStarts.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/multiTouchPointsWithPause.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiTouchPointsWithPause.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/pause.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/pause.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/penPointerEventProperties.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/penPointerEventProperties.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/penPointerEvents.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/penPointerEvents.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/popup.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/popup.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/textEditCommands.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/textEditCommands.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/touchPointerEventProperties.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/touchPointerEventProperties.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/actions/wheelScroll.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/wheelScroll.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/bidi/bluetooth/handle_request_device_prompt.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/handle_request_device_prompt.https.html) | Pass | 2 / 2 |  |  |  |
-| [`testdriver/bidi/bluetooth/simulate_adapter.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_adapter.https.html) | Pass | 3 / 3 |  |  |  |
-| [`testdriver/bidi/bluetooth/simulate_characteristic.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_characteristic.https.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/bidi/bluetooth/simulate_characteristic_response.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_characteristic_response.https.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/bidi/bluetooth/simulate_descriptor.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_descriptor.https.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/bidi/bluetooth/simulate_descriptor_response.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_descriptor_response.https.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/bidi/bluetooth/simulate_gatt_connection_response.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_gatt_connection_response.https.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/bidi/bluetooth/simulate_gatt_disconnection.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_gatt_disconnection.https.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/bidi/bluetooth/simulate_preconnected_peripheral.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_preconnected_peripheral.https.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/bidi/bluetooth/simulate_service.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_service.https.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/bidi/browsing_context/set_viewport.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/browsing_context/set_viewport.https.html) | Pass | 2 / 2 |  |  |  |
-| [`testdriver/bidi/emulation/set_geolocation_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/emulation/set_geolocation_override.https.html) | Pass | 3 / 3 |  |  |  |
+| [`testdriver/actions/iframe.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/iframe.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/actions/mouseClickCount.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/mouseClickCount.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/actions/multiDevice.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiDevice.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/actions/multiTouchPoints.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiTouchPoints.html) | Pass | 1 / 1 | C F |  |  |
+| [`testdriver/actions/multiTouchPointsReleaseFirstPoint.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiTouchPointsReleaseFirstPoint.html) | Pass | 1 / 1 | C F |  |  |
+| [`testdriver/actions/multiTouchPointsReleaseSecondPoint.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiTouchPointsReleaseSecondPoint.html) | Pass | 1 / 1 | C F |  |  |
+| [`testdriver/actions/multiTouchPointsSimultaneousMove.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiTouchPointsSimultaneousMove.html) | Pass | 1 / 1 | C F |  |  |
+| [`testdriver/actions/multiTouchPointsTwoTouchStarts.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiTouchPointsTwoTouchStarts.html) | Pass | 1 / 1 | C F |  |  |
+| [`testdriver/actions/multiTouchPointsWithPause.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiTouchPointsWithPause.html) | Pass | 1 / 1 | C F |  |  |
+| [`testdriver/actions/pause.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/pause.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/actions/penPointerEventProperties.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/penPointerEventProperties.html) | Pass | 1 / 1 | C |  |  |
+| [`testdriver/actions/penPointerEvents.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/penPointerEvents.html) | Pass | 1 / 1 | C |  |  |
+| [`testdriver/actions/popup.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/popup.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/actions/textEditCommands.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/textEditCommands.html) | Pass | 1 / 1 | C F |  |  |
+| [`testdriver/actions/touchPointerEventProperties.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/touchPointerEventProperties.html) | Pass | 1 / 1 | C F |  |  |
+| [`testdriver/actions/wheelScroll.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/wheelScroll.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/bidi/bluetooth/handle_request_device_prompt.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/handle_request_device_prompt.https.html) | Pass | 2 / 2 | C |  |  |
+| [`testdriver/bidi/bluetooth/simulate_adapter.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_adapter.https.html) | Pass | 3 / 3 | C |  |  |
+| [`testdriver/bidi/bluetooth/simulate_characteristic.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_characteristic.https.html) | Pass | 1 / 1 | C |  |  |
+| [`testdriver/bidi/bluetooth/simulate_characteristic_response.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_characteristic_response.https.html) | Pass | 1 / 1 | C |  |  |
+| [`testdriver/bidi/bluetooth/simulate_descriptor.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_descriptor.https.html) | Pass | 1 / 1 | C |  |  |
+| [`testdriver/bidi/bluetooth/simulate_descriptor_response.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_descriptor_response.https.html) | Pass | 1 / 1 | C |  |  |
+| [`testdriver/bidi/bluetooth/simulate_gatt_connection_response.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_gatt_connection_response.https.html) | Pass | 1 / 1 | C |  |  |
+| [`testdriver/bidi/bluetooth/simulate_gatt_disconnection.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_gatt_disconnection.https.html) | Pass | 1 / 1 | C |  |  |
+| [`testdriver/bidi/bluetooth/simulate_preconnected_peripheral.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_preconnected_peripheral.https.html) | Pass | 1 / 1 | C |  |  |
+| [`testdriver/bidi/bluetooth/simulate_service.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/bluetooth/simulate_service.https.html) | Pass | 1 / 1 | C |  |  |
+| [`testdriver/bidi/browsing_context/set_viewport.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/browsing_context/set_viewport.https.html) | Pass | 2 / 2 | C |  |  |
+| [`testdriver/bidi/emulation/set_geolocation_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/emulation/set_geolocation_override.https.html) | Pass | 3 / 3 | C |  |  |
 | [`testdriver/bidi/emulation/set_locale_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/emulation/set_locale_override.https.html) | Fail | 0 / 1 | C | TEST RUNNER | the WebDriver BiDi commands of the test driver (`test_driver.bidi.*`) that testdriver-vendor.js does not implement, or only for the current browsing context: the locale, text layout mode and client hints overrides (the locale of `Intl` and the client hints are set when the browsing context is created), the event subscriptions of other browsing contexts and global ones, and the `speculation.prefetchStatusUpdated` events |
-| [`testdriver/bidi/emulation/set_media_features_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/emulation/set_media_features_override.https.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/bidi/emulation/set_screen_orientation_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/emulation/set_screen_orientation_override.https.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/bidi/emulation/set_scrollbar_type_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/emulation/set_scrollbar_type_override.https.html) | Pass | 1 / 1 |  |  |  |
+| [`testdriver/bidi/emulation/set_media_features_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/emulation/set_media_features_override.https.html) | Pass | 1 / 1 | C |  |  |
+| [`testdriver/bidi/emulation/set_screen_orientation_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/emulation/set_screen_orientation_override.https.html) | Pass | 1 / 1 | C |  |  |
+| [`testdriver/bidi/emulation/set_scrollbar_type_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/emulation/set_scrollbar_type_override.https.html) | Pass | 1 / 1 | C |  |  |
 | [`testdriver/bidi/emulation/set_text_layout_mode_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/emulation/set_text_layout_mode_override.https.html) | Fail | 0 / 1 | C | TEST RUNNER | the WebDriver BiDi commands of the test driver (`test_driver.bidi.*`) that testdriver-vendor.js does not implement, or only for the current browsing context: the locale, text layout mode and client hints overrides (the locale of `Intl` and the client hints are set when the browsing context is created), the event subscriptions of other browsing contexts and global ones, and the `speculation.prefetchStatusUpdated` events |
-| [`testdriver/bidi/emulation/set_touch_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/emulation/set_touch_override.https.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/bidi/emulation/set_viewport_meta_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/emulation/set_viewport_meta_override.https.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/bidi/permissions/set_permission.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/permissions/set_permission.https.html) | Pass | 3 / 3 |  |  |  |
+| [`testdriver/bidi/emulation/set_touch_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/emulation/set_touch_override.https.html) | Pass | 1 / 1 | C |  |  |
+| [`testdriver/bidi/emulation/set_viewport_meta_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/emulation/set_viewport_meta_override.https.html) | Pass | 1 / 1 | C |  |  |
+| [`testdriver/bidi/permissions/set_permission.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/permissions/set_permission.https.html) | Pass | 3 / 3 | C |  |  |
 | [`testdriver/bidi/speculation/prefetch_status_updated.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/speculation/prefetch_status_updated.https.html) | Fail | 0 / 3 | C | TEST RUNNER | the WebDriver BiDi commands of the test driver (`test_driver.bidi.*`) that testdriver-vendor.js does not implement, or only for the current browsing context: the locale, text layout mode and client hints overrides (the locale of `Intl` and the client hints are set when the browsing context is created), the event subscriptions of other browsing contexts and global ones, and the `speculation.prefetchStatusUpdated` events |
 | [`testdriver/bidi/subscription.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/subscription.html) | Timeout | 2 / 4 | C | TEST RUNNER | the WebDriver BiDi commands of the test driver (`test_driver.bidi.*`) that testdriver-vendor.js does not implement, or only for the current browsing context: the locale, text layout mode and client hints overrides (the locale of `Intl` and the client hints are set when the browsing context is created), the event subscriptions of other browsing contexts and global ones, and the `speculation.prefetchStatusUpdated` events |
-| [`testdriver/bidi/subscription.window.js`](https://wpt.fyi/results/infrastructure/testdriver/bidi/subscription.window.js) | Pass | 1 / 1 |  |  |  |
+| [`testdriver/bidi/subscription.window.js`](https://wpt.fyi/results/infrastructure/testdriver/bidi/subscription.window.js) | Pass | 1 / 1 | C |  |  |
 | [`testdriver/bidi/user_agent_client_hints/set_client_hints_override.https.html`](https://wpt.fyi/results/infrastructure/testdriver/bidi/user_agent_client_hints/set_client_hints_override.https.html) | Fail | 0 / 1 | C | TEST RUNNER | the WebDriver BiDi commands of the test driver (`test_driver.bidi.*`) that testdriver-vendor.js does not implement, or only for the current browsing context: the locale, text layout mode and client hints overrides (the locale of `Intl` and the client hints are set when the browsing context is created), the event subscriptions of other browsing contexts and global ones, and the `speculation.prefetchStatusUpdated` events |
-| [`testdriver/bless.html`](https://wpt.fyi/results/infrastructure/testdriver/bless.html) | Pass | 7 / 7 |  |  |  |
-| [`testdriver/click-multiple.html`](https://wpt.fyi/results/infrastructure/testdriver/click-multiple.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/click.html`](https://wpt.fyi/results/infrastructure/testdriver/click.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/click_iframe.html`](https://wpt.fyi/results/infrastructure/testdriver/click_iframe.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/click_iframe_crossorigin.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/click_iframe_crossorigin.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/click_nested.html`](https://wpt.fyi/results/infrastructure/testdriver/click_nested.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/click_nested_crossorigin.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/click_nested_crossorigin.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/click_window.html`](https://wpt.fyi/results/infrastructure/testdriver/click_window.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/create_window.html`](https://wpt.fyi/results/infrastructure/testdriver/create_window.html) | Pass | 2 / 2 |  |  |  |
-| [`testdriver/delete_all_cookies.html`](https://wpt.fyi/results/infrastructure/testdriver/delete_all_cookies.html) | Pass | 2 / 2 |  |  |  |
-| [`testdriver/file_upload.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/file_upload.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/generate_test_report.html`](https://wpt.fyi/results/infrastructure/testdriver/generate_test_report.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/get_all_cookies.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/get_all_cookies.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/get_all_cookies.sub.https.html`](https://wpt.fyi/results/infrastructure/testdriver/get_all_cookies.sub.https.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/get_named_cookie.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/get_named_cookie.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/get_named_cookie.sub.https.html`](https://wpt.fyi/results/infrastructure/testdriver/get_named_cookie.sub.https.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/key-source-pause.html`](https://wpt.fyi/results/infrastructure/testdriver/key-source-pause.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/minimize_restore_popup.html`](https://wpt.fyi/results/infrastructure/testdriver/minimize_restore_popup.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/navigate.html`](https://wpt.fyi/results/infrastructure/testdriver/navigate.html) | Pass | 2 / 2 |  |  |  |
-| [`testdriver/refresh.html`](https://wpt.fyi/results/infrastructure/testdriver/refresh.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/send_keys.html`](https://wpt.fyi/results/infrastructure/testdriver/send_keys.html) | Pass | 1 / 1 |  |  |  |
-| [`testdriver/set_get_window_rect.html`](https://wpt.fyi/results/infrastructure/testdriver/set_get_window_rect.html) | Pass | 2 / 2 |  |  |  |
-| [`testdriver/set_permission.https.html`](https://wpt.fyi/results/infrastructure/testdriver/set_permission.https.html) | Pass | 2 / 2 |  |  |  |
-| [`testdriver/virtual_authenticator.html`](https://wpt.fyi/results/infrastructure/testdriver/virtual_authenticator.html) | Pass | 8 / 8 |  |  |  |
-| [`testharness/full.stop/full-stop.html`](https://wpt.fyi/results/infrastructure/testharness/full.stop/full-stop.html) | Pass | 1 / 1 |  |  |  |
+| [`testdriver/bless.html`](https://wpt.fyi/results/infrastructure/testdriver/bless.html) | Pass | 7 / 7 | C F S |  |  |
+| [`testdriver/click-multiple.html`](https://wpt.fyi/results/infrastructure/testdriver/click-multiple.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/click.html`](https://wpt.fyi/results/infrastructure/testdriver/click.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/click_iframe.html`](https://wpt.fyi/results/infrastructure/testdriver/click_iframe.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/click_iframe_crossorigin.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/click_iframe_crossorigin.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/click_nested.html`](https://wpt.fyi/results/infrastructure/testdriver/click_nested.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/click_nested_crossorigin.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/click_nested_crossorigin.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/click_window.html`](https://wpt.fyi/results/infrastructure/testdriver/click_window.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/create_window.html`](https://wpt.fyi/results/infrastructure/testdriver/create_window.html) | Pass | 2 / 2 | C F S |  |  |
+| [`testdriver/delete_all_cookies.html`](https://wpt.fyi/results/infrastructure/testdriver/delete_all_cookies.html) | Pass | 2 / 2 | C F S |  |  |
+| [`testdriver/file_upload.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/file_upload.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/generate_test_report.html`](https://wpt.fyi/results/infrastructure/testdriver/generate_test_report.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/get_all_cookies.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/get_all_cookies.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/get_all_cookies.sub.https.html`](https://wpt.fyi/results/infrastructure/testdriver/get_all_cookies.sub.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/get_named_cookie.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/get_named_cookie.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/get_named_cookie.sub.https.html`](https://wpt.fyi/results/infrastructure/testdriver/get_named_cookie.sub.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/key-source-pause.html`](https://wpt.fyi/results/infrastructure/testdriver/key-source-pause.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/minimize_restore_popup.html`](https://wpt.fyi/results/infrastructure/testdriver/minimize_restore_popup.html) | Pass | 1 / 1 | F |  |  |
+| [`testdriver/navigate.html`](https://wpt.fyi/results/infrastructure/testdriver/navigate.html) | Pass | 2 / 2 | C F S |  |  |
+| [`testdriver/refresh.html`](https://wpt.fyi/results/infrastructure/testdriver/refresh.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/send_keys.html`](https://wpt.fyi/results/infrastructure/testdriver/send_keys.html) | Pass | 1 / 1 | C F S |  |  |
+| [`testdriver/set_get_window_rect.html`](https://wpt.fyi/results/infrastructure/testdriver/set_get_window_rect.html) | Pass | 2 / 2 | C F S |  |  |
+| [`testdriver/set_permission.https.html`](https://wpt.fyi/results/infrastructure/testdriver/set_permission.https.html) | Pass | 2 / 2 | C F |  |  |
+| [`testdriver/virtual_authenticator.html`](https://wpt.fyi/results/infrastructure/testdriver/virtual_authenticator.html) | Pass | 8 / 8 | C |  |  |
+| [`testharness/full.stop/full-stop.html`](https://wpt.fyi/results/infrastructure/testharness/full.stop/full-stop.html) | Pass | 1 / 1 | C F S |  |  |
 | [`testharness/lone-surrogates.html`](https://wpt.fyi/results/infrastructure/testharness/lone-surrogates.html) | Fail | 2 / 4 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
-| [`window/minimize-1.html`](https://wpt.fyi/results/infrastructure/window/minimize-1.html) | Pass | 1 / 1 |  |  |  |
-| [`window/minimize-2.html`](https://wpt.fyi/results/infrastructure/window/minimize-2.html) | Pass | 1 / 1 |  |  |  |
+| [`window/minimize-1.html`](https://wpt.fyi/results/infrastructure/window/minimize-1.html) | Pass | 1 / 1 | C F S |  |  |
+| [`window/minimize-2.html`](https://wpt.fyi/results/infrastructure/window/minimize-2.html) | Pass | 1 / 1 | C F S |  |  |
 | [`wpt-metadata/prefs/gecko.html`](https://wpt.fyi/results/infrastructure/wpt-metadata/prefs/gecko.html) | Fail | 0 / 1 | none | OUT OF SCOPE | the test sets a preference of Gecko with the metadata of wptrunner (`prefs`) |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`assumptions/ahem.html`](https://wpt.fyi/results/infrastructure/assumptions/ahem.html) | Pass | 1 / 1 |  |  |  |
-| [`assumptions/blank.html`](https://wpt.fyi/results/infrastructure/assumptions/blank.html) | Pass | 1 / 1 |  |  |  |
-| [`assumptions/canvas-background.html`](https://wpt.fyi/results/infrastructure/assumptions/canvas-background.html) | Pass | 1 / 1 |  |  |  |
-| [`assumptions/initial-color.html`](https://wpt.fyi/results/infrastructure/assumptions/initial-color.html) | Pass | 1 / 1 |  |  |  |
-| [`assumptions/medium-font-size.html`](https://wpt.fyi/results/infrastructure/assumptions/medium-font-size.html) | Pass | 1 / 1 |  |  |  |
-| [`assumptions/min-font-size.html`](https://wpt.fyi/results/infrastructure/assumptions/min-font-size.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest-wait.html`](https://wpt.fyi/results/infrastructure/reftest-wait.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/devicePixelRatio.html`](https://wpt.fyi/results/infrastructure/reftest/devicePixelRatio.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/green-ref.html`](https://wpt.fyi/results/infrastructure/reftest/green-ref.html) | Pass | 1 / 1 |  |  |  |
+| [`assumptions/ahem.html`](https://wpt.fyi/results/infrastructure/assumptions/ahem.html) | Pass | 1 / 1 | C F |  |  |
+| [`assumptions/blank.html`](https://wpt.fyi/results/infrastructure/assumptions/blank.html) | Pass | 1 / 1 | C F S |  |  |
+| [`assumptions/canvas-background.html`](https://wpt.fyi/results/infrastructure/assumptions/canvas-background.html) | Pass | 1 / 1 | C F S |  |  |
+| [`assumptions/initial-color.html`](https://wpt.fyi/results/infrastructure/assumptions/initial-color.html) | Pass | 1 / 1 | C F S |  |  |
+| [`assumptions/medium-font-size.html`](https://wpt.fyi/results/infrastructure/assumptions/medium-font-size.html) | Pass | 1 / 1 | C F S |  |  |
+| [`assumptions/min-font-size.html`](https://wpt.fyi/results/infrastructure/assumptions/min-font-size.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest-wait.html`](https://wpt.fyi/results/infrastructure/reftest-wait.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/devicePixelRatio.html`](https://wpt.fyi/results/infrastructure/reftest/devicePixelRatio.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/green-ref.html`](https://wpt.fyi/results/infrastructure/reftest/green-ref.html) | Pass | 1 / 1 | C F S |  |  |
 | [`reftest/legacy/reftest_and_fail.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_and_fail.html) | Fail | 0 / 1 | C F S | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`reftest/legacy/reftest_and_fail_0-ref.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_and_fail_0-ref.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
-| [`reftest/legacy/reftest_and_mismatch.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_and_mismatch.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/legacy/reftest_and_mismatch_0.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_and_mismatch_0.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/legacy/reftest_cycle.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_cycle.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/legacy/reftest_cycle_0-ref.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_cycle_0-ref.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/legacy/reftest_cycle_1-ref.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_cycle_1-ref.html) | Pass | 1 / 1 |  |  |  |
+| [`reftest/legacy/reftest_and_mismatch.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_and_mismatch.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/legacy/reftest_and_mismatch_0.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_and_mismatch_0.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/legacy/reftest_cycle.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_cycle.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/legacy/reftest_cycle_0-ref.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_cycle_0-ref.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/legacy/reftest_cycle_1-ref.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_cycle_1-ref.html) | Pass | 1 / 1 | C F S |  |  |
 | [`reftest/legacy/reftest_cycle_fail.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_cycle_fail.html) | Fail | 0 / 1 | C F S | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`reftest/legacy/reftest_cycle_fail_0-ref.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_cycle_fail_0-ref.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
-| [`reftest/reftest.https.html`](https://wpt.fyi/results/infrastructure/reftest/reftest.https.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/reftest.www.sub.html`](https://wpt.fyi/results/infrastructure/reftest/reftest.www.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/reftest_fuzzy_1.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_fuzzy_1.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/reftest_fuzzy_no_differences.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_fuzzy_no_differences.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/reftest_fuzzy_no_differences_1.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_fuzzy_no_differences_1.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/reftest_match-print.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match-print.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/reftest_match.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match.html) | Pass | 1 / 1 |  |  |  |
+| [`reftest/reftest.https.html`](https://wpt.fyi/results/infrastructure/reftest/reftest.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/reftest.www.sub.html`](https://wpt.fyi/results/infrastructure/reftest/reftest.www.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/reftest_fuzzy_1.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_fuzzy_1.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/reftest_fuzzy_no_differences.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_fuzzy_no_differences.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/reftest_fuzzy_no_differences_1.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_fuzzy_no_differences_1.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/reftest_match-print.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match-print.html) | Pass | 1 / 1 | C F S? |  |  |
+| [`reftest/reftest_match.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match.html) | Pass | 1 / 1 | C F S |  |  |
 | [`reftest/reftest_match_and_mismatch-0.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match_and_mismatch-0.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`reftest/reftest_match_and_mismatch-1.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match_and_mismatch-1.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
-| [`reftest/reftest_match_and_mismatch-2.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match_and_mismatch-2.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/reftest_match_and_mismatch-3.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match_and_mismatch-3.html) | Pass | 1 / 1 |  |  |  |
+| [`reftest/reftest_match_and_mismatch-2.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match_and_mismatch-2.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/reftest_match_and_mismatch-3.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match_and_mismatch-3.html) | Pass | 1 / 1 | C F S |  |  |
 | [`reftest/reftest_match_and_mismatch-4.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match_and_mismatch-4.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`reftest/reftest_match_and_mismatch-5.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match_and_mismatch-5.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`reftest/reftest_match_and_mismatch-6.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match_and_mismatch-6.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`reftest/reftest_match_and_mismatch-7.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match_and_mismatch-7.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`reftest/reftest_match_fail-print.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match_fail-print.html) | Fail | 0 / 1 | S? | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`reftest/reftest_match_fail.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_match_fail.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
-| [`reftest/reftest_mismatch-num-pages-print.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_mismatch-num-pages-print.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/reftest_mismatch-print.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_mismatch-print.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/reftest_mismatch.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_mismatch.html) | Pass | 1 / 1 |  |  |  |
+| [`reftest/reftest_mismatch-num-pages-print.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_mismatch-num-pages-print.html) | Pass | 1 / 1 | C F S? |  |  |
+| [`reftest/reftest_mismatch-print.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_mismatch-print.html) | Pass | 1 / 1 | C F S? |  |  |
+| [`reftest/reftest_mismatch.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_mismatch.html) | Pass | 1 / 1 | C F S |  |  |
 | [`reftest/reftest_mismatch_fail-print.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_mismatch_fail-print.html) | Fail | 0 / 1 | S? | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`reftest/reftest_mismatch_fail.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_mismatch_fail.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
-| [`reftest/reftest_mismatch_page_margins-print.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_mismatch_page_margins-print.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/reftest_multiple_match-0.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_multiple_match-0.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/reftest_multiple_match-1.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_multiple_match-1.html) | Pass | 1 / 1 |  |  |  |
+| [`reftest/reftest_mismatch_page_margins-print.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_mismatch_page_margins-print.html) | Pass | 1 / 1 | C F S? |  |  |
+| [`reftest/reftest_multiple_match-0.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_multiple_match-0.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/reftest_multiple_match-1.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_multiple_match-1.html) | Pass | 1 / 1 | C F S |  |  |
 | [`reftest/reftest_multiple_mismatch-0.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_multiple_mismatch-0.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`reftest/reftest_multiple_mismatch-1.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_multiple_mismatch-1.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`reftest/reftest_ref_timeout.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_ref_timeout.html) | Timeout | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`reftest/reftest_timeout.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_timeout.html) | Timeout | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
-| [`reftest/reftest_wait_0-print.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_wait_0-print.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/reftest_wait_0.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_wait_0.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/reftest_wait_TestRendered.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_wait_TestRendered.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/reftest_window_load.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_window_load.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/size.html`](https://wpt.fyi/results/infrastructure/reftest/size.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/testdriver-iframe.sub.html`](https://wpt.fyi/results/infrastructure/reftest/testdriver-iframe.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/testdriver-in-ref.html`](https://wpt.fyi/results/infrastructure/reftest/testdriver-in-ref.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/testdriver-print.html`](https://wpt.fyi/results/infrastructure/reftest/testdriver-print.html) | Pass | 1 / 1 |  |  |  |
-| [`reftest/testdriver.html`](https://wpt.fyi/results/infrastructure/reftest/testdriver.html) | Pass | 1 / 1 |  |  |  |
+| [`reftest/reftest_wait_0-print.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_wait_0-print.html) | Pass | 1 / 1 | C F S? |  |  |
+| [`reftest/reftest_wait_0.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_wait_0.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/reftest_wait_TestRendered.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_wait_TestRendered.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/reftest_window_load.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_window_load.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/size.html`](https://wpt.fyi/results/infrastructure/reftest/size.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/testdriver-iframe.sub.html`](https://wpt.fyi/results/infrastructure/reftest/testdriver-iframe.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reftest/testdriver-in-ref.html`](https://wpt.fyi/results/infrastructure/reftest/testdriver-in-ref.html) | Pass | 1 / 1 | C S |  |  |
+| [`reftest/testdriver-print.html`](https://wpt.fyi/results/infrastructure/reftest/testdriver-print.html) | Pass | 1 / 1 | C S? |  |  |
+| [`reftest/testdriver.html`](https://wpt.fyi/results/infrastructure/reftest/testdriver.html) | Pass | 1 / 1 | C F S |  |  |
 | [`wpt-metadata/fuzzy/fuzzy-ref-2.html`](https://wpt.fyi/results/infrastructure/wpt-metadata/fuzzy/fuzzy-ref-2.html) | Fail | 0 / 1 | none | TEST RUNNER | the fuzziness is set by the metadata of wptrunner (the `.ini` files of `infrastructure/metadata`), which the runner does not read |
 | [`wpt-metadata/fuzzy/reftest_fuzzy_chain_ini.html`](https://wpt.fyi/results/infrastructure/wpt-metadata/fuzzy/reftest_fuzzy_chain_ini.html) | Fail | 0 / 1 | none | TEST RUNNER | the fuzziness is set by the metadata of wptrunner (the `.ini` files of `infrastructure/metadata`), which the runner does not read |
 | [`wpt-metadata/fuzzy/reftest_fuzzy_ini_full.html`](https://wpt.fyi/results/infrastructure/wpt-metadata/fuzzy/reftest_fuzzy_ini_full.html) | Fail | 0 / 1 | none | TEST RUNNER | the fuzziness is set by the metadata of wptrunner (the `.ini` files of `infrastructure/metadata`), which the runner does not read |
@@ -204,7 +204,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crash-tests/crashtests/test.html`](https://wpt.fyi/results/infrastructure/crash-tests/crashtests/test.html) | Pass | 1 / 1 |  |  |  |
-| [`crash-tests/test-crash.html`](https://wpt.fyi/results/infrastructure/crash-tests/test-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`crashtests/example.html`](https://wpt.fyi/results/infrastructure/crashtests/example.html) | Pass | 1 / 1 |  |  |  |
-| [`crashtests/testdriver.html`](https://wpt.fyi/results/infrastructure/crashtests/testdriver.html) | Pass | 1 / 1 |  |  |  |
+| [`crash-tests/crashtests/test.html`](https://wpt.fyi/results/infrastructure/crash-tests/crashtests/test.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crash-tests/test-crash.html`](https://wpt.fyi/results/infrastructure/crash-tests/test-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/example.html`](https://wpt.fyi/results/infrastructure/crashtests/example.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/testdriver.html`](https://wpt.fyi/results/infrastructure/crashtests/testdriver.html) | Pass | 1 / 1 | C F S |  |  |

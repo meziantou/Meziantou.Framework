@@ -19,5 +19,5 @@ description: "The results of the web-platform-tests of ua-client-hints, and why 
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`idlharness.https.any.js`](https://wpt.fyi/results/ua-client-hints/idlharness.https.any.js) | Pass | 78 / 78 |  |  |  |
-| [`useragentdata.https.any.js`](https://wpt.fyi/results/ua-client-hints/useragentdata.https.any.js) | Pass | 16 / 16 |  |  |  |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/ua-client-hints/idlharness.https.any.js) | Pass | 78 / 78 | C |  |  |
+| [`useragentdata.https.any.js`](https://wpt.fyi/results/ua-client-hints/useragentdata.https.any.js) | Pass | 16 / 16 | C |  |  |

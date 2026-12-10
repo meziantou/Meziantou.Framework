@@ -19,25 +19,25 @@ description: "The results of the web-platform-tests of document-picture-in-pictu
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`base-uri.https.html`](https://wpt.fyi/results/document-picture-in-picture/base-uri.https.html) | Pass | 1 / 1 |  |  |  |
-| [`beforeunload-is-disabled.https.html`](https://wpt.fyi/results/document-picture-in-picture/beforeunload-is-disabled.https.html) | Pass | 1 / 1 |  |  |  |
-| [`clears-session-on-close.https.html`](https://wpt.fyi/results/document-picture-in-picture/clears-session-on-close.https.html) | Pass | 1 / 1 |  |  |  |
-| [`closes-on-navigation-or-destroy.https.html`](https://wpt.fyi/results/document-picture-in-picture/closes-on-navigation-or-destroy.https.html) | Pass | 6 / 6 |  |  |  |
-| [`copy-document-mode-quirks.https.html`](https://wpt.fyi/results/document-picture-in-picture/copy-document-mode-quirks.https.html) | Pass | 1 / 1 |  |  |  |
-| [`copy-document-mode.https.html`](https://wpt.fyi/results/document-picture-in-picture/copy-document-mode.https.html) | Pass | 1 / 1 |  |  |  |
-| [`display-mode.https.html`](https://wpt.fyi/results/document-picture-in-picture/display-mode.https.html) | Pass | 1 / 1 |  |  |  |
-| [`enter-event.https.html`](https://wpt.fyi/results/document-picture-in-picture/enter-event.https.html) | Pass | 1 / 1 |  |  |  |
-| [`focus-opener.https.html`](https://wpt.fyi/results/document-picture-in-picture/focus-opener.https.html) | Pass | 1 / 1 |  |  |  |
-| [`iframe-document-pip.https.html`](https://wpt.fyi/results/document-picture-in-picture/iframe-document-pip.https.html) | Pass | 1 / 1 |  |  |  |
-| [`open-pip-window-from-pip-window.https.html`](https://wpt.fyi/results/document-picture-in-picture/open-pip-window-from-pip-window.https.html) | Pass | 1 / 1 |  |  |  |
-| [`pip-fullscreen.https.html`](https://wpt.fyi/results/document-picture-in-picture/pip-fullscreen.https.html) | Pass | 2 / 2 |  |  |  |
-| [`pip-move.https.html`](https://wpt.fyi/results/document-picture-in-picture/pip-move.https.html) | Pass | 1 / 1 |  |  |  |
-| [`pip-receives-focus.https.html`](https://wpt.fyi/results/document-picture-in-picture/pip-receives-focus.https.html) | Pass | 1 / 1 |  |  |  |
-| [`pip-resize.https.html`](https://wpt.fyi/results/document-picture-in-picture/pip-resize.https.html) | Pass | 2 / 2 |  |  |  |
-| [`pip-size.optional.https.html`](https://wpt.fyi/results/document-picture-in-picture/pip-size.optional.https.html) | Pass | 3 / 3 |  |  |  |
-| [`propagate-user-activation-from-opener.https.html`](https://wpt.fyi/results/document-picture-in-picture/propagate-user-activation-from-opener.https.html) | Pass | 3 / 3 |  |  |  |
-| [`propagate-user-activation-to-opener.https.html`](https://wpt.fyi/results/document-picture-in-picture/propagate-user-activation-to-opener.https.html) | Pass | 4 / 4 |  |  |  |
-| [`requires-secure-context.html`](https://wpt.fyi/results/document-picture-in-picture/requires-secure-context.html) | Pass | 1 / 1 |  |  |  |
-| [`requires-user-gesture.https.html`](https://wpt.fyi/results/document-picture-in-picture/requires-user-gesture.https.html) | Pass | 1 / 1 |  |  |  |
-| [`requires-width-and-height-to-both-be-specified.https.html`](https://wpt.fyi/results/document-picture-in-picture/requires-width-and-height-to-both-be-specified.https.html) | Pass | 2 / 2 |  |  |  |
-| [`returns-window-with-document.https.html`](https://wpt.fyi/results/document-picture-in-picture/returns-window-with-document.https.html) | Pass | 4 / 4 |  |  |  |
+| [`base-uri.https.html`](https://wpt.fyi/results/document-picture-in-picture/base-uri.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`beforeunload-is-disabled.https.html`](https://wpt.fyi/results/document-picture-in-picture/beforeunload-is-disabled.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`clears-session-on-close.https.html`](https://wpt.fyi/results/document-picture-in-picture/clears-session-on-close.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`closes-on-navigation-or-destroy.https.html`](https://wpt.fyi/results/document-picture-in-picture/closes-on-navigation-or-destroy.https.html) | Pass | 6 / 6 | C |  |  |
+| [`copy-document-mode-quirks.https.html`](https://wpt.fyi/results/document-picture-in-picture/copy-document-mode-quirks.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`copy-document-mode.https.html`](https://wpt.fyi/results/document-picture-in-picture/copy-document-mode.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`display-mode.https.html`](https://wpt.fyi/results/document-picture-in-picture/display-mode.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`enter-event.https.html`](https://wpt.fyi/results/document-picture-in-picture/enter-event.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`focus-opener.https.html`](https://wpt.fyi/results/document-picture-in-picture/focus-opener.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`iframe-document-pip.https.html`](https://wpt.fyi/results/document-picture-in-picture/iframe-document-pip.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`open-pip-window-from-pip-window.https.html`](https://wpt.fyi/results/document-picture-in-picture/open-pip-window-from-pip-window.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`pip-fullscreen.https.html`](https://wpt.fyi/results/document-picture-in-picture/pip-fullscreen.https.html) | Pass | 2 / 2 | C F |  |  |
+| [`pip-move.https.html`](https://wpt.fyi/results/document-picture-in-picture/pip-move.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`pip-receives-focus.https.html`](https://wpt.fyi/results/document-picture-in-picture/pip-receives-focus.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`pip-resize.https.html`](https://wpt.fyi/results/document-picture-in-picture/pip-resize.https.html) | Pass | 2 / 2 | C F |  |  |
+| [`pip-size.optional.https.html`](https://wpt.fyi/results/document-picture-in-picture/pip-size.optional.https.html) | Pass | 3 / 3 | C F |  |  |
+| [`propagate-user-activation-from-opener.https.html`](https://wpt.fyi/results/document-picture-in-picture/propagate-user-activation-from-opener.https.html) | Pass | 3 / 3 | C F |  |  |
+| [`propagate-user-activation-to-opener.https.html`](https://wpt.fyi/results/document-picture-in-picture/propagate-user-activation-to-opener.https.html) | Pass | 4 / 4 | C F |  |  |
+| [`requires-secure-context.html`](https://wpt.fyi/results/document-picture-in-picture/requires-secure-context.html) | Pass | 1 / 1 | C F S |  |  |
+| [`requires-user-gesture.https.html`](https://wpt.fyi/results/document-picture-in-picture/requires-user-gesture.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`requires-width-and-height-to-both-be-specified.https.html`](https://wpt.fyi/results/document-picture-in-picture/requires-width-and-height-to-both-be-specified.https.html) | Pass | 2 / 2 | C F |  |  |
+| [`returns-window-with-document.https.html`](https://wpt.fyi/results/document-picture-in-picture/returns-window-with-document.https.html) | Pass | 4 / 4 | C F |  |  |

@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of css/css-motion-path, and 
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/rotation-overflow.html`](https://wpt.fyi/results/css/css-motion-path/crashtests/rotation-overflow.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/rotation-overflow.html`](https://wpt.fyi/results/css/css-motion-path/crashtests/rotation-overflow.html) | Pass | 1 / 1 | C F S |  |  |

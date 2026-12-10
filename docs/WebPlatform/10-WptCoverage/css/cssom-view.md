@@ -26,239 +26,239 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`CaretPosition-001.html`](https://wpt.fyi/results/css/cssom-view/CaretPosition-001.html) | Pass | 2 / 2 |  |  |  |
-| [`DOMRectList.html`](https://wpt.fyi/results/css/cssom-view/DOMRectList.html) | Pass | 2 / 2 |  |  |  |
-| [`Element-currentCSSZoom.html`](https://wpt.fyi/results/css/cssom-view/Element-currentCSSZoom.html) | Pass | 2 / 2 |  |  |  |
-| [`GetBoundingRect.html`](https://wpt.fyi/results/css/cssom-view/GetBoundingRect.html) | Pass | 1 / 1 |  |  |  |
-| [`HTMLBody-ScrollArea_quirksmode.html`](https://wpt.fyi/results/css/cssom-view/HTMLBody-ScrollArea_quirksmode.html) | Pass | 10 / 10 |  |  |  |
-| [`HTMLImageElement-x-and-y-ignore-transforms.html`](https://wpt.fyi/results/css/cssom-view/HTMLImageElement-x-and-y-ignore-transforms.html) | Pass | 1 / 1 |  |  |  |
+| [`CaretPosition-001.html`](https://wpt.fyi/results/css/cssom-view/CaretPosition-001.html) | Pass | 2 / 2 | C F S |  |  |
+| [`DOMRectList.html`](https://wpt.fyi/results/css/cssom-view/DOMRectList.html) | Pass | 2 / 2 | C F S |  |  |
+| [`Element-currentCSSZoom.html`](https://wpt.fyi/results/css/cssom-view/Element-currentCSSZoom.html) | Pass | 2 / 2 | C F S |  |  |
+| [`GetBoundingRect.html`](https://wpt.fyi/results/css/cssom-view/GetBoundingRect.html) | Pass | 1 / 1 | C F S |  |  |
+| [`HTMLBody-ScrollArea_quirksmode.html`](https://wpt.fyi/results/css/cssom-view/HTMLBody-ScrollArea_quirksmode.html) | Pass | 10 / 10 | C F S |  |  |
+| [`HTMLImageElement-x-and-y-ignore-transforms.html`](https://wpt.fyi/results/css/cssom-view/HTMLImageElement-x-and-y-ignore-transforms.html) | Pass | 1 / 1 | C F S |  |  |
 | [`MediaQueryList-addListener-handleEvent.html`](https://wpt.fyi/results/css/cssom-view/MediaQueryList-addListener-handleEvent.html) | Fail | 4 / 6 | F | TEST BUG | the test (2020) expects the `TypeError` of a non-callable `handleEvent` in the realm of the media query list, but WebIDL creates it in the associated realm of the listener (https://webidl.spec.whatwg.org/#call-a-user-objects-operation, as `dom/events/EventListener-handleEvent-cross-realm.html` checks); Chrome and Safari fail it too |
-| [`MediaQueryList-addListener-removeListener.html`](https://wpt.fyi/results/css/cssom-view/MediaQueryList-addListener-removeListener.html) | Pass | 8 / 8 |  |  |  |
-| [`MediaQueryList-change-event-matches-value.html`](https://wpt.fyi/results/css/cssom-view/MediaQueryList-change-event-matches-value.html) | Pass | 1 / 1 |  |  |  |
-| [`MediaQueryList-extends-EventTarget-interop.html`](https://wpt.fyi/results/css/cssom-view/MediaQueryList-extends-EventTarget-interop.html) | Pass | 8 / 8 |  |  |  |
-| [`MediaQueryList-extends-EventTarget.html`](https://wpt.fyi/results/css/cssom-view/MediaQueryList-extends-EventTarget.html) | Pass | 7 / 7 |  |  |  |
-| [`MediaQueryListEvent.html`](https://wpt.fyi/results/css/cssom-view/MediaQueryListEvent.html) | Pass | 6 / 6 |  |  |  |
-| [`Screen-pixelDepth-Screen-colorDepth001.html`](https://wpt.fyi/results/css/cssom-view/Screen-pixelDepth-Screen-colorDepth001.html) | Pass | 2 / 2 |  |  |  |
-| [`background-change-during-smooth-scroll.html`](https://wpt.fyi/results/css/cssom-view/background-change-during-smooth-scroll.html) | Pass | 1 / 1 |  |  |  |
-| [`checkVisibility.html`](https://wpt.fyi/results/css/cssom-view/checkVisibility.html) | Pass | 21 / 21 |  |  |  |
-| [`client-props-inline-list-item.html`](https://wpt.fyi/results/css/cssom-view/client-props-inline-list-item.html) | Pass | 1 / 1 |  |  |  |
-| [`client-props-input.html`](https://wpt.fyi/results/css/cssom-view/client-props-input.html) | Pass | 1 / 1 |  |  |  |
-| [`client-props-root.html`](https://wpt.fyi/results/css/cssom-view/client-props-root.html) | Pass | 1 / 1 |  |  |  |
-| [`client-props-zoom.html`](https://wpt.fyi/results/css/cssom-view/client-props-zoom.html) | Pass | 2 / 2 |  |  |  |
-| [`client-scroll-props-input.html`](https://wpt.fyi/results/css/cssom-view/client-scroll-props-input.html) | Pass | 2 / 2 |  |  |  |
-| [`cssom-geometryutils-connected-callback.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-connected-callback.html) | Pass | 2 / 2 |  |  |  |
-| [`cssom-geometryutils-convertPointFromNode.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-convertPointFromNode.html) | Pass | 20 / 20 |  |  |  |
-| [`cssom-geometryutils-convertQuadFromNode.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-convertQuadFromNode.html) | Pass | 18 / 18 |  |  |  |
-| [`cssom-geometryutils-convertRectFromNode.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-convertRectFromNode.html) | Pass | 18 / 18 |  |  |  |
-| [`cssom-geometryutils-cross-origin-path.https.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-cross-origin-path.https.html) | Pass | 1 / 1 |  |  |  |
-| [`cssom-geometryutils-element-types.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-element-types.html) | Pass | 41 / 41 |  |  |  |
-| [`cssom-geometryutils-fragmentation.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-fragmentation.html) | Pass | 4 / 4 |  |  |  |
-| [`cssom-geometryutils-getBoxQuads-options.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-getBoxQuads-options.html) | Pass | 17 / 17 |  |  |  |
-| [`cssom-geometryutils-lifecycle.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-lifecycle.html) | Pass | 4 / 4 |  |  |  |
-| [`cssom-geometryutils-same-origin-iframe.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-same-origin-iframe.html) | Pass | 2 / 2 |  |  |  |
-| [`cssom-geometryutils-shadow-dom.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-shadow-dom.html) | Pass | 2 / 2 |  |  |  |
-| [`cssom-geometryutils-text.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-text.html) | Pass | 2 / 2 |  |  |  |
-| [`cssom-geometryutils-transforms.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-transforms.html) | Pass | 10 / 10 |  |  |  |
-| [`cssom-getBoundingClientRect-001.html`](https://wpt.fyi/results/css/cssom-view/cssom-getBoundingClientRect-001.html) | Pass | 2 / 2 |  |  |  |
-| [`cssom-getBoundingClientRect-002.html`](https://wpt.fyi/results/css/cssom-view/cssom-getBoundingClientRect-002.html) | Pass | 1 / 1 |  |  |  |
-| [`cssom-getBoundingClientRect-003.html`](https://wpt.fyi/results/css/cssom-view/cssom-getBoundingClientRect-003.html) | Pass | 2 / 2 |  |  |  |
-| [`cssom-getBoxQuads-001.html`](https://wpt.fyi/results/css/cssom-view/cssom-getBoxQuads-001.html) | Pass | 6 / 6 |  |  |  |
-| [`cssom-getBoxQuads-002.html`](https://wpt.fyi/results/css/cssom-view/cssom-getBoxQuads-002.html) | Pass | 1 / 1 |  |  |  |
-| [`cssom-getClientRects-002.html`](https://wpt.fyi/results/css/cssom-view/cssom-getClientRects-002.html) | Pass | 1 / 1 |  |  |  |
-| [`cssom-getClientRects.html`](https://wpt.fyi/results/css/cssom-view/cssom-getClientRects.html) | Pass | 1 / 1 |  |  |  |
-| [`cssom-view-img-attributes-001.html`](https://wpt.fyi/results/css/cssom-view/cssom-view-img-attributes-001.html) | Pass | 4 / 4 |  |  |  |
-| [`cssom-view-window-screen-interface.html`](https://wpt.fyi/results/css/cssom-view/cssom-view-window-screen-interface.html) | Pass | 6 / 6 |  |  |  |
-| [`detached-element-geometry.window.js`](https://wpt.fyi/results/css/cssom-view/detached-element-geometry.window.js) | Pass | 13 / 13 |  |  |  |
-| [`dom-element-scroll.html`](https://wpt.fyi/results/css/cssom-view/dom-element-scroll.html) | Pass | 4 / 4 |  |  |  |
-| [`element-scroll-arguments.html`](https://wpt.fyi/results/css/cssom-view/element-scroll-arguments.html) | Pass | 12 / 12 |  |  |  |
+| [`MediaQueryList-addListener-removeListener.html`](https://wpt.fyi/results/css/cssom-view/MediaQueryList-addListener-removeListener.html) | Pass | 8 / 8 | C F S |  |  |
+| [`MediaQueryList-change-event-matches-value.html`](https://wpt.fyi/results/css/cssom-view/MediaQueryList-change-event-matches-value.html) | Pass | 1 / 1 | C F S |  |  |
+| [`MediaQueryList-extends-EventTarget-interop.html`](https://wpt.fyi/results/css/cssom-view/MediaQueryList-extends-EventTarget-interop.html) | Pass | 8 / 8 | F S |  |  |
+| [`MediaQueryList-extends-EventTarget.html`](https://wpt.fyi/results/css/cssom-view/MediaQueryList-extends-EventTarget.html) | Pass | 7 / 7 | C F S |  |  |
+| [`MediaQueryListEvent.html`](https://wpt.fyi/results/css/cssom-view/MediaQueryListEvent.html) | Pass | 6 / 6 | C F S |  |  |
+| [`Screen-pixelDepth-Screen-colorDepth001.html`](https://wpt.fyi/results/css/cssom-view/Screen-pixelDepth-Screen-colorDepth001.html) | Pass | 2 / 2 | C F S |  |  |
+| [`background-change-during-smooth-scroll.html`](https://wpt.fyi/results/css/cssom-view/background-change-during-smooth-scroll.html) | Pass | 1 / 1 | C F S |  |  |
+| [`checkVisibility.html`](https://wpt.fyi/results/css/cssom-view/checkVisibility.html) | Pass | 21 / 21 | C F S |  |  |
+| [`client-props-inline-list-item.html`](https://wpt.fyi/results/css/cssom-view/client-props-inline-list-item.html) | Pass | 1 / 1 | C F S |  |  |
+| [`client-props-input.html`](https://wpt.fyi/results/css/cssom-view/client-props-input.html) | Pass | 1 / 1 | C F |  |  |
+| [`client-props-root.html`](https://wpt.fyi/results/css/cssom-view/client-props-root.html) | Pass | 1 / 1 | C F S |  |  |
+| [`client-props-zoom.html`](https://wpt.fyi/results/css/cssom-view/client-props-zoom.html) | Pass | 2 / 2 | C F S |  |  |
+| [`client-scroll-props-input.html`](https://wpt.fyi/results/css/cssom-view/client-scroll-props-input.html) | Pass | 2 / 2 | C F |  |  |
+| [`cssom-geometryutils-connected-callback.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-connected-callback.html) | Pass | 2 / 2 | C |  |  |
+| [`cssom-geometryutils-convertPointFromNode.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-convertPointFromNode.html) | Pass | 20 / 20 | C |  |  |
+| [`cssom-geometryutils-convertQuadFromNode.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-convertQuadFromNode.html) | Pass | 18 / 18 | C |  |  |
+| [`cssom-geometryutils-convertRectFromNode.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-convertRectFromNode.html) | Pass | 18 / 18 | C |  |  |
+| [`cssom-geometryutils-cross-origin-path.https.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-cross-origin-path.https.html) | Pass | 1 / 1 | C |  |  |
+| [`cssom-geometryutils-element-types.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-element-types.html) | Pass | 41 / 41 | C |  |  |
+| [`cssom-geometryutils-fragmentation.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-fragmentation.html) | Pass | 4 / 4 | C |  |  |
+| [`cssom-geometryutils-getBoxQuads-options.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-getBoxQuads-options.html) | Pass | 17 / 17 | C |  |  |
+| [`cssom-geometryutils-lifecycle.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-lifecycle.html) | Pass | 4 / 4 | C |  |  |
+| [`cssom-geometryutils-same-origin-iframe.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-same-origin-iframe.html) | Pass | 2 / 2 | C |  |  |
+| [`cssom-geometryutils-shadow-dom.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-shadow-dom.html) | Pass | 2 / 2 | C |  |  |
+| [`cssom-geometryutils-text.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-text.html) | Pass | 2 / 2 | C |  |  |
+| [`cssom-geometryutils-transforms.html`](https://wpt.fyi/results/css/cssom-view/cssom-geometryutils-transforms.html) | Pass | 10 / 10 | C |  |  |
+| [`cssom-getBoundingClientRect-001.html`](https://wpt.fyi/results/css/cssom-view/cssom-getBoundingClientRect-001.html) | Pass | 2 / 2 | C F S |  |  |
+| [`cssom-getBoundingClientRect-002.html`](https://wpt.fyi/results/css/cssom-view/cssom-getBoundingClientRect-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`cssom-getBoundingClientRect-003.html`](https://wpt.fyi/results/css/cssom-view/cssom-getBoundingClientRect-003.html) | Pass | 2 / 2 | C F S |  |  |
+| [`cssom-getBoxQuads-001.html`](https://wpt.fyi/results/css/cssom-view/cssom-getBoxQuads-001.html) | Pass | 6 / 6 | C |  |  |
+| [`cssom-getBoxQuads-002.html`](https://wpt.fyi/results/css/cssom-view/cssom-getBoxQuads-002.html) | Pass | 1 / 1 | C |  |  |
+| [`cssom-getClientRects-002.html`](https://wpt.fyi/results/css/cssom-view/cssom-getClientRects-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`cssom-getClientRects.html`](https://wpt.fyi/results/css/cssom-view/cssom-getClientRects.html) | Pass | 1 / 1 | C F S |  |  |
+| [`cssom-view-img-attributes-001.html`](https://wpt.fyi/results/css/cssom-view/cssom-view-img-attributes-001.html) | Pass | 4 / 4 | C F S |  |  |
+| [`cssom-view-window-screen-interface.html`](https://wpt.fyi/results/css/cssom-view/cssom-view-window-screen-interface.html) | Pass | 6 / 6 | C F S |  |  |
+| [`detached-element-geometry.window.js`](https://wpt.fyi/results/css/cssom-view/detached-element-geometry.window.js) | Pass | 13 / 13 | C F S |  |  |
+| [`dom-element-scroll.html`](https://wpt.fyi/results/css/cssom-view/dom-element-scroll.html) | Pass | 4 / 4 | C F S |  |  |
+| [`element-scroll-arguments.html`](https://wpt.fyi/results/css/cssom-view/element-scroll-arguments.html) | Pass | 12 / 12 | C |  |  |
 | [`element-scroll-promise-after-removal.html`](https://wpt.fyi/results/css/cssom-view/element-scroll-promise-after-removal.html) | Fail | 0 / 5 | none | NOT IMPLEMENTED | the scroll promises resolve with a result object (`interrupted`) proposed in w3c/csswg-drafts#12495; the specification (and the library) resolve them with `undefined` |
 | [`element-scroll-promise-interruption.html`](https://wpt.fyi/results/css/cssom-view/element-scroll-promise-interruption.html) | Fail | 0 / 14 | C | NOT IMPLEMENTED | the scroll promises resolve with a result object (`interrupted`) proposed in w3c/csswg-drafts#12495; the specification (and the library) resolve them with `undefined` |
 | [`element-scroll-promises.html`](https://wpt.fyi/results/css/cssom-view/element-scroll-promises.html) | Fail | 0 / 24 | C | NOT IMPLEMENTED | the scroll promises resolve with a result object (`interrupted`) proposed in w3c/csswg-drafts#12495; the specification (and the library) resolve them with `undefined` |
-| [`elementFromPoint-001.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-001.html) | Pass | 1 / 1 |  |  |  |
-| [`elementFromPoint-002.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-002.html) | Pass | 1 / 1 |  |  |  |
-| [`elementFromPoint-003.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-003.html) | Pass | 1 / 1 |  |  |  |
-| [`elementFromPoint-dynamic-anon-box.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-dynamic-anon-box.html) | Pass | 1 / 1 |  |  |  |
-| [`elementFromPoint-ellipsis-in-inline-box.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-ellipsis-in-inline-box.html) | Pass | 3 / 3 |  |  |  |
-| [`elementFromPoint-float-in-relative.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-float-in-relative.html) | Pass | 1 / 1 |  |  |  |
-| [`elementFromPoint-float-in-table.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-float-in-table.html) | Pass | 2 / 2 |  |  |  |
-| [`elementFromPoint-list-001.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-list-001.html) | Pass | 10 / 10 |  |  |  |
-| [`elementFromPoint-mixed-font-sizes.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-mixed-font-sizes.html) | Pass | 1 / 1 |  |  |  |
-| [`elementFromPoint-negative-z-index-inline-overflow-clip.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-negative-z-index-inline-overflow-clip.html) | Pass | 1 / 1 |  |  |  |
-| [`elementFromPoint-negative-z-index-inline.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-negative-z-index-inline.html) | Pass | 8 / 8 |  |  |  |
-| [`elementFromPoint-parameters.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-parameters.html) | Pass | 4 / 4 |  |  |  |
-| [`elementFromPoint-subpixel.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-subpixel.html) | Pass | 4 / 4 |  |  |  |
-| [`elementFromPoint-visibility-hidden-resizer.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-visibility-hidden-resizer.html) | Pass | 1 / 1 |  |  |  |
-| [`elementFromPoint.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint.html) | Pass | 11 / 11 |  |  |  |
+| [`elementFromPoint-001.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementFromPoint-002.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementFromPoint-003.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementFromPoint-dynamic-anon-box.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-dynamic-anon-box.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementFromPoint-ellipsis-in-inline-box.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-ellipsis-in-inline-box.html) | Pass | 3 / 3 | C F S |  |  |
+| [`elementFromPoint-float-in-relative.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-float-in-relative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementFromPoint-float-in-table.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-float-in-table.html) | Pass | 2 / 2 | C F S |  |  |
+| [`elementFromPoint-list-001.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-list-001.html) | Pass | 10 / 10 | C F S |  |  |
+| [`elementFromPoint-mixed-font-sizes.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-mixed-font-sizes.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementFromPoint-negative-z-index-inline-overflow-clip.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-negative-z-index-inline-overflow-clip.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementFromPoint-negative-z-index-inline.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-negative-z-index-inline.html) | Pass | 8 / 8 | C F |  |  |
+| [`elementFromPoint-parameters.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-parameters.html) | Pass | 4 / 4 | C F S |  |  |
+| [`elementFromPoint-subpixel.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-subpixel.html) | Pass | 4 / 4 | C F S |  |  |
+| [`elementFromPoint-visibility-hidden-resizer.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-visibility-hidden-resizer.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementFromPoint.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint.html) | Pass | 11 / 11 | C S |  |  |
 | [`elementFromPosition.html`](https://wpt.fyi/results/css/cssom-view/elementFromPosition.html) | Fail | 11 / 16 | none | TEST BUG | the points on the right and bottom edges of the box are not in the box: the subtests fail in every browser |
-| [`elementScroll-002.html`](https://wpt.fyi/results/css/cssom-view/elementScroll-002.html) | Pass | 4 / 4 |  |  |  |
-| [`elementScroll.html`](https://wpt.fyi/results/css/cssom-view/elementScroll.html) | Pass | 8 / 8 |  |  |  |
-| [`elementsFromPoint-iframes.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-iframes.html) | Pass | 2 / 2 |  |  |  |
-| [`elementsFromPoint-inline-htb-ltr.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-htb-ltr.html) | Pass | 1 / 1 |  |  |  |
-| [`elementsFromPoint-inline-htb-rtl.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-htb-rtl.html) | Pass | 1 / 1 |  |  |  |
-| [`elementsFromPoint-inline-nested.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-nested.html) | Pass | 1 / 1 |  |  |  |
-| [`elementsFromPoint-inline-self-painting.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-self-painting.html) | Pass | 4 / 4 |  |  |  |
-| [`elementsFromPoint-inline-vlr-ltr.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-vlr-ltr.html) | Pass | 1 / 1 |  |  |  |
-| [`elementsFromPoint-inline-vlr-rtl.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-vlr-rtl.html) | Pass | 1 / 1 |  |  |  |
-| [`elementsFromPoint-inline-vrl-ltr.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-vrl-ltr.html) | Pass | 1 / 1 |  |  |  |
-| [`elementsFromPoint-inline-vrl-rtl.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-vrl-rtl.html) | Pass | 1 / 1 |  |  |  |
-| [`elementsFromPoint-invalid-cases.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-invalid-cases.html) | Pass | 3 / 3 |  |  |  |
-| [`elementsFromPoint-shadowroot.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-shadowroot.html) | Pass | 3 / 3 |  |  |  |
-| [`elementsFromPoint-simple.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-simple.html) | Pass | 6 / 6 |  |  |  |
-| [`elementsFromPoint-svg-text.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-svg-text.html) | Pass | 4 / 4 |  |  |  |
-| [`elementsFromPoint-svg.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-svg.html) | Pass | 6 / 6 |  |  |  |
-| [`elementsFromPoint-table.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-table.html) | Pass | 4 / 4 |  |  |  |
-| [`elementsFromPoint.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint.html) | Pass | 9 / 9 |  |  |  |
-| [`getBoundingClientRect-content-visibility-hidden.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-content-visibility-hidden.html) | Pass | 4 / 4 |  |  |  |
-| [`getBoundingClientRect-empty-inline-002.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-empty-inline-002.html) | Pass | 4 / 4 |  |  |  |
-| [`getBoundingClientRect-empty-inline.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-empty-inline.html) | Pass | 1 / 1 |  |  |  |
-| [`getBoundingClientRect-newline.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-newline.html) | Pass | 1 / 1 |  |  |  |
-| [`getBoundingClientRect-scroll.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-scroll.html) | Pass | 6 / 6 |  |  |  |
-| [`getBoundingClientRect-shy.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-shy.html) | Pass | 12 / 12 |  |  |  |
-| [`getBoundingClientRect-svg.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-svg.html) | Pass | 3 / 3 |  |  |  |
-| [`getBoundingClientRect-zoom.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-zoom.html) | Pass | 5 / 5 |  |  |  |
-| [`getClientRects-br-htb-ltr.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-br-htb-ltr.html) | Pass | 1 / 1 |  |  |  |
-| [`getClientRects-br-htb-rtl.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-br-htb-rtl.html) | Pass | 1 / 1 |  |  |  |
-| [`getClientRects-br-vlr-ltr.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-br-vlr-ltr.html) | Pass | 1 / 1 |  |  |  |
-| [`getClientRects-br-vlr-rtl.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-br-vlr-rtl.html) | Pass | 1 / 1 |  |  |  |
-| [`getClientRects-br-vrl-ltr.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-br-vrl-ltr.html) | Pass | 1 / 1 |  |  |  |
-| [`getClientRects-br-vrl-rtl.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-br-vrl-rtl.html) | Pass | 1 / 1 |  |  |  |
-| [`getClientRects-inline-atomic-child.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-inline-atomic-child.html) | Pass | 3 / 3 |  |  |  |
-| [`getClientRects-inline-inline-child.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-inline-inline-child.html) | Pass | 1 / 1 |  |  |  |
-| [`getClientRects-inline-with-block-child.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-inline-with-block-child.html) | Pass | 1 / 1 |  |  |  |
-| [`getClientRects-zoom.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-zoom.html) | Pass | 5 / 5 |  |  |  |
-| [`historical.html`](https://wpt.fyi/results/css/cssom-view/historical.html) | Pass | 2 / 2 |  |  |  |
-| [`htmlelement-offset-width-001.html`](https://wpt.fyi/results/css/cssom-view/htmlelement-offset-width-001.html) | Pass | 1 / 1 |  |  |  |
+| [`elementScroll-002.html`](https://wpt.fyi/results/css/cssom-view/elementScroll-002.html) | Pass | 4 / 4 | C F S |  |  |
+| [`elementScroll.html`](https://wpt.fyi/results/css/cssom-view/elementScroll.html) | Pass | 8 / 8 | C F S |  |  |
+| [`elementsFromPoint-iframes.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-iframes.html) | Pass | 2 / 2 | C F S |  |  |
+| [`elementsFromPoint-inline-htb-ltr.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-htb-ltr.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementsFromPoint-inline-htb-rtl.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-htb-rtl.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementsFromPoint-inline-nested.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-nested.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementsFromPoint-inline-self-painting.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-self-painting.html) | Pass | 4 / 4 | C F S |  |  |
+| [`elementsFromPoint-inline-vlr-ltr.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-vlr-ltr.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementsFromPoint-inline-vlr-rtl.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-vlr-rtl.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementsFromPoint-inline-vrl-ltr.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-vrl-ltr.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementsFromPoint-inline-vrl-rtl.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-inline-vrl-rtl.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementsFromPoint-invalid-cases.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-invalid-cases.html) | Pass | 3 / 3 | C F S |  |  |
+| [`elementsFromPoint-shadowroot.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-shadowroot.html) | Pass | 3 / 3 | C F S |  |  |
+| [`elementsFromPoint-simple.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-simple.html) | Pass | 6 / 6 | C F S |  |  |
+| [`elementsFromPoint-svg-text.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-svg-text.html) | Pass | 4 / 4 | C |  |  |
+| [`elementsFromPoint-svg.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-svg.html) | Pass | 6 / 6 | C |  |  |
+| [`elementsFromPoint-table.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint-table.html) | Pass | 4 / 4 | C F S |  |  |
+| [`elementsFromPoint.html`](https://wpt.fyi/results/css/cssom-view/elementsFromPoint.html) | Pass | 9 / 9 | C F S |  |  |
+| [`getBoundingClientRect-content-visibility-hidden.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-content-visibility-hidden.html) | Pass | 4 / 4 | C F S |  |  |
+| [`getBoundingClientRect-empty-inline-002.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-empty-inline-002.html) | Pass | 4 / 4 | C F S |  |  |
+| [`getBoundingClientRect-empty-inline.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-empty-inline.html) | Pass | 1 / 1 | C F S |  |  |
+| [`getBoundingClientRect-newline.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-newline.html) | Pass | 1 / 1 | C S |  |  |
+| [`getBoundingClientRect-scroll.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-scroll.html) | Pass | 6 / 6 | C F S |  |  |
+| [`getBoundingClientRect-shy.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-shy.html) | Pass | 12 / 12 | C F |  |  |
+| [`getBoundingClientRect-svg.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-svg.html) | Pass | 3 / 3 | C S |  |  |
+| [`getBoundingClientRect-zoom.html`](https://wpt.fyi/results/css/cssom-view/getBoundingClientRect-zoom.html) | Pass | 5 / 5 | C F S |  |  |
+| [`getClientRects-br-htb-ltr.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-br-htb-ltr.html) | Pass | 1 / 1 | C F S |  |  |
+| [`getClientRects-br-htb-rtl.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-br-htb-rtl.html) | Pass | 1 / 1 | C F S |  |  |
+| [`getClientRects-br-vlr-ltr.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-br-vlr-ltr.html) | Pass | 1 / 1 | C F S |  |  |
+| [`getClientRects-br-vlr-rtl.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-br-vlr-rtl.html) | Pass | 1 / 1 | C F S |  |  |
+| [`getClientRects-br-vrl-ltr.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-br-vrl-ltr.html) | Pass | 1 / 1 | C F S |  |  |
+| [`getClientRects-br-vrl-rtl.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-br-vrl-rtl.html) | Pass | 1 / 1 | C F S |  |  |
+| [`getClientRects-inline-atomic-child.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-inline-atomic-child.html) | Pass | 3 / 3 | C F S |  |  |
+| [`getClientRects-inline-inline-child.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-inline-inline-child.html) | Pass | 1 / 1 | C F S |  |  |
+| [`getClientRects-inline-with-block-child.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-inline-with-block-child.html) | Pass | 1 / 1 | C F S |  |  |
+| [`getClientRects-zoom.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-zoom.html) | Pass | 5 / 5 | C F S |  |  |
+| [`historical.html`](https://wpt.fyi/results/css/cssom-view/historical.html) | Pass | 2 / 2 | C F S |  |  |
+| [`htmlelement-offset-width-001.html`](https://wpt.fyi/results/css/cssom-view/htmlelement-offset-width-001.html) | Pass | 1 / 1 | C F S |  |  |
 | [`idlharness.html`](https://wpt.fyi/results/css/cssom-view/idlharness.html) | Fail | 415 / 417 | none | TEST BUG | 2 of 417 subtests: the IDL of CSSOM View does not make `Screen` derive from `EventTarget`, which the Window Management API requires for its `change` event (as in Chromium) |
-| [`image-x-y-zoom.html`](https://wpt.fyi/results/css/cssom-view/image-x-y-zoom.html) | Pass | 2 / 2 |  |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/cssom-view/inheritance.html) | Pass | 2 / 2 |  |  |  |
-| [`interrupt-hidden-smooth-scroll.html`](https://wpt.fyi/results/css/cssom-view/interrupt-hidden-smooth-scroll.html) | Pass | 2 / 2 |  |  |  |
-| [`matchMedia-display-none-iframe.html`](https://wpt.fyi/results/css/cssom-view/matchMedia-display-none-iframe.html) | Pass | 2 / 2 |  |  |  |
-| [`matchMedia.html`](https://wpt.fyi/results/css/cssom-view/matchMedia.html) | Pass | 10 / 10 |  |  |  |
-| [`mouseEvent-offsetXY-svg.html`](https://wpt.fyi/results/css/cssom-view/mouseEvent-offsetXY-svg.html) | Pass | 2 / 2 |  |  |  |
-| [`mouseEvent.html`](https://wpt.fyi/results/css/cssom-view/mouseEvent.html) | Pass | 3 / 3 |  |  |  |
-| [`negativeMargins.html`](https://wpt.fyi/results/css/cssom-view/negativeMargins.html) | Pass | 2 / 2 |  |  |  |
-| [`offsetParent-block-in-inline.html`](https://wpt.fyi/results/css/cssom-view/offsetParent-block-in-inline.html) | Pass | 1 / 1 |  |  |  |
-| [`offsetParent-body-and-html.html`](https://wpt.fyi/results/css/cssom-view/offsetParent-body-and-html.html) | Pass | 6 / 6 |  |  |  |
-| [`offsetParent-fixed.html`](https://wpt.fyi/results/css/cssom-view/offsetParent-fixed.html) | Pass | 2 / 2 |  |  |  |
-| [`offsetParent_element_test.html`](https://wpt.fyi/results/css/cssom-view/offsetParent_element_test.html) | Pass | 2 / 2 |  |  |  |
-| [`offsetTop-offsetLeft-nested-offsetParents.html`](https://wpt.fyi/results/css/cssom-view/offsetTop-offsetLeft-nested-offsetParents.html) | Pass | 1 / 1 |  |  |  |
-| [`offsetTop-offsetLeft-with-zoom.html`](https://wpt.fyi/results/css/cssom-view/offsetTop-offsetLeft-with-zoom.html) | Pass | 2 / 2 |  |  |  |
-| [`offsetTopLeft-border-box.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-border-box.html) | Pass | 28 / 28 |  |  |  |
-| [`offsetTopLeft-empty-inline-offset.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-empty-inline-offset.html) | Pass | 6 / 6 |  |  |  |
-| [`offsetTopLeft-empty-inline.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-empty-inline.html) | Pass | 3 / 3 |  |  |  |
+| [`image-x-y-zoom.html`](https://wpt.fyi/results/css/cssom-view/image-x-y-zoom.html) | Pass | 2 / 2 | C F S |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/cssom-view/inheritance.html) | Pass | 2 / 2 | C F S |  |  |
+| [`interrupt-hidden-smooth-scroll.html`](https://wpt.fyi/results/css/cssom-view/interrupt-hidden-smooth-scroll.html) | Pass | 2 / 2 | C F S |  |  |
+| [`matchMedia-display-none-iframe.html`](https://wpt.fyi/results/css/cssom-view/matchMedia-display-none-iframe.html) | Pass | 2 / 2 | C F S |  |  |
+| [`matchMedia.html`](https://wpt.fyi/results/css/cssom-view/matchMedia.html) | Pass | 10 / 10 | C F S |  |  |
+| [`mouseEvent-offsetXY-svg.html`](https://wpt.fyi/results/css/cssom-view/mouseEvent-offsetXY-svg.html) | Pass | 2 / 2 | C F S |  |  |
+| [`mouseEvent.html`](https://wpt.fyi/results/css/cssom-view/mouseEvent.html) | Pass | 3 / 3 | F |  |  |
+| [`negativeMargins.html`](https://wpt.fyi/results/css/cssom-view/negativeMargins.html) | Pass | 2 / 2 | C F |  |  |
+| [`offsetParent-block-in-inline.html`](https://wpt.fyi/results/css/cssom-view/offsetParent-block-in-inline.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offsetParent-body-and-html.html`](https://wpt.fyi/results/css/cssom-view/offsetParent-body-and-html.html) | Pass | 6 / 6 | C F S |  |  |
+| [`offsetParent-fixed.html`](https://wpt.fyi/results/css/cssom-view/offsetParent-fixed.html) | Pass | 2 / 2 | C F S |  |  |
+| [`offsetParent_element_test.html`](https://wpt.fyi/results/css/cssom-view/offsetParent_element_test.html) | Pass | 2 / 2 | C F S |  |  |
+| [`offsetTop-offsetLeft-nested-offsetParents.html`](https://wpt.fyi/results/css/cssom-view/offsetTop-offsetLeft-nested-offsetParents.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offsetTop-offsetLeft-with-zoom.html`](https://wpt.fyi/results/css/cssom-view/offsetTop-offsetLeft-with-zoom.html) | Pass | 2 / 2 | C F |  |  |
+| [`offsetTopLeft-border-box.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-border-box.html) | Pass | 28 / 28 | C F S |  |  |
+| [`offsetTopLeft-empty-inline-offset.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-empty-inline-offset.html) | Pass | 6 / 6 | C F S |  |  |
+| [`offsetTopLeft-empty-inline.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-empty-inline.html) | Pass | 3 / 3 | C F S |  |  |
 | [`offsetTopLeft-inline-offsetParent.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-inline-offsetParent.html) | Fail | 13 / 37 | C | TEST BUG | expects `offsetLeft` relative to the border edge of an inline `offsetParent` that has a border; https://drafts.csswg.org/cssom-view-1/#dom-htmlelement-offsetleft subtracts the padding edge of the first box of the `offsetParent` |
-| [`offsetTopLeft-leading-space-inline.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-leading-space-inline.html) | Pass | 3 / 3 |  |  |  |
-| [`offsetTopLeft-table-caption.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-table-caption.html) | Pass | 1 / 1 |  |  |  |
-| [`offsetTopLeft-trailing-space-inline.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-trailing-space-inline.html) | Pass | 3 / 3 |  |  |  |
-| [`offsetTopLeftInScrollableParent.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeftInScrollableParent.html) | Pass | 8 / 8 |  |  |  |
-| [`outer-svg.html`](https://wpt.fyi/results/css/cssom-view/outer-svg.html) | Pass | 2 / 2 |  |  |  |
-| [`parsing/scroll-behavior-computed.html`](https://wpt.fyi/results/css/cssom-view/parsing/scroll-behavior-computed.html) | Pass | 2 / 2 |  |  |  |
-| [`parsing/scroll-behavior-invalid.html`](https://wpt.fyi/results/css/cssom-view/parsing/scroll-behavior-invalid.html) | Pass | 3 / 3 |  |  |  |
-| [`parsing/scroll-behavior-valid.html`](https://wpt.fyi/results/css/cssom-view/parsing/scroll-behavior-valid.html) | Pass | 2 / 2 |  |  |  |
-| [`position-sticky-root-scroller-with-scroll-behavior.html`](https://wpt.fyi/results/css/cssom-view/position-sticky-root-scroller-with-scroll-behavior.html) | Pass | 1 / 1 |  |  |  |
-| [`pt-to-px-width.html`](https://wpt.fyi/results/css/cssom-view/pt-to-px-width.html) | Pass | 1 / 1 |  |  |  |
-| [`range-bounding-client-rect-rtl-ligature-split.html`](https://wpt.fyi/results/css/cssom-view/range-bounding-client-rect-rtl-ligature-split.html) | Pass | 1 / 1 |  |  |  |
+| [`offsetTopLeft-leading-space-inline.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-leading-space-inline.html) | Pass | 3 / 3 | C F S |  |  |
+| [`offsetTopLeft-table-caption.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-table-caption.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offsetTopLeft-trailing-space-inline.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-trailing-space-inline.html) | Pass | 3 / 3 | C F S |  |  |
+| [`offsetTopLeftInScrollableParent.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeftInScrollableParent.html) | Pass | 8 / 8 | C F S |  |  |
+| [`outer-svg.html`](https://wpt.fyi/results/css/cssom-view/outer-svg.html) | Pass | 2 / 2 | C F S |  |  |
+| [`parsing/scroll-behavior-computed.html`](https://wpt.fyi/results/css/cssom-view/parsing/scroll-behavior-computed.html) | Pass | 2 / 2 | C F S |  |  |
+| [`parsing/scroll-behavior-invalid.html`](https://wpt.fyi/results/css/cssom-view/parsing/scroll-behavior-invalid.html) | Pass | 3 / 3 | C F S |  |  |
+| [`parsing/scroll-behavior-valid.html`](https://wpt.fyi/results/css/cssom-view/parsing/scroll-behavior-valid.html) | Pass | 2 / 2 | C F S |  |  |
+| [`position-sticky-root-scroller-with-scroll-behavior.html`](https://wpt.fyi/results/css/cssom-view/position-sticky-root-scroller-with-scroll-behavior.html) | Pass | 1 / 1 | C F S |  |  |
+| [`pt-to-px-width.html`](https://wpt.fyi/results/css/cssom-view/pt-to-px-width.html) | Pass | 1 / 1 | C F S |  |  |
+| [`range-bounding-client-rect-rtl-ligature-split.html`](https://wpt.fyi/results/css/cssom-view/range-bounding-client-rect-rtl-ligature-split.html) | Pass | 1 / 1 | C F S |  |  |
 | [`range-bounding-client-rect-with-display-contents.html`](https://wpt.fyi/results/css/cssom-view/range-bounding-client-rect-with-display-contents.html) | Fail | 0 / 1 | C F | TEST BUG | expects `Range.getBoundingClientRect()` to include the boxes of the children of the selected `display: contents` elements; CSSOM View (https://drafts.csswg.org/cssom-view-1/#dom-range-getclientrects) only includes the border areas of the selected elements whose parent is not selected (a `display: contents` element has none) and the font ascent and descent of the selected texts, so the range is as tall as the texts (47px), not as the 30px boxes (60px). Chrome and Firefox pass because they recurse into the children of `display: contents` elements, a behavior not in the specification (Gecko bug 1767256, cited as existing behavior in https://github.com/w3c/csswg-drafts/issues/12040); Safari fails as the library does |
-| [`range-bounding-client-rect-with-nested-text.html`](https://wpt.fyi/results/css/cssom-view/range-bounding-client-rect-with-nested-text.html) | Pass | 1 / 1 |  |  |  |
-| [`range-bounding-client-rect-with-shadow-dom.html`](https://wpt.fyi/results/css/cssom-view/range-bounding-client-rect-with-shadow-dom.html) | Pass | 4 / 4 |  |  |  |
-| [`range-client-rects-surrogate-indexing.html`](https://wpt.fyi/results/css/cssom-view/range-client-rects-surrogate-indexing.html) | Pass | 1 / 1 |  |  |  |
-| [`resize-event-on-initial-layout-001.html`](https://wpt.fyi/results/css/cssom-view/resize-event-on-initial-layout-001.html) | Pass | 1 / 1 |  |  |  |
-| [`resize-event-on-initial-layout-002.html`](https://wpt.fyi/results/css/cssom-view/resize-event-on-initial-layout-002.html) | Pass | 1 / 1 |  |  |  |
-| [`resizeTo-negative.html`](https://wpt.fyi/results/css/cssom-view/resizeTo-negative.html) | Pass | 1 / 1 |  |  |  |
-| [`screen-detached-frame.html`](https://wpt.fyi/results/css/cssom-view/screen-detached-frame.html) | Pass | 1 / 1 |  |  |  |
-| [`screenLeftTop.html`](https://wpt.fyi/results/css/cssom-view/screenLeftTop.html) | Pass | 2 / 2 |  |  |  |
-| [`scroll-back-to-initial-position.html`](https://wpt.fyi/results/css/cssom-view/scroll-back-to-initial-position.html) | Pass | 2 / 2 |  |  |  |
-| [`scroll-behavior-default-css.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-default-css.html) | Pass | 3 / 3 |  |  |  |
-| [`scroll-behavior-element.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-element.html) | Pass | 39 / 39 |  |  |  |
-| [`scroll-behavior-main-frame-root.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-main-frame-root.html) | Pass | 40 / 40 |  |  |  |
-| [`scroll-behavior-main-frame-window.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-main-frame-window.html) | Pass | 28 / 28 |  |  |  |
-| [`scroll-behavior-scrollintoview-nested.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-scrollintoview-nested.html) | Pass | 2 / 2 |  |  |  |
-| [`scroll-behavior-smooth-after-hiding-iframe.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-smooth-after-hiding-iframe.html) | Pass | 1 / 1 |  |  |  |
-| [`scroll-behavior-smooth-navigation.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-smooth-navigation.html) | Pass | 3 / 3 |  |  |  |
-| [`scroll-behavior-smooth-positions.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-smooth-positions.html) | Pass | 23 / 23 |  |  |  |
-| [`scroll-behavior-smooth.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-smooth.html) | Pass | 3 / 3 |  |  |  |
-| [`scroll-behavior-subframe-root.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-subframe-root.html) | Pass | 40 / 40 |  |  |  |
-| [`scroll-behavior-subframe-window.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-subframe-window.html) | Pass | 28 / 28 |  |  |  |
-| [`scroll-clamp-after-transform-shrinks-overflow.html`](https://wpt.fyi/results/css/cssom-view/scroll-clamp-after-transform-shrinks-overflow.html) | Pass | 1 / 1 |  |  |  |
-| [`scroll-no-layout-box.html`](https://wpt.fyi/results/css/cssom-view/scroll-no-layout-box.html) | Pass | 1 / 1 |  |  |  |
-| [`scroll-offsets-fractional-zoom.html`](https://wpt.fyi/results/css/cssom-view/scroll-offsets-fractional-zoom.html) | Pass | 72 / 72 |  |  |  |
-| [`scroll-overflow-clip-quirks-001.html`](https://wpt.fyi/results/css/cssom-view/scroll-overflow-clip-quirks-001.html) | Pass | 1 / 1 |  |  |  |
-| [`scroll-overflow-clip-quirks-002.html`](https://wpt.fyi/results/css/cssom-view/scroll-overflow-clip-quirks-002.html) | Pass | 1 / 1 |  |  |  |
-| [`scroll-position-root-child-ib-split-insertion.html`](https://wpt.fyi/results/css/cssom-view/scroll-position-root-child-ib-split-insertion.html) | Pass | 1 / 1 |  |  |  |
-| [`scroll-target-into-view-fragment-in-same-origin-subframe.html`](https://wpt.fyi/results/css/cssom-view/scroll-target-into-view-fragment-in-same-origin-subframe.html) | Pass | 3 / 3 |  |  |  |
-| [`scroll-width-with-over-constrained-block-in-inline.html`](https://wpt.fyi/results/css/cssom-view/scroll-width-with-over-constrained-block-in-inline.html) | Pass | 2 / 2 |  |  |  |
-| [`scroll-zoom.html`](https://wpt.fyi/results/css/cssom-view/scroll-zoom.html) | Pass | 3 / 3 |  |  |  |
-| [`scrollIntoView-align-scrollport-covering-child.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-align-scrollport-covering-child.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollIntoView-container.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-container.html) | Pass | 5 / 5 |  |  |  |
-| [`scrollIntoView-fixed-outside-of-viewport.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-fixed-outside-of-viewport.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollIntoView-fixed.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-fixed.html) | Pass | 4 / 4 |  |  |  |
-| [`scrollIntoView-horizontal-partially-visible.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-horizontal-partially-visible.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollIntoView-horizontal-tb-writing-mode-and-rtl-direction.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-horizontal-tb-writing-mode-and-rtl-direction.html) | Pass | 9 / 9 |  |  |  |
-| [`scrollIntoView-horizontal-tb-writing-mode.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-horizontal-tb-writing-mode.html) | Pass | 9 / 9 |  |  |  |
-| [`scrollIntoView-iframes.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-iframes.html) | Pass | 4 / 4 |  |  |  |
-| [`scrollIntoView-inline-image.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-inline-image.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollIntoView-multiple-nested.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-multiple-nested.html) | Pass | 4 / 4 |  |  |  |
-| [`scrollIntoView-multiple.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-multiple.html) | Pass | 4 / 4 |  |  |  |
-| [`scrollIntoView-nearest-oversized-element.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-nearest-oversized-element.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollIntoView-nearest-visible-element.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-nearest-visible-element.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollIntoView-root-overflow-clip.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-root-overflow-clip.html) | Pass | 2 / 2 |  |  |  |
-| [`scrollIntoView-scrollMargin.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-scrollMargin.html) | Pass | 3 / 3 |  |  |  |
-| [`scrollIntoView-scrollPadding.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-scrollPadding.html) | Pass | 3 / 3 |  |  |  |
-| [`scrollIntoView-scrolling-box-with-large-border.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-scrolling-box-with-large-border.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollIntoView-scrolling-container.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-scrolling-container.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollIntoView-shadow.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-shadow.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollIntoView-sideways-lr-writing-mode-and-rtl-direction.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-sideways-lr-writing-mode-and-rtl-direction.html) | Pass | 9 / 9 |  |  |  |
-| [`scrollIntoView-sideways-lr-writing-mode.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-sideways-lr-writing-mode.html) | Pass | 9 / 9 |  |  |  |
-| [`scrollIntoView-sideways-rl-writing-mode-and-rtl-direction.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-sideways-rl-writing-mode-and-rtl-direction.html) | Pass | 9 / 9 |  |  |  |
-| [`scrollIntoView-sideways-rl-writing-mode.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-sideways-rl-writing-mode.html) | Pass | 9 / 9 |  |  |  |
-| [`scrollIntoView-smooth.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-smooth.html) | Pass | 4 / 4 |  |  |  |
-| [`scrollIntoView-svg-container.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-svg-container.html) | Pass | 8 / 8 |  |  |  |
-| [`scrollIntoView-svg-shape.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-svg-shape.html) | Pass | 3 / 3 |  |  |  |
-| [`scrollIntoView-then-scrollBy.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-then-scrollBy.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollIntoView-vertical-lr-writing-mode-and-rtl-direction.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-vertical-lr-writing-mode-and-rtl-direction.html) | Pass | 9 / 9 |  |  |  |
-| [`scrollIntoView-vertical-lr-writing-mode.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-vertical-lr-writing-mode.html) | Pass | 9 / 9 |  |  |  |
-| [`scrollIntoView-vertical-rl-writing-mode.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-vertical-rl-writing-mode.html) | Pass | 9 / 9 |  |  |  |
-| [`scrollLeft-of-scroller-with-wider-scrollbar.html`](https://wpt.fyi/results/css/cssom-view/scrollLeft-of-scroller-with-wider-scrollbar.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollLeftTop.html`](https://wpt.fyi/results/css/cssom-view/scrollLeftTop.html) | Pass | 6 / 6 |  |  |  |
+| [`range-bounding-client-rect-with-nested-text.html`](https://wpt.fyi/results/css/cssom-view/range-bounding-client-rect-with-nested-text.html) | Pass | 1 / 1 | C F S |  |  |
+| [`range-bounding-client-rect-with-shadow-dom.html`](https://wpt.fyi/results/css/cssom-view/range-bounding-client-rect-with-shadow-dom.html) | Pass | 4 / 4 | C F S |  |  |
+| [`range-client-rects-surrogate-indexing.html`](https://wpt.fyi/results/css/cssom-view/range-client-rects-surrogate-indexing.html) | Pass | 1 / 1 | C S |  |  |
+| [`resize-event-on-initial-layout-001.html`](https://wpt.fyi/results/css/cssom-view/resize-event-on-initial-layout-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`resize-event-on-initial-layout-002.html`](https://wpt.fyi/results/css/cssom-view/resize-event-on-initial-layout-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`resizeTo-negative.html`](https://wpt.fyi/results/css/cssom-view/resizeTo-negative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`screen-detached-frame.html`](https://wpt.fyi/results/css/cssom-view/screen-detached-frame.html) | Pass | 1 / 1 | C F S |  |  |
+| [`screenLeftTop.html`](https://wpt.fyi/results/css/cssom-view/screenLeftTop.html) | Pass | 2 / 2 | C F S |  |  |
+| [`scroll-back-to-initial-position.html`](https://wpt.fyi/results/css/cssom-view/scroll-back-to-initial-position.html) | Pass | 2 / 2 | C F S |  |  |
+| [`scroll-behavior-default-css.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-default-css.html) | Pass | 3 / 3 | C F S |  |  |
+| [`scroll-behavior-element.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-element.html) | Pass | 39 / 39 | C F S |  |  |
+| [`scroll-behavior-main-frame-root.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-main-frame-root.html) | Pass | 40 / 40 | C F S |  |  |
+| [`scroll-behavior-main-frame-window.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-main-frame-window.html) | Pass | 28 / 28 | C F S |  |  |
+| [`scroll-behavior-scrollintoview-nested.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-scrollintoview-nested.html) | Pass | 2 / 2 | C F S |  |  |
+| [`scroll-behavior-smooth-after-hiding-iframe.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-smooth-after-hiding-iframe.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroll-behavior-smooth-navigation.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-smooth-navigation.html) | Pass | 3 / 3 | C F |  |  |
+| [`scroll-behavior-smooth-positions.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-smooth-positions.html) | Pass | 23 / 23 | C F S |  |  |
+| [`scroll-behavior-smooth.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-smooth.html) | Pass | 3 / 3 | C F S |  |  |
+| [`scroll-behavior-subframe-root.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-subframe-root.html) | Pass | 40 / 40 | C F S |  |  |
+| [`scroll-behavior-subframe-window.html`](https://wpt.fyi/results/css/cssom-view/scroll-behavior-subframe-window.html) | Pass | 28 / 28 | C F S |  |  |
+| [`scroll-clamp-after-transform-shrinks-overflow.html`](https://wpt.fyi/results/css/cssom-view/scroll-clamp-after-transform-shrinks-overflow.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroll-no-layout-box.html`](https://wpt.fyi/results/css/cssom-view/scroll-no-layout-box.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroll-offsets-fractional-zoom.html`](https://wpt.fyi/results/css/cssom-view/scroll-offsets-fractional-zoom.html) | Pass | 72 / 72 | C F |  |  |
+| [`scroll-overflow-clip-quirks-001.html`](https://wpt.fyi/results/css/cssom-view/scroll-overflow-clip-quirks-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroll-overflow-clip-quirks-002.html`](https://wpt.fyi/results/css/cssom-view/scroll-overflow-clip-quirks-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroll-position-root-child-ib-split-insertion.html`](https://wpt.fyi/results/css/cssom-view/scroll-position-root-child-ib-split-insertion.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroll-target-into-view-fragment-in-same-origin-subframe.html`](https://wpt.fyi/results/css/cssom-view/scroll-target-into-view-fragment-in-same-origin-subframe.html) | Pass | 3 / 3 | C S |  |  |
+| [`scroll-width-with-over-constrained-block-in-inline.html`](https://wpt.fyi/results/css/cssom-view/scroll-width-with-over-constrained-block-in-inline.html) | Pass | 2 / 2 | C F S |  |  |
+| [`scroll-zoom.html`](https://wpt.fyi/results/css/cssom-view/scroll-zoom.html) | Pass | 3 / 3 | C F S |  |  |
+| [`scrollIntoView-align-scrollport-covering-child.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-align-scrollport-covering-child.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollIntoView-container.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-container.html) | Pass | 5 / 5 | C S |  |  |
+| [`scrollIntoView-fixed-outside-of-viewport.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-fixed-outside-of-viewport.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollIntoView-fixed.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-fixed.html) | Pass | 4 / 4 | none |  |  |
+| [`scrollIntoView-horizontal-partially-visible.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-horizontal-partially-visible.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollIntoView-horizontal-tb-writing-mode-and-rtl-direction.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-horizontal-tb-writing-mode-and-rtl-direction.html) | Pass | 9 / 9 | C F S |  |  |
+| [`scrollIntoView-horizontal-tb-writing-mode.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-horizontal-tb-writing-mode.html) | Pass | 9 / 9 | C F S |  |  |
+| [`scrollIntoView-iframes.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-iframes.html) | Pass | 4 / 4 | S |  |  |
+| [`scrollIntoView-inline-image.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-inline-image.html) | Pass | 1 / 1 | C S |  |  |
+| [`scrollIntoView-multiple-nested.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-multiple-nested.html) | Pass | 4 / 4 | C F S |  |  |
+| [`scrollIntoView-multiple.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-multiple.html) | Pass | 4 / 4 | C F S |  |  |
+| [`scrollIntoView-nearest-oversized-element.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-nearest-oversized-element.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollIntoView-nearest-visible-element.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-nearest-visible-element.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollIntoView-root-overflow-clip.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-root-overflow-clip.html) | Pass | 2 / 2 | C F S |  |  |
+| [`scrollIntoView-scrollMargin.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-scrollMargin.html) | Pass | 3 / 3 | C F S |  |  |
+| [`scrollIntoView-scrollPadding.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-scrollPadding.html) | Pass | 3 / 3 | C F S |  |  |
+| [`scrollIntoView-scrolling-box-with-large-border.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-scrolling-box-with-large-border.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollIntoView-scrolling-container.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-scrolling-container.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollIntoView-shadow.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-shadow.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollIntoView-sideways-lr-writing-mode-and-rtl-direction.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-sideways-lr-writing-mode-and-rtl-direction.html) | Pass | 9 / 9 | C F S |  |  |
+| [`scrollIntoView-sideways-lr-writing-mode.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-sideways-lr-writing-mode.html) | Pass | 9 / 9 | C F S |  |  |
+| [`scrollIntoView-sideways-rl-writing-mode-and-rtl-direction.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-sideways-rl-writing-mode-and-rtl-direction.html) | Pass | 9 / 9 | C F S |  |  |
+| [`scrollIntoView-sideways-rl-writing-mode.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-sideways-rl-writing-mode.html) | Pass | 9 / 9 | C F S |  |  |
+| [`scrollIntoView-smooth.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-smooth.html) | Pass | 4 / 4 | C F S |  |  |
+| [`scrollIntoView-svg-container.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-svg-container.html) | Pass | 8 / 8 | C F S |  |  |
+| [`scrollIntoView-svg-shape.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-svg-shape.html) | Pass | 3 / 3 | C F S |  |  |
+| [`scrollIntoView-then-scrollBy.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-then-scrollBy.html) | Pass | 1 / 1 | C F |  |  |
+| [`scrollIntoView-vertical-lr-writing-mode-and-rtl-direction.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-vertical-lr-writing-mode-and-rtl-direction.html) | Pass | 9 / 9 | C F S |  |  |
+| [`scrollIntoView-vertical-lr-writing-mode.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-vertical-lr-writing-mode.html) | Pass | 9 / 9 | C F S |  |  |
+| [`scrollIntoView-vertical-rl-writing-mode.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-vertical-rl-writing-mode.html) | Pass | 9 / 9 | C F S |  |  |
+| [`scrollLeft-of-scroller-with-wider-scrollbar.html`](https://wpt.fyi/results/css/cssom-view/scrollLeft-of-scroller-with-wider-scrollbar.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollLeftTop.html`](https://wpt.fyi/results/css/cssom-view/scrollLeftTop.html) | Pass | 6 / 6 | C F S |  |  |
 | [`scrollParent-quirks-mode.html`](https://wpt.fyi/results/css/cssom-view/scrollParent-quirks-mode.html) | Fail | 0 / 1 | C | TEST BUG | the tests call `scrollParent()` as a method, while the library (like the CSSOM View IDL used by idlharness) defines `scrollParent` as an attribute |
 | [`scrollParent-shadow-tree.html`](https://wpt.fyi/results/css/cssom-view/scrollParent-shadow-tree.html) | Fail | 0 / 4 | C | TEST BUG | the tests call `scrollParent()` as a method, while the library (like the CSSOM View IDL used by idlharness) defines `scrollParent` as an attribute |
 | [`scrollParent.html`](https://wpt.fyi/results/css/cssom-view/scrollParent.html) | Fail | 0 / 12 | C | TEST BUG | the tests call `scrollParent()` as a method, while the library (like the CSSOM View IDL used by idlharness) defines `scrollParent` as an attribute |
-| [`scrollTo-after-focusing-text-field.html`](https://wpt.fyi/results/css/cssom-view/scrollTo-after-focusing-text-field.html) | Pass | 2 / 2 |  |  |  |
-| [`scrollWidthHeight-contain-layout.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-contain-layout.html) | Pass | 128 / 128 |  |  |  |
-| [`scrollWidthHeight-flex-column-padding-001.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-flex-column-padding-001.html) | Pass | 2 / 2 |  |  |  |
-| [`scrollWidthHeight-negative-margin-001.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-negative-margin-001.html) | Pass | 4 / 4 |  |  |  |
-| [`scrollWidthHeight-negative-margin-002.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-negative-margin-002.html) | Pass | 600 / 600 |  |  |  |
-| [`scrollWidthHeight-not-scrollable-fractional-zoom.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-not-scrollable-fractional-zoom.html) | Pass | 5 / 5 |  |  |  |
-| [`scrollWidthHeight-overflow-visible-margin-collapsing.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-overflow-visible-margin-collapsing.html) | Pass | 140 / 140 |  |  |  |
-| [`scrollWidthHeight-overflow-visible-negative-margins.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-overflow-visible-negative-margins.html) | Pass | 50 / 50 |  |  |  |
-| [`scrollWidthHeight.xht`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight.xht) | Pass | 12 / 12 |  |  |  |
-| [`scrollWidthHeightWhenNotScrollable.xht`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeightWhenNotScrollable.xht) | Pass | 12 / 12 |  |  |  |
-| [`scrolling-no-browsing-context.html`](https://wpt.fyi/results/css/cssom-view/scrolling-no-browsing-context.html) | Pass | 1 / 1 |  |  |  |
-| [`scrolling-quirks-vs-nonquirks.html`](https://wpt.fyi/results/css/cssom-view/scrolling-quirks-vs-nonquirks.html) | Pass | 30 / 30 |  |  |  |
-| [`scrollingElement.html`](https://wpt.fyi/results/css/cssom-view/scrollingElement.html) | Pass | 8 / 8 |  |  |  |
-| [`scrollintoview-containingblock-chain.html`](https://wpt.fyi/results/css/cssom-view/scrollintoview-containingblock-chain.html) | Pass | 1 / 1 |  |  |  |
+| [`scrollTo-after-focusing-text-field.html`](https://wpt.fyi/results/css/cssom-view/scrollTo-after-focusing-text-field.html) | Pass | 2 / 2 | C |  |  |
+| [`scrollWidthHeight-contain-layout.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-contain-layout.html) | Pass | 128 / 128 | none |  |  |
+| [`scrollWidthHeight-flex-column-padding-001.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-flex-column-padding-001.html) | Pass | 2 / 2 | C F S |  |  |
+| [`scrollWidthHeight-negative-margin-001.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-negative-margin-001.html) | Pass | 4 / 4 | C F S |  |  |
+| [`scrollWidthHeight-negative-margin-002.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-negative-margin-002.html) | Pass | 600 / 600 | F |  |  |
+| [`scrollWidthHeight-not-scrollable-fractional-zoom.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-not-scrollable-fractional-zoom.html) | Pass | 5 / 5 | C F S |  |  |
+| [`scrollWidthHeight-overflow-visible-margin-collapsing.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-overflow-visible-margin-collapsing.html) | Pass | 140 / 140 | C F S |  |  |
+| [`scrollWidthHeight-overflow-visible-negative-margins.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-overflow-visible-negative-margins.html) | Pass | 50 / 50 | C F S |  |  |
+| [`scrollWidthHeight.xht`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight.xht) | Pass | 12 / 12 | C F S |  |  |
+| [`scrollWidthHeightWhenNotScrollable.xht`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeightWhenNotScrollable.xht) | Pass | 12 / 12 | F |  |  |
+| [`scrolling-no-browsing-context.html`](https://wpt.fyi/results/css/cssom-view/scrolling-no-browsing-context.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrolling-quirks-vs-nonquirks.html`](https://wpt.fyi/results/css/cssom-view/scrolling-quirks-vs-nonquirks.html) | Pass | 30 / 30 | C F S |  |  |
+| [`scrollingElement.html`](https://wpt.fyi/results/css/cssom-view/scrollingElement.html) | Pass | 8 / 8 | none |  |  |
+| [`scrollintoview-containingblock-chain.html`](https://wpt.fyi/results/css/cssom-view/scrollintoview-containingblock-chain.html) | Pass | 1 / 1 | C F S |  |  |
 | [`scrollintoview-zero-height-item.html`](https://wpt.fyi/results/css/cssom-view/scrollintoview-zero-height-item.html) | Fail | 0 / 1 | C S | NOT IMPLEMENTED | the non-standard `Element.scrollIntoViewIfNeeded()` |
-| [`scrollintoview.html`](https://wpt.fyi/results/css/cssom-view/scrollintoview.html) | Pass | 40 / 40 |  |  |  |
-| [`smooth-scroll-in-load-event.html`](https://wpt.fyi/results/css/cssom-view/smooth-scroll-in-load-event.html) | Pass | 1 / 1 |  |  |  |
-| [`smooth-scroll-nonstop.html`](https://wpt.fyi/results/css/cssom-view/smooth-scroll-nonstop.html) | Pass | 2 / 2 |  |  |  |
-| [`smooth-scrollIntoView-with-smooth-fragment-scroll.html`](https://wpt.fyi/results/css/cssom-view/smooth-scrollIntoView-with-smooth-fragment-scroll.html) | Pass | 2 / 2 |  |  |  |
-| [`smooth-scrollIntoView-with-unrelated-gesture-scroll.html`](https://wpt.fyi/results/css/cssom-view/smooth-scrollIntoView-with-unrelated-gesture-scroll.html) | Pass | 1 / 1 |  |  |  |
-| [`table-border-collapse-client-width-height.html`](https://wpt.fyi/results/css/cssom-view/table-border-collapse-client-width-height.html) | Pass | 1 / 1 |  |  |  |
-| [`table-border-separate-client-width-height.html`](https://wpt.fyi/results/css/cssom-view/table-border-separate-client-width-height.html) | Pass | 1 / 1 |  |  |  |
-| [`table-client-props.html`](https://wpt.fyi/results/css/cssom-view/table-client-props.html) | Pass | 15 / 15 |  |  |  |
-| [`table-offset-props.html`](https://wpt.fyi/results/css/cssom-view/table-offset-props.html) | Pass | 13 / 13 |  |  |  |
-| [`table-scroll-props.html`](https://wpt.fyi/results/css/cssom-view/table-scroll-props.html) | Pass | 13 / 13 |  |  |  |
-| [`table-with-border-client-width-height.html`](https://wpt.fyi/results/css/cssom-view/table-with-border-client-width-height.html) | Pass | 1 / 1 |  |  |  |
-| [`ttwf-js-cssomview-getclientrects-length.html`](https://wpt.fyi/results/css/cssom-view/ttwf-js-cssomview-getclientrects-length.html) | Pass | 3 / 3 |  |  |  |
-| [`user-scroll-interrupts-smooth-scroll.html`](https://wpt.fyi/results/css/cssom-view/user-scroll-interrupts-smooth-scroll.html) | Pass | 3 / 3 |  |  |  |
-| [`visual-scrollIntoView-001.html`](https://wpt.fyi/results/css/cssom-view/visual-scrollIntoView-001.html) | Pass | 1 / 1 |  |  |  |
-| [`visual-scrollIntoView-002.html`](https://wpt.fyi/results/css/cssom-view/visual-scrollIntoView-002.html) | Pass | 1 / 1 |  |  |  |
-| [`visual-scrollIntoView-003.html`](https://wpt.fyi/results/css/cssom-view/visual-scrollIntoView-003.html) | Pass | 1 / 1 |  |  |  |
-| [`window-screen-height-immutable.html`](https://wpt.fyi/results/css/cssom-view/window-screen-height-immutable.html) | Pass | 1 / 1 |  |  |  |
-| [`window-screen-height.html`](https://wpt.fyi/results/css/cssom-view/window-screen-height.html) | Pass | 3 / 3 |  |  |  |
-| [`window-screen-width-immutable.html`](https://wpt.fyi/results/css/cssom-view/window-screen-width-immutable.html) | Pass | 1 / 1 |  |  |  |
-| [`window-screen-width.html`](https://wpt.fyi/results/css/cssom-view/window-screen-width.html) | Pass | 3 / 3 |  |  |  |
-| [`window-scroll-arguments.html`](https://wpt.fyi/results/css/cssom-view/window-scroll-arguments.html) | Pass | 12 / 12 |  |  |  |
+| [`scrollintoview.html`](https://wpt.fyi/results/css/cssom-view/scrollintoview.html) | Pass | 40 / 40 | C F S |  |  |
+| [`smooth-scroll-in-load-event.html`](https://wpt.fyi/results/css/cssom-view/smooth-scroll-in-load-event.html) | Pass | 1 / 1 | C F S |  |  |
+| [`smooth-scroll-nonstop.html`](https://wpt.fyi/results/css/cssom-view/smooth-scroll-nonstop.html) | Pass | 2 / 2 | C F |  |  |
+| [`smooth-scrollIntoView-with-smooth-fragment-scroll.html`](https://wpt.fyi/results/css/cssom-view/smooth-scrollIntoView-with-smooth-fragment-scroll.html) | Pass | 2 / 2 | C F S |  |  |
+| [`smooth-scrollIntoView-with-unrelated-gesture-scroll.html`](https://wpt.fyi/results/css/cssom-view/smooth-scrollIntoView-with-unrelated-gesture-scroll.html) | Pass | 1 / 1 | C F S |  |  |
+| [`table-border-collapse-client-width-height.html`](https://wpt.fyi/results/css/cssom-view/table-border-collapse-client-width-height.html) | Pass | 1 / 1 | C F S |  |  |
+| [`table-border-separate-client-width-height.html`](https://wpt.fyi/results/css/cssom-view/table-border-separate-client-width-height.html) | Pass | 1 / 1 | C F S |  |  |
+| [`table-client-props.html`](https://wpt.fyi/results/css/cssom-view/table-client-props.html) | Pass | 15 / 15 | F |  |  |
+| [`table-offset-props.html`](https://wpt.fyi/results/css/cssom-view/table-offset-props.html) | Pass | 13 / 13 | C |  |  |
+| [`table-scroll-props.html`](https://wpt.fyi/results/css/cssom-view/table-scroll-props.html) | Pass | 13 / 13 | F |  |  |
+| [`table-with-border-client-width-height.html`](https://wpt.fyi/results/css/cssom-view/table-with-border-client-width-height.html) | Pass | 1 / 1 | C F S |  |  |
+| [`ttwf-js-cssomview-getclientrects-length.html`](https://wpt.fyi/results/css/cssom-view/ttwf-js-cssomview-getclientrects-length.html) | Pass | 3 / 3 | C F S |  |  |
+| [`user-scroll-interrupts-smooth-scroll.html`](https://wpt.fyi/results/css/cssom-view/user-scroll-interrupts-smooth-scroll.html) | Pass | 3 / 3 | none |  |  |
+| [`visual-scrollIntoView-001.html`](https://wpt.fyi/results/css/cssom-view/visual-scrollIntoView-001.html) | Pass | 1 / 1 | C |  |  |
+| [`visual-scrollIntoView-002.html`](https://wpt.fyi/results/css/cssom-view/visual-scrollIntoView-002.html) | Pass | 1 / 1 | C |  |  |
+| [`visual-scrollIntoView-003.html`](https://wpt.fyi/results/css/cssom-view/visual-scrollIntoView-003.html) | Pass | 1 / 1 | C |  |  |
+| [`window-screen-height-immutable.html`](https://wpt.fyi/results/css/cssom-view/window-screen-height-immutable.html) | Pass | 1 / 1 | C F S |  |  |
+| [`window-screen-height.html`](https://wpt.fyi/results/css/cssom-view/window-screen-height.html) | Pass | 3 / 3 | C F S |  |  |
+| [`window-screen-width-immutable.html`](https://wpt.fyi/results/css/cssom-view/window-screen-width-immutable.html) | Pass | 1 / 1 | C F S |  |  |
+| [`window-screen-width.html`](https://wpt.fyi/results/css/cssom-view/window-screen-width.html) | Pass | 3 / 3 | C F S |  |  |
+| [`window-scroll-arguments.html`](https://wpt.fyi/results/css/cssom-view/window-scroll-arguments.html) | Pass | 12 / 12 | C |  |  |
 | [`window-scroll-promise-interruption.html`](https://wpt.fyi/results/css/cssom-view/window-scroll-promise-interruption.html) | Fail | 0 / 4 | C | NOT IMPLEMENTED | the scroll promises resolve with a result object (`interrupted`) proposed in w3c/csswg-drafts#12495; the specification (and the library) resolve them with `undefined` |
 | [`window-scroll-promises.html`](https://wpt.fyi/results/css/cssom-view/window-scroll-promises.html) | Fail | 0 / 18 | C | NOT IMPLEMENTED | the scroll promises resolve with a result object (`interrupted`) proposed in w3c/csswg-drafts#12495; the specification (and the library) resolve them with `undefined` |
 
@@ -266,33 +266,33 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`devicePixelRatio-undisplayed-iframe.tentative.html`](https://wpt.fyi/results/css/cssom-view/devicePixelRatio-undisplayed-iframe.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollIntoView-stuck.tentative.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-stuck.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollWidthHeight-child-border-within-padding.tentative.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-child-border-within-padding.tentative.html) | Pass | 5 / 5 |  |  |  |
-| [`scrollWidthHeight-subpixel-position.tentative.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-subpixel-position.tentative.html) | Pass | 36 / 36 |  |  |  |
+| [`devicePixelRatio-undisplayed-iframe.tentative.html`](https://wpt.fyi/results/css/cssom-view/devicePixelRatio-undisplayed-iframe.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollIntoView-stuck.tentative.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-stuck.tentative.html) | Pass | 1 / 1 | F |  |  |
+| [`scrollWidthHeight-child-border-within-padding.tentative.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-child-border-within-padding.tentative.html) | Pass | 5 / 5 | C F S |  |  |
+| [`scrollWidthHeight-subpixel-position.tentative.html`](https://wpt.fyi/results/css/cssom-view/scrollWidthHeight-subpixel-position.tentative.html) | Pass | 36 / 36 | C F S |  |  |
 | [`subpixel-sizes-and-offsets.tentative.html`](https://wpt.fyi/results/css/cssom-view/subpixel-sizes-and-offsets.tentative.html) | Fail | 12 / 15 | none | TEST BUG | the remaining subtests (fractional `scrollTop`) fail in every browser |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`add-background-attachment-fixed-during-smooth-scroll.html`](https://wpt.fyi/results/css/cssom-view/add-background-attachment-fixed-during-smooth-scroll.html) | Pass | 1 / 1 |  |  |  |
-| [`cssom-getBoundingClientRect-vertical-rl.html`](https://wpt.fyi/results/css/cssom-view/cssom-getBoundingClientRect-vertical-rl.html) | Pass | 1 / 1 |  |  |  |
-| [`getClientRects-inline.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-inline.html) | Pass | 1 / 1 |  |  |  |
-| [`long_scroll_composited.html`](https://wpt.fyi/results/css/cssom-view/long_scroll_composited.html) | Pass | 1 / 1 |  |  |  |
-| [`offsetTopLeft-inline.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-inline.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollIntoView-should-treat-slot-as-scroll-container.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-should-treat-slot-as-scroll-container.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollTo-zoom.html`](https://wpt.fyi/results/css/cssom-view/scrollTo-zoom.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollTop-display-change.html`](https://wpt.fyi/results/css/cssom-view/scrollTop-display-change.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollingElement-quirks-dynamic-001.html`](https://wpt.fyi/results/css/cssom-view/scrollingElement-quirks-dynamic-001.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollingElement-quirks-dynamic-002.html`](https://wpt.fyi/results/css/cssom-view/scrollingElement-quirks-dynamic-002.html) | Pass | 1 / 1 |  |  |  |
-| [`window-scrollBy-display-change.html`](https://wpt.fyi/results/css/cssom-view/window-scrollBy-display-change.html) | Pass | 1 / 1 |  |  |  |
+| [`add-background-attachment-fixed-during-smooth-scroll.html`](https://wpt.fyi/results/css/cssom-view/add-background-attachment-fixed-during-smooth-scroll.html) | Pass | 1 / 1 | C F S |  |  |
+| [`cssom-getBoundingClientRect-vertical-rl.html`](https://wpt.fyi/results/css/cssom-view/cssom-getBoundingClientRect-vertical-rl.html) | Pass | 1 / 1 | C F S |  |  |
+| [`getClientRects-inline.html`](https://wpt.fyi/results/css/cssom-view/getClientRects-inline.html) | Pass | 1 / 1 | C F S |  |  |
+| [`long_scroll_composited.html`](https://wpt.fyi/results/css/cssom-view/long_scroll_composited.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offsetTopLeft-inline.html`](https://wpt.fyi/results/css/cssom-view/offsetTopLeft-inline.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollIntoView-should-treat-slot-as-scroll-container.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-should-treat-slot-as-scroll-container.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollTo-zoom.html`](https://wpt.fyi/results/css/cssom-view/scrollTo-zoom.html) | Pass | 1 / 1 | C F |  |  |
+| [`scrollTop-display-change.html`](https://wpt.fyi/results/css/cssom-view/scrollTop-display-change.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollingElement-quirks-dynamic-001.html`](https://wpt.fyi/results/css/cssom-view/scrollingElement-quirks-dynamic-001.html) | Pass | 1 / 1 | C F |  |  |
+| [`scrollingElement-quirks-dynamic-002.html`](https://wpt.fyi/results/css/cssom-view/scrollingElement-quirks-dynamic-002.html) | Pass | 1 / 1 | C F |  |  |
+| [`window-scrollBy-display-change.html`](https://wpt.fyi/results/css/cssom-view/window-scrollBy-display-change.html) | Pass | 1 / 1 | C F |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`client-props-root-display-none-crash.html`](https://wpt.fyi/results/css/cssom-view/client-props-root-display-none-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`elementFromPoint-ua-shadowroot-crash.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-ua-shadowroot-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`overflow-hidden-smooth-scroll-crash.html`](https://wpt.fyi/results/css/cssom-view/overflow-hidden-smooth-scroll-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollIntoView-iframe-self-insertion-crash.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-iframe-self-insertion-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`client-props-root-display-none-crash.html`](https://wpt.fyi/results/css/cssom-view/client-props-root-display-none-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`elementFromPoint-ua-shadowroot-crash.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-ua-shadowroot-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`overflow-hidden-smooth-scroll-crash.html`](https://wpt.fyi/results/css/cssom-view/overflow-hidden-smooth-scroll-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollIntoView-iframe-self-insertion-crash.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-iframe-self-insertion-crash.html) | Pass | 1 / 1 | C F S |  |  |

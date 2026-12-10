@@ -27,9 +27,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`decodingInfo-webrtc.any.js`](https://wpt.fyi/results/media-capabilities/decodingInfo-webrtc.any.js) | Fail | 50 / 58 | F | TEST RUNNER | the codecs of the test runner (`WptMediaCodecBackend`) do not decode every codec of `RTCRtpReceiver.getCapabilities()` (G.722, H.264 and VP9 are not supported) |
-| [`decodingInfo.any.js`](https://wpt.fyi/results/media-capabilities/decodingInfo.any.js) | Pass | 74 / 74 |  |  |  |
-| [`decodingInfoEncryptedMedia.http.html`](https://wpt.fyi/results/media-capabilities/decodingInfoEncryptedMedia.http.html) | Pass | 1 / 1 |  |  |  |
+| [`decodingInfo.any.js`](https://wpt.fyi/results/media-capabilities/decodingInfo.any.js) | Pass | 74 / 74 | none |  |  |
+| [`decodingInfoEncryptedMedia.http.html`](https://wpt.fyi/results/media-capabilities/decodingInfoEncryptedMedia.http.html) | Pass | 1 / 1 | C F |  |  |
 | [`decodingInfoEncryptedMedia.https.html`](https://wpt.fyi/results/media-capabilities/decodingInfoEncryptedMedia.https.html) | Fail | 19 / 21 | C F | TEST BUG | 2 subtests expect the `cbcs` and `cbcs-1-9` encryption schemes with WebM content (`video/webm; codecs="vp09.00.10.08"`, `audio/webm; codecs="opus"`): the WebM encryption is AES-CTR only (https://www.webmproject.org/docs/webm-encryption/) and a capability is supported only for a supported combination of container and encryption scheme (https://w3c.github.io/encrypted-media/#get-supported-capabilities-for-audio-video-type), so Clear Key supports the `cbcs` schemes for MP4 only; Chrome and Firefox pass because they check the encryption scheme without the container |
 | [`encodingInfo-webrtc.any.js`](https://wpt.fyi/results/media-capabilities/encodingInfo-webrtc.any.js) | Fail | 39 / 52 | none | TEST RUNNER | the codecs of the test runner (`WptMediaCodecBackend`) do not encode every codec of `RTCRtpSender.getCapabilities()` (G.722, PCMA, PCMU, H.264, AV1 and VP9 are not supported, with or without a scalability mode) |
-| [`encodingInfo.any.js`](https://wpt.fyi/results/media-capabilities/encodingInfo.any.js) | Pass | 60 / 60 |  |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/media-capabilities/idlharness.any.js) | Pass | 76 / 76 |  |  |  |
+| [`encodingInfo.any.js`](https://wpt.fyi/results/media-capabilities/encodingInfo.any.js) | Pass | 60 / 60 | none |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/media-capabilities/idlharness.any.js) | Pass | 76 / 76 | C F S |  |  |

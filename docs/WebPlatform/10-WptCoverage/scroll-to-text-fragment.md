@@ -25,35 +25,35 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`drag-selection-over-target-text.html`](https://wpt.fyi/results/scroll-to-text-fragment/drag-selection-over-target-text.html) | Pass | 1 / 1 |  |  |  |
-| [`find-range-from-text-directive-no-reveal.html`](https://wpt.fyi/results/scroll-to-text-fragment/find-range-from-text-directive-no-reveal.html) | Pass | 1 / 1 |  |  |  |
-| [`find-range-from-text-directive.html`](https://wpt.fyi/results/scroll-to-text-fragment/find-range-from-text-directive.html) | Pass | 60 / 60 |  |  |  |
-| [`force-load-at-top.html`](https://wpt.fyi/results/scroll-to-text-fragment/force-load-at-top.html) | Pass | 8 / 8 |  |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/scroll-to-text-fragment/idlharness.window.js) | Pass | 21 / 21 |  |  |  |
-| [`iframe-scroll.sub.html`](https://wpt.fyi/results/scroll-to-text-fragment/iframe-scroll.sub.html) | Pass | 2 / 2 |  |  |  |
-| [`iframes.sub.html`](https://wpt.fyi/results/scroll-to-text-fragment/iframes.sub.html) | Pass | 5 / 5 |  |  |  |
-| [`multi-directive-scroll.html`](https://wpt.fyi/results/scroll-to-text-fragment/multi-directive-scroll.html) | Pass | 2 / 2 |  |  |  |
-| [`non-html-documents-json.html`](https://wpt.fyi/results/scroll-to-text-fragment/non-html-documents-json.html) | Pass | 1 / 1 |  |  |  |
-| [`non-html-documents.html`](https://wpt.fyi/results/scroll-to-text-fragment/non-html-documents.html) | Pass | 5 / 5 |  |  |  |
-| [`percent-encoding.html`](https://wpt.fyi/results/scroll-to-text-fragment/percent-encoding.html) | Pass | 7 / 7 |  |  |  |
-| [`redirects.html`](https://wpt.fyi/results/scroll-to-text-fragment/redirects.html) | Pass | 14 / 14 |  |  |  |
-| [`same-document-test-sync-load.html`](https://wpt.fyi/results/scroll-to-text-fragment/same-document-test-sync-load.html) | Pass | 1 / 1 |  |  |  |
-| [`same-document-tests-force-load-at-top.html`](https://wpt.fyi/results/scroll-to-text-fragment/same-document-tests-force-load-at-top.html) | Pass | 4 / 4 |  |  |  |
-| [`same-document-tests-no-force-load-at-top.html`](https://wpt.fyi/results/scroll-to-text-fragment/same-document-tests-no-force-load-at-top.html) | Pass | 4 / 4 |  |  |  |
-| [`same-document-tests.html`](https://wpt.fyi/results/scroll-to-text-fragment/same-document-tests.html) | Pass | 4 / 4 |  |  |  |
-| [`scroll-to-text-fragment-after-DOMContentLoaded.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment-after-DOMContentLoaded.html) | Pass | 1 / 1 |  |  |  |
-| [`scroll-to-text-fragment-api.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment-api.html) | Pass | 2 / 2 |  |  |  |
-| [`scroll-to-text-fragment-cross-window.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment-cross-window.html) | Pass | 1 / 1 |  |  |  |
-| [`scroll-to-text-fragment-same-doc.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment-same-doc.html) | Pass | 2 / 2 |  |  |  |
-| [`scroll-to-text-fragment-scroll-to-center.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment-scroll-to-center.html) | Pass | 1 / 1 |  |  |  |
-| [`scroll-to-text-fragment-security-replacestate.sub.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment-security-replacestate.sub.html) | Pass | 7 / 7 |  |  |  |
-| [`scroll-to-text-fragment-security.sub.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment-security.sub.html) | Pass | 5 / 5 |  |  |  |
+| [`drag-selection-over-target-text.html`](https://wpt.fyi/results/scroll-to-text-fragment/drag-selection-over-target-text.html) | Pass | 1 / 1 | C F S |  |  |
+| [`find-range-from-text-directive-no-reveal.html`](https://wpt.fyi/results/scroll-to-text-fragment/find-range-from-text-directive-no-reveal.html) | Pass | 1 / 1 | C F S |  |  |
+| [`find-range-from-text-directive.html`](https://wpt.fyi/results/scroll-to-text-fragment/find-range-from-text-directive.html) | Pass | 60 / 60 | C |  |  |
+| [`force-load-at-top.html`](https://wpt.fyi/results/scroll-to-text-fragment/force-load-at-top.html) | Pass | 8 / 8 | C F |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/scroll-to-text-fragment/idlharness.window.js) | Pass | 21 / 21 | C F S |  |  |
+| [`iframe-scroll.sub.html`](https://wpt.fyi/results/scroll-to-text-fragment/iframe-scroll.sub.html) | Pass | 2 / 2 | C |  |  |
+| [`iframes.sub.html`](https://wpt.fyi/results/scroll-to-text-fragment/iframes.sub.html) | Pass | 5 / 5 | C F |  |  |
+| [`multi-directive-scroll.html`](https://wpt.fyi/results/scroll-to-text-fragment/multi-directive-scroll.html) | Pass | 2 / 2 | C F S |  |  |
+| [`non-html-documents-json.html`](https://wpt.fyi/results/scroll-to-text-fragment/non-html-documents-json.html) | Pass | 1 / 1 | C S |  |  |
+| [`non-html-documents.html`](https://wpt.fyi/results/scroll-to-text-fragment/non-html-documents.html) | Pass | 5 / 5 | C F |  |  |
+| [`percent-encoding.html`](https://wpt.fyi/results/scroll-to-text-fragment/percent-encoding.html) | Pass | 7 / 7 | F S |  |  |
+| [`redirects.html`](https://wpt.fyi/results/scroll-to-text-fragment/redirects.html) | Pass | 14 / 14 | C F |  |  |
+| [`same-document-test-sync-load.html`](https://wpt.fyi/results/scroll-to-text-fragment/same-document-test-sync-load.html) | Pass | 1 / 1 | C F S |  |  |
+| [`same-document-tests-force-load-at-top.html`](https://wpt.fyi/results/scroll-to-text-fragment/same-document-tests-force-load-at-top.html) | Pass | 4 / 4 | C F |  |  |
+| [`same-document-tests-no-force-load-at-top.html`](https://wpt.fyi/results/scroll-to-text-fragment/same-document-tests-no-force-load-at-top.html) | Pass | 4 / 4 | C F |  |  |
+| [`same-document-tests.html`](https://wpt.fyi/results/scroll-to-text-fragment/same-document-tests.html) | Pass | 4 / 4 | C F |  |  |
+| [`scroll-to-text-fragment-after-DOMContentLoaded.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment-after-DOMContentLoaded.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroll-to-text-fragment-api.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment-api.html) | Pass | 2 / 2 | C F S |  |  |
+| [`scroll-to-text-fragment-cross-window.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment-cross-window.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroll-to-text-fragment-same-doc.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment-same-doc.html) | Pass | 2 / 2 | C F S |  |  |
+| [`scroll-to-text-fragment-scroll-to-center.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment-scroll-to-center.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scroll-to-text-fragment-security-replacestate.sub.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment-security-replacestate.sub.html) | Pass | 7 / 7 | C |  |  |
+| [`scroll-to-text-fragment-security.sub.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment-security.sub.html) | Pass | 5 / 5 | C F |  |  |
 | [`scroll-to-text-fragment.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-fragment.html) | Fail | 43 / 44 | F | TEST BUG | 1 subtest (`text=Element,This`, a range that spans two blocks) expects the target element (`:target`) to be the element of the start of the range, as in Firefox; the specification makes it the first common ancestor of the start and the end of the range (here `body`), as in Chrome, where the subtest fails too (css/css-contain/content-visibility/content-visibility-048.html expects the common ancestor) |
-| [`sequential-focus.html`](https://wpt.fyi/results/scroll-to-text-fragment/sequential-focus.html) | Pass | 1 / 1 |  |  |  |
-| [`text-directive-mime-type-parameter.html`](https://wpt.fyi/results/scroll-to-text-fragment/text-directive-mime-type-parameter.html) | Pass | 2 / 2 |  |  |  |
+| [`sequential-focus.html`](https://wpt.fyi/results/scroll-to-text-fragment/sequential-focus.html) | Pass | 1 / 1 | C F |  |  |
+| [`text-directive-mime-type-parameter.html`](https://wpt.fyi/results/scroll-to-text-fragment/text-directive-mime-type-parameter.html) | Pass | 2 / 2 | F S |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`scroll-to-text-diretive-center.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-diretive-center.html) | Pass | 1 / 1 |  |  |  |
+| [`scroll-to-text-diretive-center.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-diretive-center.html) | Pass | 1 / 1 | F S |  |  |

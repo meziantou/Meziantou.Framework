@@ -19,83 +19,83 @@ description: "The results of the web-platform-tests of encoding-detection, and w
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`es-maria-windows-1252.html`](https://wpt.fyi/results/encoding-detection/es-maria-windows-1252.html) | Pass | 1 / 1 |  |  |  |
-| [`es-ordinal-windows-1252.html`](https://wpt.fyi/results/encoding-detection/es-ordinal-windows-1252.html) | Pass | 1 / 1 |  |  |  |
-| [`it-ordinal-windows-1252.html`](https://wpt.fyi/results/encoding-detection/it-ordinal-windows-1252.html) | Pass | 1 / 1 |  |  |  |
-| [`it-roman-ordinal-windows-1252.html`](https://wpt.fyi/results/encoding-detection/it-roman-ordinal-windows-1252.html) | Pass | 1 / 1 |  |  |  |
-| [`utf-8.html`](https://wpt.fyi/results/encoding-detection/utf-8.html) | Pass | 1 / 1 |  |  |  |
+| [`es-maria-windows-1252.html`](https://wpt.fyi/results/encoding-detection/es-maria-windows-1252.html) | Pass | 1 / 1 | C F S |  |  |
+| [`es-ordinal-windows-1252.html`](https://wpt.fyi/results/encoding-detection/es-ordinal-windows-1252.html) | Pass | 1 / 1 | C F S |  |  |
+| [`it-ordinal-windows-1252.html`](https://wpt.fyi/results/encoding-detection/it-ordinal-windows-1252.html) | Pass | 1 / 1 | C F S |  |  |
+| [`it-roman-ordinal-windows-1252.html`](https://wpt.fyi/results/encoding-detection/it-roman-ordinal-windows-1252.html) | Pass | 1 / 1 | C F S |  |  |
+| [`utf-8.html`](https://wpt.fyi/results/encoding-detection/utf-8.html) | Pass | 1 / 1 | C F S |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`ar-ISO-8859-6-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ar-ISO-8859-6-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ar-ISO-8859-6.tentative.html`](https://wpt.fyi/results/encoding-detection/ar-ISO-8859-6.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ar-windows-1256-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ar-windows-1256-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ar-windows-1256.tentative.html`](https://wpt.fyi/results/encoding-detection/ar-windows-1256.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ca-windows-1252-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ca-windows-1252-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ca-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/ca-windows-1252.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`el-ISO-8859-7-late.tentative.html`](https://wpt.fyi/results/encoding-detection/el-ISO-8859-7-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`el-ISO-8859-7.tentative.html`](https://wpt.fyi/results/encoding-detection/el-ISO-8859-7.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`el-windows-1253-late.tentative.html`](https://wpt.fyi/results/encoding-detection/el-windows-1253-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`el-windows-1253.tentative.html`](https://wpt.fyi/results/encoding-detection/el-windows-1253.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`en-copyright-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/en-copyright-windows-1252.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`en-euro-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/en-euro-windows-1252.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`en-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/en-windows-1252.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`es-nuestra-senora-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/es-nuestra-senora-windows-1252.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`es-number-one-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/es-number-one-windows-1252.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`fa-windows-1256-late.tentative.html`](https://wpt.fyi/results/encoding-detection/fa-windows-1256-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`fa-windows-1256.tentative.html`](https://wpt.fyi/results/encoding-detection/fa-windows-1256.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`fi-windows-1252-late.tentative.html`](https://wpt.fyi/results/encoding-detection/fi-windows-1252-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`fi-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/fi-windows-1252.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`he-ISO-8859-8-late.tentative.html`](https://wpt.fyi/results/encoding-detection/he-ISO-8859-8-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`he-ISO-8859-8.tentative.html`](https://wpt.fyi/results/encoding-detection/he-ISO-8859-8.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`he-windows-1255-late.tentative.html`](https://wpt.fyi/results/encoding-detection/he-windows-1255-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`he-windows-1255.tentative.html`](https://wpt.fyi/results/encoding-detection/he-windows-1255.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`is-windows-1252-late.tentative.html`](https://wpt.fyi/results/encoding-detection/is-windows-1252-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`is-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/is-windows-1252.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`it-number-one-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/it-number-one-windows-1252.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`it-windows-1252-late.tentative.html`](https://wpt.fyi/results/encoding-detection/it-windows-1252-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`it-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/it-windows-1252.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ja-EUC-JP-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-EUC-JP-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ja-EUC-JP.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-EUC-JP.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ja-ISO-2022-JP-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-ISO-2022-JP-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ja-ISO-2022-JP.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-ISO-2022-JP.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ja-Shift_JIS-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-Shift_JIS-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ja-Shift_JIS.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-Shift_JIS.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ja-half-width-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-half-width-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ja-half-width.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-half-width.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ko-EUC-KR-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ko-EUC-KR-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ko-EUC-KR.tentative.html`](https://wpt.fyi/results/encoding-detection/ko-EUC-KR.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`lt-windows-1257-late.tentative.html`](https://wpt.fyi/results/encoding-detection/lt-windows-1257-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`lt-windows-1257.tentative.html`](https://wpt.fyi/results/encoding-detection/lt-windows-1257.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`lv-windows-1257-late.tentative.html`](https://wpt.fyi/results/encoding-detection/lv-windows-1257-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`lv-windows-1257.tentative.html`](https://wpt.fyi/results/encoding-detection/lv-windows-1257.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`nbsp-even-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/nbsp-even-windows-1252.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`nbsp-odd-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/nbsp-odd-windows-1252.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`pl-ISO-8859-2-late.tentative.html`](https://wpt.fyi/results/encoding-detection/pl-ISO-8859-2-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`pl-ISO-8859-2.tentative.html`](https://wpt.fyi/results/encoding-detection/pl-ISO-8859-2.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`pl-windows-1250-late.tentative.html`](https://wpt.fyi/results/encoding-detection/pl-windows-1250-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`pl-windows-1250.tentative.html`](https://wpt.fyi/results/encoding-detection/pl-windows-1250.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`pt-windows-1252-late.tentative.html`](https://wpt.fyi/results/encoding-detection/pt-windows-1252-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`pt-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/pt-windows-1252.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ru-IBM866-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ru-IBM866-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ru-IBM866.tentative.html`](https://wpt.fyi/results/encoding-detection/ru-IBM866.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ru-ISO-8859-5-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ru-ISO-8859-5-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`ru-ISO-8859-5.tentative.html`](https://wpt.fyi/results/encoding-detection/ru-ISO-8859-5.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`th-windows-874-late.tentative.html`](https://wpt.fyi/results/encoding-detection/th-windows-874-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`th-windows-874.tentative.html`](https://wpt.fyi/results/encoding-detection/th-windows-874.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`tr-windows-1254-late.tentative.html`](https://wpt.fyi/results/encoding-detection/tr-windows-1254-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`tr-windows-1254.tentative.html`](https://wpt.fyi/results/encoding-detection/tr-windows-1254.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`uk-KOI8-U-late.tentative.html`](https://wpt.fyi/results/encoding-detection/uk-KOI8-U-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`uk-KOI8-U.tentative.html`](https://wpt.fyi/results/encoding-detection/uk-KOI8-U.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`uk-windows-1251-late.tentative.html`](https://wpt.fyi/results/encoding-detection/uk-windows-1251-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`uk-windows-1251.tentative.html`](https://wpt.fyi/results/encoding-detection/uk-windows-1251.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`vi-windows-1258-late.tentative.html`](https://wpt.fyi/results/encoding-detection/vi-windows-1258-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`vi-windows-1258.tentative.html`](https://wpt.fyi/results/encoding-detection/vi-windows-1258.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`yi-windows-1255-late.tentative.html`](https://wpt.fyi/results/encoding-detection/yi-windows-1255-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`yi-windows-1255.tentative.html`](https://wpt.fyi/results/encoding-detection/yi-windows-1255.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`zh-Big5-late.tentative.html`](https://wpt.fyi/results/encoding-detection/zh-Big5-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`zh-Big5.tentative.html`](https://wpt.fyi/results/encoding-detection/zh-Big5.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`zh-GBK-late.tentative.html`](https://wpt.fyi/results/encoding-detection/zh-GBK-late.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`zh-GBK.tentative.html`](https://wpt.fyi/results/encoding-detection/zh-GBK.tentative.html) | Pass | 1 / 1 |  |  |  |
+| [`ar-ISO-8859-6-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ar-ISO-8859-6-late.tentative.html) | Pass | 1 / 1 | F |  |  |
+| [`ar-ISO-8859-6.tentative.html`](https://wpt.fyi/results/encoding-detection/ar-ISO-8859-6.tentative.html) | Pass | 1 / 1 | F |  |  |
+| [`ar-windows-1256-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ar-windows-1256-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`ar-windows-1256.tentative.html`](https://wpt.fyi/results/encoding-detection/ar-windows-1256.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`ca-windows-1252-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ca-windows-1252-late.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`ca-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/ca-windows-1252.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`el-ISO-8859-7-late.tentative.html`](https://wpt.fyi/results/encoding-detection/el-ISO-8859-7-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`el-ISO-8859-7.tentative.html`](https://wpt.fyi/results/encoding-detection/el-ISO-8859-7.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`el-windows-1253-late.tentative.html`](https://wpt.fyi/results/encoding-detection/el-windows-1253-late.tentative.html) | Pass | 1 / 1 | F |  |  |
+| [`el-windows-1253.tentative.html`](https://wpt.fyi/results/encoding-detection/el-windows-1253.tentative.html) | Pass | 1 / 1 | F |  |  |
+| [`en-copyright-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/en-copyright-windows-1252.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`en-euro-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/en-euro-windows-1252.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`en-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/en-windows-1252.tentative.html) | Pass | 1 / 1 | F S |  |  |
+| [`es-nuestra-senora-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/es-nuestra-senora-windows-1252.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`es-number-one-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/es-number-one-windows-1252.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`fa-windows-1256-late.tentative.html`](https://wpt.fyi/results/encoding-detection/fa-windows-1256-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`fa-windows-1256.tentative.html`](https://wpt.fyi/results/encoding-detection/fa-windows-1256.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`fi-windows-1252-late.tentative.html`](https://wpt.fyi/results/encoding-detection/fi-windows-1252-late.tentative.html) | Pass | 1 / 1 | F S |  |  |
+| [`fi-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/fi-windows-1252.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`he-ISO-8859-8-late.tentative.html`](https://wpt.fyi/results/encoding-detection/he-ISO-8859-8-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`he-ISO-8859-8.tentative.html`](https://wpt.fyi/results/encoding-detection/he-ISO-8859-8.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`he-windows-1255-late.tentative.html`](https://wpt.fyi/results/encoding-detection/he-windows-1255-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`he-windows-1255.tentative.html`](https://wpt.fyi/results/encoding-detection/he-windows-1255.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`is-windows-1252-late.tentative.html`](https://wpt.fyi/results/encoding-detection/is-windows-1252-late.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`is-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/is-windows-1252.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`it-number-one-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/it-number-one-windows-1252.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`it-windows-1252-late.tentative.html`](https://wpt.fyi/results/encoding-detection/it-windows-1252-late.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`it-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/it-windows-1252.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`ja-EUC-JP-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-EUC-JP-late.tentative.html) | Pass | 1 / 1 | F |  |  |
+| [`ja-EUC-JP.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-EUC-JP.tentative.html) | Pass | 1 / 1 | F |  |  |
+| [`ja-ISO-2022-JP-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-ISO-2022-JP-late.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`ja-ISO-2022-JP.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-ISO-2022-JP.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`ja-Shift_JIS-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-Shift_JIS-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`ja-Shift_JIS.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-Shift_JIS.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`ja-half-width-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-half-width-late.tentative.html) | Pass | 1 / 1 | F |  |  |
+| [`ja-half-width.tentative.html`](https://wpt.fyi/results/encoding-detection/ja-half-width.tentative.html) | Pass | 1 / 1 | F |  |  |
+| [`ko-EUC-KR-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ko-EUC-KR-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`ko-EUC-KR.tentative.html`](https://wpt.fyi/results/encoding-detection/ko-EUC-KR.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`lt-windows-1257-late.tentative.html`](https://wpt.fyi/results/encoding-detection/lt-windows-1257-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`lt-windows-1257.tentative.html`](https://wpt.fyi/results/encoding-detection/lt-windows-1257.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`lv-windows-1257-late.tentative.html`](https://wpt.fyi/results/encoding-detection/lv-windows-1257-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`lv-windows-1257.tentative.html`](https://wpt.fyi/results/encoding-detection/lv-windows-1257.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`nbsp-even-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/nbsp-even-windows-1252.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nbsp-odd-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/nbsp-odd-windows-1252.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`pl-ISO-8859-2-late.tentative.html`](https://wpt.fyi/results/encoding-detection/pl-ISO-8859-2-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`pl-ISO-8859-2.tentative.html`](https://wpt.fyi/results/encoding-detection/pl-ISO-8859-2.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`pl-windows-1250-late.tentative.html`](https://wpt.fyi/results/encoding-detection/pl-windows-1250-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`pl-windows-1250.tentative.html`](https://wpt.fyi/results/encoding-detection/pl-windows-1250.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`pt-windows-1252-late.tentative.html`](https://wpt.fyi/results/encoding-detection/pt-windows-1252-late.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`pt-windows-1252.tentative.html`](https://wpt.fyi/results/encoding-detection/pt-windows-1252.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`ru-IBM866-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ru-IBM866-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`ru-IBM866.tentative.html`](https://wpt.fyi/results/encoding-detection/ru-IBM866.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`ru-ISO-8859-5-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ru-ISO-8859-5-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`ru-ISO-8859-5.tentative.html`](https://wpt.fyi/results/encoding-detection/ru-ISO-8859-5.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`th-windows-874-late.tentative.html`](https://wpt.fyi/results/encoding-detection/th-windows-874-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`th-windows-874.tentative.html`](https://wpt.fyi/results/encoding-detection/th-windows-874.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`tr-windows-1254-late.tentative.html`](https://wpt.fyi/results/encoding-detection/tr-windows-1254-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`tr-windows-1254.tentative.html`](https://wpt.fyi/results/encoding-detection/tr-windows-1254.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`uk-KOI8-U-late.tentative.html`](https://wpt.fyi/results/encoding-detection/uk-KOI8-U-late.tentative.html) | Pass | 1 / 1 | F |  |  |
+| [`uk-KOI8-U.tentative.html`](https://wpt.fyi/results/encoding-detection/uk-KOI8-U.tentative.html) | Pass | 1 / 1 | F |  |  |
+| [`uk-windows-1251-late.tentative.html`](https://wpt.fyi/results/encoding-detection/uk-windows-1251-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`uk-windows-1251.tentative.html`](https://wpt.fyi/results/encoding-detection/uk-windows-1251.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`vi-windows-1258-late.tentative.html`](https://wpt.fyi/results/encoding-detection/vi-windows-1258-late.tentative.html) | Pass | 1 / 1 | F |  |  |
+| [`vi-windows-1258.tentative.html`](https://wpt.fyi/results/encoding-detection/vi-windows-1258.tentative.html) | Pass | 1 / 1 | F |  |  |
+| [`yi-windows-1255-late.tentative.html`](https://wpt.fyi/results/encoding-detection/yi-windows-1255-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`yi-windows-1255.tentative.html`](https://wpt.fyi/results/encoding-detection/yi-windows-1255.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`zh-Big5-late.tentative.html`](https://wpt.fyi/results/encoding-detection/zh-Big5-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`zh-Big5.tentative.html`](https://wpt.fyi/results/encoding-detection/zh-Big5.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`zh-GBK-late.tentative.html`](https://wpt.fyi/results/encoding-detection/zh-GBK-late.tentative.html) | Pass | 1 / 1 | C F |  |  |
+| [`zh-GBK.tentative.html`](https://wpt.fyi/results/encoding-detection/zh-GBK.tentative.html) | Pass | 1 / 1 | C F |  |  |

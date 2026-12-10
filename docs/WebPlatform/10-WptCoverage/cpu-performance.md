@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of cpu-performance, and why 
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`cpu-performance.https.window.js`](https://wpt.fyi/results/cpu-performance/cpu-performance.https.window.js) | Pass | 1 / 1 |  |  |  |
+| [`cpu-performance.https.window.js`](https://wpt.fyi/results/cpu-performance/cpu-performance.https.window.js) | Pass | 1 / 1 | C |  |  |

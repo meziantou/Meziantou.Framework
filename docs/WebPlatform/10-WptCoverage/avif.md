@@ -19,5 +19,5 @@ description: "The results of the web-platform-tests of avif, and why the tests t
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animated-avif-timeout.html`](https://wpt.fyi/results/avif/animated-avif-timeout.html) | Pass | 1 / 1 |  |  |  |
-| [`lsel-layer-id-ffff.html`](https://wpt.fyi/results/avif/lsel-layer-id-ffff.html) | Pass | 1 / 1 |  |  |  |
+| [`animated-avif-timeout.html`](https://wpt.fyi/results/avif/animated-avif-timeout.html) | Pass | 1 / 1 | C F S |  |  |
+| [`lsel-layer-id-ffff.html`](https://wpt.fyi/results/avif/lsel-layer-id-ffff.html) | Pass | 1 / 1 | C F S |  |  |

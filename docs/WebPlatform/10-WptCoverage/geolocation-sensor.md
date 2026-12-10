@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of geolocation-sensor, and w
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`historical.https.html`](https://wpt.fyi/results/geolocation-sensor/historical.https.html) | Pass | 1 / 1 |  |  |  |
+| [`historical.https.html`](https://wpt.fyi/results/geolocation-sensor/historical.https.html) | Pass | 1 / 1 | C F S |  |  |

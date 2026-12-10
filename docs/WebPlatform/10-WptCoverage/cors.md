@@ -25,30 +25,30 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`304.htm`](https://wpt.fyi/results/cors/304.htm) | Pass | 4 / 4 |  |  |  |
-| [`access-control-expose-headers-parsing.window.js`](https://wpt.fyi/results/cors/access-control-expose-headers-parsing.window.js) | Pass | 16 / 16 |  |  |  |
-| [`basic.htm`](https://wpt.fyi/results/cors/basic.htm) | Pass | 12 / 12 |  |  |  |
-| [`client-hint-request-headers.htm`](https://wpt.fyi/results/cors/client-hint-request-headers.htm) | Pass | 8 / 8 |  |  |  |
-| [`cors-safelisted-request-header.any.js`](https://wpt.fyi/results/cors/cors-safelisted-request-header.any.js) | Pass | 98 / 98 |  |  |  |
-| [`credentials-flag.htm`](https://wpt.fyi/results/cors/credentials-flag.htm) | Pass | 15 / 15 |  |  |  |
-| [`image-tainting-in-cross-origin-iframe.sub.html`](https://wpt.fyi/results/cors/image-tainting-in-cross-origin-iframe.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`late-upload-events.htm`](https://wpt.fyi/results/cors/late-upload-events.htm) | Pass | 2 / 2 |  |  |  |
-| [`origin.htm`](https://wpt.fyi/results/cors/origin.htm) | Pass | 64 / 64 |  |  |  |
-| [`preflight-cache-partitioning.sub.window.js`](https://wpt.fyi/results/cors/preflight-cache-partitioning.sub.window.js) | Pass | 1 / 1 |  |  |  |
-| [`preflight-cache.htm`](https://wpt.fyi/results/cors/preflight-cache.htm) | Pass | 6 / 6 |  |  |  |
-| [`preflight-failure.htm`](https://wpt.fyi/results/cors/preflight-failure.htm) | Pass | 37 / 37 |  |  |  |
-| [`redirect-origin.htm`](https://wpt.fyi/results/cors/redirect-origin.htm) | Pass | 43 / 43 |  |  |  |
-| [`redirect-preflight-2.htm`](https://wpt.fyi/results/cors/redirect-preflight-2.htm) | Pass | 2 / 2 |  |  |  |
-| [`redirect-preflight.htm`](https://wpt.fyi/results/cors/redirect-preflight.htm) | Pass | 5 / 5 |  |  |  |
-| [`redirect-userinfo.htm`](https://wpt.fyi/results/cors/redirect-userinfo.htm) | Pass | 6 / 6 |  |  |  |
-| [`remote-origin.htm`](https://wpt.fyi/results/cors/remote-origin.htm) | Pass | 45 / 45 |  |  |  |
-| [`request-headers.htm`](https://wpt.fyi/results/cors/request-headers.htm) | Pass | 6 / 6 |  |  |  |
-| [`response-headers.htm`](https://wpt.fyi/results/cors/response-headers.htm) | Pass | 17 / 17 |  |  |  |
-| [`script-304.html`](https://wpt.fyi/results/cors/script-304.html) | Pass | 2 / 2 |  |  |  |
-| [`simple-requests.htm`](https://wpt.fyi/results/cors/simple-requests.htm) | Pass | 24 / 24 |  |  |  |
-| [`status-async.htm`](https://wpt.fyi/results/cors/status-async.htm) | Pass | 24 / 24 |  |  |  |
-| [`status-preflight.htm`](https://wpt.fyi/results/cors/status-preflight.htm) | Pass | 16 / 16 |  |  |  |
-| [`status.htm`](https://wpt.fyi/results/cors/status.htm) | Pass | 5 / 5 |  |  |  |
+| [`304.htm`](https://wpt.fyi/results/cors/304.htm) | Pass | 4 / 4 | C F S |  |  |
+| [`access-control-expose-headers-parsing.window.js`](https://wpt.fyi/results/cors/access-control-expose-headers-parsing.window.js) | Pass | 16 / 16 | C F S |  |  |
+| [`basic.htm`](https://wpt.fyi/results/cors/basic.htm) | Pass | 12 / 12 | C F S |  |  |
+| [`client-hint-request-headers.htm`](https://wpt.fyi/results/cors/client-hint-request-headers.htm) | Pass | 8 / 8 | C F S |  |  |
+| [`cors-safelisted-request-header.any.js`](https://wpt.fyi/results/cors/cors-safelisted-request-header.any.js) | Pass | 98 / 98 | C F S |  |  |
+| [`credentials-flag.htm`](https://wpt.fyi/results/cors/credentials-flag.htm) | Pass | 15 / 15 | C F S |  |  |
+| [`image-tainting-in-cross-origin-iframe.sub.html`](https://wpt.fyi/results/cors/image-tainting-in-cross-origin-iframe.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`late-upload-events.htm`](https://wpt.fyi/results/cors/late-upload-events.htm) | Pass | 2 / 2 | C F S |  |  |
+| [`origin.htm`](https://wpt.fyi/results/cors/origin.htm) | Pass | 64 / 64 | C F S |  |  |
+| [`preflight-cache-partitioning.sub.window.js`](https://wpt.fyi/results/cors/preflight-cache-partitioning.sub.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`preflight-cache.htm`](https://wpt.fyi/results/cors/preflight-cache.htm) | Pass | 6 / 6 | C F S |  |  |
+| [`preflight-failure.htm`](https://wpt.fyi/results/cors/preflight-failure.htm) | Pass | 37 / 37 | C F S |  |  |
+| [`redirect-origin.htm`](https://wpt.fyi/results/cors/redirect-origin.htm) | Pass | 43 / 43 | C F S |  |  |
+| [`redirect-preflight-2.htm`](https://wpt.fyi/results/cors/redirect-preflight-2.htm) | Pass | 2 / 2 | C F S |  |  |
+| [`redirect-preflight.htm`](https://wpt.fyi/results/cors/redirect-preflight.htm) | Pass | 5 / 5 | C F S |  |  |
+| [`redirect-userinfo.htm`](https://wpt.fyi/results/cors/redirect-userinfo.htm) | Pass | 6 / 6 | C F S |  |  |
+| [`remote-origin.htm`](https://wpt.fyi/results/cors/remote-origin.htm) | Pass | 45 / 45 | C F S |  |  |
+| [`request-headers.htm`](https://wpt.fyi/results/cors/request-headers.htm) | Pass | 6 / 6 | C F S |  |  |
+| [`response-headers.htm`](https://wpt.fyi/results/cors/response-headers.htm) | Pass | 17 / 17 | C F S |  |  |
+| [`script-304.html`](https://wpt.fyi/results/cors/script-304.html) | Pass | 2 / 2 | C F S |  |  |
+| [`simple-requests.htm`](https://wpt.fyi/results/cors/simple-requests.htm) | Pass | 24 / 24 | C F S |  |  |
+| [`status-async.htm`](https://wpt.fyi/results/cors/status-async.htm) | Pass | 24 / 24 | C F S |  |  |
+| [`status-preflight.htm`](https://wpt.fyi/results/cors/status-preflight.htm) | Pass | 16 / 16 | C F S |  |  |
+| [`status.htm`](https://wpt.fyi/results/cors/status.htm) | Pass | 5 / 5 | C F S |  |  |
 
 ## Tentative tests
 

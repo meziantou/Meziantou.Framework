@@ -27,28 +27,28 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`MediaStreamTrackHandle-transfer-cross-agent-cluster.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackHandle-transfer-cross-agent-cluster.https.html) | Pass | 3 / 3 |  |  |  |
-| [`MediaStreamTrackHandle-transfer-to-shared-and-service-workers.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackHandle-transfer-to-shared-and-service-workers.https.html) | Pass | 4 / 4 |  |  |  |
-| [`MediaStreamTrackProcessor-backpressure.worker.js`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackProcessor-backpressure.worker.js) | Pass | 1 / 1 |  |  |  |
-| [`MediaStreamTrackProcessor-maxBufferSize.worker.js`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackProcessor-maxBufferSize.worker.js) | Pass | 2 / 2 |  |  |  |
-| [`MediaStreamTrackProcessor-stop.worker.js`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackProcessor-stop.worker.js) | Pass | 1 / 1 |  |  |  |
-| [`MediaStreamTrackProcessor-with-window-tracks.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackProcessor-with-window-tracks.https.html) | Pass | 1 / 1 |  |  |  |
-| [`MediaStreamTrackProcessor.worker.js`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackProcessor.worker.js) | Pass | 2 / 2 |  |  |  |
+| [`MediaStreamTrackHandle-transfer-cross-agent-cluster.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackHandle-transfer-cross-agent-cluster.https.html) | Pass | 3 / 3 | S |  |  |
+| [`MediaStreamTrackHandle-transfer-to-shared-and-service-workers.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackHandle-transfer-to-shared-and-service-workers.https.html) | Pass | 4 / 4 | S |  |  |
+| [`MediaStreamTrackProcessor-backpressure.worker.js`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackProcessor-backpressure.worker.js) | Pass | 1 / 1 | S |  |  |
+| [`MediaStreamTrackProcessor-maxBufferSize.worker.js`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackProcessor-maxBufferSize.worker.js) | Pass | 2 / 2 | S |  |  |
+| [`MediaStreamTrackProcessor-stop.worker.js`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackProcessor-stop.worker.js) | Pass | 1 / 1 | S |  |  |
+| [`MediaStreamTrackProcessor-with-window-tracks.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackProcessor-with-window-tracks.https.html) | Pass | 1 / 1 | S |  |  |
+| [`MediaStreamTrackProcessor.worker.js`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackProcessor.worker.js) | Pass | 2 / 2 | S |  |  |
 | [`VideoTrackGenerator-with-window-tracks.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/VideoTrackGenerator-with-window-tracks.https.html) | Fail | 2 / 3 | S | NOT IMPLEMENTED | the `scaleResolutionDownBy` of the encodings of WebRTC: the frames are not encoded, so the remote track plays them at the size of the sent track |
-| [`VideoTrackGenerator.worker.js`](https://wpt.fyi/results/mediacapture-insertable-streams/VideoTrackGenerator.worker.js) | Pass | 9 / 9 |  |  |  |
+| [`VideoTrackGenerator.worker.js`](https://wpt.fyi/results/mediacapture-insertable-streams/VideoTrackGenerator.worker.js) | Pass | 9 / 9 | S |  |  |
 | [`idlharness.any.js`](https://wpt.fyi/results/mediacapture-insertable-streams/idlharness.any.js) | Fail | 31 / 36 | none | TEST BUG | the object of `MediaStreamTrackProcessor` is `new MediaStreamTrackProcessor({ track: new VideoTrackGenerator() })`, whose `track` is the generator instead of its track: the conversion of the `MediaStreamTrackOrHandle` union throws a TypeError (https://w3c.github.io/mediacapture-transform/#dom-mediastreamtrackprocessorinit-track), so the subtests of the object fail |
-| [`legacy/MediaStreamTrackGenerator-audio.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/legacy/MediaStreamTrackGenerator-audio.https.html) | Pass | 5 / 5 |  |  |  |
+| [`legacy/MediaStreamTrackGenerator-audio.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/legacy/MediaStreamTrackGenerator-audio.https.html) | Pass | 5 / 5 | C |  |  |
 | [`legacy/MediaStreamTrackGenerator-in-service-worker.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/legacy/MediaStreamTrackGenerator-in-service-worker.https.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the legacy `MediaStreamTrackGenerator` of Chromium is exposed in the windows and the dedicated workers only, as `MediaStreamTrack` (https://w3c.github.io/mediacapture-extensions/): the service workers have no `MediaStreamTrackGenerator` |
 | [`legacy/MediaStreamTrackGenerator-in-shared-worker.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/legacy/MediaStreamTrackGenerator-in-shared-worker.https.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the legacy `MediaStreamTrackGenerator` of Chromium is exposed in the windows and the dedicated workers only, as `MediaStreamTrack` (https://w3c.github.io/mediacapture-extensions/): the shared workers have no `MediaStreamTrackGenerator` |
-| [`legacy/MediaStreamTrackGenerator-in-worker.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/legacy/MediaStreamTrackGenerator-in-worker.https.html) | Pass | 3 / 3 |  |  |  |
-| [`legacy/MediaStreamTrackGenerator-pipes-data-in-worker.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/legacy/MediaStreamTrackGenerator-pipes-data-in-worker.https.html) | Pass | 1 / 1 |  |  |  |
+| [`legacy/MediaStreamTrackGenerator-in-worker.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/legacy/MediaStreamTrackGenerator-in-worker.https.html) | Pass | 3 / 3 | none |  |  |
+| [`legacy/MediaStreamTrackGenerator-pipes-data-in-worker.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/legacy/MediaStreamTrackGenerator-pipes-data-in-worker.https.html) | Pass | 1 / 1 | none |  |  |
 | [`legacy/MediaStreamTrackGenerator-video.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/legacy/MediaStreamTrackGenerator-video.https.html) | Fail | 6 / 7 | none | NOT IMPLEMENTED | the `scaleResolutionDownBy` of the encodings of WebRTC: the frames are not encoded, so the remote track plays them at the size of the sent track |
 | [`legacy/MediaStreamTrackProcessor-backpressure.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/legacy/MediaStreamTrackProcessor-backpressure.https.html) | Fail | 0 / 1 | C | TEST RUNNER | the virtual clock of the runner advances at each read of the clock, so the 40 ms interval that writes the frames drifts behind the 120 ms timeout of the sink of `pipeTo()`: the read that follows the timeout gets the third frame, written before it, instead of the fourth one |
-| [`legacy/MediaStreamTrackProcessor-video.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/legacy/MediaStreamTrackProcessor-video.https.html) | Pass | 3 / 3 |  |  |  |
+| [`legacy/MediaStreamTrackProcessor-video.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/legacy/MediaStreamTrackProcessor-video.https.html) | Pass | 3 / 3 | C |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`tentative/MediaStreamTrackProcessor-audio.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/tentative/MediaStreamTrackProcessor-audio.https.html) | Pass | 2 / 2 |  |  |  |
+| [`tentative/MediaStreamTrackProcessor-audio.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/tentative/MediaStreamTrackProcessor-audio.https.html) | Pass | 2 / 2 | C |  |  |
 | [`tentative/VideoTrackGenerator.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/tentative/VideoTrackGenerator.https.html) | Fail | 7 / 8 | none | NOT IMPLEMENTED | the `scaleResolutionDownBy` of the encodings of WebRTC: the frames are not encoded, so the remote track plays them at the size of the sent track |

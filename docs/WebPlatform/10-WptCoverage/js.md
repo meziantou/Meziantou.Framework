@@ -25,25 +25,25 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`behaviours/HostEnsureCanAddPrivateElement.window.js`](https://wpt.fyi/results/js/behaviours/HostEnsureCanAddPrivateElement.window.js) | Pass | 13 / 13 |  |  |  |
-| [`behaviours/SetPrototypeOf-window.html`](https://wpt.fyi/results/js/behaviours/SetPrototypeOf-window.html) | Pass | 4 / 4 |  |  |  |
-| [`builtins/Array.DefineOwnProperty.html`](https://wpt.fyi/results/js/builtins/Array.DefineOwnProperty.html) | Pass | 1 / 1 |  |  |  |
-| [`builtins/Array.prototype.join-order.html`](https://wpt.fyi/results/js/builtins/Array.prototype.join-order.html) | Pass | 51 / 51 |  |  |  |
-| [`builtins/Math.max.html`](https://wpt.fyi/results/js/builtins/Math.max.html) | Pass | 6 / 6 |  |  |  |
-| [`builtins/Math.min.html`](https://wpt.fyi/results/js/builtins/Math.min.html) | Pass | 6 / 6 |  |  |  |
-| [`builtins/Object.prototype.freeze.html`](https://wpt.fyi/results/js/builtins/Object.prototype.freeze.html) | Pass | 1 / 1 |  |  |  |
-| [`builtins/Object.prototype.getOwnPropertyNames.html`](https://wpt.fyi/results/js/builtins/Object.prototype.getOwnPropertyNames.html) | Pass | 4 / 4 |  |  |  |
-| [`builtins/Object.prototype.hasOwnProperty-order.html`](https://wpt.fyi/results/js/builtins/Object.prototype.hasOwnProperty-order.html) | Pass | 4 / 4 |  |  |  |
-| [`builtins/Object.prototype.hasOwnProperty-prototype-chain.html`](https://wpt.fyi/results/js/builtins/Object.prototype.hasOwnProperty-prototype-chain.html) | Pass | 3 / 3 |  |  |  |
-| [`builtins/Object.prototype.preventExtensions.html`](https://wpt.fyi/results/js/builtins/Object.prototype.preventExtensions.html) | Pass | 1 / 1 |  |  |  |
-| [`builtins/Object.prototype.seal.html`](https://wpt.fyi/results/js/builtins/Object.prototype.seal.html) | Pass | 1 / 1 |  |  |  |
-| [`builtins/Promise-incumbent-global.sub.html`](https://wpt.fyi/results/js/builtins/Promise-incumbent-global.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`builtins/Promise-subclassing.html`](https://wpt.fyi/results/js/builtins/Promise-subclassing.html) | Pass | 8 / 8 |  |  |  |
-| [`builtins/WeakMap.prototype-properties.html`](https://wpt.fyi/results/js/builtins/WeakMap.prototype-properties.html) | Pass | 20 / 20 |  |  |  |
+| [`behaviours/HostEnsureCanAddPrivateElement.window.js`](https://wpt.fyi/results/js/behaviours/HostEnsureCanAddPrivateElement.window.js) | Pass | 13 / 13 | F |  |  |
+| [`behaviours/SetPrototypeOf-window.html`](https://wpt.fyi/results/js/behaviours/SetPrototypeOf-window.html) | Pass | 4 / 4 | C F S |  |  |
+| [`builtins/Array.DefineOwnProperty.html`](https://wpt.fyi/results/js/builtins/Array.DefineOwnProperty.html) | Pass | 1 / 1 | C F S |  |  |
+| [`builtins/Array.prototype.join-order.html`](https://wpt.fyi/results/js/builtins/Array.prototype.join-order.html) | Pass | 51 / 51 | C F S |  |  |
+| [`builtins/Math.max.html`](https://wpt.fyi/results/js/builtins/Math.max.html) | Pass | 6 / 6 | C F S |  |  |
+| [`builtins/Math.min.html`](https://wpt.fyi/results/js/builtins/Math.min.html) | Pass | 6 / 6 | C F S |  |  |
+| [`builtins/Object.prototype.freeze.html`](https://wpt.fyi/results/js/builtins/Object.prototype.freeze.html) | Pass | 1 / 1 | C F S |  |  |
+| [`builtins/Object.prototype.getOwnPropertyNames.html`](https://wpt.fyi/results/js/builtins/Object.prototype.getOwnPropertyNames.html) | Pass | 4 / 4 | C F S |  |  |
+| [`builtins/Object.prototype.hasOwnProperty-order.html`](https://wpt.fyi/results/js/builtins/Object.prototype.hasOwnProperty-order.html) | Pass | 4 / 4 | C F S |  |  |
+| [`builtins/Object.prototype.hasOwnProperty-prototype-chain.html`](https://wpt.fyi/results/js/builtins/Object.prototype.hasOwnProperty-prototype-chain.html) | Pass | 3 / 3 | C F S |  |  |
+| [`builtins/Object.prototype.preventExtensions.html`](https://wpt.fyi/results/js/builtins/Object.prototype.preventExtensions.html) | Pass | 1 / 1 | C F S |  |  |
+| [`builtins/Object.prototype.seal.html`](https://wpt.fyi/results/js/builtins/Object.prototype.seal.html) | Pass | 1 / 1 | C F S |  |  |
+| [`builtins/Promise-incumbent-global.sub.html`](https://wpt.fyi/results/js/builtins/Promise-incumbent-global.sub.html) | Pass | 1 / 1 | C F |  |  |
+| [`builtins/Promise-subclassing.html`](https://wpt.fyi/results/js/builtins/Promise-subclassing.html) | Pass | 8 / 8 | C F S |  |  |
+| [`builtins/WeakMap.prototype-properties.html`](https://wpt.fyi/results/js/builtins/WeakMap.prototype-properties.html) | Pass | 20 / 20 | C F S |  |  |
 | [`builtins/weakrefs/cleanup-prevented-with-reference.optional.any.js`](https://wpt.fyi/results/js/builtins/weakrefs/cleanup-prevented-with-reference.optional.any.js) | Fail | 0 / 2 | none | NOT IMPLEMENTED | `FinalizationRegistry.prototype.cleanupSome`: a TC39 proposal that is not part of ECMA-262 (Chromium, Firefox and Safari fail these tests too) |
 | [`builtins/weakrefs/cleanup-prevented-with-unregister.optional.any.js`](https://wpt.fyi/results/js/builtins/weakrefs/cleanup-prevented-with-unregister.optional.any.js) | Fail | 0 / 2 | none | NOT IMPLEMENTED | `FinalizationRegistry.prototype.cleanupSome`: a TC39 proposal that is not part of ECMA-262 (Chromium, Firefox and Safari fail these tests too) |
-| [`builtins/weakrefs/finalizationregistry-cleanupCallback-gets-a-microtask.optional.any.js`](https://wpt.fyi/results/js/builtins/weakrefs/finalizationregistry-cleanupCallback-gets-a-microtask.optional.any.js) | Pass | 2 / 2 |  |  |  |
-| [`builtins/weakrefs/finalizationregistry-cleanupCallback-throws-onerror-interaction.optional.window.js`](https://wpt.fyi/results/js/builtins/weakrefs/finalizationregistry-cleanupCallback-throws-onerror-interaction.optional.window.js) | Pass | 1 / 1 |  |  |  |
+| [`builtins/weakrefs/finalizationregistry-cleanupCallback-gets-a-microtask.optional.any.js`](https://wpt.fyi/results/js/builtins/weakrefs/finalizationregistry-cleanupCallback-gets-a-microtask.optional.any.js) | Pass | 2 / 2 | C S |  |  |
+| [`builtins/weakrefs/finalizationregistry-cleanupCallback-throws-onerror-interaction.optional.window.js`](https://wpt.fyi/results/js/builtins/weakrefs/finalizationregistry-cleanupCallback-throws-onerror-interaction.optional.window.js) | Pass | 1 / 1 | C F S |  |  |
 | [`builtins/weakrefs/gc-has-one-chance-to-call-cleanupCallback-queueMicrotask.optional.any.js`](https://wpt.fyi/results/js/builtins/weakrefs/gc-has-one-chance-to-call-cleanupCallback-queueMicrotask.optional.any.js) | Fail | 0 / 2 | none | NOT IMPLEMENTED | `FinalizationRegistry.prototype.cleanupSome`: a TC39 proposal that is not part of ECMA-262 (Chromium, Firefox and Safari fail these tests too) |
 | [`builtins/weakrefs/gc-has-one-chance-to-call-cleanupCallback-queueMicrotaskMutationObserver.optional.window.js`](https://wpt.fyi/results/js/builtins/weakrefs/gc-has-one-chance-to-call-cleanupCallback-queueMicrotaskMutationObserver.optional.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | `FinalizationRegistry.prototype.cleanupSome`: a TC39 proposal that is not part of ECMA-262 (Chromium, Firefox and Safari fail these tests too) |
 | [`builtins/weakrefs/gc-has-one-chance-to-call-cleanupCallback.optional.any.js`](https://wpt.fyi/results/js/builtins/weakrefs/gc-has-one-chance-to-call-cleanupCallback.optional.any.js) | Fail | 0 / 2 | none | NOT IMPLEMENTED | `FinalizationRegistry.prototype.cleanupSome`: a TC39 proposal that is not part of ECMA-262 (Chromium, Firefox and Safari fail these tests too) |

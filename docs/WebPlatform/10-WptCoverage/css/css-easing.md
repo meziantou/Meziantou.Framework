@@ -25,23 +25,23 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`cubic-bezier-timing-functions-output.html`](https://wpt.fyi/results/css/css-easing/cubic-bezier-timing-functions-output.html) | Pass | 4 / 4 |  |  |  |
-| [`linear-timing-functions-output.html`](https://wpt.fyi/results/css/css-easing/linear-timing-functions-output.html) | Pass | 5 / 5 |  |  |  |
-| [`linear-timing-functions-syntax-percentage-first.html`](https://wpt.fyi/results/css/css-easing/linear-timing-functions-syntax-percentage-first.html) | Pass | 11 / 11 |  |  |  |
+| [`cubic-bezier-timing-functions-output.html`](https://wpt.fyi/results/css/css-easing/cubic-bezier-timing-functions-output.html) | Pass | 4 / 4 | C F S |  |  |
+| [`linear-timing-functions-output.html`](https://wpt.fyi/results/css/css-easing/linear-timing-functions-output.html) | Pass | 5 / 5 | C F S |  |  |
+| [`linear-timing-functions-syntax-percentage-first.html`](https://wpt.fyi/results/css/css-easing/linear-timing-functions-syntax-percentage-first.html) | Pass | 11 / 11 | C F S |  |  |
 | [`linear-timing-functions-syntax.html`](https://wpt.fyi/results/css/css-easing/linear-timing-functions-syntax.html) | Fail | 34 / 35 | none | TEST BUG | the specified value of `linear(calc(0/0), 1)` is expected in its computed form (`linear(0 0%, 1 100%)`) while the other specified values keep their authored form (`linear(0, 1)`): Chrome and Firefox fail the authored forms, Safari fails this one |
-| [`step-jump-both.html`](https://wpt.fyi/results/css/css-easing/step-jump-both.html) | Pass | 7 / 7 |  |  |  |
-| [`step-jump-end.html`](https://wpt.fyi/results/css/css-easing/step-jump-end.html) | Pass | 7 / 7 |  |  |  |
-| [`step-jump-none.html`](https://wpt.fyi/results/css/css-easing/step-jump-none.html) | Pass | 7 / 7 |  |  |  |
-| [`step-jump-start.html`](https://wpt.fyi/results/css/css-easing/step-jump-start.html) | Pass | 7 / 7 |  |  |  |
-| [`step-timing-functions-output.html`](https://wpt.fyi/results/css/css-easing/step-timing-functions-output.html) | Pass | 13 / 13 |  |  |  |
-| [`step-timing-functions-syntax.html`](https://wpt.fyi/results/css/css-easing/step-timing-functions-syntax.html) | Pass | 15 / 15 |  |  |  |
-| [`timing-functions-syntax-computed.html`](https://wpt.fyi/results/css/css-easing/timing-functions-syntax-computed.html) | Pass | 21 / 21 |  |  |  |
-| [`timing-functions-syntax-invalid.html`](https://wpt.fyi/results/css/css-easing/timing-functions-syntax-invalid.html) | Pass | 13 / 13 |  |  |  |
-| [`timing-functions-syntax-valid.html`](https://wpt.fyi/results/css/css-easing/timing-functions-syntax-valid.html) | Pass | 22 / 22 |  |  |  |
+| [`step-jump-both.html`](https://wpt.fyi/results/css/css-easing/step-jump-both.html) | Pass | 7 / 7 | C F S |  |  |
+| [`step-jump-end.html`](https://wpt.fyi/results/css/css-easing/step-jump-end.html) | Pass | 7 / 7 | C F S |  |  |
+| [`step-jump-none.html`](https://wpt.fyi/results/css/css-easing/step-jump-none.html) | Pass | 7 / 7 | C F S |  |  |
+| [`step-jump-start.html`](https://wpt.fyi/results/css/css-easing/step-jump-start.html) | Pass | 7 / 7 | C F S |  |  |
+| [`step-timing-functions-output.html`](https://wpt.fyi/results/css/css-easing/step-timing-functions-output.html) | Pass | 13 / 13 | C F S |  |  |
+| [`step-timing-functions-syntax.html`](https://wpt.fyi/results/css/css-easing/step-timing-functions-syntax.html) | Pass | 15 / 15 | F |  |  |
+| [`timing-functions-syntax-computed.html`](https://wpt.fyi/results/css/css-easing/timing-functions-syntax-computed.html) | Pass | 21 / 21 | S |  |  |
+| [`timing-functions-syntax-invalid.html`](https://wpt.fyi/results/css/css-easing/timing-functions-syntax-invalid.html) | Pass | 13 / 13 | C F S |  |  |
+| [`timing-functions-syntax-valid.html`](https://wpt.fyi/results/css/css-easing/timing-functions-syntax-valid.html) | Pass | 22 / 22 | S |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`linear-timing-functions-chrome-406926307-crash.html`](https://wpt.fyi/results/css/css-easing/linear-timing-functions-chrome-406926307-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`linear-timing-functions-duplicate-points-crash.html`](https://wpt.fyi/results/css/css-easing/linear-timing-functions-duplicate-points-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`linear-timing-functions-chrome-406926307-crash.html`](https://wpt.fyi/results/css/css-easing/linear-timing-functions-chrome-406926307-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`linear-timing-functions-duplicate-points-crash.html`](https://wpt.fyi/results/css/css-easing/linear-timing-functions-duplicate-points-crash.html) | Pass | 1 / 1 | C F S |  |  |

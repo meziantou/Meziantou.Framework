@@ -25,198 +25,198 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`gen/iframe-blank-inherit.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/fetch.https.html) | Pass | 6 / 6 |  |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/fetch.https.html) | Pass | 6 / 6 | C F S |  |  |
 | [`gen/iframe-blank-inherit.meta/unset/iframe-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/iframe-tag.https.html) | Timeout | 5 / 6 | F | TEST BUG | without the directive, an expected-blocked iframe (mixed content, or a redirect to an `http:` URL) never posts a `message` and an iframe has no `error` event, so the subtest waits until the test times out (as in Chrome and Safari) |
-| [`gen/iframe-blank-inherit.meta/unset/sharedworker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/sharedworker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/sharedworker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/sharedworker-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/sharedworker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/sharedworker-import.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/sharedworker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/sharedworker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/worker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worker-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/worker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worker-import.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/worklet-animation-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-animation-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/worklet-animation.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-animation.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/worklet-audio-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-audio-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/worklet-audio.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-audio.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/worklet-layout-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-layout-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/worklet-layout.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-layout.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/worklet-paint-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-paint-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/worklet-paint.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-paint.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/unset/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/iframe-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/iframe-tag.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/img-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/img-tag.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/sharedworker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/sharedworker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/sharedworker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/sharedworker-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/sharedworker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/sharedworker-import.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/sharedworker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/sharedworker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/worker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worker-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/worker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worker-import.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/worklet-animation-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-animation-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/worklet-animation.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-animation.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/worklet-audio-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-audio-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/worklet-audio.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-audio.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/worklet-layout-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-layout-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/worklet-layout.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-layout.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/worklet-paint-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-paint-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/worklet-paint.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-paint.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/iframe-blank-inherit.meta/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-classic-data.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-classic-data.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/sharedworker-classic-data.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-classic-data.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.meta/unset/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-classic-data.meta/unset/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.meta/unset/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/sharedworker-classic-data.meta/unset/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.meta/unset/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-classic-data.meta/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.meta/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-classic-data.meta/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.meta/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/sharedworker-classic-data.meta/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.meta/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-classic.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-classic.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/sharedworker-classic.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-module-data.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-module-data.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/sharedworker-module-data.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-module-data.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.meta/unset/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-module-data.meta/unset/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.meta/unset/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/sharedworker-module-data.meta/unset/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.meta/unset/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-module-data.meta/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.meta/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-module-data.meta/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.meta/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/sharedworker-module-data.meta/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.meta/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-module.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/sharedworker-module.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/sharedworker-module.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/fetch.https.html) | Pass | 6 / 6 |  |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/sharedworker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/sharedworker-classic.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/sharedworker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/sharedworker-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/sharedworker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/sharedworker-import.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/sharedworker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/sharedworker-module.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/websocket.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worker-classic.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/worker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worker-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/worker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worker-import.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worker-module.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/worklet-animation-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-animation-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/worklet-animation.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-animation.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/worklet-audio-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-audio-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/worklet-audio.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-audio.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/worklet-layout-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-layout-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/worklet-layout.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-layout.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/worklet-paint-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-paint-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/worklet-paint.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/worklet-paint.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/unset/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/xhr.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/fetch.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/iframe-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/iframe-tag.https.html) | Pass | 6 / 6 | C F |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/img-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/img-tag.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/sharedworker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/sharedworker-classic.https.html) | Pass | 3 / 3 | S |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/sharedworker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/sharedworker-import-data.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/sharedworker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/sharedworker-import.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/sharedworker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/sharedworker-module.https.html) | Pass | 3 / 3 | S |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/websocket.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worker-classic.https.html) | Pass | 3 / 3 | none |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/worker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worker-import-data.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/worker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worker-import.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worker-module.https.html) | Pass | 3 / 3 | none |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/worklet-animation-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-animation-import-data.https.html) | Pass | 6 / 6 | none |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/worklet-animation.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-animation.https.html) | Pass | 6 / 6 | none |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/worklet-audio-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-audio-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/worklet-audio.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-audio.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/worklet-layout-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-layout-import-data.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/worklet-layout.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-layout.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/worklet-paint-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-paint-import-data.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/worklet-paint.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/worklet-paint.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/iframe-blank-inherit.meta/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/upgrade/xhr.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/sharedworker-classic-data.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/sharedworker-classic-data.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 | C |  |  |
+| [`gen/sharedworker-classic-data.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/sharedworker-classic-data.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.meta/unset/fetch.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/sharedworker-classic-data.meta/unset/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.meta/unset/websocket.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`gen/sharedworker-classic-data.meta/unset/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.meta/unset/xhr.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/sharedworker-classic-data.meta/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.meta/upgrade/fetch.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/sharedworker-classic-data.meta/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.meta/upgrade/websocket.https.html) | Pass | 2 / 2 | C |  |  |
+| [`gen/sharedworker-classic-data.meta/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic-data.meta/upgrade/xhr.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/sharedworker-classic.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/sharedworker-classic.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 | C S |  |  |
+| [`gen/sharedworker-classic.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-classic.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/sharedworker-module-data.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/sharedworker-module-data.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 | C |  |  |
+| [`gen/sharedworker-module-data.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/sharedworker-module-data.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.meta/unset/fetch.https.html) | Pass | 6 / 6 | C F |  |  |
+| [`gen/sharedworker-module-data.meta/unset/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.meta/unset/websocket.https.html) | Pass | 2 / 2 | C F |  |  |
+| [`gen/sharedworker-module-data.meta/unset/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.meta/unset/xhr.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/sharedworker-module-data.meta/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.meta/upgrade/fetch.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/sharedworker-module-data.meta/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.meta/upgrade/websocket.https.html) | Pass | 2 / 2 | C |  |  |
+| [`gen/sharedworker-module-data.meta/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module-data.meta/upgrade/xhr.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/sharedworker-module.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/sharedworker-module.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 | C S |  |  |
+| [`gen/sharedworker-module.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/sharedworker-module.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/fetch.https.html) | Pass | 6 / 6 | C F S |  |  |
 | [`gen/srcdoc-inherit.meta/unset/iframe-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/iframe-tag.https.html) | Timeout | 5 / 6 | F | TEST BUG | without the directive, an expected-blocked iframe (mixed content, or a redirect to an `http:` URL) never posts a `message` and an iframe has no `error` event, so the subtest waits until the test times out (as in Chrome and Safari) |
-| [`gen/srcdoc-inherit.meta/unset/sharedworker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/sharedworker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/sharedworker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/sharedworker-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/sharedworker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/sharedworker-import.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/sharedworker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/sharedworker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/worker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worker-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/worker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worker-import.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/worklet-animation-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-animation-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/worklet-animation.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-animation.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/worklet-audio-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-audio-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/worklet-audio.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-audio.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/worklet-layout-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-layout-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/worklet-layout.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-layout.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/worklet-paint-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-paint-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/worklet-paint.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-paint.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/unset/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/iframe-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/iframe-tag.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/img-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/img-tag.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/sharedworker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/sharedworker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/sharedworker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/sharedworker-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/sharedworker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/sharedworker-import.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/sharedworker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/sharedworker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/worker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worker-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/worker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worker-import.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/worklet-animation-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-animation-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/worklet-animation.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-animation.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/worklet-audio-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-audio-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/worklet-audio.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-audio.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/worklet-layout-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-layout-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/worklet-layout.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-layout.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/worklet-paint-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-paint-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/worklet-paint.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-paint.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/srcdoc-inherit.meta/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/iframe-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/iframe-tag.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/img-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/img-tag.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/sharedworker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/sharedworker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/top.http-rp/upgrade/sharedworker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/sharedworker-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/sharedworker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/sharedworker-import.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/sharedworker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/sharedworker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/top.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/top.http-rp/upgrade/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/top.http-rp/upgrade/worker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worker-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/worker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worker-import.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/top.http-rp/upgrade/worklet-animation-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-animation-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/worklet-animation.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-animation.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/worklet-audio-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-audio-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/worklet-audio.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-audio.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/worklet-layout-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-layout-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/worklet-layout.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-layout.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/worklet-paint-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-paint-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/worklet-paint.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-paint.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/fetch.https.html) | Pass | 6 / 6 |  |  |  |
+| [`gen/srcdoc-inherit.meta/unset/sharedworker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/sharedworker-classic.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/sharedworker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/sharedworker-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/sharedworker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/sharedworker-import.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/sharedworker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/sharedworker-module.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/websocket.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worker-classic.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/worker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worker-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/worker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worker-import.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worker-module.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/worklet-animation-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-animation-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/worklet-animation.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-animation.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/worklet-audio-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-audio-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/worklet-audio.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-audio.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/worklet-layout-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-layout-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/worklet-layout.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-layout.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/worklet-paint-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-paint-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/worklet-paint.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/worklet-paint.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/unset/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/unset/xhr.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/fetch.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/iframe-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/iframe-tag.https.html) | Pass | 6 / 6 | C F |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/img-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/img-tag.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/sharedworker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/sharedworker-classic.https.html) | Pass | 3 / 3 | S |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/sharedworker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/sharedworker-import-data.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/sharedworker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/sharedworker-import.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/sharedworker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/sharedworker-module.https.html) | Pass | 3 / 3 | S |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/websocket.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worker-classic.https.html) | Pass | 3 / 3 | none |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/worker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worker-import-data.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/worker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worker-import.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worker-module.https.html) | Pass | 3 / 3 | none |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/worklet-animation-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-animation-import-data.https.html) | Pass | 6 / 6 | none |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/worklet-animation.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-animation.https.html) | Pass | 6 / 6 | none |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/worklet-audio-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-audio-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/worklet-audio.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-audio.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/worklet-layout-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-layout-import-data.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/worklet-layout.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-layout.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/worklet-paint-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-paint-import-data.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/worklet-paint.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/worklet-paint.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/srcdoc-inherit.meta/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/srcdoc-inherit.meta/upgrade/xhr.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.http-rp/upgrade/iframe-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/iframe-tag.https.html) | Pass | 6 / 6 | C F |  |  |
+| [`gen/top.http-rp/upgrade/img-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/img-tag.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.http-rp/upgrade/sharedworker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/sharedworker-classic.https.html) | Pass | 3 / 3 | S |  |  |
+| [`gen/top.http-rp/upgrade/sharedworker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/sharedworker-import-data.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/top.http-rp/upgrade/sharedworker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/sharedworker-import.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/top.http-rp/upgrade/sharedworker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/sharedworker-module.https.html) | Pass | 3 / 3 | S |  |  |
+| [`gen/top.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`gen/top.http-rp/upgrade/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worker-classic.https.html) | Pass | 3 / 3 | none |  |  |
+| [`gen/top.http-rp/upgrade/worker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worker-import-data.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/top.http-rp/upgrade/worker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worker-import.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/top.http-rp/upgrade/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worker-module.https.html) | Pass | 3 / 3 | none |  |  |
+| [`gen/top.http-rp/upgrade/worklet-animation-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-animation-import-data.https.html) | Pass | 6 / 6 | none |  |  |
+| [`gen/top.http-rp/upgrade/worklet-animation.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-animation.https.html) | Pass | 6 / 6 | none |  |  |
+| [`gen/top.http-rp/upgrade/worklet-audio-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-audio-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.http-rp/upgrade/worklet-audio.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-audio.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.http-rp/upgrade/worklet-layout-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-layout-import-data.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/top.http-rp/upgrade/worklet-layout.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-layout.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/top.http-rp/upgrade/worklet-paint-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-paint-import-data.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/top.http-rp/upgrade/worklet-paint.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/worklet-paint.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/top.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/fetch.https.html) | Pass | 6 / 6 | C F S |  |  |
 | [`gen/top.meta/unset/iframe-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/iframe-tag.https.html) | Timeout | 0 / 6 | none | TEST BUG | without the directive, an expected-blocked iframe (mixed content, or a redirect to an `http:` URL) never posts a `message` and an iframe has no `error` event, so the subtest waits until the test times out (as in Chrome and Safari) |
-| [`gen/top.meta/unset/sharedworker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/sharedworker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/top.meta/unset/sharedworker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/sharedworker-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/unset/sharedworker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/sharedworker-import.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/unset/sharedworker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/sharedworker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/top.meta/unset/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/top.meta/unset/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/top.meta/unset/worker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worker-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/unset/worker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worker-import.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/unset/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/top.meta/unset/worklet-animation-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-animation-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/unset/worklet-animation.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-animation.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/unset/worklet-audio-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-audio-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/unset/worklet-audio.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-audio.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/unset/worklet-layout-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-layout-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/unset/worklet-layout.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-layout.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/unset/worklet-paint-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-paint-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/unset/worklet-paint.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-paint.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/unset/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/iframe-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/iframe-tag.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/img-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/img-tag.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/sharedworker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/sharedworker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/top.meta/upgrade/sharedworker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/sharedworker-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/sharedworker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/sharedworker-import.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/sharedworker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/sharedworker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/top.meta/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/top.meta/upgrade/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/top.meta/upgrade/worker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worker-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/worker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worker-import.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/top.meta/upgrade/worklet-animation-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-animation-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/worklet-animation.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-animation.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/worklet-audio-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-audio-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/worklet-audio.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-audio.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/worklet-layout-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-layout-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/worklet-layout.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-layout.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/worklet-paint-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-paint-import-data.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/worklet-paint.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-paint.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/top.meta/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/worker-classic-data.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic-data.meta/unset/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/worker-classic-data.meta/unset/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic-data.meta/unset/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/worker-classic-data.meta/unset/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic-data.meta/unset/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/worker-classic-data.meta/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic-data.meta/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/worker-classic-data.meta/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic-data.meta/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/worker-classic-data.meta/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic-data.meta/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/worker-classic.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/worker-classic.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/worker-classic.http-rp/upgrade/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic.http-rp/upgrade/worker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/worker-classic.http-rp/upgrade/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic.http-rp/upgrade/worker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/worker-classic.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/worker-module-data.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/worker-module-data.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/worker-module-data.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/worker-module-data.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.meta/unset/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/worker-module-data.meta/unset/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.meta/unset/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/worker-module-data.meta/unset/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.meta/unset/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/worker-module-data.meta/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.meta/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/worker-module-data.meta/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.meta/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/worker-module-data.meta/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.meta/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/worker-module.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 |  |  |  |
-| [`gen/worker-module.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 |  |  |  |
-| [`gen/worker-module.http-rp/upgrade/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module.http-rp/upgrade/worker-classic.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/worker-module.http-rp/upgrade/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module.http-rp/upgrade/worker-module.https.html) | Pass | 3 / 3 |  |  |  |
-| [`gen/worker-module.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 |  |  |  |
-| [`link-upgrade.sub.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/link-upgrade.sub.https.html) | Pass | 8 / 8 |  |  |  |
-| [`previous-document-not-inherited.sub.html`](https://wpt.fyi/results/upgrade-insecure-requests/previous-document-not-inherited.sub.html) | Pass | 2 / 2 |  |  |  |
+| [`gen/top.meta/unset/sharedworker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/sharedworker-classic.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`gen/top.meta/unset/sharedworker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/sharedworker-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/unset/sharedworker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/sharedworker-import.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/unset/sharedworker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/sharedworker-module.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`gen/top.meta/unset/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/websocket.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`gen/top.meta/unset/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worker-classic.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`gen/top.meta/unset/worker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worker-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/unset/worker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worker-import.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/unset/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worker-module.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`gen/top.meta/unset/worklet-animation-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-animation-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/unset/worklet-animation.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-animation.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/unset/worklet-audio-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-audio-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/unset/worklet-audio.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-audio.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/unset/worklet-layout-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-layout-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/unset/worklet-layout.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-layout.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/unset/worklet-paint-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-paint-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/unset/worklet-paint.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/worklet-paint.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/unset/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/unset/xhr.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/fetch.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/upgrade/iframe-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/iframe-tag.https.html) | Pass | 6 / 6 | C F |  |  |
+| [`gen/top.meta/upgrade/img-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/img-tag.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/upgrade/sharedworker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/sharedworker-classic.https.html) | Pass | 3 / 3 | S |  |  |
+| [`gen/top.meta/upgrade/sharedworker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/sharedworker-import-data.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/top.meta/upgrade/sharedworker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/sharedworker-import.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/top.meta/upgrade/sharedworker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/sharedworker-module.https.html) | Pass | 3 / 3 | S |  |  |
+| [`gen/top.meta/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/websocket.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`gen/top.meta/upgrade/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worker-classic.https.html) | Pass | 3 / 3 | none |  |  |
+| [`gen/top.meta/upgrade/worker-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worker-import-data.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/top.meta/upgrade/worker-import.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worker-import.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/top.meta/upgrade/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worker-module.https.html) | Pass | 3 / 3 | none |  |  |
+| [`gen/top.meta/upgrade/worklet-animation-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-animation-import-data.https.html) | Pass | 6 / 6 | none |  |  |
+| [`gen/top.meta/upgrade/worklet-animation.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-animation.https.html) | Pass | 6 / 6 | none |  |  |
+| [`gen/top.meta/upgrade/worklet-audio-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-audio-import-data.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/upgrade/worklet-audio.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-audio.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/top.meta/upgrade/worklet-layout-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-layout-import-data.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/top.meta/upgrade/worklet-layout.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-layout.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/top.meta/upgrade/worklet-paint-import-data.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-paint-import-data.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/top.meta/upgrade/worklet-paint.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/worklet-paint.https.html) | Pass | 6 / 6 | C |  |  |
+| [`gen/top.meta/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/top.meta/upgrade/xhr.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/worker-classic-data.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic-data.meta/unset/fetch.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/worker-classic-data.meta/unset/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic-data.meta/unset/websocket.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`gen/worker-classic-data.meta/unset/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic-data.meta/unset/xhr.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/worker-classic-data.meta/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic-data.meta/upgrade/fetch.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/worker-classic-data.meta/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic-data.meta/upgrade/websocket.https.html) | Pass | 2 / 2 | C S |  |  |
+| [`gen/worker-classic-data.meta/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic-data.meta/upgrade/xhr.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/worker-classic.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/worker-classic.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 | C S |  |  |
+| [`gen/worker-classic.http-rp/upgrade/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic.http-rp/upgrade/worker-classic.https.html) | Pass | 3 / 3 | none |  |  |
+| [`gen/worker-classic.http-rp/upgrade/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic.http-rp/upgrade/worker-module.https.html) | Pass | 3 / 3 | none |  |  |
+| [`gen/worker-classic.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-classic.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/worker-module-data.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/worker-module-data.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 | C S |  |  |
+| [`gen/worker-module-data.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/worker-module-data.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.meta/unset/fetch.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/worker-module-data.meta/unset/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.meta/unset/websocket.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`gen/worker-module-data.meta/unset/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.meta/unset/xhr.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`gen/worker-module-data.meta/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.meta/upgrade/fetch.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/worker-module-data.meta/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.meta/upgrade/websocket.https.html) | Pass | 2 / 2 | C S |  |  |
+| [`gen/worker-module-data.meta/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module-data.meta/upgrade/xhr.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/worker-module.http-rp/upgrade/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module.http-rp/upgrade/fetch.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`gen/worker-module.http-rp/upgrade/websocket.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module.http-rp/upgrade/websocket.https.html) | Pass | 2 / 2 | C S |  |  |
+| [`gen/worker-module.http-rp/upgrade/worker-classic.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module.http-rp/upgrade/worker-classic.https.html) | Pass | 3 / 3 | none |  |  |
+| [`gen/worker-module.http-rp/upgrade/worker-module.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module.http-rp/upgrade/worker-module.https.html) | Pass | 3 / 3 | none |  |  |
+| [`gen/worker-module.http-rp/upgrade/xhr.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/worker-module.http-rp/upgrade/xhr.https.html) | Pass | 6 / 6 | C S |  |  |
+| [`link-upgrade.sub.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/link-upgrade.sub.https.html) | Pass | 8 / 8 | C S |  |  |
+| [`previous-document-not-inherited.sub.html`](https://wpt.fyi/results/upgrade-insecure-requests/previous-document-not-inherited.sub.html) | Pass | 2 / 2 | C F |  |  |

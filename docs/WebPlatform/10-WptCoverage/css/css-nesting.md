@@ -19,60 +19,60 @@ description: "The results of the web-platform-tests of css/css-nesting, and why 
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`block-skipping.html`](https://wpt.fyi/results/css/css-nesting/block-skipping.html) | Pass | 1 / 1 |  |  |  |
-| [`cssom.html`](https://wpt.fyi/results/css/css-nesting/cssom.html) | Pass | 14 / 14 |  |  |  |
-| [`implicit-nesting-ident-recovery.html`](https://wpt.fyi/results/css/css-nesting/implicit-nesting-ident-recovery.html) | Pass | 2 / 2 |  |  |  |
-| [`implicit-nesting-ident.html`](https://wpt.fyi/results/css/css-nesting/implicit-nesting-ident.html) | Pass | 1 / 1 |  |  |  |
-| [`invalid-inner-rules.html`](https://wpt.fyi/results/css/css-nesting/invalid-inner-rules.html) | Pass | 2 / 2 |  |  |  |
-| [`invalidation-001.html`](https://wpt.fyi/results/css/css-nesting/invalidation-001.html) | Pass | 1 / 1 |  |  |  |
-| [`invalidation-002.html`](https://wpt.fyi/results/css/css-nesting/invalidation-002.html) | Pass | 1 / 1 |  |  |  |
-| [`invalidation-003.html`](https://wpt.fyi/results/css/css-nesting/invalidation-003.html) | Pass | 1 / 1 |  |  |  |
-| [`invalidation-004.html`](https://wpt.fyi/results/css/css-nesting/invalidation-004.html) | Pass | 1 / 1 |  |  |  |
-| [`mixed-declarations-rules.html`](https://wpt.fyi/results/css/css-nesting/mixed-declarations-rules.html) | Pass | 1 / 1 |  |  |  |
-| [`nested-declarations-cssom-whitespace.html`](https://wpt.fyi/results/css/css-nesting/nested-declarations-cssom-whitespace.html) | Pass | 2 / 2 |  |  |  |
-| [`nested-declarations-cssom.html`](https://wpt.fyi/results/css/css-nesting/nested-declarations-cssom.html) | Pass | 12 / 12 |  |  |  |
-| [`nested-declarations-matching.html`](https://wpt.fyi/results/css/css-nesting/nested-declarations-matching.html) | Pass | 11 / 11 |  |  |  |
-| [`nested-error-recovery.html`](https://wpt.fyi/results/css/css-nesting/nested-error-recovery.html) | Pass | 4 / 4 |  |  |  |
-| [`nested-media-in-layer.html`](https://wpt.fyi/results/css/css-nesting/nested-media-in-layer.html) | Pass | 1 / 1 |  |  |  |
-| [`nested-rule-cssom-invalidation.html`](https://wpt.fyi/results/css/css-nesting/nested-rule-cssom-invalidation.html) | Pass | 1 / 1 |  |  |  |
-| [`nesting-braces-in-strings.html`](https://wpt.fyi/results/css/css-nesting/nesting-braces-in-strings.html) | Pass | 8 / 8 |  |  |  |
-| [`nesting-layer.html`](https://wpt.fyi/results/css/css-nesting/nesting-layer.html) | Pass | 1 / 1 |  |  |  |
-| [`nesting-revert-rule.html`](https://wpt.fyi/results/css/css-nesting/nesting-revert-rule.html) | Pass | 4 / 4 |  |  |  |
-| [`parsing.html`](https://wpt.fyi/results/css/css-nesting/parsing.html) | Pass | 32 / 32 |  |  |  |
-| [`serialize-group-rules-with-decls.html`](https://wpt.fyi/results/css/css-nesting/serialize-group-rules-with-decls.html) | Pass | 15 / 15 |  |  |  |
-| [`set-selector-text.html`](https://wpt.fyi/results/css/css-nesting/set-selector-text.html) | Pass | 7 / 7 |  |  |  |
-| [`top-level-is-scope.html`](https://wpt.fyi/results/css/css-nesting/top-level-is-scope.html) | Pass | 2 / 2 |  |  |  |
-| [`top-level-parent-pseudo-specificity.html`](https://wpt.fyi/results/css/css-nesting/top-level-parent-pseudo-specificity.html) | Pass | 1 / 1 |  |  |  |
+| [`block-skipping.html`](https://wpt.fyi/results/css/css-nesting/block-skipping.html) | Pass | 1 / 1 | C F S |  |  |
+| [`cssom.html`](https://wpt.fyi/results/css/css-nesting/cssom.html) | Pass | 14 / 14 | F |  |  |
+| [`implicit-nesting-ident-recovery.html`](https://wpt.fyi/results/css/css-nesting/implicit-nesting-ident-recovery.html) | Pass | 2 / 2 | C F S |  |  |
+| [`implicit-nesting-ident.html`](https://wpt.fyi/results/css/css-nesting/implicit-nesting-ident.html) | Pass | 1 / 1 | C F S |  |  |
+| [`invalid-inner-rules.html`](https://wpt.fyi/results/css/css-nesting/invalid-inner-rules.html) | Pass | 2 / 2 | C F S |  |  |
+| [`invalidation-001.html`](https://wpt.fyi/results/css/css-nesting/invalidation-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`invalidation-002.html`](https://wpt.fyi/results/css/css-nesting/invalidation-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`invalidation-003.html`](https://wpt.fyi/results/css/css-nesting/invalidation-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`invalidation-004.html`](https://wpt.fyi/results/css/css-nesting/invalidation-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`mixed-declarations-rules.html`](https://wpt.fyi/results/css/css-nesting/mixed-declarations-rules.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nested-declarations-cssom-whitespace.html`](https://wpt.fyi/results/css/css-nesting/nested-declarations-cssom-whitespace.html) | Pass | 2 / 2 | C F S |  |  |
+| [`nested-declarations-cssom.html`](https://wpt.fyi/results/css/css-nesting/nested-declarations-cssom.html) | Pass | 12 / 12 | C F S |  |  |
+| [`nested-declarations-matching.html`](https://wpt.fyi/results/css/css-nesting/nested-declarations-matching.html) | Pass | 11 / 11 | C F S |  |  |
+| [`nested-error-recovery.html`](https://wpt.fyi/results/css/css-nesting/nested-error-recovery.html) | Pass | 4 / 4 | C F S |  |  |
+| [`nested-media-in-layer.html`](https://wpt.fyi/results/css/css-nesting/nested-media-in-layer.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nested-rule-cssom-invalidation.html`](https://wpt.fyi/results/css/css-nesting/nested-rule-cssom-invalidation.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nesting-braces-in-strings.html`](https://wpt.fyi/results/css/css-nesting/nesting-braces-in-strings.html) | Pass | 8 / 8 | C F S |  |  |
+| [`nesting-layer.html`](https://wpt.fyi/results/css/css-nesting/nesting-layer.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nesting-revert-rule.html`](https://wpt.fyi/results/css/css-nesting/nesting-revert-rule.html) | Pass | 4 / 4 | C F S |  |  |
+| [`parsing.html`](https://wpt.fyi/results/css/css-nesting/parsing.html) | Pass | 32 / 32 | C F S |  |  |
+| [`serialize-group-rules-with-decls.html`](https://wpt.fyi/results/css/css-nesting/serialize-group-rules-with-decls.html) | Pass | 15 / 15 | C F S |  |  |
+| [`set-selector-text.html`](https://wpt.fyi/results/css/css-nesting/set-selector-text.html) | Pass | 7 / 7 | C F S |  |  |
+| [`top-level-is-scope.html`](https://wpt.fyi/results/css/css-nesting/top-level-is-scope.html) | Pass | 2 / 2 | C F S |  |  |
+| [`top-level-parent-pseudo-specificity.html`](https://wpt.fyi/results/css/css-nesting/top-level-parent-pseudo-specificity.html) | Pass | 1 / 1 | C F S |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`conditional-properties.html`](https://wpt.fyi/results/css/css-nesting/conditional-properties.html) | Pass | 1 / 1 |  |  |  |
-| [`conditional-rules.html`](https://wpt.fyi/results/css/css-nesting/conditional-rules.html) | Pass | 1 / 1 |  |  |  |
-| [`contextually-invalid-selectors-001.html`](https://wpt.fyi/results/css/css-nesting/contextually-invalid-selectors-001.html) | Pass | 1 / 1 |  |  |  |
-| [`contextually-invalid-selectors-002.html`](https://wpt.fyi/results/css/css-nesting/contextually-invalid-selectors-002.html) | Pass | 1 / 1 |  |  |  |
-| [`contextually-invalid-selectors-003.html`](https://wpt.fyi/results/css/css-nesting/contextually-invalid-selectors-003.html) | Pass | 1 / 1 |  |  |  |
-| [`has-nesting.html`](https://wpt.fyi/results/css/css-nesting/has-nesting.html) | Pass | 1 / 1 |  |  |  |
-| [`host-nesting-001.html`](https://wpt.fyi/results/css/css-nesting/host-nesting-001.html) | Pass | 1 / 1 |  |  |  |
-| [`host-nesting-002.html`](https://wpt.fyi/results/css/css-nesting/host-nesting-002.html) | Pass | 1 / 1 |  |  |  |
-| [`host-nesting-003.html`](https://wpt.fyi/results/css/css-nesting/host-nesting-003.html) | Pass | 1 / 1 |  |  |  |
-| [`host-nesting-004.html`](https://wpt.fyi/results/css/css-nesting/host-nesting-004.html) | Pass | 1 / 1 |  |  |  |
-| [`host-nesting-005.html`](https://wpt.fyi/results/css/css-nesting/host-nesting-005.html) | Pass | 1 / 1 |  |  |  |
-| [`implicit-nesting.html`](https://wpt.fyi/results/css/css-nesting/implicit-nesting.html) | Pass | 1 / 1 |  |  |  |
-| [`nest-containing-forgiving.html`](https://wpt.fyi/results/css/css-nesting/nest-containing-forgiving.html) | Pass | 1 / 1 |  |  |  |
-| [`nesting-basic.html`](https://wpt.fyi/results/css/css-nesting/nesting-basic.html) | Pass | 1 / 1 |  |  |  |
-| [`nesting-type-selector.html`](https://wpt.fyi/results/css/css-nesting/nesting-type-selector.html) | Pass | 1 / 1 |  |  |  |
-| [`supports-is-consistent.html`](https://wpt.fyi/results/css/css-nesting/supports-is-consistent.html) | Pass | 1 / 1 |  |  |  |
-| [`supports-rule.html`](https://wpt.fyi/results/css/css-nesting/supports-rule.html) | Pass | 1 / 1 |  |  |  |
+| [`conditional-properties.html`](https://wpt.fyi/results/css/css-nesting/conditional-properties.html) | Pass | 1 / 1 | C F S |  |  |
+| [`conditional-rules.html`](https://wpt.fyi/results/css/css-nesting/conditional-rules.html) | Pass | 1 / 1 | C F S |  |  |
+| [`contextually-invalid-selectors-001.html`](https://wpt.fyi/results/css/css-nesting/contextually-invalid-selectors-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`contextually-invalid-selectors-002.html`](https://wpt.fyi/results/css/css-nesting/contextually-invalid-selectors-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`contextually-invalid-selectors-003.html`](https://wpt.fyi/results/css/css-nesting/contextually-invalid-selectors-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`has-nesting.html`](https://wpt.fyi/results/css/css-nesting/has-nesting.html) | Pass | 1 / 1 | C F S |  |  |
+| [`host-nesting-001.html`](https://wpt.fyi/results/css/css-nesting/host-nesting-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`host-nesting-002.html`](https://wpt.fyi/results/css/css-nesting/host-nesting-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`host-nesting-003.html`](https://wpt.fyi/results/css/css-nesting/host-nesting-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`host-nesting-004.html`](https://wpt.fyi/results/css/css-nesting/host-nesting-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`host-nesting-005.html`](https://wpt.fyi/results/css/css-nesting/host-nesting-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`implicit-nesting.html`](https://wpt.fyi/results/css/css-nesting/implicit-nesting.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nest-containing-forgiving.html`](https://wpt.fyi/results/css/css-nesting/nest-containing-forgiving.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nesting-basic.html`](https://wpt.fyi/results/css/css-nesting/nesting-basic.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nesting-type-selector.html`](https://wpt.fyi/results/css/css-nesting/nesting-type-selector.html) | Pass | 1 / 1 | C F S |  |  |
+| [`supports-is-consistent.html`](https://wpt.fyi/results/css/css-nesting/supports-is-consistent.html) | Pass | 1 / 1 | C F S |  |  |
+| [`supports-rule.html`](https://wpt.fyi/results/css/css-nesting/supports-rule.html) | Pass | 1 / 1 | C F S |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`delete-other-rule-crash.html`](https://wpt.fyi/results/css/css-nesting/delete-other-rule-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`double-parent-pseudo-in-placeholder-crash.html`](https://wpt.fyi/results/css/css-nesting/double-parent-pseudo-in-placeholder-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`implicit-parent-insertion-crash.html`](https://wpt.fyi/results/css/css-nesting/implicit-parent-insertion-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`parent-pseudo-in-placeholder-crash.html`](https://wpt.fyi/results/css/css-nesting/parent-pseudo-in-placeholder-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`pseudo-part-crash.html`](https://wpt.fyi/results/css/css-nesting/pseudo-part-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`pseudo-where-crash.html`](https://wpt.fyi/results/css/css-nesting/pseudo-where-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`delete-other-rule-crash.html`](https://wpt.fyi/results/css/css-nesting/delete-other-rule-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`double-parent-pseudo-in-placeholder-crash.html`](https://wpt.fyi/results/css/css-nesting/double-parent-pseudo-in-placeholder-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`implicit-parent-insertion-crash.html`](https://wpt.fyi/results/css/css-nesting/implicit-parent-insertion-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`parent-pseudo-in-placeholder-crash.html`](https://wpt.fyi/results/css/css-nesting/parent-pseudo-in-placeholder-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`pseudo-part-crash.html`](https://wpt.fyi/results/css/css-nesting/pseudo-part-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`pseudo-where-crash.html`](https://wpt.fyi/results/css/css-nesting/pseudo-where-crash.html) | Pass | 1 / 1 | C F S |  |  |

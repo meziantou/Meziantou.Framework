@@ -30,7 +30,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`SpeechRecognition-basics.https.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-basics.https.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | Web Speech API |
 | [`SpeechRecognition-detached-iframe.window.js`](https://wpt.fyi/results/speech-api/SpeechRecognition-detached-iframe.window.js) | Fail | 1 / 2 | C | NOT IMPLEMENTED | Web Speech API |
 | [`SpeechRecognition-installOnDevice.https.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-installOnDevice.https.html) | Fail | 0 / 5 | F | NOT IMPLEMENTED | Web Speech API |
-| [`SpeechRecognition-non-secure-context.http.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-non-secure-context.http.html) | Pass | 8 / 8 |  |  |  |
+| [`SpeechRecognition-non-secure-context.http.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-non-secure-context.http.html) | Pass | 8 / 8 | F S |  |  |
 | [`SpeechRecognition-onerror.https.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-onerror.https.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | Web Speech API |
 | [`SpeechRecognition-onstart-onend.https.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-onstart-onend.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Web Speech API |
 | [`SpeechSynthesis-speak-events.html`](https://wpt.fyi/results/speech-api/SpeechSynthesis-speak-events.html) | Fail | 0 / 2 | F S | NOT IMPLEMENTED | Web Speech API |

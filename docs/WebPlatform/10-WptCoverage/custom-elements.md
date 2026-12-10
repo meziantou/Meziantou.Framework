@@ -26,233 +26,233 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`CustomElementRegistry-constructor-and-callbacks-are-held-strongly.html`](https://wpt.fyi/results/custom-elements/CustomElementRegistry-constructor-and-callbacks-are-held-strongly.html) | Pass | 5 / 5 |  |  |  |
-| [`CustomElementRegistry-getName.html`](https://wpt.fyi/results/custom-elements/CustomElementRegistry-getName.html) | Pass | 4 / 4 |  |  |  |
-| [`CustomElementRegistry.html`](https://wpt.fyi/results/custom-elements/CustomElementRegistry.html) | Pass | 46 / 46 |  |  |  |
-| [`Document-createElement-customized-builtins.html`](https://wpt.fyi/results/custom-elements/Document-createElement-customized-builtins.html) | Pass | 4 / 4 |  |  |  |
-| [`Document-createElement-svg.svg`](https://wpt.fyi/results/custom-elements/Document-createElement-svg.svg) | Pass | 2 / 2 |  |  |  |
-| [`Document-createElement.html`](https://wpt.fyi/results/custom-elements/Document-createElement.html) | Pass | 36 / 36 |  |  |  |
-| [`Document-createElementNS-customized-builtins.html`](https://wpt.fyi/results/custom-elements/Document-createElementNS-customized-builtins.html) | Pass | 3 / 3 |  |  |  |
-| [`Document-createElementNS-prefix-timing.html`](https://wpt.fyi/results/custom-elements/Document-createElementNS-prefix-timing.html) | Pass | 3 / 3 |  |  |  |
-| [`Document-createElementNS.html`](https://wpt.fyi/results/custom-elements/Document-createElementNS.html) | Pass | 4 / 4 |  |  |  |
-| [`ElementInternals-accessibility-values.html`](https://wpt.fyi/results/custom-elements/ElementInternals-accessibility-values.html) | Pass | 49 / 49 |  |  |  |
-| [`ElementInternals-accessibility.html`](https://wpt.fyi/results/custom-elements/ElementInternals-accessibility.html) | Pass | 50 / 50 |  |  |  |
-| [`ElementInternals-role.html`](https://wpt.fyi/results/custom-elements/ElementInternals-role.html) | Pass | 68 / 68 |  |  |  |
-| [`HTMLElement-attachInternals.html`](https://wpt.fyi/results/custom-elements/HTMLElement-attachInternals.html) | Pass | 4 / 4 |  |  |  |
-| [`HTMLElement-constructor-customized-builtins.html`](https://wpt.fyi/results/custom-elements/HTMLElement-constructor-customized-builtins.html) | Pass | 2 / 2 |  |  |  |
-| [`HTMLElement-constructor.html`](https://wpt.fyi/results/custom-elements/HTMLElement-constructor.html) | Pass | 12 / 12 |  |  |  |
-| [`adopted-callback.html`](https://wpt.fyi/results/custom-elements/adopted-callback.html) | Pass | 71 / 71 |  |  |  |
-| [`append-children-to-new-parent-cycle.html`](https://wpt.fyi/results/custom-elements/append-children-to-new-parent-cycle.html) | Pass | 1 / 1 |  |  |  |
-| [`attribute-changed-callback.html`](https://wpt.fyi/results/custom-elements/attribute-changed-callback.html) | Pass | 13 / 13 |  |  |  |
-| [`builtin-coverage.html`](https://wpt.fyi/results/custom-elements/builtin-coverage.html) | Pass | 444 / 444 |  |  |  |
-| [`connected-callback-before-insertion-steps.html`](https://wpt.fyi/results/custom-elements/connected-callback-before-insertion-steps.html) | Pass | 1 / 1 |  |  |  |
-| [`connected-callbacks-html-fragment-parsing.html`](https://wpt.fyi/results/custom-elements/connected-callbacks-html-fragment-parsing.html) | Pass | 8 / 8 |  |  |  |
-| [`connected-callbacks-template.html`](https://wpt.fyi/results/custom-elements/connected-callbacks-template.html) | Pass | 1 / 1 |  |  |  |
-| [`connected-callbacks.html`](https://wpt.fyi/results/custom-elements/connected-callbacks.html) | Pass | 40 / 40 |  |  |  |
-| [`createElement-reentrant-construction.window.js`](https://wpt.fyi/results/custom-elements/createElement-reentrant-construction.window.js) | Pass | 2 / 2 |  |  |  |
-| [`cross-realm-callback-report-exception.html`](https://wpt.fyi/results/custom-elements/cross-realm-callback-report-exception.html) | Pass | 5 / 5 |  |  |  |
-| [`custom-element-reaction-queue.html`](https://wpt.fyi/results/custom-elements/custom-element-reaction-queue.html) | Pass | 6 / 6 |  |  |  |
-| [`customized-built-in-constructor-exceptions.html`](https://wpt.fyi/results/custom-elements/customized-built-in-constructor-exceptions.html) | Pass | 5 / 5 |  |  |  |
-| [`disconnected-callbacks.html`](https://wpt.fyi/results/custom-elements/disconnected-callbacks.html) | Pass | 40 / 40 |  |  |  |
-| [`element-internals-aria-element-reflection.html`](https://wpt.fyi/results/custom-elements/element-internals-aria-element-reflection.html) | Pass | 11 / 11 |  |  |  |
-| [`element-internals-shadowroot.html`](https://wpt.fyi/results/custom-elements/element-internals-shadowroot.html) | Pass | 7 / 7 |  |  |  |
-| [`enqueue-custom-element-callback-reactions-inside-another-callback.html`](https://wpt.fyi/results/custom-elements/enqueue-custom-element-callback-reactions-inside-another-callback.html) | Pass | 8 / 8 |  |  |  |
-| [`form-associated/ElementInternals-NotSupportedError.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-NotSupportedError.html) | Pass | 1 / 1 |  |  |  |
-| [`form-associated/ElementInternals-form.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-form.html) | Pass | 2 / 2 |  |  |  |
-| [`form-associated/ElementInternals-labels.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-labels.html) | Pass | 3 / 3 |  |  |  |
-| [`form-associated/ElementInternals-setFormValue-nullish-value.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-setFormValue-nullish-value.html) | Pass | 2 / 2 |  |  |  |
-| [`form-associated/ElementInternals-setFormValue.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-setFormValue.html) | Pass | 55 / 55 |  |  |  |
-| [`form-associated/ElementInternals-setValidity-normalize-newlines.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-setValidity-normalize-newlines.html) | Pass | 2 / 2 |  |  |  |
-| [`form-associated/ElementInternals-target-element-is-held-strongly.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-target-element-is-held-strongly.html) | Pass | 1 / 1 |  |  |  |
-| [`form-associated/ElementInternals-validation.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-validation.html) | Pass | 14 / 14 |  |  |  |
-| [`form-associated/disabled-delegatesFocus.html`](https://wpt.fyi/results/custom-elements/form-associated/disabled-delegatesFocus.html) | Pass | 1 / 1 |  |  |  |
-| [`form-associated/fieldset-elements-after-upgrade.html`](https://wpt.fyi/results/custom-elements/form-associated/fieldset-elements-after-upgrade.html) | Pass | 1 / 1 |  |  |  |
-| [`form-associated/fieldset-elements-during-construction.html`](https://wpt.fyi/results/custom-elements/form-associated/fieldset-elements-during-construction.html) | Pass | 1 / 1 |  |  |  |
-| [`form-associated/fieldset-elements.html`](https://wpt.fyi/results/custom-elements/form-associated/fieldset-elements.html) | Pass | 1 / 1 |  |  |  |
-| [`form-associated/focusability.html`](https://wpt.fyi/results/custom-elements/form-associated/focusability.html) | Pass | 1 / 1 |  |  |  |
-| [`form-associated/form-associated-callback-form-attribute-removal.html`](https://wpt.fyi/results/custom-elements/form-associated/form-associated-callback-form-attribute-removal.html) | Pass | 3 / 3 |  |  |  |
-| [`form-associated/form-associated-callback-order.html`](https://wpt.fyi/results/custom-elements/form-associated/form-associated-callback-order.html) | Pass | 6 / 6 |  |  |  |
-| [`form-associated/form-associated-callback.html`](https://wpt.fyi/results/custom-elements/form-associated/form-associated-callback.html) | Pass | 5 / 5 |  |  |  |
-| [`form-associated/form-disabled-callback.html`](https://wpt.fyi/results/custom-elements/form-associated/form-disabled-callback.html) | Pass | 10 / 10 |  |  |  |
-| [`form-associated/form-disabled-legend.html`](https://wpt.fyi/results/custom-elements/form-associated/form-disabled-legend.html) | Pass | 6 / 6 |  |  |  |
-| [`form-associated/form-elements-namedItem.html`](https://wpt.fyi/results/custom-elements/form-associated/form-elements-namedItem.html) | Pass | 3 / 3 |  |  |  |
-| [`form-associated/form-reset-callback.html`](https://wpt.fyi/results/custom-elements/form-associated/form-reset-callback.html) | Pass | 3 / 3 |  |  |  |
-| [`form-associated/form-upgrade-reactions.html`](https://wpt.fyi/results/custom-elements/form-associated/form-upgrade-reactions.html) | Pass | 6 / 6 |  |  |  |
-| [`form-associated/label-delegatesFocus.html`](https://wpt.fyi/results/custom-elements/form-associated/label-delegatesFocus.html) | Pass | 2 / 2 |  |  |  |
-| [`form-associated/upgrade-pseudo-class-invalidation.html`](https://wpt.fyi/results/custom-elements/form-associated/upgrade-pseudo-class-invalidation.html) | Pass | 5 / 5 |  |  |  |
-| [`historical.html`](https://wpt.fyi/results/custom-elements/historical.html) | Pass | 3 / 3 |  |  |  |
-| [`htmlconstructor/newtarget-customized-builtins.html`](https://wpt.fyi/results/custom-elements/htmlconstructor/newtarget-customized-builtins.html) | Pass | 10 / 10 |  |  |  |
-| [`htmlconstructor/newtarget.html`](https://wpt.fyi/results/custom-elements/htmlconstructor/newtarget.html) | Pass | 10 / 10 |  |  |  |
-| [`microtasks-and-constructors.html`](https://wpt.fyi/results/custom-elements/microtasks-and-constructors.html) | Pass | 5 / 5 |  |  |  |
-| [`overwritten-customElements-global.html`](https://wpt.fyi/results/custom-elements/overwritten-customElements-global.html) | Pass | 4 / 4 |  |  |  |
-| [`parser/parser-constructs-custom-element-in-document-write.html`](https://wpt.fyi/results/custom-elements/parser/parser-constructs-custom-element-in-document-write.html) | Pass | 2 / 2 |  |  |  |
-| [`parser/parser-constructs-custom-element-synchronously.html`](https://wpt.fyi/results/custom-elements/parser/parser-constructs-custom-element-synchronously.html) | Pass | 1 / 1 |  |  |  |
-| [`parser/parser-constructs-custom-elements-with-is.html`](https://wpt.fyi/results/custom-elements/parser/parser-constructs-custom-elements-with-is.html) | Pass | 2 / 2 |  |  |  |
-| [`parser/parser-constructs-custom-elements-with-prefix.xhtml`](https://wpt.fyi/results/custom-elements/parser/parser-constructs-custom-elements-with-prefix.xhtml) | Pass | 1 / 1 |  |  |  |
-| [`parser/parser-constructs-custom-elements.html`](https://wpt.fyi/results/custom-elements/parser/parser-constructs-custom-elements.html) | Pass | 2 / 2 |  |  |  |
-| [`parser/parser-custom-element-in-foreign-content.html`](https://wpt.fyi/results/custom-elements/parser/parser-custom-element-in-foreign-content.html) | Pass | 1 / 1 |  |  |  |
-| [`parser/parser-fallsback-to-unknown-element.html`](https://wpt.fyi/results/custom-elements/parser/parser-fallsback-to-unknown-element.html) | Pass | 4 / 4 |  |  |  |
-| [`parser/parser-sets-attributes-after-autonomous-constructor.html`](https://wpt.fyi/results/custom-elements/parser/parser-sets-attributes-after-autonomous-constructor.html) | Pass | 3 / 3 |  |  |  |
+| [`CustomElementRegistry-constructor-and-callbacks-are-held-strongly.html`](https://wpt.fyi/results/custom-elements/CustomElementRegistry-constructor-and-callbacks-are-held-strongly.html) | Pass | 5 / 5 | C F S |  |  |
+| [`CustomElementRegistry-getName.html`](https://wpt.fyi/results/custom-elements/CustomElementRegistry-getName.html) | Pass | 4 / 4 | C F |  |  |
+| [`CustomElementRegistry.html`](https://wpt.fyi/results/custom-elements/CustomElementRegistry.html) | Pass | 46 / 46 | F |  |  |
+| [`Document-createElement-customized-builtins.html`](https://wpt.fyi/results/custom-elements/Document-createElement-customized-builtins.html) | Pass | 4 / 4 | C F |  |  |
+| [`Document-createElement-svg.svg`](https://wpt.fyi/results/custom-elements/Document-createElement-svg.svg) | Pass | 2 / 2 | C F S |  |  |
+| [`Document-createElement.html`](https://wpt.fyi/results/custom-elements/Document-createElement.html) | Pass | 36 / 36 | C F S |  |  |
+| [`Document-createElementNS-customized-builtins.html`](https://wpt.fyi/results/custom-elements/Document-createElementNS-customized-builtins.html) | Pass | 3 / 3 | C F |  |  |
+| [`Document-createElementNS-prefix-timing.html`](https://wpt.fyi/results/custom-elements/Document-createElementNS-prefix-timing.html) | Pass | 3 / 3 | C F S |  |  |
+| [`Document-createElementNS.html`](https://wpt.fyi/results/custom-elements/Document-createElementNS.html) | Pass | 4 / 4 | C F S |  |  |
+| [`ElementInternals-accessibility-values.html`](https://wpt.fyi/results/custom-elements/ElementInternals-accessibility-values.html) | Pass | 49 / 49 | C F S |  |  |
+| [`ElementInternals-accessibility.html`](https://wpt.fyi/results/custom-elements/ElementInternals-accessibility.html) | Pass | 50 / 50 | C F S |  |  |
+| [`ElementInternals-role.html`](https://wpt.fyi/results/custom-elements/ElementInternals-role.html) | Pass | 68 / 68 | C F S |  |  |
+| [`HTMLElement-attachInternals.html`](https://wpt.fyi/results/custom-elements/HTMLElement-attachInternals.html) | Pass | 4 / 4 | C F S |  |  |
+| [`HTMLElement-constructor-customized-builtins.html`](https://wpt.fyi/results/custom-elements/HTMLElement-constructor-customized-builtins.html) | Pass | 2 / 2 | F |  |  |
+| [`HTMLElement-constructor.html`](https://wpt.fyi/results/custom-elements/HTMLElement-constructor.html) | Pass | 12 / 12 | F S |  |  |
+| [`adopted-callback.html`](https://wpt.fyi/results/custom-elements/adopted-callback.html) | Pass | 71 / 71 | C F S |  |  |
+| [`append-children-to-new-parent-cycle.html`](https://wpt.fyi/results/custom-elements/append-children-to-new-parent-cycle.html) | Pass | 1 / 1 | C F S |  |  |
+| [`attribute-changed-callback.html`](https://wpt.fyi/results/custom-elements/attribute-changed-callback.html) | Pass | 13 / 13 | C F S |  |  |
+| [`builtin-coverage.html`](https://wpt.fyi/results/custom-elements/builtin-coverage.html) | Pass | 444 / 444 | C F |  |  |
+| [`connected-callback-before-insertion-steps.html`](https://wpt.fyi/results/custom-elements/connected-callback-before-insertion-steps.html) | Pass | 1 / 1 | C F |  |  |
+| [`connected-callbacks-html-fragment-parsing.html`](https://wpt.fyi/results/custom-elements/connected-callbacks-html-fragment-parsing.html) | Pass | 8 / 8 | C F S |  |  |
+| [`connected-callbacks-template.html`](https://wpt.fyi/results/custom-elements/connected-callbacks-template.html) | Pass | 1 / 1 | C F S |  |  |
+| [`connected-callbacks.html`](https://wpt.fyi/results/custom-elements/connected-callbacks.html) | Pass | 40 / 40 | C F S |  |  |
+| [`createElement-reentrant-construction.window.js`](https://wpt.fyi/results/custom-elements/createElement-reentrant-construction.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`cross-realm-callback-report-exception.html`](https://wpt.fyi/results/custom-elements/cross-realm-callback-report-exception.html) | Pass | 5 / 5 | S |  |  |
+| [`custom-element-reaction-queue.html`](https://wpt.fyi/results/custom-elements/custom-element-reaction-queue.html) | Pass | 6 / 6 | C F S |  |  |
+| [`customized-built-in-constructor-exceptions.html`](https://wpt.fyi/results/custom-elements/customized-built-in-constructor-exceptions.html) | Pass | 5 / 5 | C F |  |  |
+| [`disconnected-callbacks.html`](https://wpt.fyi/results/custom-elements/disconnected-callbacks.html) | Pass | 40 / 40 | C F S |  |  |
+| [`element-internals-aria-element-reflection.html`](https://wpt.fyi/results/custom-elements/element-internals-aria-element-reflection.html) | Pass | 11 / 11 | C S |  |  |
+| [`element-internals-shadowroot.html`](https://wpt.fyi/results/custom-elements/element-internals-shadowroot.html) | Pass | 7 / 7 | C F S |  |  |
+| [`enqueue-custom-element-callback-reactions-inside-another-callback.html`](https://wpt.fyi/results/custom-elements/enqueue-custom-element-callback-reactions-inside-another-callback.html) | Pass | 8 / 8 | C F S |  |  |
+| [`form-associated/ElementInternals-NotSupportedError.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-NotSupportedError.html) | Pass | 1 / 1 | C F S |  |  |
+| [`form-associated/ElementInternals-form.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-form.html) | Pass | 2 / 2 | C F S |  |  |
+| [`form-associated/ElementInternals-labels.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-labels.html) | Pass | 3 / 3 | C F S |  |  |
+| [`form-associated/ElementInternals-setFormValue-nullish-value.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-setFormValue-nullish-value.html) | Pass | 2 / 2 | C F S |  |  |
+| [`form-associated/ElementInternals-setFormValue.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-setFormValue.html) | Pass | 55 / 55 | C S |  |  |
+| [`form-associated/ElementInternals-setValidity-normalize-newlines.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-setValidity-normalize-newlines.html) | Pass | 2 / 2 | C S |  |  |
+| [`form-associated/ElementInternals-target-element-is-held-strongly.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-target-element-is-held-strongly.html) | Pass | 1 / 1 | C F S |  |  |
+| [`form-associated/ElementInternals-validation.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-validation.html) | Pass | 14 / 14 | C F S |  |  |
+| [`form-associated/disabled-delegatesFocus.html`](https://wpt.fyi/results/custom-elements/form-associated/disabled-delegatesFocus.html) | Pass | 1 / 1 | C F |  |  |
+| [`form-associated/fieldset-elements-after-upgrade.html`](https://wpt.fyi/results/custom-elements/form-associated/fieldset-elements-after-upgrade.html) | Pass | 1 / 1 | C F S |  |  |
+| [`form-associated/fieldset-elements-during-construction.html`](https://wpt.fyi/results/custom-elements/form-associated/fieldset-elements-during-construction.html) | Pass | 1 / 1 | C F S |  |  |
+| [`form-associated/fieldset-elements.html`](https://wpt.fyi/results/custom-elements/form-associated/fieldset-elements.html) | Pass | 1 / 1 | C F S |  |  |
+| [`form-associated/focusability.html`](https://wpt.fyi/results/custom-elements/form-associated/focusability.html) | Pass | 1 / 1 | C F S |  |  |
+| [`form-associated/form-associated-callback-form-attribute-removal.html`](https://wpt.fyi/results/custom-elements/form-associated/form-associated-callback-form-attribute-removal.html) | Pass | 3 / 3 | C F S |  |  |
+| [`form-associated/form-associated-callback-order.html`](https://wpt.fyi/results/custom-elements/form-associated/form-associated-callback-order.html) | Pass | 6 / 6 | C S |  |  |
+| [`form-associated/form-associated-callback.html`](https://wpt.fyi/results/custom-elements/form-associated/form-associated-callback.html) | Pass | 5 / 5 | C F S |  |  |
+| [`form-associated/form-disabled-callback.html`](https://wpt.fyi/results/custom-elements/form-associated/form-disabled-callback.html) | Pass | 10 / 10 | C F S |  |  |
+| [`form-associated/form-disabled-legend.html`](https://wpt.fyi/results/custom-elements/form-associated/form-disabled-legend.html) | Pass | 6 / 6 | C F S |  |  |
+| [`form-associated/form-elements-namedItem.html`](https://wpt.fyi/results/custom-elements/form-associated/form-elements-namedItem.html) | Pass | 3 / 3 | C F S |  |  |
+| [`form-associated/form-reset-callback.html`](https://wpt.fyi/results/custom-elements/form-associated/form-reset-callback.html) | Pass | 3 / 3 | C F S |  |  |
+| [`form-associated/form-upgrade-reactions.html`](https://wpt.fyi/results/custom-elements/form-associated/form-upgrade-reactions.html) | Pass | 6 / 6 | F S |  |  |
+| [`form-associated/label-delegatesFocus.html`](https://wpt.fyi/results/custom-elements/form-associated/label-delegatesFocus.html) | Pass | 2 / 2 | C F S |  |  |
+| [`form-associated/upgrade-pseudo-class-invalidation.html`](https://wpt.fyi/results/custom-elements/form-associated/upgrade-pseudo-class-invalidation.html) | Pass | 5 / 5 | C F |  |  |
+| [`historical.html`](https://wpt.fyi/results/custom-elements/historical.html) | Pass | 3 / 3 | C F S |  |  |
+| [`htmlconstructor/newtarget-customized-builtins.html`](https://wpt.fyi/results/custom-elements/htmlconstructor/newtarget-customized-builtins.html) | Pass | 10 / 10 | F |  |  |
+| [`htmlconstructor/newtarget.html`](https://wpt.fyi/results/custom-elements/htmlconstructor/newtarget.html) | Pass | 10 / 10 | F S |  |  |
+| [`microtasks-and-constructors.html`](https://wpt.fyi/results/custom-elements/microtasks-and-constructors.html) | Pass | 5 / 5 | C F S |  |  |
+| [`overwritten-customElements-global.html`](https://wpt.fyi/results/custom-elements/overwritten-customElements-global.html) | Pass | 4 / 4 | C F S |  |  |
+| [`parser/parser-constructs-custom-element-in-document-write.html`](https://wpt.fyi/results/custom-elements/parser/parser-constructs-custom-element-in-document-write.html) | Pass | 2 / 2 | C F S |  |  |
+| [`parser/parser-constructs-custom-element-synchronously.html`](https://wpt.fyi/results/custom-elements/parser/parser-constructs-custom-element-synchronously.html) | Pass | 1 / 1 | C F S |  |  |
+| [`parser/parser-constructs-custom-elements-with-is.html`](https://wpt.fyi/results/custom-elements/parser/parser-constructs-custom-elements-with-is.html) | Pass | 2 / 2 | C F S |  |  |
+| [`parser/parser-constructs-custom-elements-with-prefix.xhtml`](https://wpt.fyi/results/custom-elements/parser/parser-constructs-custom-elements-with-prefix.xhtml) | Pass | 1 / 1 | C F |  |  |
+| [`parser/parser-constructs-custom-elements.html`](https://wpt.fyi/results/custom-elements/parser/parser-constructs-custom-elements.html) | Pass | 2 / 2 | C F S |  |  |
+| [`parser/parser-custom-element-in-foreign-content.html`](https://wpt.fyi/results/custom-elements/parser/parser-custom-element-in-foreign-content.html) | Pass | 1 / 1 | C F S |  |  |
+| [`parser/parser-fallsback-to-unknown-element.html`](https://wpt.fyi/results/custom-elements/parser/parser-fallsback-to-unknown-element.html) | Pass | 4 / 4 | C F S |  |  |
+| [`parser/parser-sets-attributes-after-autonomous-constructor.html`](https://wpt.fyi/results/custom-elements/parser/parser-sets-attributes-after-autonomous-constructor.html) | Pass | 3 / 3 | C F |  |  |
 | [`parser/parser-sets-attributes-after-built-in-constructor.html`](https://wpt.fyi/results/custom-elements/parser/parser-sets-attributes-after-built-in-constructor.html) | Fail | 8 / 9 | C F | TEST BUG | the `document.anchors` subtest of the empty `name`: the test expects the parser to move the first `<a is=named-anchor>` out of `#anchor-container`, where its constructor inserted it, but HTML's "insert an element at the adjusted insertion location" returns without inserting an element whose parent is non-null (https://html.spec.whatwg.org/multipage/parsing.html#insert-an-element-at-the-adjusted-insertion-location, added by https://github.com/whatwg/html/pull/12830 in August 2026 and tested by `html/syntax/parsing/custom-element-reparenting.html`), so it stays before the second anchor (also appended to `#anchor-container` by its constructor), and `document.anchors` is `[parser-anchor, empty]` in tree order; Chrome and Firefox pass because they have not implemented that change yet (Gecko bug 2038800) |
 | [`parser/parser-sets-attributes-after-built-in-html-script-constructor.html`](https://wpt.fyi/results/custom-elements/parser/parser-sets-attributes-after-built-in-html-script-constructor.html) | Fail | 1 / 3 | C F | TEST BUG | 2 of 3 subtests: the `<html is>` subtests expect the HTML parser to move the `html` element whose constructor appended it to another node into the document, and to overwrite the `slot` attribute that the constructor set (Chromium's `setAttribute()`, https://chromium-review.googlesource.com/c/chromium/src/+/8880203); in the "before html" insertion mode, "insert an element at the adjusted insertion location" returns when the parent of the element is non-null (https://html.spec.whatwg.org/multipage/parsing.html#insert-an-element-at-the-adjusted-insertion-location, https://github.com/whatwg/html/pull/12830), so `doc.documentElement` is null, and "create an element for a token" appends the attributes of the token (https://html.spec.whatwg.org/multipage/parsing.html#create-an-element-for-the-token), so the element has two `slot` attributes and `getAttribute("slot")` returns the first one (`n`); Chrome and Firefox pass because they have not implemented whatwg/html#12830 and set the attributes of the token instead of appending them |
-| [`parser/parser-sets-attributes-and-children.html`](https://wpt.fyi/results/custom-elements/parser/parser-sets-attributes-and-children.html) | Pass | 5 / 5 |  |  |  |
-| [`parser/parser-uses-constructed-element.html`](https://wpt.fyi/results/custom-elements/parser/parser-uses-constructed-element.html) | Pass | 2 / 2 |  |  |  |
-| [`parser/parser-uses-create-an-element-for-a-token-svg.svg`](https://wpt.fyi/results/custom-elements/parser/parser-uses-create-an-element-for-a-token-svg.svg) | Pass | 2 / 2 |  |  |  |
-| [`parser/parser-uses-registry-of-owner-document.html`](https://wpt.fyi/results/custom-elements/parser/parser-uses-registry-of-owner-document.html) | Pass | 10 / 10 |  |  |  |
-| [`parser/serializing-html-fragments-customized-builtins.html`](https://wpt.fyi/results/custom-elements/parser/serializing-html-fragments-customized-builtins.html) | Pass | 3 / 3 |  |  |  |
-| [`parser/xml-fragment-parser-does-not-construct-synchronously.xhtml`](https://wpt.fyi/results/custom-elements/parser/xml-fragment-parser-does-not-construct-synchronously.xhtml) | Pass | 3 / 3 |  |  |  |
-| [`parser/xml-parser-custom-element-reparents-during-construction.xhtml`](https://wpt.fyi/results/custom-elements/parser/xml-parser-custom-element-reparents-during-construction.xhtml) | Pass | 2 / 2 |  |  |  |
-| [`parser/xml-parser-customized-builtin-input.xhtml`](https://wpt.fyi/results/custom-elements/parser/xml-parser-customized-builtin-input.xhtml) | Pass | 2 / 2 |  |  |  |
-| [`perform-microtask-checkpoint-before-construction-xml-parser.xhtml`](https://wpt.fyi/results/custom-elements/perform-microtask-checkpoint-before-construction-xml-parser.xhtml) | Pass | 1 / 1 |  |  |  |
-| [`perform-microtask-checkpoint-before-construction.html`](https://wpt.fyi/results/custom-elements/perform-microtask-checkpoint-before-construction.html) | Pass | 2 / 2 |  |  |  |
-| [`pseudo-class-defined-customized-builtins.html`](https://wpt.fyi/results/custom-elements/pseudo-class-defined-customized-builtins.html) | Pass | 16 / 16 |  |  |  |
-| [`pseudo-class-defined.html`](https://wpt.fyi/results/custom-elements/pseudo-class-defined.html) | Pass | 24 / 24 |  |  |  |
-| [`range-and-constructors.html`](https://wpt.fyi/results/custom-elements/range-and-constructors.html) | Pass | 2 / 2 |  |  |  |
-| [`reaction-enqueued-after-nested-reactions-customized-builtins.html`](https://wpt.fyi/results/custom-elements/reaction-enqueued-after-nested-reactions-customized-builtins.html) | Pass | 1 / 1 |  |  |  |
-| [`reaction-order-with-nested-reactions.html`](https://wpt.fyi/results/custom-elements/reaction-order-with-nested-reactions.html) | Pass | 1 / 1 |  |  |  |
-| [`reaction-timing.html`](https://wpt.fyi/results/custom-elements/reaction-timing.html) | Pass | 3 / 3 |  |  |  |
-| [`reactions/Animation.html`](https://wpt.fyi/results/custom-elements/reactions/Animation.html) | Pass | 3 / 3 |  |  |  |
-| [`reactions/AriaMixin-element-attributes.html`](https://wpt.fyi/results/custom-elements/reactions/AriaMixin-element-attributes.html) | Pass | 16 / 16 |  |  |  |
-| [`reactions/AriaMixin-string-attributes.html`](https://wpt.fyi/results/custom-elements/reactions/AriaMixin-string-attributes.html) | Pass | 80 / 80 |  |  |  |
-| [`reactions/Attr.html`](https://wpt.fyi/results/custom-elements/reactions/Attr.html) | Pass | 2 / 2 |  |  |  |
-| [`reactions/CSSStyleDeclaration.html`](https://wpt.fyi/results/custom-elements/reactions/CSSStyleDeclaration.html) | Pass | 30 / 30 |  |  |  |
-| [`reactions/ChildNode.html`](https://wpt.fyi/results/custom-elements/reactions/ChildNode.html) | Pass | 7 / 7 |  |  |  |
-| [`reactions/DOMStringMap.html`](https://wpt.fyi/results/custom-elements/reactions/DOMStringMap.html) | Pass | 8 / 8 |  |  |  |
-| [`reactions/DOMTokenList.html`](https://wpt.fyi/results/custom-elements/reactions/DOMTokenList.html) | Pass | 19 / 19 |  |  |  |
-| [`reactions/Document.html`](https://wpt.fyi/results/custom-elements/reactions/Document.html) | Pass | 12 / 12 |  |  |  |
-| [`reactions/Element.html`](https://wpt.fyi/results/custom-elements/reactions/Element.html) | Pass | 47 / 47 |  |  |  |
-| [`reactions/ElementContentEditable.html`](https://wpt.fyi/results/custom-elements/reactions/ElementContentEditable.html) | Pass | 2 / 2 |  |  |  |
-| [`reactions/HTMLAnchorElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLAnchorElement.html) | Pass | 1 / 1 |  |  |  |
-| [`reactions/HTMLElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLElement.html) | Pass | 22 / 22 |  |  |  |
-| [`reactions/HTMLOptionElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLOptionElement.html) | Pass | 2 / 2 |  |  |  |
-| [`reactions/HTMLOptionsCollection.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLOptionsCollection.html) | Pass | 6 / 6 |  |  |  |
-| [`reactions/HTMLOutputElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLOutputElement.html) | Pass | 2 / 2 |  |  |  |
-| [`reactions/HTMLSelectElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLSelectElement.html) | Pass | 7 / 7 |  |  |  |
-| [`reactions/HTMLTableElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLTableElement.html) | Pass | 10 / 10 |  |  |  |
-| [`reactions/HTMLTableRowElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLTableRowElement.html) | Pass | 1 / 1 |  |  |  |
-| [`reactions/HTMLTableSectionElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLTableSectionElement.html) | Pass | 2 / 2 |  |  |  |
-| [`reactions/HTMLTitleElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLTitleElement.html) | Pass | 1 / 1 |  |  |  |
-| [`reactions/NamedNodeMap.html`](https://wpt.fyi/results/custom-elements/reactions/NamedNodeMap.html) | Pass | 14 / 14 |  |  |  |
-| [`reactions/Node.html`](https://wpt.fyi/results/custom-elements/reactions/Node.html) | Pass | 14 / 14 |  |  |  |
-| [`reactions/ParentNode.html`](https://wpt.fyi/results/custom-elements/reactions/ParentNode.html) | Pass | 4 / 4 |  |  |  |
-| [`reactions/Range.html`](https://wpt.fyi/results/custom-elements/reactions/Range.html) | Pass | 10 / 10 |  |  |  |
-| [`reactions/Selection.html`](https://wpt.fyi/results/custom-elements/reactions/Selection.html) | Pass | 1 / 1 |  |  |  |
-| [`reactions/ShadowRoot.html`](https://wpt.fyi/results/custom-elements/reactions/ShadowRoot.html) | Pass | 3 / 3 |  |  |  |
-| [`reactions/customized-builtins/HTMLAreaElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLAreaElement.html) | Pass | 16 / 16 |  |  |  |
-| [`reactions/customized-builtins/HTMLBaseElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLBaseElement.html) | Pass | 4 / 4 |  |  |  |
-| [`reactions/customized-builtins/HTMLButtonElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLButtonElement.html) | Pass | 20 / 20 |  |  |  |
-| [`reactions/customized-builtins/HTMLCanvasElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLCanvasElement.html) | Pass | 4 / 4 |  |  |  |
-| [`reactions/customized-builtins/HTMLDataElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLDataElement.html) | Pass | 2 / 2 |  |  |  |
-| [`reactions/customized-builtins/HTMLDetailsElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLDetailsElement.html) | Pass | 2 / 2 |  |  |  |
-| [`reactions/customized-builtins/HTMLEmbedElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLEmbedElement.html) | Pass | 8 / 8 |  |  |  |
-| [`reactions/customized-builtins/HTMLFieldSetElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLFieldSetElement.html) | Pass | 4 / 4 |  |  |  |
-| [`reactions/customized-builtins/HTMLImageElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLImageElement.html) | Pass | 22 / 22 |  |  |  |
-| [`reactions/customized-builtins/HTMLInputElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLInputElement.html) | Pass | 4 / 4 |  |  |  |
-| [`reactions/customized-builtins/HTMLLIElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLLIElement.html) | Pass | 6 / 6 |  |  |  |
-| [`reactions/customized-builtins/HTMLLabelElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLLabelElement.html) | Pass | 2 / 2 |  |  |  |
-| [`reactions/customized-builtins/HTMLMapElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLMapElement.html) | Pass | 2 / 2 |  |  |  |
-| [`reactions/customized-builtins/HTMLMediaElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLMediaElement.html) | Pass | 28 / 28 |  |  |  |
-| [`reactions/customized-builtins/HTMLMetaElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLMetaElement.html) | Pass | 6 / 6 |  |  |  |
-| [`reactions/customized-builtins/HTMLMeterElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLMeterElement.html) | Pass | 12 / 12 |  |  |  |
-| [`reactions/customized-builtins/HTMLModElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLModElement.html) | Pass | 8 / 8 |  |  |  |
-| [`reactions/customized-builtins/HTMLOListElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLOListElement.html) | Pass | 6 / 6 |  |  |  |
-| [`reactions/customized-builtins/HTMLOptGroupElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLOptGroupElement.html) | Pass | 4 / 4 |  |  |  |
-| [`reactions/customized-builtins/HTMLParamElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLParamElement.html) | Pass | 4 / 4 |  |  |  |
-| [`reactions/customized-builtins/HTMLProgressElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLProgressElement.html) | Pass | 4 / 4 |  |  |  |
-| [`reactions/customized-builtins/HTMLQuoteElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLQuoteElement.html) | Pass | 4 / 4 |  |  |  |
-| [`reactions/customized-builtins/HTMLSlotElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLSlotElement.html) | Pass | 2 / 2 |  |  |  |
-| [`reactions/customized-builtins/HTMLSourceElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLSourceElement.html) | Pass | 10 / 10 |  |  |  |
-| [`reactions/customized-builtins/HTMLStyleElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLStyleElement.html) | Pass | 2 / 2 |  |  |  |
-| [`reactions/customized-builtins/HTMLTableCellElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLTableCellElement.html) | Pass | 16 / 16 |  |  |  |
-| [`reactions/customized-builtins/HTMLTableColElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLTableColElement.html) | Pass | 2 / 2 |  |  |  |
-| [`reactions/customized-builtins/HTMLTimeElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLTimeElement.html) | Pass | 2 / 2 |  |  |  |
-| [`reactions/with-exceptions.html`](https://wpt.fyi/results/custom-elements/reactions/with-exceptions.html) | Pass | 1 / 1 |  |  |  |
-| [`registries/Construct.html`](https://wpt.fyi/results/custom-elements/registries/Construct.html) | Pass | 3 / 3 |  |  |  |
-| [`registries/CustomElementRegistry-define.html`](https://wpt.fyi/results/custom-elements/registries/CustomElementRegistry-define.html) | Pass | 3 / 3 |  |  |  |
-| [`registries/CustomElementRegistry-initialize.html`](https://wpt.fyi/results/custom-elements/registries/CustomElementRegistry-initialize.html) | Pass | 13 / 13 |  |  |  |
-| [`registries/CustomElementRegistry-multi-register.html`](https://wpt.fyi/results/custom-elements/registries/CustomElementRegistry-multi-register.html) | Pass | 2 / 2 |  |  |  |
+| [`parser/parser-sets-attributes-and-children.html`](https://wpt.fyi/results/custom-elements/parser/parser-sets-attributes-and-children.html) | Pass | 5 / 5 | C F S |  |  |
+| [`parser/parser-uses-constructed-element.html`](https://wpt.fyi/results/custom-elements/parser/parser-uses-constructed-element.html) | Pass | 2 / 2 | C F S |  |  |
+| [`parser/parser-uses-create-an-element-for-a-token-svg.svg`](https://wpt.fyi/results/custom-elements/parser/parser-uses-create-an-element-for-a-token-svg.svg) | Pass | 2 / 2 | C F |  |  |
+| [`parser/parser-uses-registry-of-owner-document.html`](https://wpt.fyi/results/custom-elements/parser/parser-uses-registry-of-owner-document.html) | Pass | 10 / 10 | C F S |  |  |
+| [`parser/serializing-html-fragments-customized-builtins.html`](https://wpt.fyi/results/custom-elements/parser/serializing-html-fragments-customized-builtins.html) | Pass | 3 / 3 | C F |  |  |
+| [`parser/xml-fragment-parser-does-not-construct-synchronously.xhtml`](https://wpt.fyi/results/custom-elements/parser/xml-fragment-parser-does-not-construct-synchronously.xhtml) | Pass | 3 / 3 | C F S |  |  |
+| [`parser/xml-parser-custom-element-reparents-during-construction.xhtml`](https://wpt.fyi/results/custom-elements/parser/xml-parser-custom-element-reparents-during-construction.xhtml) | Pass | 2 / 2 | C F |  |  |
+| [`parser/xml-parser-customized-builtin-input.xhtml`](https://wpt.fyi/results/custom-elements/parser/xml-parser-customized-builtin-input.xhtml) | Pass | 2 / 2 | C F |  |  |
+| [`perform-microtask-checkpoint-before-construction-xml-parser.xhtml`](https://wpt.fyi/results/custom-elements/perform-microtask-checkpoint-before-construction-xml-parser.xhtml) | Pass | 1 / 1 | C F S |  |  |
+| [`perform-microtask-checkpoint-before-construction.html`](https://wpt.fyi/results/custom-elements/perform-microtask-checkpoint-before-construction.html) | Pass | 2 / 2 | C F S |  |  |
+| [`pseudo-class-defined-customized-builtins.html`](https://wpt.fyi/results/custom-elements/pseudo-class-defined-customized-builtins.html) | Pass | 16 / 16 | C F |  |  |
+| [`pseudo-class-defined.html`](https://wpt.fyi/results/custom-elements/pseudo-class-defined.html) | Pass | 24 / 24 | C F S |  |  |
+| [`range-and-constructors.html`](https://wpt.fyi/results/custom-elements/range-and-constructors.html) | Pass | 2 / 2 | C F S |  |  |
+| [`reaction-enqueued-after-nested-reactions-customized-builtins.html`](https://wpt.fyi/results/custom-elements/reaction-enqueued-after-nested-reactions-customized-builtins.html) | Pass | 1 / 1 | F |  |  |
+| [`reaction-order-with-nested-reactions.html`](https://wpt.fyi/results/custom-elements/reaction-order-with-nested-reactions.html) | Pass | 1 / 1 | C F |  |  |
+| [`reaction-timing.html`](https://wpt.fyi/results/custom-elements/reaction-timing.html) | Pass | 3 / 3 | C F S |  |  |
+| [`reactions/Animation.html`](https://wpt.fyi/results/custom-elements/reactions/Animation.html) | Pass | 3 / 3 | C F S |  |  |
+| [`reactions/AriaMixin-element-attributes.html`](https://wpt.fyi/results/custom-elements/reactions/AriaMixin-element-attributes.html) | Pass | 16 / 16 | C S |  |  |
+| [`reactions/AriaMixin-string-attributes.html`](https://wpt.fyi/results/custom-elements/reactions/AriaMixin-string-attributes.html) | Pass | 80 / 80 | C F S |  |  |
+| [`reactions/Attr.html`](https://wpt.fyi/results/custom-elements/reactions/Attr.html) | Pass | 2 / 2 | C F S |  |  |
+| [`reactions/CSSStyleDeclaration.html`](https://wpt.fyi/results/custom-elements/reactions/CSSStyleDeclaration.html) | Pass | 30 / 30 | C F S |  |  |
+| [`reactions/ChildNode.html`](https://wpt.fyi/results/custom-elements/reactions/ChildNode.html) | Pass | 7 / 7 | C F S |  |  |
+| [`reactions/DOMStringMap.html`](https://wpt.fyi/results/custom-elements/reactions/DOMStringMap.html) | Pass | 8 / 8 | C F S |  |  |
+| [`reactions/DOMTokenList.html`](https://wpt.fyi/results/custom-elements/reactions/DOMTokenList.html) | Pass | 19 / 19 | C F S |  |  |
+| [`reactions/Document.html`](https://wpt.fyi/results/custom-elements/reactions/Document.html) | Pass | 12 / 12 | C F S |  |  |
+| [`reactions/Element.html`](https://wpt.fyi/results/custom-elements/reactions/Element.html) | Pass | 47 / 47 | C F S |  |  |
+| [`reactions/ElementContentEditable.html`](https://wpt.fyi/results/custom-elements/reactions/ElementContentEditable.html) | Pass | 2 / 2 | C F S |  |  |
+| [`reactions/HTMLAnchorElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLAnchorElement.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reactions/HTMLElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLElement.html) | Pass | 22 / 22 | C F S |  |  |
+| [`reactions/HTMLOptionElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLOptionElement.html) | Pass | 2 / 2 | C S |  |  |
+| [`reactions/HTMLOptionsCollection.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLOptionsCollection.html) | Pass | 6 / 6 | C S |  |  |
+| [`reactions/HTMLOutputElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLOutputElement.html) | Pass | 2 / 2 | C F S |  |  |
+| [`reactions/HTMLSelectElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLSelectElement.html) | Pass | 7 / 7 | C S |  |  |
+| [`reactions/HTMLTableElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLTableElement.html) | Pass | 10 / 10 | C F S |  |  |
+| [`reactions/HTMLTableRowElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLTableRowElement.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reactions/HTMLTableSectionElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLTableSectionElement.html) | Pass | 2 / 2 | C F S |  |  |
+| [`reactions/HTMLTitleElement.html`](https://wpt.fyi/results/custom-elements/reactions/HTMLTitleElement.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reactions/NamedNodeMap.html`](https://wpt.fyi/results/custom-elements/reactions/NamedNodeMap.html) | Pass | 14 / 14 | C F S |  |  |
+| [`reactions/Node.html`](https://wpt.fyi/results/custom-elements/reactions/Node.html) | Pass | 14 / 14 | C F S |  |  |
+| [`reactions/ParentNode.html`](https://wpt.fyi/results/custom-elements/reactions/ParentNode.html) | Pass | 4 / 4 | C F S |  |  |
+| [`reactions/Range.html`](https://wpt.fyi/results/custom-elements/reactions/Range.html) | Pass | 10 / 10 | C F S |  |  |
+| [`reactions/Selection.html`](https://wpt.fyi/results/custom-elements/reactions/Selection.html) | Pass | 1 / 1 | C F S |  |  |
+| [`reactions/ShadowRoot.html`](https://wpt.fyi/results/custom-elements/reactions/ShadowRoot.html) | Pass | 3 / 3 | C F S |  |  |
+| [`reactions/customized-builtins/HTMLAreaElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLAreaElement.html) | Pass | 16 / 16 | C F |  |  |
+| [`reactions/customized-builtins/HTMLBaseElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLBaseElement.html) | Pass | 4 / 4 | C F |  |  |
+| [`reactions/customized-builtins/HTMLButtonElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLButtonElement.html) | Pass | 20 / 20 | C F |  |  |
+| [`reactions/customized-builtins/HTMLCanvasElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLCanvasElement.html) | Pass | 4 / 4 | C F |  |  |
+| [`reactions/customized-builtins/HTMLDataElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLDataElement.html) | Pass | 2 / 2 | C F |  |  |
+| [`reactions/customized-builtins/HTMLDetailsElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLDetailsElement.html) | Pass | 2 / 2 | C F |  |  |
+| [`reactions/customized-builtins/HTMLEmbedElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLEmbedElement.html) | Pass | 8 / 8 | C F |  |  |
+| [`reactions/customized-builtins/HTMLFieldSetElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLFieldSetElement.html) | Pass | 4 / 4 | C F |  |  |
+| [`reactions/customized-builtins/HTMLImageElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLImageElement.html) | Pass | 22 / 22 | C F |  |  |
+| [`reactions/customized-builtins/HTMLInputElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLInputElement.html) | Pass | 4 / 4 | C F S |  |  |
+| [`reactions/customized-builtins/HTMLLIElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLLIElement.html) | Pass | 6 / 6 | C F |  |  |
+| [`reactions/customized-builtins/HTMLLabelElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLLabelElement.html) | Pass | 2 / 2 | C F |  |  |
+| [`reactions/customized-builtins/HTMLMapElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLMapElement.html) | Pass | 2 / 2 | C F |  |  |
+| [`reactions/customized-builtins/HTMLMediaElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLMediaElement.html) | Pass | 28 / 28 | C F |  |  |
+| [`reactions/customized-builtins/HTMLMetaElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLMetaElement.html) | Pass | 6 / 6 | C F |  |  |
+| [`reactions/customized-builtins/HTMLMeterElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLMeterElement.html) | Pass | 12 / 12 | C F |  |  |
+| [`reactions/customized-builtins/HTMLModElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLModElement.html) | Pass | 8 / 8 | C F |  |  |
+| [`reactions/customized-builtins/HTMLOListElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLOListElement.html) | Pass | 6 / 6 | C F |  |  |
+| [`reactions/customized-builtins/HTMLOptGroupElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLOptGroupElement.html) | Pass | 4 / 4 | C F |  |  |
+| [`reactions/customized-builtins/HTMLParamElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLParamElement.html) | Pass | 4 / 4 | C F |  |  |
+| [`reactions/customized-builtins/HTMLProgressElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLProgressElement.html) | Pass | 4 / 4 | C F |  |  |
+| [`reactions/customized-builtins/HTMLQuoteElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLQuoteElement.html) | Pass | 4 / 4 | C F |  |  |
+| [`reactions/customized-builtins/HTMLSlotElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLSlotElement.html) | Pass | 2 / 2 | C F |  |  |
+| [`reactions/customized-builtins/HTMLSourceElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLSourceElement.html) | Pass | 10 / 10 | C F |  |  |
+| [`reactions/customized-builtins/HTMLStyleElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLStyleElement.html) | Pass | 2 / 2 | C F |  |  |
+| [`reactions/customized-builtins/HTMLTableCellElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLTableCellElement.html) | Pass | 16 / 16 | C F |  |  |
+| [`reactions/customized-builtins/HTMLTableColElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLTableColElement.html) | Pass | 2 / 2 | C F |  |  |
+| [`reactions/customized-builtins/HTMLTimeElement.html`](https://wpt.fyi/results/custom-elements/reactions/customized-builtins/HTMLTimeElement.html) | Pass | 2 / 2 | C F |  |  |
+| [`reactions/with-exceptions.html`](https://wpt.fyi/results/custom-elements/reactions/with-exceptions.html) | Pass | 1 / 1 | C F S |  |  |
+| [`registries/Construct.html`](https://wpt.fyi/results/custom-elements/registries/Construct.html) | Pass | 3 / 3 | C F S |  |  |
+| [`registries/CustomElementRegistry-define.html`](https://wpt.fyi/results/custom-elements/registries/CustomElementRegistry-define.html) | Pass | 3 / 3 | C F S |  |  |
+| [`registries/CustomElementRegistry-initialize.html`](https://wpt.fyi/results/custom-elements/registries/CustomElementRegistry-initialize.html) | Pass | 13 / 13 | C F S |  |  |
+| [`registries/CustomElementRegistry-multi-register.html`](https://wpt.fyi/results/custom-elements/registries/CustomElementRegistry-multi-register.html) | Pass | 2 / 2 | C F S |  |  |
 | [`registries/CustomElementRegistry-upgrade.html`](https://wpt.fyi/results/custom-elements/registries/CustomElementRegistry-upgrade.html) | Fail | 2 / 5 | C F S | TEST BUG | the subtests that read `clone.elementInternals.shadowRoot`: DOM's "clone a single node" creates the copy of `<some-host>` with the synchronous custom elements flag unset, so it is `undefined` (its upgrade is only enqueued) when "clone a node" attaches its shadow root, and "attach a shadow root" only sets "available to element internals" for a `precustomized` or `custom` element (https://dom.spec.whatwg.org/#concept-attach-a-shadow-root): `ElementInternals.shadowRoot` is null, and `upgrade(null)` throws a TypeError; the browsers pass because they copy the "available to element internals" flag of the original (declarative) shadow root to the clone, a step that is not in the specification (Blink's `Element::Clone`: "This step is not currently spec'd", WebKit's `ShadowRoot::cloneNode`) |
-| [`registries/Document-createElement.html`](https://wpt.fyi/results/custom-elements/registries/Document-createElement.html) | Pass | 10 / 10 |  |  |  |
-| [`registries/Document-createElementNS.html`](https://wpt.fyi/results/custom-elements/registries/Document-createElementNS.html) | Pass | 10 / 10 |  |  |  |
-| [`registries/Document-customElementRegistry.html`](https://wpt.fyi/results/custom-elements/registries/Document-customElementRegistry.html) | Pass | 4 / 4 |  |  |  |
-| [`registries/Document-importNode-cross-document.window.js`](https://wpt.fyi/results/custom-elements/registries/Document-importNode-cross-document.window.js) | Pass | 15 / 15 |  |  |  |
-| [`registries/Document-importNode-explicit-registry.window.js`](https://wpt.fyi/results/custom-elements/registries/Document-importNode-explicit-registry.window.js) | Pass | 4 / 4 |  |  |  |
-| [`registries/Document-importNode.html`](https://wpt.fyi/results/custom-elements/registries/Document-importNode.html) | Pass | 20 / 20 |  |  |  |
-| [`registries/Element-attachShadow-disabled-shadow.window.js`](https://wpt.fyi/results/custom-elements/registries/Element-attachShadow-disabled-shadow.window.js) | Pass | 7 / 7 |  |  |  |
-| [`registries/Element-customElementRegistry-exceptions.html`](https://wpt.fyi/results/custom-elements/registries/Element-customElementRegistry-exceptions.html) | Pass | 3 / 3 |  |  |  |
-| [`registries/Element-customElementRegistry.html`](https://wpt.fyi/results/custom-elements/registries/Element-customElementRegistry.html) | Pass | 11 / 11 |  |  |  |
-| [`registries/Element-innerHTML.html`](https://wpt.fyi/results/custom-elements/registries/Element-innerHTML.html) | Pass | 12 / 12 |  |  |  |
-| [`registries/ShadowRoot-init-customElementRegistry.html`](https://wpt.fyi/results/custom-elements/registries/ShadowRoot-init-customElementRegistry.html) | Pass | 13 / 13 |  |  |  |
-| [`registries/ShadowRoot-init-declarative.html`](https://wpt.fyi/results/custom-elements/registries/ShadowRoot-init-declarative.html) | Pass | 3 / 3 |  |  |  |
-| [`registries/ShadowRoot-innerHTML.html`](https://wpt.fyi/results/custom-elements/registries/ShadowRoot-innerHTML.html) | Pass | 4 / 4 |  |  |  |
-| [`registries/adoption-before-upgrade.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-before-upgrade.window.js) | Pass | 5 / 5 |  |  |  |
-| [`registries/adoption-global-registry.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-global-registry.window.js) | Pass | 17 / 17 |  |  |  |
-| [`registries/adoption-inherited-scoped-registry.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-inherited-scoped-registry.window.js) | Pass | 14 / 14 |  |  |  |
-| [`registries/adoption-null-registry-element.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-null-registry-element.window.js) | Pass | 3 / 3 |  |  |  |
-| [`registries/adoption-null-registry-shadow-root.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-null-registry-shadow-root.window.js) | Pass | 7 / 7 |  |  |  |
-| [`registries/adoption.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption.window.js) | Pass | 36 / 36 |  |  |  |
-| [`registries/constructor-direct-call-fallback-registry.window.js`](https://wpt.fyi/results/custom-elements/registries/constructor-direct-call-fallback-registry.window.js) | Pass | 2 / 2 |  |  |  |
-| [`registries/constructor-from-another-window.window.js`](https://wpt.fyi/results/custom-elements/registries/constructor-from-another-window.window.js) | Pass | 3 / 3 |  |  |  |
-| [`registries/constructor-reentry-createElement.window.js`](https://wpt.fyi/results/custom-elements/registries/constructor-reentry-createElement.window.js) | Pass | 4 / 4 |  |  |  |
-| [`registries/constructor-reentry-with-different-definition.html`](https://wpt.fyi/results/custom-elements/registries/constructor-reentry-with-different-definition.html) | Pass | 4 / 4 |  |  |  |
-| [`registries/define-customized-builtins.html`](https://wpt.fyi/results/custom-elements/registries/define-customized-builtins.html) | Pass | 15 / 15 |  |  |  |
-| [`registries/define.html`](https://wpt.fyi/results/custom-elements/registries/define.html) | Pass | 70 / 70 |  |  |  |
-| [`registries/element-mutation-null-registry-removal.html`](https://wpt.fyi/results/custom-elements/registries/element-mutation-null-registry-removal.html) | Pass | 2 / 2 |  |  |  |
-| [`registries/element-mutation.html`](https://wpt.fyi/results/custom-elements/registries/element-mutation.html) | Pass | 15 / 15 |  |  |  |
-| [`registries/global-registry-access-timing.window.js`](https://wpt.fyi/results/custom-elements/registries/global-registry-access-timing.window.js) | Pass | 16 / 16 |  |  |  |
-| [`registries/global.window.js`](https://wpt.fyi/results/custom-elements/registries/global.window.js) | Pass | 5 / 5 |  |  |  |
-| [`registries/initial-about-blank.window.js`](https://wpt.fyi/results/custom-elements/registries/initial-about-blank.window.js) | Pass | 4 / 4 |  |  |  |
-| [`registries/per-document.html`](https://wpt.fyi/results/custom-elements/registries/per-document.html) | Pass | 4 / 4 |  |  |  |
-| [`registries/pseudo-class-defined.window.js`](https://wpt.fyi/results/custom-elements/registries/pseudo-class-defined.window.js) | Pass | 3 / 3 |  |  |  |
-| [`registries/scoped-custom-element-registry-customelementregistry-attribute-in-xhtml.xhtml`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-in-xhtml.xhtml) | Pass | 4 / 4 |  |  |  |
-| [`registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null-in-xhtml.xhtml`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null-in-xhtml.xhtml) | Pass | 3 / 3 |  |  |  |
-| [`registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null.html) | Pass | 19 / 19 |  |  |  |
-| [`registries/scoped-custom-element-registry-customelementregistry-attribute.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute.html) | Pass | 23 / 23 |  |  |  |
-| [`registries/scoped-custom-element-registry-serialization.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-serialization.html) | Pass | 25 / 25 |  |  |  |
-| [`registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml) | Pass | 32 / 32 |  |  |  |
-| [`registries/scoped-custom-element-registry-xml-serialization.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-xml-serialization.html) | Pass | 26 / 26 |  |  |  |
-| [`registries/scoped-registry-append.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-append.html) | Pass | 17 / 17 |  |  |  |
-| [`registries/scoped-registry-define-upgrade-criteria.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-define-upgrade-criteria.html) | Pass | 14 / 14 |  |  |  |
-| [`registries/scoped-registry-define-upgrade-order.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-define-upgrade-order.html) | Pass | 7 / 7 |  |  |  |
-| [`registries/scoped-registry-effective-global-registry.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-effective-global-registry.html) | Pass | 66 / 66 |  |  |  |
-| [`registries/scoped-registry-initialize-upgrades.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-initialize-upgrades.html) | Pass | 12 / 12 |  |  |  |
-| [`registries/scoped-registry-initialize.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-initialize.html) | Pass | 27 / 27 |  |  |  |
-| [`registries/scoped-registry-registry-define-get-etc.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-registry-define-get-etc.html) | Pass | 7 / 7 |  |  |  |
-| [`registries/template.window.js`](https://wpt.fyi/results/custom-elements/registries/template.window.js) | Pass | 10 / 10 |  |  |  |
-| [`registries/upgrade.html`](https://wpt.fyi/results/custom-elements/registries/upgrade.html) | Pass | 5 / 5 |  |  |  |
-| [`registries/valid-custom-element-names.html`](https://wpt.fyi/results/custom-elements/registries/valid-custom-element-names.html) | Pass | 2,371 / 2,371 |  |  |  |
-| [`shadow-descendant-lifecycle-order.html`](https://wpt.fyi/results/custom-elements/shadow-descendant-lifecycle-order.html) | Pass | 2 / 2 |  |  |  |
-| [`state/ElementInternals-states.html`](https://wpt.fyi/results/custom-elements/state/ElementInternals-states.html) | Pass | 4 / 4 |  |  |  |
-| [`state/custom-state-set-strong-ref.html`](https://wpt.fyi/results/custom-elements/state/custom-state-set-strong-ref.html) | Pass | 1 / 1 |  |  |  |
-| [`state/state-css-selector-nth-of.html`](https://wpt.fyi/results/custom-elements/state/state-css-selector-nth-of.html) | Pass | 3 / 3 |  |  |  |
-| [`state/state-css-selector-shadow-dom.html`](https://wpt.fyi/results/custom-elements/state/state-css-selector-shadow-dom.html) | Pass | 3 / 3 |  |  |  |
-| [`state/state-css-selector.html`](https://wpt.fyi/results/custom-elements/state/state-css-selector.html) | Pass | 10 / 10 |  |  |  |
-| [`state/state-pseudo-class.html`](https://wpt.fyi/results/custom-elements/state/state-pseudo-class.html) | Pass | 8 / 8 |  |  |  |
-| [`throw-on-dynamic-markup-insertion-counter-construct-xml-parser.xhtml`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-construct-xml-parser.xhtml) | Pass | 11 / 11 |  |  |  |
-| [`throw-on-dynamic-markup-insertion-counter-construct.html`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-construct.html) | Pass | 11 / 11 |  |  |  |
-| [`throw-on-dynamic-markup-insertion-counter-cross-document.html`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-cross-document.html) | Pass | 24 / 24 |  |  |  |
-| [`throw-on-dynamic-markup-insertion-counter-reactions-xml-parser.xhtml`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-reactions-xml-parser.xhtml) | Pass | 11 / 11 |  |  |  |
-| [`throw-on-dynamic-markup-insertion-counter-reactions.html`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-reactions.html) | Pass | 11 / 11 |  |  |  |
-| [`upgrading.html`](https://wpt.fyi/results/custom-elements/upgrading.html) | Pass | 28 / 28 |  |  |  |
-| [`upgrading/Document-importNode-customized-builtins.html`](https://wpt.fyi/results/custom-elements/upgrading/Document-importNode-customized-builtins.html) | Pass | 2 / 2 |  |  |  |
-| [`upgrading/Document-importNode.html`](https://wpt.fyi/results/custom-elements/upgrading/Document-importNode.html) | Pass | 2 / 2 |  |  |  |
-| [`upgrading/Node-cloneNode-customized-builtins.html`](https://wpt.fyi/results/custom-elements/upgrading/Node-cloneNode-customized-builtins.html) | Pass | 1 / 1 |  |  |  |
-| [`upgrading/Node-cloneNode.html`](https://wpt.fyi/results/custom-elements/upgrading/Node-cloneNode.html) | Pass | 10 / 10 |  |  |  |
-| [`upgrading/upgrade-custom-element-error-event.html`](https://wpt.fyi/results/custom-elements/upgrading/upgrade-custom-element-error-event.html) | Pass | 4 / 4 |  |  |  |
-| [`upgrading/upgrading-enqueue-reactions.html`](https://wpt.fyi/results/custom-elements/upgrading/upgrading-enqueue-reactions.html) | Pass | 5 / 5 |  |  |  |
-| [`upgrading/upgrading-parser-created-element.html`](https://wpt.fyi/results/custom-elements/upgrading/upgrading-parser-created-element.html) | Pass | 6 / 6 |  |  |  |
+| [`registries/Document-createElement.html`](https://wpt.fyi/results/custom-elements/registries/Document-createElement.html) | Pass | 10 / 10 | C F S |  |  |
+| [`registries/Document-createElementNS.html`](https://wpt.fyi/results/custom-elements/registries/Document-createElementNS.html) | Pass | 10 / 10 | C F S |  |  |
+| [`registries/Document-customElementRegistry.html`](https://wpt.fyi/results/custom-elements/registries/Document-customElementRegistry.html) | Pass | 4 / 4 | C F S |  |  |
+| [`registries/Document-importNode-cross-document.window.js`](https://wpt.fyi/results/custom-elements/registries/Document-importNode-cross-document.window.js) | Pass | 15 / 15 | C F |  |  |
+| [`registries/Document-importNode-explicit-registry.window.js`](https://wpt.fyi/results/custom-elements/registries/Document-importNode-explicit-registry.window.js) | Pass | 4 / 4 | C F |  |  |
+| [`registries/Document-importNode.html`](https://wpt.fyi/results/custom-elements/registries/Document-importNode.html) | Pass | 20 / 20 | C F S |  |  |
+| [`registries/Element-attachShadow-disabled-shadow.window.js`](https://wpt.fyi/results/custom-elements/registries/Element-attachShadow-disabled-shadow.window.js) | Pass | 7 / 7 | C |  |  |
+| [`registries/Element-customElementRegistry-exceptions.html`](https://wpt.fyi/results/custom-elements/registries/Element-customElementRegistry-exceptions.html) | Pass | 3 / 3 | C F S |  |  |
+| [`registries/Element-customElementRegistry.html`](https://wpt.fyi/results/custom-elements/registries/Element-customElementRegistry.html) | Pass | 11 / 11 | C F S |  |  |
+| [`registries/Element-innerHTML.html`](https://wpt.fyi/results/custom-elements/registries/Element-innerHTML.html) | Pass | 12 / 12 | C F S |  |  |
+| [`registries/ShadowRoot-init-customElementRegistry.html`](https://wpt.fyi/results/custom-elements/registries/ShadowRoot-init-customElementRegistry.html) | Pass | 13 / 13 | C F |  |  |
+| [`registries/ShadowRoot-init-declarative.html`](https://wpt.fyi/results/custom-elements/registries/ShadowRoot-init-declarative.html) | Pass | 3 / 3 | C F S |  |  |
+| [`registries/ShadowRoot-innerHTML.html`](https://wpt.fyi/results/custom-elements/registries/ShadowRoot-innerHTML.html) | Pass | 4 / 4 | C F S |  |  |
+| [`registries/adoption-before-upgrade.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-before-upgrade.window.js) | Pass | 5 / 5 | F |  |  |
+| [`registries/adoption-global-registry.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-global-registry.window.js) | Pass | 17 / 17 | none |  |  |
+| [`registries/adoption-inherited-scoped-registry.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-inherited-scoped-registry.window.js) | Pass | 14 / 14 | C |  |  |
+| [`registries/adoption-null-registry-element.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-null-registry-element.window.js) | Pass | 3 / 3 | C F |  |  |
+| [`registries/adoption-null-registry-shadow-root.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-null-registry-shadow-root.window.js) | Pass | 7 / 7 | F |  |  |
+| [`registries/adoption.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption.window.js) | Pass | 36 / 36 | C F S |  |  |
+| [`registries/constructor-direct-call-fallback-registry.window.js`](https://wpt.fyi/results/custom-elements/registries/constructor-direct-call-fallback-registry.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`registries/constructor-from-another-window.window.js`](https://wpt.fyi/results/custom-elements/registries/constructor-from-another-window.window.js) | Pass | 3 / 3 | F |  |  |
+| [`registries/constructor-reentry-createElement.window.js`](https://wpt.fyi/results/custom-elements/registries/constructor-reentry-createElement.window.js) | Pass | 4 / 4 | F S |  |  |
+| [`registries/constructor-reentry-with-different-definition.html`](https://wpt.fyi/results/custom-elements/registries/constructor-reentry-with-different-definition.html) | Pass | 4 / 4 | C F S |  |  |
+| [`registries/define-customized-builtins.html`](https://wpt.fyi/results/custom-elements/registries/define-customized-builtins.html) | Pass | 15 / 15 | C F |  |  |
+| [`registries/define.html`](https://wpt.fyi/results/custom-elements/registries/define.html) | Pass | 70 / 70 | C F |  |  |
+| [`registries/element-mutation-null-registry-removal.html`](https://wpt.fyi/results/custom-elements/registries/element-mutation-null-registry-removal.html) | Pass | 2 / 2 | C F |  |  |
+| [`registries/element-mutation.html`](https://wpt.fyi/results/custom-elements/registries/element-mutation.html) | Pass | 15 / 15 | C F S |  |  |
+| [`registries/global-registry-access-timing.window.js`](https://wpt.fyi/results/custom-elements/registries/global-registry-access-timing.window.js) | Pass | 16 / 16 | F |  |  |
+| [`registries/global.window.js`](https://wpt.fyi/results/custom-elements/registries/global.window.js) | Pass | 5 / 5 | C F S |  |  |
+| [`registries/initial-about-blank.window.js`](https://wpt.fyi/results/custom-elements/registries/initial-about-blank.window.js) | Pass | 4 / 4 | S |  |  |
+| [`registries/per-document.html`](https://wpt.fyi/results/custom-elements/registries/per-document.html) | Pass | 4 / 4 | S |  |  |
+| [`registries/pseudo-class-defined.window.js`](https://wpt.fyi/results/custom-elements/registries/pseudo-class-defined.window.js) | Pass | 3 / 3 | C F S |  |  |
+| [`registries/scoped-custom-element-registry-customelementregistry-attribute-in-xhtml.xhtml`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-in-xhtml.xhtml) | Pass | 4 / 4 | C F S |  |  |
+| [`registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null-in-xhtml.xhtml`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null-in-xhtml.xhtml) | Pass | 3 / 3 | none |  |  |
+| [`registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null.html) | Pass | 19 / 19 | none |  |  |
+| [`registries/scoped-custom-element-registry-customelementregistry-attribute.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute.html) | Pass | 23 / 23 | C F S |  |  |
+| [`registries/scoped-custom-element-registry-serialization.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-serialization.html) | Pass | 25 / 25 | none |  |  |
+| [`registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml) | Pass | 32 / 32 | none |  |  |
+| [`registries/scoped-custom-element-registry-xml-serialization.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-xml-serialization.html) | Pass | 26 / 26 | none |  |  |
+| [`registries/scoped-registry-append.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-append.html) | Pass | 17 / 17 | none |  |  |
+| [`registries/scoped-registry-define-upgrade-criteria.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-define-upgrade-criteria.html) | Pass | 14 / 14 | C F S |  |  |
+| [`registries/scoped-registry-define-upgrade-order.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-define-upgrade-order.html) | Pass | 7 / 7 | C F S |  |  |
+| [`registries/scoped-registry-effective-global-registry.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-effective-global-registry.html) | Pass | 66 / 66 | F |  |  |
+| [`registries/scoped-registry-initialize-upgrades.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-initialize-upgrades.html) | Pass | 12 / 12 | C F S |  |  |
+| [`registries/scoped-registry-initialize.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-initialize.html) | Pass | 27 / 27 | C F S |  |  |
+| [`registries/scoped-registry-registry-define-get-etc.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-registry-define-get-etc.html) | Pass | 7 / 7 | C F S |  |  |
+| [`registries/template.window.js`](https://wpt.fyi/results/custom-elements/registries/template.window.js) | Pass | 10 / 10 | C F S |  |  |
+| [`registries/upgrade.html`](https://wpt.fyi/results/custom-elements/registries/upgrade.html) | Pass | 5 / 5 | C F S |  |  |
+| [`registries/valid-custom-element-names.html`](https://wpt.fyi/results/custom-elements/registries/valid-custom-element-names.html) | Pass | 2,371 / 2,371 | C F |  |  |
+| [`shadow-descendant-lifecycle-order.html`](https://wpt.fyi/results/custom-elements/shadow-descendant-lifecycle-order.html) | Pass | 2 / 2 | C |  |  |
+| [`state/ElementInternals-states.html`](https://wpt.fyi/results/custom-elements/state/ElementInternals-states.html) | Pass | 4 / 4 | C F S |  |  |
+| [`state/custom-state-set-strong-ref.html`](https://wpt.fyi/results/custom-elements/state/custom-state-set-strong-ref.html) | Pass | 1 / 1 | C F S |  |  |
+| [`state/state-css-selector-nth-of.html`](https://wpt.fyi/results/custom-elements/state/state-css-selector-nth-of.html) | Pass | 3 / 3 | C F S |  |  |
+| [`state/state-css-selector-shadow-dom.html`](https://wpt.fyi/results/custom-elements/state/state-css-selector-shadow-dom.html) | Pass | 3 / 3 | C F S |  |  |
+| [`state/state-css-selector.html`](https://wpt.fyi/results/custom-elements/state/state-css-selector.html) | Pass | 10 / 10 | C F S |  |  |
+| [`state/state-pseudo-class.html`](https://wpt.fyi/results/custom-elements/state/state-pseudo-class.html) | Pass | 8 / 8 | C F |  |  |
+| [`throw-on-dynamic-markup-insertion-counter-construct-xml-parser.xhtml`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-construct-xml-parser.xhtml) | Pass | 11 / 11 | C F S |  |  |
+| [`throw-on-dynamic-markup-insertion-counter-construct.html`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-construct.html) | Pass | 11 / 11 | C F S |  |  |
+| [`throw-on-dynamic-markup-insertion-counter-cross-document.html`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-cross-document.html) | Pass | 24 / 24 | none |  |  |
+| [`throw-on-dynamic-markup-insertion-counter-reactions-xml-parser.xhtml`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-reactions-xml-parser.xhtml) | Pass | 11 / 11 | C F S |  |  |
+| [`throw-on-dynamic-markup-insertion-counter-reactions.html`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-reactions.html) | Pass | 11 / 11 | C F S |  |  |
+| [`upgrading.html`](https://wpt.fyi/results/custom-elements/upgrading.html) | Pass | 28 / 28 | C F S |  |  |
+| [`upgrading/Document-importNode-customized-builtins.html`](https://wpt.fyi/results/custom-elements/upgrading/Document-importNode-customized-builtins.html) | Pass | 2 / 2 | C F |  |  |
+| [`upgrading/Document-importNode.html`](https://wpt.fyi/results/custom-elements/upgrading/Document-importNode.html) | Pass | 2 / 2 | C F S |  |  |
+| [`upgrading/Node-cloneNode-customized-builtins.html`](https://wpt.fyi/results/custom-elements/upgrading/Node-cloneNode-customized-builtins.html) | Pass | 1 / 1 | C F |  |  |
+| [`upgrading/Node-cloneNode.html`](https://wpt.fyi/results/custom-elements/upgrading/Node-cloneNode.html) | Pass | 10 / 10 | C F |  |  |
+| [`upgrading/upgrade-custom-element-error-event.html`](https://wpt.fyi/results/custom-elements/upgrading/upgrade-custom-element-error-event.html) | Pass | 4 / 4 | none |  |  |
+| [`upgrading/upgrading-enqueue-reactions.html`](https://wpt.fyi/results/custom-elements/upgrading/upgrading-enqueue-reactions.html) | Pass | 5 / 5 | C F S |  |  |
+| [`upgrading/upgrading-parser-created-element.html`](https://wpt.fyi/results/custom-elements/upgrading/upgrading-parser-created-element.html) | Pass | 6 / 6 | C F S |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`ElementInternals-accessibility.tentative.html`](https://wpt.fyi/results/custom-elements/ElementInternals-accessibility.tentative.html) | Pass | 3 / 3 |  |  |  |
-| [`element-internals-aria-element-reflection-shadow-including-root.tentative.html`](https://wpt.fyi/results/custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html) | Pass | 7 / 7 |  |  |  |
+| [`ElementInternals-accessibility.tentative.html`](https://wpt.fyi/results/custom-elements/ElementInternals-accessibility.tentative.html) | Pass | 3 / 3 | C F |  |  |
+| [`element-internals-aria-element-reflection-shadow-including-root.tentative.html`](https://wpt.fyi/results/custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html) | Pass | 7 / 7 | F |  |  |
 | [`element-internals-behaviors.tentative.html`](https://wpt.fyi/results/custom-elements/element-internals-behaviors.tentative.html) | Fail | 1 / 15 | C | NOT IMPLEMENTED | `ElementInternals` behaviors (`attachInternals({behaviors})`, `HTMLSubmitButtonBehavior`) |
 | [`form-associated/ElementInternals-behavior-accessibility.tentative.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-behavior-accessibility.tentative.html) | Error | 0 / 0 | C | NOT IMPLEMENTED | `ElementInternals` behaviors (`attachInternals({behaviors})`, `HTMLSubmitButtonBehavior`) |
 | [`form-associated/ElementInternals-submit-behavior-dialog.tentative.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-submit-behavior-dialog.tentative.html) | Error | 0 / 0 | C | NOT IMPLEMENTED | `ElementInternals` behaviors (`attachInternals({behaviors})`, `HTMLSubmitButtonBehavior`) |
 | [`form-associated/ElementInternals-submit-behavior.tentative.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-submit-behavior.tentative.html) | Error | 0 / 0 | C | NOT IMPLEMENTED | `ElementInternals` behaviors (`attachInternals({behaviors})`, `HTMLSubmitButtonBehavior`) |
-| [`reactions/AriaMixin-string-attributes.tentative.html`](https://wpt.fyi/results/custom-elements/reactions/AriaMixin-string-attributes.tentative.html) | Pass | 8 / 8 |  |  |  |
+| [`reactions/AriaMixin-string-attributes.tentative.html`](https://wpt.fyi/results/custom-elements/reactions/AriaMixin-string-attributes.tentative.html) | Pass | 8 / 8 | C F S |  |  |
 
 ## Reftests
 
@@ -260,19 +260,19 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`form-associated/ElementInternals-reportValidity-bubble.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-reportValidity-bubble.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the validation message bubble shown by `reportValidity()` (a user interface of the browsers) is not rendered: the page is identical to the reference that does not report the validity |
 | [`form-associated/ElementInternals-reportValidity-delegatesFocus.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-reportValidity-delegatesFocus.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the validation message bubble shown by `reportValidity()` (a user interface of the browsers) is not rendered: the page is identical to the reference that does not report the validity |
-| [`pseudo-class-defined-print.html`](https://wpt.fyi/results/custom-elements/pseudo-class-defined-print.html) | Pass | 1 / 1 |  |  |  |
-| [`registries/scoped-registry-static-clone-print.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-static-clone-print.html) | Pass | 1 / 1 |  |  |  |
+| [`pseudo-class-defined-print.html`](https://wpt.fyi/results/custom-elements/pseudo-class-defined-print.html) | Pass | 1 / 1 | C F S? |  |  |
+| [`registries/scoped-registry-static-clone-print.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-static-clone-print.html) | Pass | 1 / 1 | C F S? |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`custom-button-abort-insertion-crash.html`](https://wpt.fyi/results/custom-elements/custom-button-abort-insertion-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`custom-image-abort-insertion-crash.html`](https://wpt.fyi/results/custom-elements/custom-image-abort-insertion-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`duplicate-attr-constructor-crash.html`](https://wpt.fyi/results/custom-elements/duplicate-attr-constructor-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`form-associated/upgrade-validity-position-try-crash.html`](https://wpt.fyi/results/custom-elements/form-associated/upgrade-validity-position-try-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`iframe-custom-id-setter-crash.html`](https://wpt.fyi/results/custom-elements/iframe-custom-id-setter-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`many-slots-crash.html`](https://wpt.fyi/results/custom-elements/many-slots-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`prevent-extensions-crash.html`](https://wpt.fyi/results/custom-elements/prevent-extensions-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`when-defined-reentry-crash.html`](https://wpt.fyi/results/custom-elements/when-defined-reentry-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`xhtml-crash.xhtml`](https://wpt.fyi/results/custom-elements/xhtml-crash.xhtml) | Pass | 1 / 1 |  |  |  |
+| [`custom-button-abort-insertion-crash.html`](https://wpt.fyi/results/custom-elements/custom-button-abort-insertion-crash.html) | Pass | 1 / 1 | C F |  |  |
+| [`custom-image-abort-insertion-crash.html`](https://wpt.fyi/results/custom-elements/custom-image-abort-insertion-crash.html) | Pass | 1 / 1 | C F |  |  |
+| [`duplicate-attr-constructor-crash.html`](https://wpt.fyi/results/custom-elements/duplicate-attr-constructor-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`form-associated/upgrade-validity-position-try-crash.html`](https://wpt.fyi/results/custom-elements/form-associated/upgrade-validity-position-try-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`iframe-custom-id-setter-crash.html`](https://wpt.fyi/results/custom-elements/iframe-custom-id-setter-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`many-slots-crash.html`](https://wpt.fyi/results/custom-elements/many-slots-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`prevent-extensions-crash.html`](https://wpt.fyi/results/custom-elements/prevent-extensions-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`when-defined-reentry-crash.html`](https://wpt.fyi/results/custom-elements/when-defined-reentry-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`xhtml-crash.xhtml`](https://wpt.fyi/results/custom-elements/xhtml-crash.xhtml) | Pass | 1 / 1 | C F S |  |  |

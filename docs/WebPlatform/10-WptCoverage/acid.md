@@ -19,11 +19,11 @@ description: "The results of the web-platform-tests of acid, and why the tests t
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`acid3/numbered-tests.html`](https://wpt.fyi/results/acid/acid3/numbered-tests.html) | Pass | 100 / 100 |  |  |  |
+| [`acid3/numbered-tests.html`](https://wpt.fyi/results/acid/acid3/numbered-tests.html) | Pass | 100 / 100 | C F S |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`acid2/reftest.html`](https://wpt.fyi/results/acid/acid2/reftest.html) | Pass | 1 / 1 |  |  |  |
-| [`acid3/test.html`](https://wpt.fyi/results/acid/acid3/test.html) | Pass | 1 / 1 |  |  |  |
+| [`acid2/reftest.html`](https://wpt.fyi/results/acid/acid2/reftest.html) | Pass | 1 / 1 | C F S |  |  |
+| [`acid3/test.html`](https://wpt.fyi/results/acid/acid3/test.html) | Pass | 1 / 1 | C S |  |  |

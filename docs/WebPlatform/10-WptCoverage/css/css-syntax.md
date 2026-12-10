@@ -25,67 +25,67 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`anb-parsing.html`](https://wpt.fyi/results/css/css-syntax/anb-parsing.html) | Pass | 67 / 67 |  |  |  |
-| [`anb-serialization.html`](https://wpt.fyi/results/css/css-syntax/anb-serialization.html) | Pass | 20 / 20 |  |  |  |
-| [`at-rule-in-declaration-list.html`](https://wpt.fyi/results/css/css-syntax/at-rule-in-declaration-list.html) | Pass | 6 / 6 |  |  |  |
-| [`cdc-vs-ident-tokens.html`](https://wpt.fyi/results/css/css-syntax/cdc-vs-ident-tokens.html) | Pass | 1 / 1 |  |  |  |
-| [`charset-is-not-a-rule.html`](https://wpt.fyi/results/css/css-syntax/charset-is-not-a-rule.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-utf16-css-bomless-utf16.html`](https://wpt.fyi/results/css/css-syntax/charset/page-utf16-css-bomless-utf16.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-utf16-css-bomless-utf16be.html`](https://wpt.fyi/results/css/css-syntax/charset/page-utf16-css-bomless-utf16be.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-utf16-css-no-decl-ascii-only.html`](https://wpt.fyi/results/css/css-syntax/charset/page-utf16-css-no-decl-ascii-only.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-utf16-css-no-decl.html`](https://wpt.fyi/results/css/css-syntax/charset/page-utf16-css-no-decl.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-charset-attribute-bogus.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-charset-attribute-bogus.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-charset-attribute-empty.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-charset-attribute-empty.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-css-at-charset-1250-charset-attribute-windows-1253.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-1250-charset-attribute-windows-1253.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-css-at-charset-bogus-charset-attribute-windows-1250.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-bogus-charset-attribute-windows-1250.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-css-at-charset-bogus.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-bogus.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-css-at-charset-utf16-ascii-only.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-utf16-ascii-only.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-css-at-charset-utf16.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-utf16.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-css-at-charset-utf16be.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-utf16be.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-css-at-charset-windows-1250-in-utf16.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-windows-1250-in-utf16.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-css-at-charset-windows-1250-in-utf16be.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-windows-1250-in-utf16be.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-css-http-bogus-at-charset-windows-1250.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-http-bogus-at-charset-windows-1250.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-css-http-bogus.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-http-bogus.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-css-http-windows-1250-at-charset-windows-1253.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-http-windows-1250-at-charset-windows-1253.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-css-no-decl.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-no-decl.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1251-css-utf8-bom.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-utf8-bom.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/page-windows-1252-http-windows-1251-css-utf8-bom.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1252-http-windows-1251-css-utf8-bom.html) | Pass | 1 / 1 |  |  |  |
-| [`charset/xml-stylesheet-page-windows-1251-charset-attribute-windows-1250.xhtml`](https://wpt.fyi/results/css/css-syntax/charset/xml-stylesheet-page-windows-1251-charset-attribute-windows-1250.xhtml) | Pass | 1 / 1 |  |  |  |
-| [`custom-property-rule-ambiguity.html`](https://wpt.fyi/results/css/css-syntax/custom-property-rule-ambiguity.html) | Pass | 4 / 4 |  |  |  |
-| [`decimal-point-before-exponent.html`](https://wpt.fyi/results/css/css-syntax/decimal-point-before-exponent.html) | Pass | 36 / 36 |  |  |  |
-| [`decimal-points-in-numbers.html`](https://wpt.fyi/results/css/css-syntax/decimal-points-in-numbers.html) | Pass | 6 / 6 |  |  |  |
-| [`declarations-trim-whitespace.html`](https://wpt.fyi/results/css/css-syntax/declarations-trim-whitespace.html) | Pass | 9 / 9 |  |  |  |
-| [`escaped-eof.html`](https://wpt.fyi/results/css/css-syntax/escaped-eof.html) | Pass | 5 / 5 |  |  |  |
-| [`ident-three-code-points.html`](https://wpt.fyi/results/css/css-syntax/ident-three-code-points.html) | Pass | 8 / 8 |  |  |  |
-| [`inclusive-ranges.html`](https://wpt.fyi/results/css/css-syntax/inclusive-ranges.html) | Pass | 38 / 38 |  |  |  |
-| [`input-preprocessing.html`](https://wpt.fyi/results/css/css-syntax/input-preprocessing.html) | Pass | 12 / 12 |  |  |  |
-| [`invalid-margin-trim-block-balancing.html`](https://wpt.fyi/results/css/css-syntax/invalid-margin-trim-block-balancing.html) | Pass | 1 / 1 |  |  |  |
-| [`invalid-nested-rules.html`](https://wpt.fyi/results/css/css-syntax/invalid-nested-rules.html) | Pass | 1 / 1 |  |  |  |
-| [`invalid-shape-block-balancing.html`](https://wpt.fyi/results/css/css-syntax/invalid-shape-block-balancing.html) | Pass | 1 / 1 |  |  |  |
+| [`anb-parsing.html`](https://wpt.fyi/results/css/css-syntax/anb-parsing.html) | Pass | 67 / 67 | C F S |  |  |
+| [`anb-serialization.html`](https://wpt.fyi/results/css/css-syntax/anb-serialization.html) | Pass | 20 / 20 | C F S |  |  |
+| [`at-rule-in-declaration-list.html`](https://wpt.fyi/results/css/css-syntax/at-rule-in-declaration-list.html) | Pass | 6 / 6 | C F S |  |  |
+| [`cdc-vs-ident-tokens.html`](https://wpt.fyi/results/css/css-syntax/cdc-vs-ident-tokens.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset-is-not-a-rule.html`](https://wpt.fyi/results/css/css-syntax/charset-is-not-a-rule.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-utf16-css-bomless-utf16.html`](https://wpt.fyi/results/css/css-syntax/charset/page-utf16-css-bomless-utf16.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-utf16-css-bomless-utf16be.html`](https://wpt.fyi/results/css/css-syntax/charset/page-utf16-css-bomless-utf16be.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-utf16-css-no-decl-ascii-only.html`](https://wpt.fyi/results/css/css-syntax/charset/page-utf16-css-no-decl-ascii-only.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-utf16-css-no-decl.html`](https://wpt.fyi/results/css/css-syntax/charset/page-utf16-css-no-decl.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-charset-attribute-bogus.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-charset-attribute-bogus.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-charset-attribute-empty.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-charset-attribute-empty.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-css-at-charset-1250-charset-attribute-windows-1253.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-1250-charset-attribute-windows-1253.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-css-at-charset-bogus-charset-attribute-windows-1250.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-bogus-charset-attribute-windows-1250.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-css-at-charset-bogus.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-bogus.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-css-at-charset-utf16-ascii-only.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-utf16-ascii-only.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-css-at-charset-utf16.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-utf16.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-css-at-charset-utf16be.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-utf16be.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-css-at-charset-windows-1250-in-utf16.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-windows-1250-in-utf16.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-css-at-charset-windows-1250-in-utf16be.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-at-charset-windows-1250-in-utf16be.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-css-http-bogus-at-charset-windows-1250.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-http-bogus-at-charset-windows-1250.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-css-http-bogus.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-http-bogus.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-css-http-windows-1250-at-charset-windows-1253.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-http-windows-1250-at-charset-windows-1253.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-css-no-decl.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-no-decl.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1251-css-utf8-bom.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1251-css-utf8-bom.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/page-windows-1252-http-windows-1251-css-utf8-bom.html`](https://wpt.fyi/results/css/css-syntax/charset/page-windows-1252-http-windows-1251-css-utf8-bom.html) | Pass | 1 / 1 | C F S |  |  |
+| [`charset/xml-stylesheet-page-windows-1251-charset-attribute-windows-1250.xhtml`](https://wpt.fyi/results/css/css-syntax/charset/xml-stylesheet-page-windows-1251-charset-attribute-windows-1250.xhtml) | Pass | 1 / 1 | C F S |  |  |
+| [`custom-property-rule-ambiguity.html`](https://wpt.fyi/results/css/css-syntax/custom-property-rule-ambiguity.html) | Pass | 4 / 4 | C F S |  |  |
+| [`decimal-point-before-exponent.html`](https://wpt.fyi/results/css/css-syntax/decimal-point-before-exponent.html) | Pass | 36 / 36 | C F |  |  |
+| [`decimal-points-in-numbers.html`](https://wpt.fyi/results/css/css-syntax/decimal-points-in-numbers.html) | Pass | 6 / 6 | C F S |  |  |
+| [`declarations-trim-whitespace.html`](https://wpt.fyi/results/css/css-syntax/declarations-trim-whitespace.html) | Pass | 9 / 9 | C F S |  |  |
+| [`escaped-eof.html`](https://wpt.fyi/results/css/css-syntax/escaped-eof.html) | Pass | 5 / 5 | C S |  |  |
+| [`ident-three-code-points.html`](https://wpt.fyi/results/css/css-syntax/ident-three-code-points.html) | Pass | 8 / 8 | C F S |  |  |
+| [`inclusive-ranges.html`](https://wpt.fyi/results/css/css-syntax/inclusive-ranges.html) | Pass | 38 / 38 | C F S |  |  |
+| [`input-preprocessing.html`](https://wpt.fyi/results/css/css-syntax/input-preprocessing.html) | Pass | 12 / 12 | C F S |  |  |
+| [`invalid-margin-trim-block-balancing.html`](https://wpt.fyi/results/css/css-syntax/invalid-margin-trim-block-balancing.html) | Pass | 1 / 1 | C F S |  |  |
+| [`invalid-nested-rules.html`](https://wpt.fyi/results/css/css-syntax/invalid-nested-rules.html) | Pass | 1 / 1 | C F S |  |  |
+| [`invalid-shape-block-balancing.html`](https://wpt.fyi/results/css/css-syntax/invalid-shape-block-balancing.html) | Pass | 1 / 1 | C F S |  |  |
 | [`non-ascii-codepoints.html`](https://wpt.fyi/results/css/css-syntax/non-ascii-codepoints.html) | Error | 15 / 15 | none | TEST BUG | a missing comma in the ranges array (`[0x203f, 0x2040] [0x2070, 0x218f]`) makes an entry undefined and the script throws (fails in every browser) |
-| [`parse-invalid-input.html`](https://wpt.fyi/results/css/css-syntax/parse-invalid-input.html) | Pass | 8 / 8 |  |  |  |
-| [`serialize-consecutive-tokens.html`](https://wpt.fyi/results/css/css-syntax/serialize-consecutive-tokens.html) | Pass | 72 / 72 |  |  |  |
-| [`serialize-escape-identifiers.html`](https://wpt.fyi/results/css/css-syntax/serialize-escape-identifiers.html) | Pass | 1 / 1 |  |  |  |
-| [`trailing-braces.html`](https://wpt.fyi/results/css/css-syntax/trailing-braces.html) | Pass | 1 / 1 |  |  |  |
-| [`unclosed-constructs.html`](https://wpt.fyi/results/css/css-syntax/unclosed-constructs.html) | Pass | 4 / 4 |  |  |  |
-| [`unclosed-url-at-eof.html`](https://wpt.fyi/results/css/css-syntax/unclosed-url-at-eof.html) | Pass | 2 / 2 |  |  |  |
-| [`unicode-range-selector.html`](https://wpt.fyi/results/css/css-syntax/unicode-range-selector.html) | Pass | 1 / 1 |  |  |  |
-| [`urange-parsing.html`](https://wpt.fyi/results/css/css-syntax/urange-parsing.html) | Pass | 95 / 95 |  |  |  |
-| [`url-whitespace-consumption.html`](https://wpt.fyi/results/css/css-syntax/url-whitespace-consumption.html) | Pass | 1 / 1 |  |  |  |
-| [`var-with-blocks.html`](https://wpt.fyi/results/css/css-syntax/var-with-blocks.html) | Pass | 14 / 14 |  |  |  |
-| [`vertical-tab-is-not-whitespace.html`](https://wpt.fyi/results/css/css-syntax/vertical-tab-is-not-whitespace.html) | Pass | 49 / 49 |  |  |  |
-| [`whitespace.html`](https://wpt.fyi/results/css/css-syntax/whitespace.html) | Pass | 31 / 31 |  |  |  |
+| [`parse-invalid-input.html`](https://wpt.fyi/results/css/css-syntax/parse-invalid-input.html) | Pass | 8 / 8 | C F S |  |  |
+| [`serialize-consecutive-tokens.html`](https://wpt.fyi/results/css/css-syntax/serialize-consecutive-tokens.html) | Pass | 72 / 72 | C |  |  |
+| [`serialize-escape-identifiers.html`](https://wpt.fyi/results/css/css-syntax/serialize-escape-identifiers.html) | Pass | 1 / 1 | C S |  |  |
+| [`trailing-braces.html`](https://wpt.fyi/results/css/css-syntax/trailing-braces.html) | Pass | 1 / 1 | C F S |  |  |
+| [`unclosed-constructs.html`](https://wpt.fyi/results/css/css-syntax/unclosed-constructs.html) | Pass | 4 / 4 | C F S |  |  |
+| [`unclosed-url-at-eof.html`](https://wpt.fyi/results/css/css-syntax/unclosed-url-at-eof.html) | Pass | 2 / 2 | C F S |  |  |
+| [`unicode-range-selector.html`](https://wpt.fyi/results/css/css-syntax/unicode-range-selector.html) | Pass | 1 / 1 | C F S |  |  |
+| [`urange-parsing.html`](https://wpt.fyi/results/css/css-syntax/urange-parsing.html) | Pass | 95 / 95 | S |  |  |
+| [`url-whitespace-consumption.html`](https://wpt.fyi/results/css/css-syntax/url-whitespace-consumption.html) | Pass | 1 / 1 | C F S |  |  |
+| [`var-with-blocks.html`](https://wpt.fyi/results/css/css-syntax/var-with-blocks.html) | Pass | 14 / 14 | C F S |  |  |
+| [`vertical-tab-is-not-whitespace.html`](https://wpt.fyi/results/css/css-syntax/vertical-tab-is-not-whitespace.html) | Pass | 49 / 49 | C F |  |  |
+| [`whitespace.html`](https://wpt.fyi/results/css/css-syntax/whitespace.html) | Pass | 31 / 31 | C F S |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`missing-semicolon.html`](https://wpt.fyi/results/css/css-syntax/missing-semicolon.html) | Pass | 1 / 1 |  |  |  |
+| [`missing-semicolon.html`](https://wpt.fyi/results/css/css-syntax/missing-semicolon.html) | Pass | 1 / 1 | C F S |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/atrule-with-escape-character.html`](https://wpt.fyi/results/css/css-syntax/crashtests/atrule-with-escape-character.html) | Pass | 1 / 1 |  |  |  |
-| [`crashtests/unclosed-content-attr-bracket.html`](https://wpt.fyi/results/css/css-syntax/crashtests/unclosed-content-attr-bracket.html) | Pass | 1 / 1 |  |  |  |
-| [`crashtests/unclosed-open-brackets.html`](https://wpt.fyi/results/css/css-syntax/crashtests/unclosed-open-brackets.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/atrule-with-escape-character.html`](https://wpt.fyi/results/css/css-syntax/crashtests/atrule-with-escape-character.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/unclosed-content-attr-bracket.html`](https://wpt.fyi/results/css/css-syntax/crashtests/unclosed-content-attr-bracket.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/unclosed-open-brackets.html`](https://wpt.fyi/results/css/css-syntax/crashtests/unclosed-open-brackets.html) | Pass | 1 / 1 | C F S |  |  |

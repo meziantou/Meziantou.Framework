@@ -354,9 +354,9 @@ async Task UpdateWptBrowsersAsync()
     var commitJson = JsonNode.Parse(await RetryHttpAsync(() => github.GetStringAsync(new Uri($"https://api.github.com/repos/web-platform-tests/wpt/commits/{commit}"))))!;
     var commitDate = DateTimeOffset.Parse((string)commitJson["commit"]!["committer"]!["date"]!, CultureInfo.InvariantCulture);
 
-    // The results are only read for the tests that the library does not pass
+    // The results are read for the tests that the coverage pages list
     var wptProjectDirectory = Path.Combine(root, "tests", "Meziantou.Framework.WebPlatform.Wpt");
-    var tests = WptCoverage.Generate(manifestPath, wptProjectDirectory, commit).NonPassingTests.ToHashSet(StringComparer.Ordinal);
+    var tests = WptCoverage.Generate(manifestPath, wptProjectDirectory, commit).Tests.ToHashSet(StringComparer.Ordinal);
 
     using var http = CreateHttpClient();
     http.Timeout = TimeSpan.FromMinutes(5);
@@ -381,10 +381,10 @@ async Task<bool> GenerateWptCoverageAsync(bool check)
         Console.WriteLine($"warning: the reason of '{pattern}' (wpt-reasons.json) matches no test that does not pass");
     }
 
-    // The results of the browsers are only informative: a test that no longer passes has none until they are downloaded again
+    // The results of the browsers are only informative: a new test has none until they are downloaded again
     if (result.MissingBrowserResults.Count > 0)
     {
-        Console.WriteLine($"warning: {result.MissingBrowserResults.Count} tests that do not pass have no result of the browsers in tests/Meziantou.Framework.WebPlatform.Wpt/{WptBrowsers.FileName} ({string.Join(", ", result.MissingBrowserResults.Take(3))}{(result.MissingBrowserResults.Count > 3 ? ", ..." : "")}): run 'dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecUpdate -- wpt-browsers'");
+        Console.WriteLine($"warning: {result.MissingBrowserResults.Count} tests have no result of the browsers in tests/Meziantou.Framework.WebPlatform.Wpt/{WptBrowsers.FileName} ({string.Join(", ", result.MissingBrowserResults.Take(3))}{(result.MissingBrowserResults.Count > 3 ? ", ..." : "")}): run 'dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecUpdate -- wpt-browsers'");
     }
 
     // The expectations of the tests that are not in the manifest (moved or removed upstream since they were recorded) are

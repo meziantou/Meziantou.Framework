@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of viewport, and why the tes
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`viewport-segments.html`](https://wpt.fyi/results/viewport/viewport-segments.html) | Pass | 1 / 1 |  |  |  |
+| [`viewport-segments.html`](https://wpt.fyi/results/viewport/viewport-segments.html) | Pass | 1 / 1 | C |  |  |

@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of payment-method-id, and wh
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`payment-request-ctor-pmi-handling.https.sub.html`](https://wpt.fyi/results/payment-method-id/payment-request-ctor-pmi-handling.https.sub.html) | Pass | 4 / 4 |  |  |  |
+| [`payment-request-ctor-pmi-handling.https.sub.html`](https://wpt.fyi/results/payment-method-id/payment-request-ctor-pmi-handling.https.sub.html) | Pass | 4 / 4 | S |  |  |

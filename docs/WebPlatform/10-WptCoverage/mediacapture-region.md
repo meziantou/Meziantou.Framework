@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of mediacapture-region, and 
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`CropTarget-fromElement.https.html`](https://wpt.fyi/results/mediacapture-region/CropTarget-fromElement.https.html) | Pass | 6 / 6 |  |  |  |
+| [`CropTarget-fromElement.https.html`](https://wpt.fyi/results/mediacapture-region/CropTarget-fromElement.https.html) | Pass | 6 / 6 | C |  |  |

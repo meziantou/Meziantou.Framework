@@ -149,7 +149,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`conformance_tests/transpose.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/transpose.https.any.js) | Fail | 0 / 3 | C | NOT IMPLEMENTED | Web Neural Network API |
 | [`conformance_tests/triangular.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/triangular.https.any.js) | Fail | 0 / 3 | none | NOT IMPLEMENTED | Web Neural Network API |
 | [`conformance_tests/where.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/where.https.any.js) | Fail | 0 / 3 | C | NOT IMPLEMENTED | Web Neural Network API |
-| [`helper-validation.window.js`](https://wpt.fyi/results/webnn/helper-validation.window.js) | Pass | 23 / 23 |  |  |  |
+| [`helper-validation.window.js`](https://wpt.fyi/results/webnn/helper-validation.window.js) | Pass | 23 / 23 | C F S |  |  |
 | [`idlharness.https.any.js`](https://wpt.fyi/results/webnn/idlharness.https.any.js) | Fail | 452 / 1,282 | none | NOT IMPLEMENTED | Web Neural Network API |
 | [`permissions-policy/webnn-allowed-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-allowed-by-permissions-policy-attribute-redirect-on-load.https.html) | Timeout | 0 / 2 | C | NOT IMPLEMENTED | Web Neural Network API |
 | [`permissions-policy/webnn-allowed-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-allowed-by-permissions-policy-attribute.https.html) | Timeout | 0 / 2 | C | NOT IMPLEMENTED | Web Neural Network API |

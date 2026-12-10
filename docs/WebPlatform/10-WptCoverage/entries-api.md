@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of entries-api, and why the 
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`filesystemdirectoryentry-getDirectory.html`](https://wpt.fyi/results/entries-api/filesystemdirectoryentry-getDirectory.html) | Pass | 10 / 10 |  |  |  |
-| [`filesystemdirectoryentry-getFile.html`](https://wpt.fyi/results/entries-api/filesystemdirectoryentry-getFile.html) | Pass | 12 / 12 |  |  |  |
-| [`filesystemdirectoryreader.html`](https://wpt.fyi/results/entries-api/filesystemdirectoryreader.html) | Pass | 4 / 4 |  |  |  |
-| [`filesystementry-getParent.html`](https://wpt.fyi/results/entries-api/filesystementry-getParent.html) | Pass | 2 / 2 |  |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/entries-api/idlharness.window.js) | Pass | 68 / 68 |  |  |  |
-| [`webkitGetAsEntry.html`](https://wpt.fyi/results/entries-api/webkitGetAsEntry.html) | Pass | 4 / 4 |  |  |  |
+| [`filesystemdirectoryentry-getDirectory.html`](https://wpt.fyi/results/entries-api/filesystemdirectoryentry-getDirectory.html) | Pass | 10 / 10 | none |  |  |
+| [`filesystemdirectoryentry-getFile.html`](https://wpt.fyi/results/entries-api/filesystemdirectoryentry-getFile.html) | Pass | 12 / 12 | none |  |  |
+| [`filesystemdirectoryreader.html`](https://wpt.fyi/results/entries-api/filesystemdirectoryreader.html) | Pass | 4 / 4 | none |  |  |
+| [`filesystementry-getParent.html`](https://wpt.fyi/results/entries-api/filesystementry-getParent.html) | Pass | 2 / 2 | none |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/entries-api/idlharness.window.js) | Pass | 68 / 68 | F S |  |  |
+| [`webkitGetAsEntry.html`](https://wpt.fyi/results/entries-api/webkitGetAsEntry.html) | Pass | 4 / 4 | none |  |  |

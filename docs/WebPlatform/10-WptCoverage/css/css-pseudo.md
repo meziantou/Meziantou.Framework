@@ -27,388 +27,388 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`CSSPseudoElement-identity.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-identity.html) | Pass | 1 / 1 |  |  |  |
-| [`CSSPseudoElement-scroll-button.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-scroll-button.html) | Pass | 8 / 8 |  |  |  |
-| [`CSSPseudoElement-selectorText.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-selectorText.html) | Pass | 4 / 4 |  |  |  |
-| [`backdrop-animate.html`](https://wpt.fyi/results/css/css-pseudo/backdrop-animate.html) | Pass | 1 / 1 |  |  |  |
-| [`backdrop-pseudo-element-click.html`](https://wpt.fyi/results/css/css-pseudo/backdrop-pseudo-element-click.html) | Pass | 1 / 1 |  |  |  |
-| [`before-in-display-none-thcrash.html`](https://wpt.fyi/results/css/css-pseudo/before-in-display-none-thcrash.html) | Pass | 1 / 1 |  |  |  |
-| [`chrome-486467574.html`](https://wpt.fyi/results/css/css-pseudo/chrome-486467574.html) | Pass | 1 / 1 |  |  |  |
-| [`events-on-pseudo-element-shadow-dom.html`](https://wpt.fyi/results/css/css-pseudo/events-on-pseudo-element-shadow-dom.html) | Pass | 6 / 6 |  |  |  |
-| [`file-selector-button-inherit.html`](https://wpt.fyi/results/css/css-pseudo/file-selector-button-inherit.html) | Pass | 1 / 1 |  |  |  |
+| [`CSSPseudoElement-identity.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-identity.html) | Pass | 1 / 1 | C |  |  |
+| [`CSSPseudoElement-scroll-button.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-scroll-button.html) | Pass | 8 / 8 | C |  |  |
+| [`CSSPseudoElement-selectorText.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-selectorText.html) | Pass | 4 / 4 | C |  |  |
+| [`backdrop-animate.html`](https://wpt.fyi/results/css/css-pseudo/backdrop-animate.html) | Pass | 1 / 1 | C F S |  |  |
+| [`backdrop-pseudo-element-click.html`](https://wpt.fyi/results/css/css-pseudo/backdrop-pseudo-element-click.html) | Pass | 1 / 1 | C |  |  |
+| [`before-in-display-none-thcrash.html`](https://wpt.fyi/results/css/css-pseudo/before-in-display-none-thcrash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`chrome-486467574.html`](https://wpt.fyi/results/css/css-pseudo/chrome-486467574.html) | Pass | 1 / 1 | C F S |  |  |
+| [`events-on-pseudo-element-shadow-dom.html`](https://wpt.fyi/results/css/css-pseudo/events-on-pseudo-element-shadow-dom.html) | Pass | 6 / 6 | C |  |  |
+| [`file-selector-button-inherit.html`](https://wpt.fyi/results/css/css-pseudo/file-selector-button-inherit.html) | Pass | 1 / 1 | C F S |  |  |
 | [`first-letter-allowed-properties.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-allowed-properties.html) | Fail | 36 / 45 | none | NOT IMPLEMENTED | the animation properties on `::first-letter` (the browsers apply them, which https://drafts.csswg.org/css-pseudo-4/#first-letter-styling allows): they are not in the properties that apply to the pseudo-element, so they are ignored |
-| [`first-letter-animate.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-animate.html) | Pass | 3 / 3 |  |  |  |
-| [`first-letter-punctuation-and-space.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-punctuation-and-space.html) | Pass | 43 / 43 |  |  |  |
+| [`first-letter-animate.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-animate.html) | Pass | 3 / 3 | S |  |  |
+| [`first-letter-punctuation-and-space.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-punctuation-and-space.html) | Pass | 43 / 43 | C F S |  |  |
 | [`first-line-allowed-properties.html`](https://wpt.fyi/results/css/css-pseudo/first-line-allowed-properties.html) | Fail | 112 / 139 | none | NOT IMPLEMENTED | the animation properties on `::first-line` (the browsers apply them, which https://drafts.csswg.org/css-pseudo-4/#first-line-styling allows): they are not in the properties that apply to the pseudo-element, so they are ignored |
-| [`first-line-animate.html`](https://wpt.fyi/results/css/css-pseudo/first-line-animate.html) | Pass | 3 / 3 |  |  |  |
-| [`focus-visible-originating-element.html`](https://wpt.fyi/results/css/css-pseudo/focus-visible-originating-element.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-cascade-007.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-007.html) | Pass | 12 / 12 |  |  |  |
-| [`highlight-cascade/highlight-cascade-009.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-009.html) | Pass | 5 / 5 |  |  |  |
-| [`highlight-cascade/highlight-cascade-010.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-010.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-cascade-011.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-011.html) | Pass | 2 / 2 |  |  |  |
-| [`highlight-cascade/highlight-cascade-currentcolor-color-mix.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-currentcolor-color-mix.html) | Pass | 2 / 2 |  |  |  |
-| [`highlight-cascade/highlight-cascade-parent-style-change.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-parent-style-change.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-cascade-shadow-boundary.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-shadow-boundary.html) | Pass | 2 / 2 |  |  |  |
-| [`highlight-cascade/highlight-currentcolor-computed-inheritance.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-computed-inheritance.html) | Pass | 6 / 6 |  |  |  |
-| [`highlight-cascade/highlight-currentcolor-computed-visited.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-computed-visited.html) | Pass | 12 / 12 |  |  |  |
-| [`highlight-cascade/highlight-currentcolor-computed.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-computed.html) | Pass | 12 / 12 |  |  |  |
-| [`highlight-cascade/highlight-pseudos-computed.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-pseudos-computed.html) | Pass | 41 / 41 |  |  |  |
-| [`highlight-cascade/highlight-pseudos-inheritance-computed-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-pseudos-inheritance-computed-001.html) | Pass | 12 / 12 |  |  |  |
-| [`highlight-cascade/highlight-pseudos-visited-computed-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-pseudos-visited-computed-001.html) | Pass | 12 / 12 |  |  |  |
-| [`hit-testing-active-pseudo-layout-on-mouseup.html`](https://wpt.fyi/results/css/css-pseudo/hit-testing-active-pseudo-layout-on-mouseup.html) | Pass | 1 / 1 |  |  |  |
+| [`first-line-animate.html`](https://wpt.fyi/results/css/css-pseudo/first-line-animate.html) | Pass | 3 / 3 | S |  |  |
+| [`focus-visible-originating-element.html`](https://wpt.fyi/results/css/css-pseudo/focus-visible-originating-element.html) | Pass | 1 / 1 | C F |  |  |
+| [`highlight-cascade/highlight-cascade-007.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-007.html) | Pass | 12 / 12 | C S |  |  |
+| [`highlight-cascade/highlight-cascade-009.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-009.html) | Pass | 5 / 5 | C F S |  |  |
+| [`highlight-cascade/highlight-cascade-010.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-010.html) | Pass | 1 / 1 | C S |  |  |
+| [`highlight-cascade/highlight-cascade-011.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-011.html) | Pass | 2 / 2 | C F S |  |  |
+| [`highlight-cascade/highlight-cascade-currentcolor-color-mix.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-currentcolor-color-mix.html) | Pass | 2 / 2 | S |  |  |
+| [`highlight-cascade/highlight-cascade-parent-style-change.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-parent-style-change.html) | Pass | 1 / 1 | C S |  |  |
+| [`highlight-cascade/highlight-cascade-shadow-boundary.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-shadow-boundary.html) | Pass | 2 / 2 | C S |  |  |
+| [`highlight-cascade/highlight-currentcolor-computed-inheritance.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-computed-inheritance.html) | Pass | 6 / 6 | C |  |  |
+| [`highlight-cascade/highlight-currentcolor-computed-visited.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-computed-visited.html) | Pass | 12 / 12 | C |  |  |
+| [`highlight-cascade/highlight-currentcolor-computed.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-computed.html) | Pass | 12 / 12 | C |  |  |
+| [`highlight-cascade/highlight-pseudos-computed.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-pseudos-computed.html) | Pass | 41 / 41 | C S |  |  |
+| [`highlight-cascade/highlight-pseudos-inheritance-computed-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-pseudos-inheritance-computed-001.html) | Pass | 12 / 12 | C |  |  |
+| [`highlight-cascade/highlight-pseudos-visited-computed-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-pseudos-visited-computed-001.html) | Pass | 12 / 12 | C |  |  |
+| [`hit-testing-active-pseudo-layout-on-mouseup.html`](https://wpt.fyi/results/css/css-pseudo/hit-testing-active-pseudo-layout-on-mouseup.html) | Pass | 1 / 1 | C |  |  |
 | [`idlharness.html`](https://wpt.fyi/results/css/css-pseudo/idlharness.html) | Fail | 20 / 29 | none | TEST BUG | the setup calls `window.getPseudoElements()` and uses `CSSPseudoElementList`, which were removed from CSS Pseudo-Elements 4 (they are not in its IDL): the tests of the `CSSPseudoElement` object fail |
 | [`input-element-pseudo-open-click.optional.html`](https://wpt.fyi/results/css/css-pseudo/input-element-pseudo-open-click.optional.html) | Fail | 6 / 7 | none | NOT IMPLEMENTED | clicking a text input with a `datalist` does not show its suggestions (the HTML Standard gives the Text state no input activation behavior, and Chromium does not match `:open` for it either), so `:open` does not match; `showPicker()` shows them, and the pickers of the date, time and color inputs open when they are clicked |
-| [`input-element-pseudo-open.optional.html`](https://wpt.fyi/results/css/css-pseudo/input-element-pseudo-open.optional.html) | Pass | 7 / 7 |  |  |  |
-| [`marker-animate.html`](https://wpt.fyi/results/css/css-pseudo/marker-animate.html) | Pass | 3 / 3 |  |  |  |
-| [`marker-computed-content.html`](https://wpt.fyi/results/css/css-pseudo/marker-computed-content.html) | Pass | 10 / 10 |  |  |  |
-| [`marker-computed-size.html`](https://wpt.fyi/results/css/css-pseudo/marker-computed-size.html) | Pass | 8 / 8 |  |  |  |
-| [`marker-default-styles.html`](https://wpt.fyi/results/css/css-pseudo/marker-default-styles.html) | Pass | 32 / 32 |  |  |  |
-| [`marker-display-computed.html`](https://wpt.fyi/results/css/css-pseudo/marker-display-computed.html) | Pass | 8 / 8 |  |  |  |
-| [`marker-hit-testing.html`](https://wpt.fyi/results/css/css-pseudo/marker-hit-testing.html) | Pass | 20 / 20 |  |  |  |
-| [`marker-intrinsic-contribution-001.html`](https://wpt.fyi/results/css/css-pseudo/marker-intrinsic-contribution-001.html) | Pass | 8 / 8 |  |  |  |
-| [`marker-reverted-styles.html`](https://wpt.fyi/results/css/css-pseudo/marker-reverted-styles.html) | Pass | 8 / 8 |  |  |  |
-| [`marker-variable-computed-style.html`](https://wpt.fyi/results/css/css-pseudo/marker-variable-computed-style.html) | Pass | 2 / 2 |  |  |  |
-| [`parsing/highlight-pseudos.html`](https://wpt.fyi/results/css/css-pseudo/parsing/highlight-pseudos.html) | Pass | 40 / 40 |  |  |  |
+| [`input-element-pseudo-open.optional.html`](https://wpt.fyi/results/css/css-pseudo/input-element-pseudo-open.optional.html) | Pass | 7 / 7 | none |  |  |
+| [`marker-animate.html`](https://wpt.fyi/results/css/css-pseudo/marker-animate.html) | Pass | 3 / 3 | C F S |  |  |
+| [`marker-computed-content.html`](https://wpt.fyi/results/css/css-pseudo/marker-computed-content.html) | Pass | 10 / 10 | C F S |  |  |
+| [`marker-computed-size.html`](https://wpt.fyi/results/css/css-pseudo/marker-computed-size.html) | Pass | 8 / 8 | C F S |  |  |
+| [`marker-default-styles.html`](https://wpt.fyi/results/css/css-pseudo/marker-default-styles.html) | Pass | 32 / 32 | C F S |  |  |
+| [`marker-display-computed.html`](https://wpt.fyi/results/css/css-pseudo/marker-display-computed.html) | Pass | 8 / 8 | C |  |  |
+| [`marker-hit-testing.html`](https://wpt.fyi/results/css/css-pseudo/marker-hit-testing.html) | Pass | 20 / 20 | C F |  |  |
+| [`marker-intrinsic-contribution-001.html`](https://wpt.fyi/results/css/css-pseudo/marker-intrinsic-contribution-001.html) | Pass | 8 / 8 | F S |  |  |
+| [`marker-reverted-styles.html`](https://wpt.fyi/results/css/css-pseudo/marker-reverted-styles.html) | Pass | 8 / 8 | C F S |  |  |
+| [`marker-variable-computed-style.html`](https://wpt.fyi/results/css/css-pseudo/marker-variable-computed-style.html) | Pass | 2 / 2 | C F S |  |  |
+| [`parsing/highlight-pseudos.html`](https://wpt.fyi/results/css/css-pseudo/parsing/highlight-pseudos.html) | Pass | 40 / 40 | C S |  |  |
 | [`parsing/marker-supported-properties-in-animation.html`](https://wpt.fyi/results/css/css-pseudo/parsing/marker-supported-properties-in-animation.html) | Fail | 96 / 98 | S | TEST BUG | expects the computed `list-style` to include `outside` (it contradicts css/css-lists/parsing/list-style-computed.sub.html) |
 | [`parsing/marker-supported-properties.html`](https://wpt.fyi/results/css/css-pseudo/parsing/marker-supported-properties.html) | Fail | 67 / 68 | S | TEST BUG | expects the computed `list-style` to be `outside none disc` instead of its shortest serialization, `outside` (it contradicts css/css-lists/parsing/list-style-valid.html and list-style-computed.sub.html) |
-| [`parsing/tree-abiding-pseudo-elements.html`](https://wpt.fyi/results/css/css-pseudo/parsing/tree-abiding-pseudo-elements.html) | Pass | 41 / 41 |  |  |  |
-| [`placeholder-inherit.html`](https://wpt.fyi/results/css/css-pseudo/placeholder-inherit.html) | Pass | 1 / 1 |  |  |  |
-| [`pseudo-element-removal.html`](https://wpt.fyi/results/css/css-pseudo/pseudo-element-removal.html) | Pass | 1 / 1 |  |  |  |
-| [`pseudo-replaced-elements.html`](https://wpt.fyi/results/css/css-pseudo/pseudo-replaced-elements.html) | Pass | 24 / 24 |  |  |  |
-| [`scroll-button-pseudo-element-click.html`](https://wpt.fyi/results/css/css-pseudo/scroll-button-pseudo-element-click.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-underline-position.html`](https://wpt.fyi/results/css/css-pseudo/selection-underline-position.html) | Pass | 6 / 6 |  |  |  |
-| [`selection-universal-shadow-dom.html`](https://wpt.fyi/results/css/css-pseudo/selection-universal-shadow-dom.html) | Pass | 1 / 1 |  |  |  |
-| [`text-selection.html`](https://wpt.fyi/results/css/css-pseudo/text-selection.html) | Pass | 6 / 6 |  |  |  |
+| [`parsing/tree-abiding-pseudo-elements.html`](https://wpt.fyi/results/css/css-pseudo/parsing/tree-abiding-pseudo-elements.html) | Pass | 41 / 41 | C F |  |  |
+| [`placeholder-inherit.html`](https://wpt.fyi/results/css/css-pseudo/placeholder-inherit.html) | Pass | 1 / 1 | F S |  |  |
+| [`pseudo-element-removal.html`](https://wpt.fyi/results/css/css-pseudo/pseudo-element-removal.html) | Pass | 1 / 1 | C F S |  |  |
+| [`pseudo-replaced-elements.html`](https://wpt.fyi/results/css/css-pseudo/pseudo-replaced-elements.html) | Pass | 24 / 24 | F |  |  |
+| [`scroll-button-pseudo-element-click.html`](https://wpt.fyi/results/css/css-pseudo/scroll-button-pseudo-element-click.html) | Pass | 1 / 1 | C |  |  |
+| [`selection-underline-position.html`](https://wpt.fyi/results/css/css-pseudo/selection-underline-position.html) | Pass | 6 / 6 | C |  |  |
+| [`selection-universal-shadow-dom.html`](https://wpt.fyi/results/css/css-pseudo/selection-universal-shadow-dom.html) | Pass | 1 / 1 | C F S |  |  |
+| [`text-selection.html`](https://wpt.fyi/results/css/css-pseudo/text-selection.html) | Pass | 6 / 6 | C F S |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`CSSPseudoElement-convertPoint.tentative.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-convertPoint.tentative.html) | Pass | 7 / 7 |  |  |  |
-| [`CSSPseudoElement-geometry-edge-cases.tentative.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-geometry-edge-cases.tentative.html) | Pass | 23 / 23 |  |  |  |
-| [`CSSPseudoElement-getBoxQuads.tentative.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-getBoxQuads.tentative.html) | Pass | 8 / 8 |  |  |  |
-| [`CSSPseudoElement-view-transitions-scoped.tentative.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-view-transitions-scoped.tentative.html) | Pass | 2 / 2 |  |  |  |
-| [`CSSPseudoElement-view-transitions.tentative.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-view-transitions.tentative.html) | Pass | 5 / 5 |  |  |  |
+| [`CSSPseudoElement-convertPoint.tentative.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-convertPoint.tentative.html) | Pass | 7 / 7 | C |  |  |
+| [`CSSPseudoElement-geometry-edge-cases.tentative.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-geometry-edge-cases.tentative.html) | Pass | 23 / 23 | none |  |  |
+| [`CSSPseudoElement-getBoxQuads.tentative.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-getBoxQuads.tentative.html) | Pass | 8 / 8 | C |  |  |
+| [`CSSPseudoElement-view-transitions-scoped.tentative.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-view-transitions-scoped.tentative.html) | Pass | 2 / 2 | C |  |  |
+| [`CSSPseudoElement-view-transitions.tentative.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-view-transitions.tentative.html) | Pass | 5 / 5 | C |  |  |
 | [`events-on-after-before-marker.tentative.html`](https://wpt.fyi/results/css/css-pseudo/events-on-after-before-marker.tentative.html) | Fail | 2 / 4 | C | NOT IMPLEMENTED | the sub-pseudo-element `::after::marker`: the box of the marker of a `::before`/`::after` list item is a box of its pseudo-element (it has no box quads and is hit as the `::after`) |
-| [`events-on-pseudo-element-mutation.tentative.html`](https://wpt.fyi/results/css/css-pseudo/events-on-pseudo-element-mutation.tentative.html) | Pass | 1 / 1 |  |  |  |
+| [`events-on-pseudo-element-mutation.tentative.html`](https://wpt.fyi/results/css/css-pseudo/events-on-pseudo-element-mutation.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`events-on-pseudo-element.tentative.html`](https://wpt.fyi/results/css/css-pseudo/events-on-pseudo-element.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the CSS animations and transitions of `::scroll-marker`: the test times out waiting for the `animationstart` event of its animation (the `pseudoTarget` of the animation, transition and focus events is not defined, UI Events only adds it to `UIEvent`) |
-| [`events-on-view-transition-pseudos.tentative.html`](https://wpt.fyi/results/css/css-pseudo/events-on-view-transition-pseudos.tentative.html) | Pass | 2 / 2 |  |  |  |
-| [`highlight-cascade/highlight-pseudos-computed-search-text.tentative.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-pseudos-computed-search-text.tentative.html) | Pass | 8 / 8 |  |  |  |
-| [`hover-on-pseudo-elements.tentative.html`](https://wpt.fyi/results/css/css-pseudo/hover-on-pseudo-elements.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`parsing/highlight-pseudos-search-text.tentative.html`](https://wpt.fyi/results/css/css-pseudo/parsing/highlight-pseudos-search-text.tentative.html) | Pass | 39 / 39 |  |  |  |
+| [`events-on-view-transition-pseudos.tentative.html`](https://wpt.fyi/results/css/css-pseudo/events-on-view-transition-pseudos.tentative.html) | Pass | 2 / 2 | C |  |  |
+| [`highlight-cascade/highlight-pseudos-computed-search-text.tentative.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-pseudos-computed-search-text.tentative.html) | Pass | 8 / 8 | C |  |  |
+| [`hover-on-pseudo-elements.tentative.html`](https://wpt.fyi/results/css/css-pseudo/hover-on-pseudo-elements.tentative.html) | Pass | 1 / 1 | C |  |  |
+| [`parsing/highlight-pseudos-search-text.tentative.html`](https://wpt.fyi/results/css/css-pseudo/parsing/highlight-pseudos-search-text.tentative.html) | Pass | 39 / 39 | C |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`active-selection-011.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-011.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-012.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-012.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-014.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-014.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-016.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-016.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-018.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-018.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-021.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-021.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-025.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-025.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-027.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-027.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-031.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-031.html) | Pass | 1 / 1 |  |  |  |
+| [`active-selection-011.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-011.html) | Pass | 1 / 1 | C F S |  |  |
+| [`active-selection-012.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-012.html) | Pass | 1 / 1 | C F |  |  |
+| [`active-selection-014.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-014.html) | Pass | 1 / 1 | C S |  |  |
+| [`active-selection-016.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-016.html) | Pass | 1 / 1 | C F S |  |  |
+| [`active-selection-018.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-018.html) | Pass | 1 / 1 | C F |  |  |
+| [`active-selection-021.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-021.html) | Pass | 1 / 1 | C |  |  |
+| [`active-selection-025.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-025.html) | Pass | 1 / 1 | C |  |  |
+| [`active-selection-027.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-027.html) | Pass | 1 / 1 | none |  |  |
+| [`active-selection-031.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-031.html) | Pass | 1 / 1 | C |  |  |
 | [`active-selection-041.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-041.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the selection of a replaced element (`img::selection`): the highlight is only painted over the text |
-| [`active-selection-043.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-043.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-045.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-045.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-051.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-051.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-052.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-052.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-053.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-053.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-054.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-054.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-056.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-056.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-057.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-057.html) | Pass | 1 / 1 |  |  |  |
-| [`active-selection-063.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-063.html) | Pass | 1 / 1 |  |  |  |
-| [`backdrop-animate-002.html`](https://wpt.fyi/results/css/css-pseudo/backdrop-animate-002.html) | Pass | 1 / 1 |  |  |  |
-| [`before-after-dynamic-custom-property-001.html`](https://wpt.fyi/results/css/css-pseudo/before-after-dynamic-custom-property-001.html) | Pass | 1 / 1 |  |  |  |
-| [`before-as-flex-container.html`](https://wpt.fyi/results/css/css-pseudo/before-as-flex-container.html) | Pass | 1 / 1 |  |  |  |
-| [`before-dynamic-display-none.html`](https://wpt.fyi/results/css/css-pseudo/before-dynamic-display-none.html) | Pass | 1 / 1 |  |  |  |
-| [`before-preceding-whitespace-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/before-preceding-whitespace-dynamic.html) | Pass | 1 / 1 |  |  |  |
-| [`file-selector-button-001.html`](https://wpt.fyi/results/css/css-pseudo/file-selector-button-001.html) | Pass | 1 / 1 |  |  |  |
-| [`file-selector-button-after-part.html`](https://wpt.fyi/results/css/css-pseudo/file-selector-button-after-part.html) | Pass | 1 / 1 |  |  |  |
-| [`file-selector-button-float.html`](https://wpt.fyi/results/css/css-pseudo/file-selector-button-float.html) | Pass | 1 / 1 |  |  |  |
+| [`active-selection-043.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-043.html) | Pass | 1 / 1 | F S |  |  |
+| [`active-selection-045.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-045.html) | Pass | 1 / 1 | F S |  |  |
+| [`active-selection-051.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-051.html) | Pass | 1 / 1 | C F S |  |  |
+| [`active-selection-052.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-052.html) | Pass | 1 / 1 | C F S |  |  |
+| [`active-selection-053.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-053.html) | Pass | 1 / 1 | C F S |  |  |
+| [`active-selection-054.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-054.html) | Pass | 1 / 1 | C F S |  |  |
+| [`active-selection-056.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-056.html) | Pass | 1 / 1 | C F S |  |  |
+| [`active-selection-057.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-057.html) | Pass | 1 / 1 | F |  |  |
+| [`active-selection-063.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-063.html) | Pass | 1 / 1 | F |  |  |
+| [`backdrop-animate-002.html`](https://wpt.fyi/results/css/css-pseudo/backdrop-animate-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`before-after-dynamic-custom-property-001.html`](https://wpt.fyi/results/css/css-pseudo/before-after-dynamic-custom-property-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`before-as-flex-container.html`](https://wpt.fyi/results/css/css-pseudo/before-as-flex-container.html) | Pass | 1 / 1 | C F S |  |  |
+| [`before-dynamic-display-none.html`](https://wpt.fyi/results/css/css-pseudo/before-dynamic-display-none.html) | Pass | 1 / 1 | C F S |  |  |
+| [`before-preceding-whitespace-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/before-preceding-whitespace-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
+| [`file-selector-button-001.html`](https://wpt.fyi/results/css/css-pseudo/file-selector-button-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`file-selector-button-after-part.html`](https://wpt.fyi/results/css/css-pseudo/file-selector-button-after-part.html) | Pass | 1 / 1 | C F S |  |  |
+| [`file-selector-button-float.html`](https://wpt.fyi/results/css/css-pseudo/file-selector-button-float.html) | Pass | 1 / 1 | C F S |  |  |
 | [`first-letter-001.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-001.html) | Fail | 0 / 1 | none | TEST BUG | the white inline box of the no-break space covers its content area (56px for the 50px font), not the line box (58px with `line-height: normal`): 1px of the red background of the block is visible above and below it; fails in every browser |
-| [`first-letter-002.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-002.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-003.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-003.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-004.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-004.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-005.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-005.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-and-sibling-display-change.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-and-sibling-display-change.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-and-whitespace.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-and-whitespace.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-background-image-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-background-image-dynamic.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-background-image.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-background-image.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-before-dynamic-multi.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-before-dynamic-multi.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-before-dynamic-on-block.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-before-dynamic-on-block.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-before-dynamic-punctuation.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-before-dynamic-punctuation.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-before-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-before-dynamic.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-block-to-inline.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-block-to-inline.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-c0.tentative.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-c0.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-capitalize-supplementary-char.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-capitalize-supplementary-char.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-digraph-document-lang-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-digraph-document-lang-dynamic.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-digraph-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-digraph-dynamic.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-digraph.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-digraph.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-exclude-block-child-marker.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-exclude-block-child-marker.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-exclude-inline-child-marker.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-exclude-inline-child-marker.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-exclude-inline-marker.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-exclude-inline-marker.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-float-insert-text-before.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-float-insert-text-before.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-hi-001.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-hi-001.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-hi-002.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-hi-002.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-input-textarea.tentative.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-input-textarea.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-insert-text-node-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-insert-text-node-dynamic.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-list-item-dynamic-001.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-list-item-dynamic-001.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-of-html-root-refcrash.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-of-html-root-refcrash.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-opacity-001-ref.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-opacity-001-ref.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-opacity-001.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-opacity-001.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-opacity-float-001.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-opacity-float-001.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-punctuation-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-punctuation-dynamic.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-require-first-formatted-line.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-require-first-formatted-line.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-skip-empty-span-nested.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-skip-empty-span-nested.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-skip-empty-span.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-skip-empty-span.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-skip-marker.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-skip-marker.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-text-and-display-change.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-text-and-display-change.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-trailing-punctuation.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-trailing-punctuation.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-width-2.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-width-2.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-width.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-width.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-with-before-after.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-with-before-after.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-with-preceding-new-line.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-with-preceding-new-line.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-with-quote.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-with-quote.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-with-span.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-with-span.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-and-marker.html`](https://wpt.fyi/results/css/css-pseudo/first-line-and-marker.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-and-placeholder.html`](https://wpt.fyi/results/css/css-pseudo/first-line-and-placeholder.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-below-float.html`](https://wpt.fyi/results/css/css-pseudo/first-line-below-float.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-change-inline-color-nested.html`](https://wpt.fyi/results/css/css-pseudo/first-line-change-inline-color-nested.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-change-inline-color.html`](https://wpt.fyi/results/css/css-pseudo/first-line-change-inline-color.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-font-relative-units-001.html`](https://wpt.fyi/results/css/css-pseudo/first-line-font-relative-units-001.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-inherited-no-transition.html`](https://wpt.fyi/results/css/css-pseudo/first-line-inherited-no-transition.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-inherited-with-transition.html`](https://wpt.fyi/results/css/css-pseudo/first-line-inherited-with-transition.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-inherited.html`](https://wpt.fyi/results/css/css-pseudo/first-line-inherited.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-input-textarea.tentative.html`](https://wpt.fyi/results/css/css-pseudo/first-line-input-textarea.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-insert-text-node-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/first-line-insert-text-node-dynamic.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-line-height-001.html`](https://wpt.fyi/results/css/css-pseudo/first-line-line-height-001.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-line-height-002.html`](https://wpt.fyi/results/css/css-pseudo/first-line-line-height-002.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-nested-gcs.html`](https://wpt.fyi/results/css/css-pseudo/first-line-nested-gcs.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-on-ancestor-block.html`](https://wpt.fyi/results/css/css-pseudo/first-line-on-ancestor-block.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-on-list-item-with-block-children.html`](https://wpt.fyi/results/css/css-pseudo/first-line-on-list-item-with-block-children.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-opacity-001-ref.html`](https://wpt.fyi/results/css/css-pseudo/first-line-opacity-001-ref.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-opacity-001.html`](https://wpt.fyi/results/css/css-pseudo/first-line-opacity-001.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-replaced-001.html`](https://wpt.fyi/results/css/css-pseudo/first-line-replaced-001.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-single-character-font-size.html`](https://wpt.fyi/results/css/css-pseudo/first-line-single-character-font-size.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-with-before-after.html`](https://wpt.fyi/results/css/css-pseudo/first-line-with-before-after.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-with-inline-block-before.html`](https://wpt.fyi/results/css/css-pseudo/first-line-with-inline-block-before.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-with-inline-block.html`](https://wpt.fyi/results/css/css-pseudo/first-line-with-inline-block.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-with-out-of-flow-and-nested-div.html`](https://wpt.fyi/results/css/css-pseudo/first-line-with-out-of-flow-and-nested-div.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-with-out-of-flow-and-nested-span.html`](https://wpt.fyi/results/css/css-pseudo/first-line-with-out-of-flow-and-nested-span.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-with-out-of-flow.html`](https://wpt.fyi/results/css/css-pseudo/first-line-with-out-of-flow.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-with-quote.html`](https://wpt.fyi/results/css/css-pseudo/first-line-with-quote.html) | Pass | 1 / 1 |  |  |  |
+| [`first-letter-002.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-002.html) | Pass | 1 / 1 | C |  |  |
+| [`first-letter-003.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-003.html) | Pass | 1 / 1 | C F |  |  |
+| [`first-letter-004.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-005.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-and-sibling-display-change.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-and-sibling-display-change.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-and-whitespace.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-and-whitespace.html) | Pass | 1 / 1 | C S |  |  |
+| [`first-letter-background-image-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-background-image-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-background-image.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-background-image.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-before-dynamic-multi.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-before-dynamic-multi.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-before-dynamic-on-block.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-before-dynamic-on-block.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-before-dynamic-punctuation.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-before-dynamic-punctuation.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-before-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-before-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-block-to-inline.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-block-to-inline.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-c0.tentative.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-c0.tentative.html) | Pass | 1 / 1 | S |  |  |
+| [`first-letter-capitalize-supplementary-char.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-capitalize-supplementary-char.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-digraph-document-lang-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-digraph-document-lang-dynamic.html) | Pass | 1 / 1 | F S |  |  |
+| [`first-letter-digraph-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-digraph-dynamic.html) | Pass | 1 / 1 | F S |  |  |
+| [`first-letter-digraph.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-digraph.html) | Pass | 1 / 1 | F S |  |  |
+| [`first-letter-exclude-block-child-marker.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-exclude-block-child-marker.html) | Pass | 1 / 1 | C S |  |  |
+| [`first-letter-exclude-inline-child-marker.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-exclude-inline-child-marker.html) | Pass | 1 / 1 | C F |  |  |
+| [`first-letter-exclude-inline-marker.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-exclude-inline-marker.html) | Pass | 1 / 1 | C F |  |  |
+| [`first-letter-float-insert-text-before.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-float-insert-text-before.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-hi-001.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-hi-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-hi-002.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-hi-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-input-textarea.tentative.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-input-textarea.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-insert-text-node-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-insert-text-node-dynamic.html) | Pass | 1 / 1 | F S |  |  |
+| [`first-letter-list-item-dynamic-001.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-list-item-dynamic-001.html) | Pass | 1 / 1 | C |  |  |
+| [`first-letter-of-html-root-refcrash.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-of-html-root-refcrash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-opacity-001-ref.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-opacity-001-ref.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-opacity-001.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-opacity-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-opacity-float-001.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-opacity-float-001.html) | Pass | 1 / 1 | C S |  |  |
+| [`first-letter-punctuation-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-punctuation-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-require-first-formatted-line.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-require-first-formatted-line.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-skip-empty-span-nested.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-skip-empty-span-nested.html) | Pass | 1 / 1 | C F |  |  |
+| [`first-letter-skip-empty-span.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-skip-empty-span.html) | Pass | 1 / 1 | C F |  |  |
+| [`first-letter-skip-marker.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-skip-marker.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-text-and-display-change.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-text-and-display-change.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-trailing-punctuation.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-trailing-punctuation.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-width-2.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-width-2.html) | Pass | 1 / 1 | C F |  |  |
+| [`first-letter-width.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-width.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-with-before-after.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-with-before-after.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-with-preceding-new-line.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-with-preceding-new-line.html) | Pass | 1 / 1 | C |  |  |
+| [`first-letter-with-quote.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-with-quote.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-with-span.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-with-span.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-and-marker.html`](https://wpt.fyi/results/css/css-pseudo/first-line-and-marker.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-and-placeholder.html`](https://wpt.fyi/results/css/css-pseudo/first-line-and-placeholder.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-below-float.html`](https://wpt.fyi/results/css/css-pseudo/first-line-below-float.html) | Pass | 1 / 1 | C S |  |  |
+| [`first-line-change-inline-color-nested.html`](https://wpt.fyi/results/css/css-pseudo/first-line-change-inline-color-nested.html) | Pass | 1 / 1 | C |  |  |
+| [`first-line-change-inline-color.html`](https://wpt.fyi/results/css/css-pseudo/first-line-change-inline-color.html) | Pass | 1 / 1 | C |  |  |
+| [`first-line-font-relative-units-001.html`](https://wpt.fyi/results/css/css-pseudo/first-line-font-relative-units-001.html) | Pass | 1 / 1 | C |  |  |
+| [`first-line-inherited-no-transition.html`](https://wpt.fyi/results/css/css-pseudo/first-line-inherited-no-transition.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-inherited-with-transition.html`](https://wpt.fyi/results/css/css-pseudo/first-line-inherited-with-transition.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-inherited.html`](https://wpt.fyi/results/css/css-pseudo/first-line-inherited.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-input-textarea.tentative.html`](https://wpt.fyi/results/css/css-pseudo/first-line-input-textarea.tentative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-insert-text-node-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/first-line-insert-text-node-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-line-height-001.html`](https://wpt.fyi/results/css/css-pseudo/first-line-line-height-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-line-height-002.html`](https://wpt.fyi/results/css/css-pseudo/first-line-line-height-002.html) | Pass | 1 / 1 | C S |  |  |
+| [`first-line-nested-gcs.html`](https://wpt.fyi/results/css/css-pseudo/first-line-nested-gcs.html) | Pass | 1 / 1 | C S |  |  |
+| [`first-line-on-ancestor-block.html`](https://wpt.fyi/results/css/css-pseudo/first-line-on-ancestor-block.html) | Pass | 1 / 1 | C S |  |  |
+| [`first-line-on-list-item-with-block-children.html`](https://wpt.fyi/results/css/css-pseudo/first-line-on-list-item-with-block-children.html) | Pass | 1 / 1 | C S |  |  |
+| [`first-line-opacity-001-ref.html`](https://wpt.fyi/results/css/css-pseudo/first-line-opacity-001-ref.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-opacity-001.html`](https://wpt.fyi/results/css/css-pseudo/first-line-opacity-001.html) | Pass | 1 / 1 | F |  |  |
+| [`first-line-replaced-001.html`](https://wpt.fyi/results/css/css-pseudo/first-line-replaced-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-single-character-font-size.html`](https://wpt.fyi/results/css/css-pseudo/first-line-single-character-font-size.html) | Pass | 1 / 1 | C F |  |  |
+| [`first-line-with-before-after.html`](https://wpt.fyi/results/css/css-pseudo/first-line-with-before-after.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-with-inline-block-before.html`](https://wpt.fyi/results/css/css-pseudo/first-line-with-inline-block-before.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-with-inline-block.html`](https://wpt.fyi/results/css/css-pseudo/first-line-with-inline-block.html) | Pass | 1 / 1 | C |  |  |
+| [`first-line-with-out-of-flow-and-nested-div.html`](https://wpt.fyi/results/css/css-pseudo/first-line-with-out-of-flow-and-nested-div.html) | Pass | 1 / 1 | C S |  |  |
+| [`first-line-with-out-of-flow-and-nested-span.html`](https://wpt.fyi/results/css/css-pseudo/first-line-with-out-of-flow-and-nested-span.html) | Pass | 1 / 1 | C S |  |  |
+| [`first-line-with-out-of-flow.html`](https://wpt.fyi/results/css/css-pseudo/first-line-with-out-of-flow.html) | Pass | 1 / 1 | C S |  |  |
+| [`first-line-with-quote.html`](https://wpt.fyi/results/css/css-pseudo/first-line-with-quote.html) | Pass | 1 / 1 | C F S |  |  |
 | [`grammar-error-001.html`](https://wpt.fyi/results/css/css-pseudo/grammar-error-001.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the spelling and grammar checking (`::spelling-error`, `::grammar-error`) |
 | [`grammar-spelling-errors-001.html`](https://wpt.fyi/results/css/css-pseudo/grammar-spelling-errors-001.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the spelling and grammar checking (`::spelling-error`, `::grammar-error`) |
 | [`grammar-spelling-errors-002.html`](https://wpt.fyi/results/css/css-pseudo/grammar-spelling-errors-002.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the spelling and grammar checking (`::spelling-error`, `::grammar-error`) |
-| [`highlight-cascade/cascade-highlight-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/cascade-highlight-001.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/cascade-highlight-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/cascade-highlight-002.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/cascade-highlight-004.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/cascade-highlight-004.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/cascade-highlight-005.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/cascade-highlight-005.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-cascade-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-001.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-cascade-003.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-003.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-cascade-004.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-004.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-cascade-005.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-005.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-cascade-006.xhtml`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-006.xhtml) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-cascade-008.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-008.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-currentcolor-painting-properties-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-properties-001.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-currentcolor-painting-properties-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-properties-002.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-currentcolor-painting-text-shadow-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-text-shadow-001.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-currentcolor-painting-text-shadow-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-text-shadow-002.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-currentcolor-root-explicit-default-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-root-explicit-default-001.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-currentcolor-root-explicit-default-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-root-explicit-default-002.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-currentcolor-root-implicit-default-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-root-implicit-default-001.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-currentcolor-root-implicit-default-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-root-implicit-default-002.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-paired-cascade-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-001.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-paired-cascade-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-002.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-paired-cascade-003.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-003.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-paired-cascade-004.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-004.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-paired-cascade-005.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-005.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-paired-cascade-006.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-006.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-paired-cascade-007.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-007.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-cascade/highlight-paired-cascade-008.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-008.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-custom-properties-dynamic-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-custom-properties-dynamic-001.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-fill-color-ignores-stroke-color.html`](https://wpt.fyi/results/css/css-pseudo/highlight-fill-color-ignores-stroke-color.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-001.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-002.html) | Pass | 1 / 1 |  |  |  |
+| [`highlight-cascade/cascade-highlight-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/cascade-highlight-001.html) | Pass | 1 / 1 | C F |  |  |
+| [`highlight-cascade/cascade-highlight-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/cascade-highlight-002.html) | Pass | 1 / 1 | C F |  |  |
+| [`highlight-cascade/cascade-highlight-004.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/cascade-highlight-004.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-cascade/cascade-highlight-005.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/cascade-highlight-005.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-cascade/highlight-cascade-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-cascade-003.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-cascade-004.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-cascade-005.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-cascade-006.xhtml`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-006.xhtml) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-cascade-008.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-cascade-008.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-currentcolor-painting-properties-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-properties-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-currentcolor-painting-properties-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-properties-002.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-cascade/highlight-currentcolor-painting-text-shadow-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-text-shadow-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-currentcolor-painting-text-shadow-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-text-shadow-002.html) | Pass | 1 / 1 | C F |  |  |
+| [`highlight-cascade/highlight-currentcolor-root-explicit-default-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-root-explicit-default-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-currentcolor-root-explicit-default-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-root-explicit-default-002.html) | Pass | 1 / 1 | S |  |  |
+| [`highlight-cascade/highlight-currentcolor-root-implicit-default-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-root-implicit-default-001.html) | Pass | 1 / 1 | C S |  |  |
+| [`highlight-cascade/highlight-currentcolor-root-implicit-default-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-currentcolor-root-implicit-default-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-paired-cascade-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-paired-cascade-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-paired-cascade-003.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-paired-cascade-004.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-paired-cascade-005.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-paired-cascade-006.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-paired-cascade-007.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-cascade/highlight-paired-cascade-008.html`](https://wpt.fyi/results/css/css-pseudo/highlight-cascade/highlight-paired-cascade-008.html) | Pass | 1 / 1 | C S |  |  |
+| [`highlight-custom-properties-dynamic-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-custom-properties-dynamic-001.html) | Pass | 1 / 1 | C S |  |  |
+| [`highlight-fill-color-ignores-stroke-color.html`](https://wpt.fyi/results/css/css-pseudo/highlight-fill-color-ignores-stroke-color.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-painting-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-001.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-painting-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-002.html) | Pass | 1 / 1 | C |  |  |
 | [`highlight-painting-003.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-003.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the spelling and grammar checking (`::spelling-error`, `::grammar-error`) |
 | [`highlight-painting-004.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-004.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the spelling and grammar checking (`::spelling-error`, `::grammar-error`) |
-| [`highlight-painting-currentcolor-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-001.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-currentcolor-001a.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-001a.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-currentcolor-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-002.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-currentcolor-002a.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-002a.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-currentcolor-002b.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-002b.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-currentcolor-003.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-003.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-currentcolor-003a.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-003a.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-currentcolor-003b.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-003b.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-currentcolor-004.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-004.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-currentcolor-004a.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-004a.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-currentcolor-004b.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-004b.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-currentcolor-005.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-005.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-shadows-horizontal.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-shadows-horizontal.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-shadows-vertical.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-shadows-vertical.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-soft-hyphens-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-soft-hyphens-001.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-styling-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-styling-001.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-styling-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-styling-002.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-styling-003.html`](https://wpt.fyi/results/css/css-pseudo/highlight-styling-003.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-styling-004.html`](https://wpt.fyi/results/css/css-pseudo/highlight-styling-004.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-styling-005.html`](https://wpt.fyi/results/css/css-pseudo/highlight-styling-005.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-z-index-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-z-index-001.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-z-index-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-z-index-002.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-and-other-pseudo-elements.html`](https://wpt.fyi/results/css/css-pseudo/marker-and-other-pseudo-elements.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-animate-002.html`](https://wpt.fyi/results/css/css-pseudo/marker-animate-002.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-color.html`](https://wpt.fyi/results/css/css-pseudo/marker-color.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-001.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-001.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-001b.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-001b.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-001c.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-001c.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-002.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-002.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-003.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-003.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-003b.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-003b.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-004.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-004.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-005.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-005.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-006.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-006.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-008.tentative.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-008.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-010.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-010.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-012.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-012.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-013.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-013.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-014.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-014.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-015.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-015.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-016.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-016.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-017.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-017.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-018.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-018.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-019.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-019.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-020.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-020.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-021.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-021.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-022.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-022.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-023.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-023.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-content-024.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-024.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-display-dynamic-001.html`](https://wpt.fyi/results/css/css-pseudo/marker-display-dynamic-001.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-font-properties.html`](https://wpt.fyi/results/css/css-pseudo/marker-font-properties.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-font-variant-numeric-default-ref.html`](https://wpt.fyi/results/css/css-pseudo/marker-font-variant-numeric-default-ref.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-font-variant-numeric-default.html`](https://wpt.fyi/results/css/css-pseudo/marker-font-variant-numeric-default.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-font-variant-numeric-normal-ref.html`](https://wpt.fyi/results/css/css-pseudo/marker-font-variant-numeric-normal-ref.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-font-variant-numeric-normal.html`](https://wpt.fyi/results/css/css-pseudo/marker-font-variant-numeric-normal.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-hyphens.html`](https://wpt.fyi/results/css/css-pseudo/marker-hyphens.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-inherit-line-height.html`](https://wpt.fyi/results/css/css-pseudo/marker-inherit-line-height.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-inherit-values.html`](https://wpt.fyi/results/css/css-pseudo/marker-inherit-values.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-intrinsic-contribution-002.html`](https://wpt.fyi/results/css/css-pseudo/marker-intrinsic-contribution-002.html) | Pass | 1 / 1 |  |  |  |
+| [`highlight-painting-currentcolor-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-001.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-painting-currentcolor-001a.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-001a.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-painting-currentcolor-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-002.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-painting-currentcolor-002a.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-002a.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-painting-currentcolor-002b.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-002b.html) | Pass | 1 / 1 | C F |  |  |
+| [`highlight-painting-currentcolor-003.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-003.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-painting-currentcolor-003a.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-003a.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-painting-currentcolor-003b.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-003b.html) | Pass | 1 / 1 | C F |  |  |
+| [`highlight-painting-currentcolor-004.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-004.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-painting-currentcolor-004a.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-004a.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-painting-currentcolor-004b.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-004b.html) | Pass | 1 / 1 | C F |  |  |
+| [`highlight-painting-currentcolor-005.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-currentcolor-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-painting-shadows-horizontal.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-shadows-horizontal.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-painting-shadows-vertical.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-shadows-vertical.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-painting-soft-hyphens-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-soft-hyphens-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-styling-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-styling-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-styling-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-styling-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-styling-003.html`](https://wpt.fyi/results/css/css-pseudo/highlight-styling-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-styling-004.html`](https://wpt.fyi/results/css/css-pseudo/highlight-styling-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-styling-005.html`](https://wpt.fyi/results/css/css-pseudo/highlight-styling-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-z-index-001.html`](https://wpt.fyi/results/css/css-pseudo/highlight-z-index-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-z-index-002.html`](https://wpt.fyi/results/css/css-pseudo/highlight-z-index-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-and-other-pseudo-elements.html`](https://wpt.fyi/results/css/css-pseudo/marker-and-other-pseudo-elements.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-animate-002.html`](https://wpt.fyi/results/css/css-pseudo/marker-animate-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-color.html`](https://wpt.fyi/results/css/css-pseudo/marker-color.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-001.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-001b.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-001b.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-001c.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-001c.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-002.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-003.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-003b.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-003b.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-004.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-005.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-006.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-008.tentative.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-008.tentative.html) | Pass | 1 / 1 | C |  |  |
+| [`marker-content-010.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-010.html) | Pass | 1 / 1 | C F |  |  |
+| [`marker-content-012.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-012.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-013.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-013.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-014.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-014.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-015.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-015.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-016.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-016.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-017.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-017.html) | Pass | 1 / 1 | C F |  |  |
+| [`marker-content-018.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-018.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-019.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-019.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-020.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-020.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-021.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-021.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-022.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-022.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-023.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-023.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-content-024.html`](https://wpt.fyi/results/css/css-pseudo/marker-content-024.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-display-dynamic-001.html`](https://wpt.fyi/results/css/css-pseudo/marker-display-dynamic-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-font-properties.html`](https://wpt.fyi/results/css/css-pseudo/marker-font-properties.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-font-variant-numeric-default-ref.html`](https://wpt.fyi/results/css/css-pseudo/marker-font-variant-numeric-default-ref.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-font-variant-numeric-default.html`](https://wpt.fyi/results/css/css-pseudo/marker-font-variant-numeric-default.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-font-variant-numeric-normal-ref.html`](https://wpt.fyi/results/css/css-pseudo/marker-font-variant-numeric-normal-ref.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-font-variant-numeric-normal.html`](https://wpt.fyi/results/css/css-pseudo/marker-font-variant-numeric-normal.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-hyphens.html`](https://wpt.fyi/results/css/css-pseudo/marker-hyphens.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-inherit-line-height.html`](https://wpt.fyi/results/css/css-pseudo/marker-inherit-line-height.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-inherit-values.html`](https://wpt.fyi/results/css/css-pseudo/marker-inherit-values.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-intrinsic-contribution-002.html`](https://wpt.fyi/results/css/css-pseudo/marker-intrinsic-contribution-002.html) | Pass | 1 / 1 | C F S |  |  |
 | [`marker-letter-spacing.html`](https://wpt.fyi/results/css/css-pseudo/marker-letter-spacing.html) | Fail | 0 / 1 | C S | TEST BUG | the references expect the `letter-spacing` after the last character of an outside marker (as Chrome, the second reference) or only after its suffix (as Firefox, the first reference); the spacing "is not applied at the beginning or end of a line" (https://drafts.csswg.org/css-text-4/#letter-spacing-property): the outside markers, which are the only content of the line of their box, are 25px narrower |
 | [`marker-line-break.html`](https://wpt.fyi/results/css/css-pseudo/marker-line-break.html) | Fail | 0 / 1 | C | TEST BUG | the test expects the text of a marker to wrap with `line-break: anywhere`, `overflow-wrap: anywhere` or `word-break: break-all`, but the user agent style sheet of CSS Lists gives `white-space: pre` to `::marker` (https://drafts.csswg.org/css-lists-3/#ua-stylesheet), which forbids the soft wraps; only Chrome passes |
-| [`marker-line-height.html`](https://wpt.fyi/results/css/css-pseudo/marker-line-height.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-list-style-position.html`](https://wpt.fyi/results/css/css-pseudo/marker-list-style-position.html) | Pass | 1 / 1 |  |  |  |
+| [`marker-line-height.html`](https://wpt.fyi/results/css/css-pseudo/marker-line-height.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-list-style-position.html`](https://wpt.fyi/results/css/css-pseudo/marker-list-style-position.html) | Pass | 1 / 1 | C F S |  |  |
 | [`marker-overflow-wrap.html`](https://wpt.fyi/results/css/css-pseudo/marker-overflow-wrap.html) | Fail | 0 / 1 | C | TEST BUG | the test expects the text of a marker to wrap with `line-break: anywhere`, `overflow-wrap: anywhere` or `word-break: break-all`, but the user agent style sheet of CSS Lists gives `white-space: pre` to `::marker` (https://drafts.csswg.org/css-lists-3/#ua-stylesheet), which forbids the soft wraps; only Chrome passes |
-| [`marker-tab-size.html`](https://wpt.fyi/results/css/css-pseudo/marker-tab-size.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-text-align-001.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-align-001.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-text-align-002.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-align-002.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-text-align-003.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-align-003.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-text-combine-upright-002.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-combine-upright-002.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-text-combine-upright-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-combine-upright-dynamic.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-text-combine-upright.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-combine-upright.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-text-decoration-skip-ink.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-decoration-skip-ink.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-text-emphasis.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-emphasis.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-text-shadow.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-shadow.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-text-transform-default.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-transform-default.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-text-transform-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-transform-dynamic.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-text-transform-uppercase.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-transform-uppercase.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-unicode-bidi-default-ref.html`](https://wpt.fyi/results/css/css-pseudo/marker-unicode-bidi-default-ref.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-unicode-bidi-default.html`](https://wpt.fyi/results/css/css-pseudo/marker-unicode-bidi-default.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-unicode-bidi-normal-ref.html`](https://wpt.fyi/results/css/css-pseudo/marker-unicode-bidi-normal-ref.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-unicode-bidi-normal.html`](https://wpt.fyi/results/css/css-pseudo/marker-unicode-bidi-normal.html) | Pass | 1 / 1 |  |  |  |
-| [`marker-variable.html`](https://wpt.fyi/results/css/css-pseudo/marker-variable.html) | Pass | 1 / 1 |  |  |  |
+| [`marker-tab-size.html`](https://wpt.fyi/results/css/css-pseudo/marker-tab-size.html) | Pass | 1 / 1 | C S |  |  |
+| [`marker-text-align-001.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-align-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-text-align-002.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-align-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-text-align-003.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-align-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-text-combine-upright-002.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-combine-upright-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-text-combine-upright-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-combine-upright-dynamic.html) | Pass | 1 / 1 | C F |  |  |
+| [`marker-text-combine-upright.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-combine-upright.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-text-decoration-skip-ink.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-decoration-skip-ink.html) | Pass | 1 / 1 | C |  |  |
+| [`marker-text-emphasis.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-emphasis.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-text-shadow.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-shadow.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-text-transform-default.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-transform-default.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-text-transform-dynamic.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-transform-dynamic.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-text-transform-uppercase.html`](https://wpt.fyi/results/css/css-pseudo/marker-text-transform-uppercase.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-unicode-bidi-default-ref.html`](https://wpt.fyi/results/css/css-pseudo/marker-unicode-bidi-default-ref.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-unicode-bidi-default.html`](https://wpt.fyi/results/css/css-pseudo/marker-unicode-bidi-default.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-unicode-bidi-normal-ref.html`](https://wpt.fyi/results/css/css-pseudo/marker-unicode-bidi-normal-ref.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-unicode-bidi-normal.html`](https://wpt.fyi/results/css/css-pseudo/marker-unicode-bidi-normal.html) | Pass | 1 / 1 | C F S |  |  |
+| [`marker-variable.html`](https://wpt.fyi/results/css/css-pseudo/marker-variable.html) | Pass | 1 / 1 | C F S |  |  |
 | [`marker-word-break.html`](https://wpt.fyi/results/css/css-pseudo/marker-word-break.html) | Fail | 0 / 1 | C | TEST BUG | the test expects the text of a marker to wrap with `line-break: anywhere`, `overflow-wrap: anywhere` or `word-break: break-all`, but the user agent style sheet of CSS Lists gives `white-space: pre` to `::marker` (https://drafts.csswg.org/css-lists-3/#ua-stylesheet), which forbids the soft wraps; only Chrome passes |
-| [`marker-word-spacing.html`](https://wpt.fyi/results/css/css-pseudo/marker-word-spacing.html) | Pass | 1 / 1 |  |  |  |
-| [`outside-marker-paint-order.html`](https://wpt.fyi/results/css/css-pseudo/outside-marker-paint-order.html) | Pass | 1 / 1 |  |  |  |
-| [`placeholder-excluded-properties.html`](https://wpt.fyi/results/css/css-pseudo/placeholder-excluded-properties.html) | Pass | 1 / 1 |  |  |  |
-| [`placeholder-input-number.html`](https://wpt.fyi/results/css/css-pseudo/placeholder-input-number.html) | Pass | 1 / 1 |  |  |  |
-| [`placeholder-vertical-align.html`](https://wpt.fyi/results/css/css-pseudo/placeholder-vertical-align.html) | Pass | 1 / 1 |  |  |  |
-| [`relative-box-order-of-pseudo-elements.html`](https://wpt.fyi/results/css/css-pseudo/relative-box-order-of-pseudo-elements.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-background-color-001.html`](https://wpt.fyi/results/css/css-pseudo/selection-background-color-001.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-background-color-non-applicable-properties.html`](https://wpt.fyi/results/css/css-pseudo/selection-background-color-non-applicable-properties.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-background-color-revert.html`](https://wpt.fyi/results/css/css-pseudo/selection-background-color-revert.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-background-color-transparent.html`](https://wpt.fyi/results/css/css-pseudo/selection-background-color-transparent.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-background-painting-order.html`](https://wpt.fyi/results/css/css-pseudo/selection-background-painting-order.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-contenteditable-011.html`](https://wpt.fyi/results/css/css-pseudo/selection-contenteditable-011.html) | Pass | 1 / 1 |  |  |  |
+| [`marker-word-spacing.html`](https://wpt.fyi/results/css/css-pseudo/marker-word-spacing.html) | Pass | 1 / 1 | C S |  |  |
+| [`outside-marker-paint-order.html`](https://wpt.fyi/results/css/css-pseudo/outside-marker-paint-order.html) | Pass | 1 / 1 | C F S |  |  |
+| [`placeholder-excluded-properties.html`](https://wpt.fyi/results/css/css-pseudo/placeholder-excluded-properties.html) | Pass | 1 / 1 | C F S |  |  |
+| [`placeholder-input-number.html`](https://wpt.fyi/results/css/css-pseudo/placeholder-input-number.html) | Pass | 1 / 1 | C F S |  |  |
+| [`placeholder-vertical-align.html`](https://wpt.fyi/results/css/css-pseudo/placeholder-vertical-align.html) | Pass | 1 / 1 | C F S |  |  |
+| [`relative-box-order-of-pseudo-elements.html`](https://wpt.fyi/results/css/css-pseudo/relative-box-order-of-pseudo-elements.html) | Pass | 1 / 1 | C |  |  |
+| [`selection-background-color-001.html`](https://wpt.fyi/results/css/css-pseudo/selection-background-color-001.html) | Pass | 1 / 1 | C F |  |  |
+| [`selection-background-color-non-applicable-properties.html`](https://wpt.fyi/results/css/css-pseudo/selection-background-color-non-applicable-properties.html) | Pass | 1 / 1 | C F S |  |  |
+| [`selection-background-color-revert.html`](https://wpt.fyi/results/css/css-pseudo/selection-background-color-revert.html) | Pass | 1 / 1 | C F S |  |  |
+| [`selection-background-color-transparent.html`](https://wpt.fyi/results/css/css-pseudo/selection-background-color-transparent.html) | Pass | 1 / 1 | C F S |  |  |
+| [`selection-background-painting-order.html`](https://wpt.fyi/results/css/css-pseudo/selection-background-painting-order.html) | Pass | 1 / 1 | C |  |  |
+| [`selection-contenteditable-011.html`](https://wpt.fyi/results/css/css-pseudo/selection-contenteditable-011.html) | Pass | 1 / 1 | C F |  |  |
 | [`selection-input-011.html`](https://wpt.fyi/results/css/css-pseudo/selection-input-011.html) | Fail | 0 / 1 | C | TEST BUG | the selection of the value is highlighted with `::selection` as in the reference, but the reference focuses its `input` (it is painted with a focus ring): the test relies on `select()` giving the focus to the control, as in Chrome, which the standard does not specify (the only different pixels are the ones of the focus ring); Firefox and Safari fail too |
-| [`selection-intercharacter-011.html`](https://wpt.fyi/results/css/css-pseudo/selection-intercharacter-011.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-intercharacter-012.html`](https://wpt.fyi/results/css/css-pseudo/selection-intercharacter-012.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-link-001.html`](https://wpt.fyi/results/css/css-pseudo/selection-link-001.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-link-002.html`](https://wpt.fyi/results/css/css-pseudo/selection-link-002.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-link-003.html`](https://wpt.fyi/results/css/css-pseudo/selection-link-003.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-originating-decoration-color.html`](https://wpt.fyi/results/css/css-pseudo/selection-originating-decoration-color.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-originating-strikethrough-order.html`](https://wpt.fyi/results/css/css-pseudo/selection-originating-strikethrough-order.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-originating-underline-order.html`](https://wpt.fyi/results/css/css-pseudo/selection-originating-underline-order.html) | Pass | 1 / 1 |  |  |  |
+| [`selection-intercharacter-011.html`](https://wpt.fyi/results/css/css-pseudo/selection-intercharacter-011.html) | Pass | 1 / 1 | C F |  |  |
+| [`selection-intercharacter-012.html`](https://wpt.fyi/results/css/css-pseudo/selection-intercharacter-012.html) | Pass | 1 / 1 | C F |  |  |
+| [`selection-link-001.html`](https://wpt.fyi/results/css/css-pseudo/selection-link-001.html) | Pass | 1 / 1 | C |  |  |
+| [`selection-link-002.html`](https://wpt.fyi/results/css/css-pseudo/selection-link-002.html) | Pass | 1 / 1 | C |  |  |
+| [`selection-link-003.html`](https://wpt.fyi/results/css/css-pseudo/selection-link-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`selection-originating-decoration-color.html`](https://wpt.fyi/results/css/css-pseudo/selection-originating-decoration-color.html) | Pass | 1 / 1 | C |  |  |
+| [`selection-originating-strikethrough-order.html`](https://wpt.fyi/results/css/css-pseudo/selection-originating-strikethrough-order.html) | Pass | 1 / 1 | C F |  |  |
+| [`selection-originating-underline-order.html`](https://wpt.fyi/results/css/css-pseudo/selection-originating-underline-order.html) | Pass | 1 / 1 | C F S |  |  |
 | [`selection-over-highlight-001.html`](https://wpt.fyi/results/css/css-pseudo/selection-over-highlight-001.html) | Fail | 0 / 1 | C S | BUG | the background of `::selection` covers the content area of the text (ascent + descent), 1px shorter than the line box that the reference fills (the browsers extend the selection to the line box). Extending it to the line box fixes this test but breaks 24 passing tests of css-pseudo (`highlight-painting-*`, `active-selection-*`, `selection-intercharacter-*`, `highlight-cascade/*`) whose references paint the background of a span (the content area) |
 | [`selection-overlay-and-grammar-001.html`](https://wpt.fyi/results/css/css-pseudo/selection-overlay-and-grammar-001.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the spelling and grammar checking (`::spelling-error`, `::grammar-error`) |
 | [`selection-overlay-and-spelling-001.html`](https://wpt.fyi/results/css/css-pseudo/selection-overlay-and-spelling-001.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the spelling and grammar checking (`::spelling-error`, `::grammar-error`) |
-| [`selection-paint-image.html`](https://wpt.fyi/results/css/css-pseudo/selection-paint-image.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-text-decoration-currentcolor.html`](https://wpt.fyi/results/css/css-pseudo/selection-text-decoration-currentcolor.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-textarea-011.html`](https://wpt.fyi/results/css/css-pseudo/selection-textarea-011.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-transparent-text-author-background.html`](https://wpt.fyi/results/css/css-pseudo/selection-transparent-text-author-background.html) | Pass | 1 / 1 |  |  |  |
-| [`selection-transparent-text-ua-background.html`](https://wpt.fyi/results/css/css-pseudo/selection-transparent-text-ua-background.html) | Pass | 1 / 1 |  |  |  |
-| [`slider/slider-fill-001.html`](https://wpt.fyi/results/css/css-pseudo/slider/slider-fill-001.html) | Pass | 1 / 1 |  |  |  |
-| [`slider/slider-fill-002.html`](https://wpt.fyi/results/css/css-pseudo/slider/slider-fill-002.html) | Pass | 1 / 1 |  |  |  |
-| [`slider/slider-fill-003.html`](https://wpt.fyi/results/css/css-pseudo/slider/slider-fill-003.html) | Pass | 1 / 1 |  |  |  |
-| [`slider/slider-thumb-001.html`](https://wpt.fyi/results/css/css-pseudo/slider/slider-thumb-001.html) | Pass | 1 / 1 |  |  |  |
-| [`slider/slider-track-001.html`](https://wpt.fyi/results/css/css-pseudo/slider/slider-track-001.html) | Pass | 1 / 1 |  |  |  |
-| [`slider/slider-track-002.html`](https://wpt.fyi/results/css/css-pseudo/slider/slider-track-002.html) | Pass | 1 / 1 |  |  |  |
-| [`slider/slider-track-003.html`](https://wpt.fyi/results/css/css-pseudo/slider/slider-track-003.html) | Pass | 1 / 1 |  |  |  |
+| [`selection-paint-image.html`](https://wpt.fyi/results/css/css-pseudo/selection-paint-image.html) | Pass | 1 / 1 | C F S |  |  |
+| [`selection-text-decoration-currentcolor.html`](https://wpt.fyi/results/css/css-pseudo/selection-text-decoration-currentcolor.html) | Pass | 1 / 1 | C F S |  |  |
+| [`selection-textarea-011.html`](https://wpt.fyi/results/css/css-pseudo/selection-textarea-011.html) | Pass | 1 / 1 | C F |  |  |
+| [`selection-transparent-text-author-background.html`](https://wpt.fyi/results/css/css-pseudo/selection-transparent-text-author-background.html) | Pass | 1 / 1 | C F S |  |  |
+| [`selection-transparent-text-ua-background.html`](https://wpt.fyi/results/css/css-pseudo/selection-transparent-text-ua-background.html) | Pass | 1 / 1 | C F S |  |  |
+| [`slider/slider-fill-001.html`](https://wpt.fyi/results/css/css-pseudo/slider/slider-fill-001.html) | Pass | 1 / 1 | none |  |  |
+| [`slider/slider-fill-002.html`](https://wpt.fyi/results/css/css-pseudo/slider/slider-fill-002.html) | Pass | 1 / 1 | none |  |  |
+| [`slider/slider-fill-003.html`](https://wpt.fyi/results/css/css-pseudo/slider/slider-fill-003.html) | Pass | 1 / 1 | none |  |  |
+| [`slider/slider-thumb-001.html`](https://wpt.fyi/results/css/css-pseudo/slider/slider-thumb-001.html) | Pass | 1 / 1 | none |  |  |
+| [`slider/slider-track-001.html`](https://wpt.fyi/results/css/css-pseudo/slider/slider-track-001.html) | Pass | 1 / 1 | none |  |  |
+| [`slider/slider-track-002.html`](https://wpt.fyi/results/css/css-pseudo/slider/slider-track-002.html) | Pass | 1 / 1 | none |  |  |
+| [`slider/slider-track-003.html`](https://wpt.fyi/results/css/css-pseudo/slider/slider-track-003.html) | Pass | 1 / 1 | none |  |  |
 | [`spelling-error-001.html`](https://wpt.fyi/results/css/css-pseudo/spelling-error-001.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the spelling and grammar checking (`::spelling-error`, `::grammar-error`) |
-| [`spelling-error-006.html`](https://wpt.fyi/results/css/css-pseudo/spelling-error-006.html) | Pass | 1 / 1 |  |  |  |
-| [`svg-text-selection-002.html`](https://wpt.fyi/results/css/css-pseudo/svg-text-selection-002.html) | Pass | 1 / 1 |  |  |  |
-| [`svg-text-selection-fill-only.html`](https://wpt.fyi/results/css/css-pseudo/svg-text-selection-fill-only.html) | Pass | 1 / 1 |  |  |  |
-| [`svg-text-selection-shadow.html`](https://wpt.fyi/results/css/css-pseudo/svg-text-selection-shadow.html) | Pass | 1 / 1 |  |  |  |
-| [`svg-text-selection-stroke-only.html`](https://wpt.fyi/results/css/css-pseudo/svg-text-selection-stroke-only.html) | Pass | 1 / 1 |  |  |  |
-| [`svg-text-selection-transparent-background.html`](https://wpt.fyi/results/css/css-pseudo/svg-text-selection-transparent-background.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-001.html`](https://wpt.fyi/results/css/css-pseudo/target-text-001.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-002.html`](https://wpt.fyi/results/css/css-pseudo/target-text-002.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-003.html`](https://wpt.fyi/results/css/css-pseudo/target-text-003.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-004.html`](https://wpt.fyi/results/css/css-pseudo/target-text-004.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-005.html`](https://wpt.fyi/results/css/css-pseudo/target-text-005.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-006.html`](https://wpt.fyi/results/css/css-pseudo/target-text-006.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-007.html`](https://wpt.fyi/results/css/css-pseudo/target-text-007.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-008.html`](https://wpt.fyi/results/css/css-pseudo/target-text-008.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-009.html`](https://wpt.fyi/results/css/css-pseudo/target-text-009.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-010.html`](https://wpt.fyi/results/css/css-pseudo/target-text-010.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-011.html`](https://wpt.fyi/results/css/css-pseudo/target-text-011.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-dynamic-001.html`](https://wpt.fyi/results/css/css-pseudo/target-text-dynamic-001.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-dynamic-002.html`](https://wpt.fyi/results/css/css-pseudo/target-text-dynamic-002.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-dynamic-003.html`](https://wpt.fyi/results/css/css-pseudo/target-text-dynamic-003.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-dynamic-004.html`](https://wpt.fyi/results/css/css-pseudo/target-text-dynamic-004.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-shadow-horizontal.html`](https://wpt.fyi/results/css/css-pseudo/target-text-shadow-horizontal.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-shadow-vertical.html`](https://wpt.fyi/results/css/css-pseudo/target-text-shadow-vertical.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-text-decoration-001.html`](https://wpt.fyi/results/css/css-pseudo/target-text-text-decoration-001.html) | Pass | 1 / 1 |  |  |  |
-| [`target-text-text-decoration-currentcolor.html`](https://wpt.fyi/results/css/css-pseudo/target-text-text-decoration-currentcolor.html) | Pass | 1 / 1 |  |  |  |
-| [`textpath-selection-011.html`](https://wpt.fyi/results/css/css-pseudo/textpath-selection-011.html) | Pass | 1 / 1 |  |  |  |
+| [`spelling-error-006.html`](https://wpt.fyi/results/css/css-pseudo/spelling-error-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`svg-text-selection-002.html`](https://wpt.fyi/results/css/css-pseudo/svg-text-selection-002.html) | Pass | 1 / 1 | F |  |  |
+| [`svg-text-selection-fill-only.html`](https://wpt.fyi/results/css/css-pseudo/svg-text-selection-fill-only.html) | Pass | 1 / 1 | C |  |  |
+| [`svg-text-selection-shadow.html`](https://wpt.fyi/results/css/css-pseudo/svg-text-selection-shadow.html) | Pass | 1 / 1 | C |  |  |
+| [`svg-text-selection-stroke-only.html`](https://wpt.fyi/results/css/css-pseudo/svg-text-selection-stroke-only.html) | Pass | 1 / 1 | C |  |  |
+| [`svg-text-selection-transparent-background.html`](https://wpt.fyi/results/css/css-pseudo/svg-text-selection-transparent-background.html) | Pass | 1 / 1 | C |  |  |
+| [`target-text-001.html`](https://wpt.fyi/results/css/css-pseudo/target-text-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`target-text-002.html`](https://wpt.fyi/results/css/css-pseudo/target-text-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`target-text-003.html`](https://wpt.fyi/results/css/css-pseudo/target-text-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`target-text-004.html`](https://wpt.fyi/results/css/css-pseudo/target-text-004.html) | Pass | 1 / 1 | C |  |  |
+| [`target-text-005.html`](https://wpt.fyi/results/css/css-pseudo/target-text-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`target-text-006.html`](https://wpt.fyi/results/css/css-pseudo/target-text-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`target-text-007.html`](https://wpt.fyi/results/css/css-pseudo/target-text-007.html) | Pass | 1 / 1 | C S |  |  |
+| [`target-text-008.html`](https://wpt.fyi/results/css/css-pseudo/target-text-008.html) | Pass | 1 / 1 | C S |  |  |
+| [`target-text-009.html`](https://wpt.fyi/results/css/css-pseudo/target-text-009.html) | Pass | 1 / 1 | C S |  |  |
+| [`target-text-010.html`](https://wpt.fyi/results/css/css-pseudo/target-text-010.html) | Pass | 1 / 1 | C F S |  |  |
+| [`target-text-011.html`](https://wpt.fyi/results/css/css-pseudo/target-text-011.html) | Pass | 1 / 1 | C F S |  |  |
+| [`target-text-dynamic-001.html`](https://wpt.fyi/results/css/css-pseudo/target-text-dynamic-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`target-text-dynamic-002.html`](https://wpt.fyi/results/css/css-pseudo/target-text-dynamic-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`target-text-dynamic-003.html`](https://wpt.fyi/results/css/css-pseudo/target-text-dynamic-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`target-text-dynamic-004.html`](https://wpt.fyi/results/css/css-pseudo/target-text-dynamic-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`target-text-shadow-horizontal.html`](https://wpt.fyi/results/css/css-pseudo/target-text-shadow-horizontal.html) | Pass | 1 / 1 | C |  |  |
+| [`target-text-shadow-vertical.html`](https://wpt.fyi/results/css/css-pseudo/target-text-shadow-vertical.html) | Pass | 1 / 1 | none |  |  |
+| [`target-text-text-decoration-001.html`](https://wpt.fyi/results/css/css-pseudo/target-text-text-decoration-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`target-text-text-decoration-currentcolor.html`](https://wpt.fyi/results/css/css-pseudo/target-text-text-decoration-currentcolor.html) | Pass | 1 / 1 | C F S |  |  |
+| [`textpath-selection-011.html`](https://wpt.fyi/results/css/css-pseudo/textpath-selection-011.html) | Pass | 1 / 1 | C S |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`chrome-bug-1299142-crash.html`](https://wpt.fyi/results/css/css-pseudo/chrome-bug-1299142-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`chrome-first-letter-container-query-crash.html`](https://wpt.fyi/results/css/css-pseudo/chrome-first-letter-container-query-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`chrome-first-letter-inside-replaced-crash.html`](https://wpt.fyi/results/css/css-pseudo/chrome-first-letter-inside-replaced-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`crashtests/chrome-536997542-crash.html`](https://wpt.fyi/results/css/css-pseudo/crashtests/chrome-536997542-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`crashtests/first-letter-inherit-position.html`](https://wpt.fyi/results/css/css-pseudo/crashtests/first-letter-inherit-position.html) | Pass | 1 / 1 |  |  |  |
-| [`crashtests/first-line-marquee-crash.html`](https://wpt.fyi/results/css/css-pseudo/crashtests/first-line-marquee-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`crashtests/placeholder-style-sharing-crash.html`](https://wpt.fyi/results/css/css-pseudo/crashtests/placeholder-style-sharing-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`crashtests/pseudoelement-removal-with-scroll-timeline-crash.html`](https://wpt.fyi/results/css/css-pseudo/crashtests/pseudoelement-removal-with-scroll-timeline-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`file-selector-button-display-none-overflow-crash.html`](https://wpt.fyi/results/css/css-pseudo/file-selector-button-display-none-overflow-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`file-selector-button-display-toggle-crash.html`](https://wpt.fyi/results/css/css-pseudo/file-selector-button-display-toggle-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`firefox-bug-1907238-crash.html`](https://wpt.fyi/results/css/css-pseudo/firefox-bug-1907238-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-bidi-pre-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-bidi-pre-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`first-letter-first-line-dynamic-001-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-first-line-dynamic-001-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-first-letter-insert-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-line-first-letter-insert-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-float-mapped-attribute-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-line-float-mapped-attribute-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-inherited-transition-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-line-inherited-transition-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-input-image-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-line-input-image-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`first-line-select-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-line-select-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`get-computed-style-crash.html`](https://wpt.fyi/results/css/css-pseudo/get-computed-style-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-005-crash.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-005-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`highlight-painting-soft-hyphens-002-crash.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-soft-hyphens-002-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`placeholder-as-multicol-crash.html`](https://wpt.fyi/results/css/css-pseudo/placeholder-as-multicol-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`placeholder-input-dynamic-crash.html`](https://wpt.fyi/results/css/css-pseudo/placeholder-input-dynamic-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`spelling-error-004-crash.html`](https://wpt.fyi/results/css/css-pseudo/spelling-error-004-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`spelling-error-005-crash.html`](https://wpt.fyi/results/css/css-pseudo/spelling-error-005-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`chrome-bug-1299142-crash.html`](https://wpt.fyi/results/css/css-pseudo/chrome-bug-1299142-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`chrome-first-letter-container-query-crash.html`](https://wpt.fyi/results/css/css-pseudo/chrome-first-letter-container-query-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`chrome-first-letter-inside-replaced-crash.html`](https://wpt.fyi/results/css/css-pseudo/chrome-first-letter-inside-replaced-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/chrome-536997542-crash.html`](https://wpt.fyi/results/css/css-pseudo/crashtests/chrome-536997542-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/first-letter-inherit-position.html`](https://wpt.fyi/results/css/css-pseudo/crashtests/first-letter-inherit-position.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/first-line-marquee-crash.html`](https://wpt.fyi/results/css/css-pseudo/crashtests/first-line-marquee-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/placeholder-style-sharing-crash.html`](https://wpt.fyi/results/css/css-pseudo/crashtests/placeholder-style-sharing-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/pseudoelement-removal-with-scroll-timeline-crash.html`](https://wpt.fyi/results/css/css-pseudo/crashtests/pseudoelement-removal-with-scroll-timeline-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`file-selector-button-display-none-overflow-crash.html`](https://wpt.fyi/results/css/css-pseudo/file-selector-button-display-none-overflow-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`file-selector-button-display-toggle-crash.html`](https://wpt.fyi/results/css/css-pseudo/file-selector-button-display-toggle-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`firefox-bug-1907238-crash.html`](https://wpt.fyi/results/css/css-pseudo/firefox-bug-1907238-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-bidi-pre-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-bidi-pre-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-letter-first-line-dynamic-001-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-first-line-dynamic-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-first-letter-insert-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-line-first-letter-insert-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-float-mapped-attribute-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-line-float-mapped-attribute-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-inherited-transition-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-line-inherited-transition-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-input-image-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-line-input-image-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`first-line-select-crash.html`](https://wpt.fyi/results/css/css-pseudo/first-line-select-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`get-computed-style-crash.html`](https://wpt.fyi/results/css/css-pseudo/get-computed-style-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-painting-005-crash.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-005-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`highlight-painting-soft-hyphens-002-crash.html`](https://wpt.fyi/results/css/css-pseudo/highlight-painting-soft-hyphens-002-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`placeholder-as-multicol-crash.html`](https://wpt.fyi/results/css/css-pseudo/placeholder-as-multicol-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`placeholder-input-dynamic-crash.html`](https://wpt.fyi/results/css/css-pseudo/placeholder-input-dynamic-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`spelling-error-004-crash.html`](https://wpt.fyi/results/css/css-pseudo/spelling-error-004-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`spelling-error-005-crash.html`](https://wpt.fyi/results/css/css-pseudo/spelling-error-005-crash.html) | Pass | 1 / 1 | C F S |  |  |

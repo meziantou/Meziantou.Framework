@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of core-aam, and why the tes
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`role/roles-contextual.html`](https://wpt.fyi/results/core-aam/role/roles-contextual.html) | Pass | 8 / 8 |  |  |  |
+| [`role/roles-contextual.html`](https://wpt.fyi/results/core-aam/role/roles-contextual.html) | Pass | 8 / 8 | F S |  |  |

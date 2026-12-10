@@ -25,93 +25,93 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`callback-incumbent.html`](https://wpt.fyi/results/streams/callback-incumbent.html) | Pass | 5 / 5 |  |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/streams/idlharness.any.js) | Pass | 684 / 684 |  |  |  |
-| [`piping/abort.any.js`](https://wpt.fyi/results/streams/piping/abort.any.js) | Pass | 99 / 99 |  |  |  |
-| [`piping/close-propagation-backward.any.js`](https://wpt.fyi/results/streams/piping/close-propagation-backward.any.js) | Pass | 48 / 48 |  |  |  |
-| [`piping/close-propagation-forward.any.js`](https://wpt.fyi/results/streams/piping/close-propagation-forward.any.js) | Pass | 90 / 90 |  |  |  |
-| [`piping/error-propagation-backward.any.js`](https://wpt.fyi/results/streams/piping/error-propagation-backward.any.js) | Pass | 108 / 108 |  |  |  |
-| [`piping/error-propagation-forward.any.js`](https://wpt.fyi/results/streams/piping/error-propagation-forward.any.js) | Pass | 96 / 96 |  |  |  |
-| [`piping/flow-control.any.js`](https://wpt.fyi/results/streams/piping/flow-control.any.js) | Pass | 15 / 15 |  |  |  |
-| [`piping/general-addition.any.js`](https://wpt.fyi/results/streams/piping/general-addition.any.js) | Pass | 3 / 3 |  |  |  |
-| [`piping/general.any.js`](https://wpt.fyi/results/streams/piping/general.any.js) | Pass | 42 / 42 |  |  |  |
-| [`piping/multiple-propagation.any.js`](https://wpt.fyi/results/streams/piping/multiple-propagation.any.js) | Pass | 27 / 27 |  |  |  |
-| [`piping/pipe-through.any.js`](https://wpt.fyi/results/streams/piping/pipe-through.any.js) | Pass | 129 / 129 |  |  |  |
-| [`piping/then-interception.any.js`](https://wpt.fyi/results/streams/piping/then-interception.any.js) | Pass | 6 / 6 |  |  |  |
-| [`piping/throwing-options.any.js`](https://wpt.fyi/results/streams/piping/throwing-options.any.js) | Pass | 24 / 24 |  |  |  |
-| [`piping/transform-streams.any.js`](https://wpt.fyi/results/streams/piping/transform-streams.any.js) | Pass | 3 / 3 |  |  |  |
-| [`queuing-strategies-size-function-navigation.window.js`](https://wpt.fyi/results/streams/queuing-strategies-size-function-navigation.window.js) | Pass | 24 / 24 |  |  |  |
-| [`queuing-strategies-size-function-per-global.window.js`](https://wpt.fyi/results/streams/queuing-strategies-size-function-per-global.window.js) | Pass | 2 / 2 |  |  |  |
-| [`queuing-strategies.any.js`](https://wpt.fyi/results/streams/queuing-strategies.any.js) | Pass | 60 / 60 |  |  |  |
-| [`readable-byte-streams/bad-buffers-and-views.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/bad-buffers-and-views.any.js) | Pass | 72 / 72 |  |  |  |
-| [`readable-byte-streams/construct-byob-request.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/construct-byob-request.any.js) | Pass | 48 / 48 |  |  |  |
-| [`readable-byte-streams/crashtests/tee-locked-stream.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/crashtests/tee-locked-stream.any.js) | Pass | 3 / 3 |  |  |  |
-| [`readable-byte-streams/enqueue-with-detached-buffer.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/enqueue-with-detached-buffer.any.js) | Pass | 3 / 3 |  |  |  |
-| [`readable-byte-streams/general.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/general.any.js) | Pass | 303 / 303 |  |  |  |
-| [`readable-byte-streams/non-transferable-buffers.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/non-transferable-buffers.any.js) | Pass | 12 / 12 |  |  |  |
-| [`readable-byte-streams/patched-global.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/patched-global.any.js) | Pass | 3 / 3 |  |  |  |
-| [`readable-byte-streams/read-min.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/read-min.any.js) | Pass | 72 / 72 |  |  |  |
-| [`readable-byte-streams/respond-after-enqueue.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/respond-after-enqueue.any.js) | Pass | 9 / 9 |  |  |  |
-| [`readable-byte-streams/tee.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/tee.any.js) | Pass | 120 / 120 |  |  |  |
-| [`readable-byte-streams/templated.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/templated.any.js) | Pass | 102 / 102 |  |  |  |
-| [`readable-streams/async-iterator.any.js`](https://wpt.fyi/results/streams/readable-streams/async-iterator.any.js) | Pass | 123 / 123 |  |  |  |
-| [`readable-streams/bad-strategies.any.js`](https://wpt.fyi/results/streams/readable-streams/bad-strategies.any.js) | Pass | 24 / 24 |  |  |  |
-| [`readable-streams/bad-underlying-sources.any.js`](https://wpt.fyi/results/streams/readable-streams/bad-underlying-sources.any.js) | Pass | 66 / 66 |  |  |  |
-| [`readable-streams/cancel.any.js`](https://wpt.fyi/results/streams/readable-streams/cancel.any.js) | Pass | 33 / 33 |  |  |  |
-| [`readable-streams/constructor.any.js`](https://wpt.fyi/results/streams/readable-streams/constructor.any.js) | Pass | 3 / 3 |  |  |  |
-| [`readable-streams/count-queuing-strategy-integration.any.js`](https://wpt.fyi/results/streams/readable-streams/count-queuing-strategy-integration.any.js) | Pass | 12 / 12 |  |  |  |
-| [`readable-streams/crashtests/garbage-collection.any.js`](https://wpt.fyi/results/streams/readable-streams/crashtests/garbage-collection.any.js) | Pass | 9 / 9 |  |  |  |
-| [`readable-streams/cross-realm-crash.window.js`](https://wpt.fyi/results/streams/readable-streams/cross-realm-crash.window.js) | Pass | 1 / 1 |  |  |  |
-| [`readable-streams/default-reader.any.js`](https://wpt.fyi/results/streams/readable-streams/default-reader.any.js) | Pass | 87 / 87 |  |  |  |
-| [`readable-streams/floating-point-total-queue-size.any.js`](https://wpt.fyi/results/streams/readable-streams/floating-point-total-queue-size.any.js) | Pass | 12 / 12 |  |  |  |
-| [`readable-streams/from.any.js`](https://wpt.fyi/results/streams/readable-streams/from.any.js) | Pass | 150 / 150 |  |  |  |
-| [`readable-streams/garbage-collection.any.js`](https://wpt.fyi/results/streams/readable-streams/garbage-collection.any.js) | Pass | 15 / 15 |  |  |  |
-| [`readable-streams/general.any.js`](https://wpt.fyi/results/streams/readable-streams/general.any.js) | Pass | 117 / 117 |  |  |  |
-| [`readable-streams/global.html`](https://wpt.fyi/results/streams/readable-streams/global.html) | Pass | 9 / 9 |  |  |  |
-| [`readable-streams/patched-global.any.js`](https://wpt.fyi/results/streams/readable-streams/patched-global.any.js) | Pass | 15 / 15 |  |  |  |
-| [`readable-streams/read-task-handling.window.js`](https://wpt.fyi/results/streams/readable-streams/read-task-handling.window.js) | Pass | 1 / 1 |  |  |  |
-| [`readable-streams/reentrant-strategies.any.js`](https://wpt.fyi/results/streams/readable-streams/reentrant-strategies.any.js) | Pass | 30 / 30 |  |  |  |
-| [`readable-streams/tee.any.js`](https://wpt.fyi/results/streams/readable-streams/tee.any.js) | Pass | 78 / 78 |  |  |  |
-| [`readable-streams/templated.any.js`](https://wpt.fyi/results/streams/readable-streams/templated.any.js) | Pass | 273 / 273 |  |  |  |
-| [`transferable/audioworklet.https.html`](https://wpt.fyi/results/streams/transferable/audioworklet.https.html) | Pass | 3 / 3 |  |  |  |
-| [`transferable/deserialize-error.window.js`](https://wpt.fyi/results/streams/transferable/deserialize-error.window.js) | Pass | 2 / 2 |  |  |  |
-| [`transferable/readable-stream.html`](https://wpt.fyi/results/streams/transferable/readable-stream.html) | Pass | 16 / 16 |  |  |  |
-| [`transferable/reason.html`](https://wpt.fyi/results/streams/transferable/reason.html) | Pass | 26 / 26 |  |  |  |
-| [`transferable/service-worker.https.html`](https://wpt.fyi/results/streams/transferable/service-worker.https.html) | Pass | 3 / 3 |  |  |  |
-| [`transferable/shared-worker.html`](https://wpt.fyi/results/streams/transferable/shared-worker.html) | Pass | 2 / 2 |  |  |  |
-| [`transferable/transfer-with-messageport.window.js`](https://wpt.fyi/results/streams/transferable/transfer-with-messageport.window.js) | Pass | 10 / 10 |  |  |  |
-| [`transferable/transform-stream-members.any.js`](https://wpt.fyi/results/streams/transferable/transform-stream-members.any.js) | Pass | 8 / 8 |  |  |  |
-| [`transferable/transform-stream.html`](https://wpt.fyi/results/streams/transferable/transform-stream.html) | Pass | 5 / 5 |  |  |  |
-| [`transferable/window.html`](https://wpt.fyi/results/streams/transferable/window.html) | Pass | 4 / 4 |  |  |  |
-| [`transferable/worker.html`](https://wpt.fyi/results/streams/transferable/worker.html) | Pass | 3 / 3 |  |  |  |
-| [`transferable/writable-stream.html`](https://wpt.fyi/results/streams/transferable/writable-stream.html) | Pass | 8 / 8 |  |  |  |
-| [`transform-streams/backpressure.any.js`](https://wpt.fyi/results/streams/transform-streams/backpressure.any.js) | Pass | 42 / 42 |  |  |  |
-| [`transform-streams/cancel.any.js`](https://wpt.fyi/results/streams/transform-streams/cancel.any.js) | Pass | 33 / 33 |  |  |  |
-| [`transform-streams/errors.any.js`](https://wpt.fyi/results/streams/transform-streams/errors.any.js) | Pass | 63 / 63 |  |  |  |
-| [`transform-streams/flush.any.js`](https://wpt.fyi/results/streams/transform-streams/flush.any.js) | Pass | 18 / 18 |  |  |  |
-| [`transform-streams/general.any.js`](https://wpt.fyi/results/streams/transform-streams/general.any.js) | Pass | 78 / 78 |  |  |  |
-| [`transform-streams/lipfuzz.any.js`](https://wpt.fyi/results/streams/transform-streams/lipfuzz.any.js) | Pass | 60 / 60 |  |  |  |
-| [`transform-streams/patched-global.any.js`](https://wpt.fyi/results/streams/transform-streams/patched-global.any.js) | Pass | 6 / 6 |  |  |  |
-| [`transform-streams/properties.any.js`](https://wpt.fyi/results/streams/transform-streams/properties.any.js) | Pass | 18 / 18 |  |  |  |
-| [`transform-streams/reentrant-strategies.any.js`](https://wpt.fyi/results/streams/transform-streams/reentrant-strategies.any.js) | Pass | 33 / 33 |  |  |  |
-| [`transform-streams/strategies.any.js`](https://wpt.fyi/results/streams/transform-streams/strategies.any.js) | Pass | 30 / 30 |  |  |  |
-| [`transform-streams/terminate.any.js`](https://wpt.fyi/results/streams/transform-streams/terminate.any.js) | Pass | 18 / 18 |  |  |  |
-| [`writable-streams/aborting.any.js`](https://wpt.fyi/results/streams/writable-streams/aborting.any.js) | Pass | 195 / 195 |  |  |  |
-| [`writable-streams/bad-strategies.any.js`](https://wpt.fyi/results/streams/writable-streams/bad-strategies.any.js) | Pass | 21 / 21 |  |  |  |
-| [`writable-streams/bad-underlying-sinks.any.js`](https://wpt.fyi/results/streams/writable-streams/bad-underlying-sinks.any.js) | Pass | 42 / 42 |  |  |  |
-| [`writable-streams/byte-length-queuing-strategy.any.js`](https://wpt.fyi/results/streams/writable-streams/byte-length-queuing-strategy.any.js) | Pass | 3 / 3 |  |  |  |
-| [`writable-streams/close.any.js`](https://wpt.fyi/results/streams/writable-streams/close.any.js) | Pass | 78 / 78 |  |  |  |
-| [`writable-streams/constructor.any.js`](https://wpt.fyi/results/streams/writable-streams/constructor.any.js) | Pass | 39 / 39 |  |  |  |
-| [`writable-streams/count-queuing-strategy.any.js`](https://wpt.fyi/results/streams/writable-streams/count-queuing-strategy.any.js) | Pass | 9 / 9 |  |  |  |
-| [`writable-streams/crashtests/garbage-collection.any.js`](https://wpt.fyi/results/streams/writable-streams/crashtests/garbage-collection.any.js) | Pass | 18 / 18 |  |  |  |
-| [`writable-streams/error.any.js`](https://wpt.fyi/results/streams/writable-streams/error.any.js) | Pass | 15 / 15 |  |  |  |
-| [`writable-streams/floating-point-total-queue-size.any.js`](https://wpt.fyi/results/streams/writable-streams/floating-point-total-queue-size.any.js) | Pass | 12 / 12 |  |  |  |
-| [`writable-streams/garbage-collection.any.js`](https://wpt.fyi/results/streams/writable-streams/garbage-collection.any.js) | Pass | 3 / 3 |  |  |  |
-| [`writable-streams/general.any.js`](https://wpt.fyi/results/streams/writable-streams/general.any.js) | Pass | 48 / 48 |  |  |  |
-| [`writable-streams/properties.any.js`](https://wpt.fyi/results/streams/writable-streams/properties.any.js) | Pass | 24 / 24 |  |  |  |
-| [`writable-streams/reentrant-strategy.any.js`](https://wpt.fyi/results/streams/writable-streams/reentrant-strategy.any.js) | Pass | 21 / 21 |  |  |  |
-| [`writable-streams/start.any.js`](https://wpt.fyi/results/streams/writable-streams/start.any.js) | Pass | 24 / 24 |  |  |  |
-| [`writable-streams/write.any.js`](https://wpt.fyi/results/streams/writable-streams/write.any.js) | Pass | 39 / 39 |  |  |  |
+| [`callback-incumbent.html`](https://wpt.fyi/results/streams/callback-incumbent.html) | Pass | 5 / 5 | C F |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/streams/idlharness.any.js) | Pass | 684 / 684 | F |  |  |
+| [`piping/abort.any.js`](https://wpt.fyi/results/streams/piping/abort.any.js) | Pass | 99 / 99 | C |  |  |
+| [`piping/close-propagation-backward.any.js`](https://wpt.fyi/results/streams/piping/close-propagation-backward.any.js) | Pass | 48 / 48 | C F S |  |  |
+| [`piping/close-propagation-forward.any.js`](https://wpt.fyi/results/streams/piping/close-propagation-forward.any.js) | Pass | 90 / 90 | C F S |  |  |
+| [`piping/error-propagation-backward.any.js`](https://wpt.fyi/results/streams/piping/error-propagation-backward.any.js) | Pass | 108 / 108 | C F |  |  |
+| [`piping/error-propagation-forward.any.js`](https://wpt.fyi/results/streams/piping/error-propagation-forward.any.js) | Pass | 96 / 96 | C F S |  |  |
+| [`piping/flow-control.any.js`](https://wpt.fyi/results/streams/piping/flow-control.any.js) | Pass | 15 / 15 | C F S |  |  |
+| [`piping/general-addition.any.js`](https://wpt.fyi/results/streams/piping/general-addition.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`piping/general.any.js`](https://wpt.fyi/results/streams/piping/general.any.js) | Pass | 42 / 42 | C F S |  |  |
+| [`piping/multiple-propagation.any.js`](https://wpt.fyi/results/streams/piping/multiple-propagation.any.js) | Pass | 27 / 27 | C F S |  |  |
+| [`piping/pipe-through.any.js`](https://wpt.fyi/results/streams/piping/pipe-through.any.js) | Pass | 129 / 129 | C F S |  |  |
+| [`piping/then-interception.any.js`](https://wpt.fyi/results/streams/piping/then-interception.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`piping/throwing-options.any.js`](https://wpt.fyi/results/streams/piping/throwing-options.any.js) | Pass | 24 / 24 | C F S |  |  |
+| [`piping/transform-streams.any.js`](https://wpt.fyi/results/streams/piping/transform-streams.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`queuing-strategies-size-function-navigation.window.js`](https://wpt.fyi/results/streams/queuing-strategies-size-function-navigation.window.js) | Pass | 24 / 24 | C F S |  |  |
+| [`queuing-strategies-size-function-per-global.window.js`](https://wpt.fyi/results/streams/queuing-strategies-size-function-per-global.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`queuing-strategies.any.js`](https://wpt.fyi/results/streams/queuing-strategies.any.js) | Pass | 60 / 60 | C F S |  |  |
+| [`readable-byte-streams/bad-buffers-and-views.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/bad-buffers-and-views.any.js) | Pass | 72 / 72 | C F S |  |  |
+| [`readable-byte-streams/construct-byob-request.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/construct-byob-request.any.js) | Pass | 48 / 48 | C F S |  |  |
+| [`readable-byte-streams/crashtests/tee-locked-stream.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/crashtests/tee-locked-stream.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`readable-byte-streams/enqueue-with-detached-buffer.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/enqueue-with-detached-buffer.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`readable-byte-streams/general.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/general.any.js) | Pass | 303 / 303 | C F S |  |  |
+| [`readable-byte-streams/non-transferable-buffers.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/non-transferable-buffers.any.js) | Pass | 12 / 12 | C F S |  |  |
+| [`readable-byte-streams/patched-global.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/patched-global.any.js) | Pass | 3 / 3 | S |  |  |
+| [`readable-byte-streams/read-min.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/read-min.any.js) | Pass | 72 / 72 | C F S |  |  |
+| [`readable-byte-streams/respond-after-enqueue.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/respond-after-enqueue.any.js) | Pass | 9 / 9 | C F S |  |  |
+| [`readable-byte-streams/tee.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/tee.any.js) | Pass | 120 / 120 | C F S |  |  |
+| [`readable-byte-streams/templated.any.js`](https://wpt.fyi/results/streams/readable-byte-streams/templated.any.js) | Pass | 102 / 102 | C F S |  |  |
+| [`readable-streams/async-iterator.any.js`](https://wpt.fyi/results/streams/readable-streams/async-iterator.any.js) | Pass | 123 / 123 | S |  |  |
+| [`readable-streams/bad-strategies.any.js`](https://wpt.fyi/results/streams/readable-streams/bad-strategies.any.js) | Pass | 24 / 24 | C F S |  |  |
+| [`readable-streams/bad-underlying-sources.any.js`](https://wpt.fyi/results/streams/readable-streams/bad-underlying-sources.any.js) | Pass | 66 / 66 | C F S |  |  |
+| [`readable-streams/cancel.any.js`](https://wpt.fyi/results/streams/readable-streams/cancel.any.js) | Pass | 33 / 33 | C F S |  |  |
+| [`readable-streams/constructor.any.js`](https://wpt.fyi/results/streams/readable-streams/constructor.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`readable-streams/count-queuing-strategy-integration.any.js`](https://wpt.fyi/results/streams/readable-streams/count-queuing-strategy-integration.any.js) | Pass | 12 / 12 | C F S |  |  |
+| [`readable-streams/crashtests/garbage-collection.any.js`](https://wpt.fyi/results/streams/readable-streams/crashtests/garbage-collection.any.js) | Pass | 9 / 9 | C F S |  |  |
+| [`readable-streams/cross-realm-crash.window.js`](https://wpt.fyi/results/streams/readable-streams/cross-realm-crash.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`readable-streams/default-reader.any.js`](https://wpt.fyi/results/streams/readable-streams/default-reader.any.js) | Pass | 87 / 87 | C F S |  |  |
+| [`readable-streams/floating-point-total-queue-size.any.js`](https://wpt.fyi/results/streams/readable-streams/floating-point-total-queue-size.any.js) | Pass | 12 / 12 | C F S |  |  |
+| [`readable-streams/from.any.js`](https://wpt.fyi/results/streams/readable-streams/from.any.js) | Pass | 150 / 150 | S |  |  |
+| [`readable-streams/garbage-collection.any.js`](https://wpt.fyi/results/streams/readable-streams/garbage-collection.any.js) | Pass | 15 / 15 | C F S |  |  |
+| [`readable-streams/general.any.js`](https://wpt.fyi/results/streams/readable-streams/general.any.js) | Pass | 117 / 117 | F S |  |  |
+| [`readable-streams/global.html`](https://wpt.fyi/results/streams/readable-streams/global.html) | Pass | 9 / 9 | F S |  |  |
+| [`readable-streams/patched-global.any.js`](https://wpt.fyi/results/streams/readable-streams/patched-global.any.js) | Pass | 15 / 15 | C F S |  |  |
+| [`readable-streams/read-task-handling.window.js`](https://wpt.fyi/results/streams/readable-streams/read-task-handling.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`readable-streams/reentrant-strategies.any.js`](https://wpt.fyi/results/streams/readable-streams/reentrant-strategies.any.js) | Pass | 30 / 30 | C F S |  |  |
+| [`readable-streams/tee.any.js`](https://wpt.fyi/results/streams/readable-streams/tee.any.js) | Pass | 78 / 78 | C F S |  |  |
+| [`readable-streams/templated.any.js`](https://wpt.fyi/results/streams/readable-streams/templated.any.js) | Pass | 273 / 273 | C F S |  |  |
+| [`transferable/audioworklet.https.html`](https://wpt.fyi/results/streams/transferable/audioworklet.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`transferable/deserialize-error.window.js`](https://wpt.fyi/results/streams/transferable/deserialize-error.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`transferable/readable-stream.html`](https://wpt.fyi/results/streams/transferable/readable-stream.html) | Pass | 16 / 16 | C F S |  |  |
+| [`transferable/reason.html`](https://wpt.fyi/results/streams/transferable/reason.html) | Pass | 26 / 26 | C F S |  |  |
+| [`transferable/service-worker.https.html`](https://wpt.fyi/results/streams/transferable/service-worker.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`transferable/shared-worker.html`](https://wpt.fyi/results/streams/transferable/shared-worker.html) | Pass | 2 / 2 | C F S |  |  |
+| [`transferable/transfer-with-messageport.window.js`](https://wpt.fyi/results/streams/transferable/transfer-with-messageport.window.js) | Pass | 10 / 10 | C F S |  |  |
+| [`transferable/transform-stream-members.any.js`](https://wpt.fyi/results/streams/transferable/transform-stream-members.any.js) | Pass | 8 / 8 | F S |  |  |
+| [`transferable/transform-stream.html`](https://wpt.fyi/results/streams/transferable/transform-stream.html) | Pass | 5 / 5 | C F S |  |  |
+| [`transferable/window.html`](https://wpt.fyi/results/streams/transferable/window.html) | Pass | 4 / 4 | C F S |  |  |
+| [`transferable/worker.html`](https://wpt.fyi/results/streams/transferable/worker.html) | Pass | 3 / 3 | C F S |  |  |
+| [`transferable/writable-stream.html`](https://wpt.fyi/results/streams/transferable/writable-stream.html) | Pass | 8 / 8 | C F S |  |  |
+| [`transform-streams/backpressure.any.js`](https://wpt.fyi/results/streams/transform-streams/backpressure.any.js) | Pass | 42 / 42 | C F S |  |  |
+| [`transform-streams/cancel.any.js`](https://wpt.fyi/results/streams/transform-streams/cancel.any.js) | Pass | 33 / 33 | none |  |  |
+| [`transform-streams/errors.any.js`](https://wpt.fyi/results/streams/transform-streams/errors.any.js) | Pass | 63 / 63 | none |  |  |
+| [`transform-streams/flush.any.js`](https://wpt.fyi/results/streams/transform-streams/flush.any.js) | Pass | 18 / 18 | C F S |  |  |
+| [`transform-streams/general.any.js`](https://wpt.fyi/results/streams/transform-streams/general.any.js) | Pass | 78 / 78 | none |  |  |
+| [`transform-streams/lipfuzz.any.js`](https://wpt.fyi/results/streams/transform-streams/lipfuzz.any.js) | Pass | 60 / 60 | C F S |  |  |
+| [`transform-streams/patched-global.any.js`](https://wpt.fyi/results/streams/transform-streams/patched-global.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`transform-streams/properties.any.js`](https://wpt.fyi/results/streams/transform-streams/properties.any.js) | Pass | 18 / 18 | C F S |  |  |
+| [`transform-streams/reentrant-strategies.any.js`](https://wpt.fyi/results/streams/transform-streams/reentrant-strategies.any.js) | Pass | 33 / 33 | none |  |  |
+| [`transform-streams/strategies.any.js`](https://wpt.fyi/results/streams/transform-streams/strategies.any.js) | Pass | 30 / 30 | C F S |  |  |
+| [`transform-streams/terminate.any.js`](https://wpt.fyi/results/streams/transform-streams/terminate.any.js) | Pass | 18 / 18 | C F S |  |  |
+| [`writable-streams/aborting.any.js`](https://wpt.fyi/results/streams/writable-streams/aborting.any.js) | Pass | 195 / 195 | C F S |  |  |
+| [`writable-streams/bad-strategies.any.js`](https://wpt.fyi/results/streams/writable-streams/bad-strategies.any.js) | Pass | 21 / 21 | C F S |  |  |
+| [`writable-streams/bad-underlying-sinks.any.js`](https://wpt.fyi/results/streams/writable-streams/bad-underlying-sinks.any.js) | Pass | 42 / 42 | C F S |  |  |
+| [`writable-streams/byte-length-queuing-strategy.any.js`](https://wpt.fyi/results/streams/writable-streams/byte-length-queuing-strategy.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`writable-streams/close.any.js`](https://wpt.fyi/results/streams/writable-streams/close.any.js) | Pass | 78 / 78 | C F S |  |  |
+| [`writable-streams/constructor.any.js`](https://wpt.fyi/results/streams/writable-streams/constructor.any.js) | Pass | 39 / 39 | C F S |  |  |
+| [`writable-streams/count-queuing-strategy.any.js`](https://wpt.fyi/results/streams/writable-streams/count-queuing-strategy.any.js) | Pass | 9 / 9 | C F S |  |  |
+| [`writable-streams/crashtests/garbage-collection.any.js`](https://wpt.fyi/results/streams/writable-streams/crashtests/garbage-collection.any.js) | Pass | 18 / 18 | C F S |  |  |
+| [`writable-streams/error.any.js`](https://wpt.fyi/results/streams/writable-streams/error.any.js) | Pass | 15 / 15 | C F S |  |  |
+| [`writable-streams/floating-point-total-queue-size.any.js`](https://wpt.fyi/results/streams/writable-streams/floating-point-total-queue-size.any.js) | Pass | 12 / 12 | C F S |  |  |
+| [`writable-streams/garbage-collection.any.js`](https://wpt.fyi/results/streams/writable-streams/garbage-collection.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`writable-streams/general.any.js`](https://wpt.fyi/results/streams/writable-streams/general.any.js) | Pass | 48 / 48 | C F S |  |  |
+| [`writable-streams/properties.any.js`](https://wpt.fyi/results/streams/writable-streams/properties.any.js) | Pass | 24 / 24 | C F S |  |  |
+| [`writable-streams/reentrant-strategy.any.js`](https://wpt.fyi/results/streams/writable-streams/reentrant-strategy.any.js) | Pass | 21 / 21 | C F S |  |  |
+| [`writable-streams/start.any.js`](https://wpt.fyi/results/streams/writable-streams/start.any.js) | Pass | 24 / 24 | C F S |  |  |
+| [`writable-streams/write.any.js`](https://wpt.fyi/results/streams/writable-streams/write.any.js) | Pass | 39 / 39 | C F S |  |  |
 
 ## Tentative tests
 
@@ -120,20 +120,20 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`readable-streams/owning-type-message-port.tentative.any.js`](https://wpt.fyi/results/streams/readable-streams/owning-type-message-port.tentative.any.js) | Fail | 0 / 6 | none | NOT IMPLEMENTED | `ReadableStream` of type `owning` (and transferring `MessagePort`s) |
 | [`readable-streams/owning-type-video-frame.tentative.any.js`](https://wpt.fyi/results/streams/readable-streams/owning-type-video-frame.tentative.any.js) | Fail | 0 / 15 | none | NOT IMPLEMENTED | `ReadableStream` of type `owning`, and `VideoFrame` (WebCodecs) |
 | [`readable-streams/owning-type.tentative.any.js`](https://wpt.fyi/results/streams/readable-streams/owning-type.tentative.any.js) | Fail | 0 / 15 | none | NOT IMPLEMENTED | `ReadableStream` of type `owning` (and the `transfer` option of `enqueue()`) |
-| [`transform-streams/invalid-realm.tentative.window.js`](https://wpt.fyi/results/streams/transform-streams/invalid-realm.tentative.window.js) | Pass | 1 / 1 |  |  |  |
+| [`transform-streams/invalid-realm.tentative.window.js`](https://wpt.fyi/results/streams/transform-streams/invalid-realm.tentative.window.js) | Pass | 1 / 1 | F S |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`piping/crashtests/cross-piping.html`](https://wpt.fyi/results/streams/piping/crashtests/cross-piping.html) | Pass | 1 / 1 |  |  |  |
-| [`piping/crashtests/cross-piping2.https.html`](https://wpt.fyi/results/streams/piping/crashtests/cross-piping2.https.html) | Pass | 1 / 1 |  |  |  |
-| [`piping/crashtests/shutdown.html`](https://wpt.fyi/results/streams/piping/crashtests/shutdown.html) | Pass | 1 / 1 |  |  |  |
-| [`readable-byte-streams/crashtests/from-cross-realm-error.html`](https://wpt.fyi/results/streams/readable-byte-streams/crashtests/from-cross-realm-error.html) | Pass | 1 / 1 |  |  |  |
-| [`readable-byte-streams/crashtests/from-cross-realm.html`](https://wpt.fyi/results/streams/readable-byte-streams/crashtests/from-cross-realm.html) | Pass | 1 / 1 |  |  |  |
-| [`readable-byte-streams/crashtests/tee-from-scroll-crash.html`](https://wpt.fyi/results/streams/readable-byte-streams/crashtests/tee-from-scroll-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`readable-streams/crashtests/exception-during-size-while-pulling.html`](https://wpt.fyi/results/streams/readable-streams/crashtests/exception-during-size-while-pulling.html) | Pass | 1 / 1 |  |  |  |
-| [`readable-streams/crashtests/from-cross-realm.https.html`](https://wpt.fyi/results/streams/readable-streams/crashtests/from-cross-realm.https.html) | Pass | 1 / 1 |  |  |  |
-| [`readable-streams/crashtests/strategy-worker-terminate.html`](https://wpt.fyi/results/streams/readable-streams/crashtests/strategy-worker-terminate.html) | Pass | 1 / 1 |  |  |  |
-| [`readable-streams/tee-detached-context-crash.html`](https://wpt.fyi/results/streams/readable-streams/tee-detached-context-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`transferable/gc-crash.html`](https://wpt.fyi/results/streams/transferable/gc-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`piping/crashtests/cross-piping.html`](https://wpt.fyi/results/streams/piping/crashtests/cross-piping.html) | Pass | 1 / 1 | F S |  |  |
+| [`piping/crashtests/cross-piping2.https.html`](https://wpt.fyi/results/streams/piping/crashtests/cross-piping2.https.html) | Pass | 1 / 1 | F S |  |  |
+| [`piping/crashtests/shutdown.html`](https://wpt.fyi/results/streams/piping/crashtests/shutdown.html) | Pass | 1 / 1 | C F S |  |  |
+| [`readable-byte-streams/crashtests/from-cross-realm-error.html`](https://wpt.fyi/results/streams/readable-byte-streams/crashtests/from-cross-realm-error.html) | Pass | 1 / 1 | F |  |  |
+| [`readable-byte-streams/crashtests/from-cross-realm.html`](https://wpt.fyi/results/streams/readable-byte-streams/crashtests/from-cross-realm.html) | Pass | 1 / 1 | F S |  |  |
+| [`readable-byte-streams/crashtests/tee-from-scroll-crash.html`](https://wpt.fyi/results/streams/readable-byte-streams/crashtests/tee-from-scroll-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`readable-streams/crashtests/exception-during-size-while-pulling.html`](https://wpt.fyi/results/streams/readable-streams/crashtests/exception-during-size-while-pulling.html) | Pass | 1 / 1 | C F S |  |  |
+| [`readable-streams/crashtests/from-cross-realm.https.html`](https://wpt.fyi/results/streams/readable-streams/crashtests/from-cross-realm.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`readable-streams/crashtests/strategy-worker-terminate.html`](https://wpt.fyi/results/streams/readable-streams/crashtests/strategy-worker-terminate.html) | Pass | 1 / 1 | C F S |  |  |
+| [`readable-streams/tee-detached-context-crash.html`](https://wpt.fyi/results/streams/readable-streams/tee-detached-context-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`transferable/gc-crash.html`](https://wpt.fyi/results/streams/transferable/gc-crash.html) | Pass | 1 / 1 | C F S |  |  |

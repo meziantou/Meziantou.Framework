@@ -19,54 +19,54 @@ description: "The results of the web-platform-tests of resize-observer, and why 
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`calculate-depth-for-node.html`](https://wpt.fyi/results/resize-observer/calculate-depth-for-node.html) | Pass | 1 / 1 |  |  |  |
-| [`callback-cross-realm-report-exception.html`](https://wpt.fyi/results/resize-observer/callback-cross-realm-report-exception.html) | Pass | 1 / 1 |  |  |  |
-| [`change-layout-in-error.html`](https://wpt.fyi/results/resize-observer/change-layout-in-error.html) | Pass | 1 / 1 |  |  |  |
-| [`entry-size-arrays-cached.html`](https://wpt.fyi/results/resize-observer/entry-size-arrays-cached.html) | Pass | 1 / 1 |  |  |  |
-| [`eventloop.html`](https://wpt.fyi/results/resize-observer/eventloop.html) | Pass | 5 / 5 |  |  |  |
-| [`fragments.html`](https://wpt.fyi/results/resize-observer/fragments.html) | Pass | 5 / 5 |  |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/resize-observer/idlharness.window.js) | Pass | 49 / 49 |  |  |  |
-| [`notify.html`](https://wpt.fyi/results/resize-observer/notify.html) | Pass | 15 / 15 |  |  |  |
-| [`observe-001.html`](https://wpt.fyi/results/resize-observer/observe-001.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-002.html`](https://wpt.fyi/results/resize-observer/observe-002.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-003.html`](https://wpt.fyi/results/resize-observer/observe-003.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-004.html`](https://wpt.fyi/results/resize-observer/observe-004.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-005.html`](https://wpt.fyi/results/resize-observer/observe-005.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-006.html`](https://wpt.fyi/results/resize-observer/observe-006.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-007.html`](https://wpt.fyi/results/resize-observer/observe-007.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-008.html`](https://wpt.fyi/results/resize-observer/observe-008.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-009.html`](https://wpt.fyi/results/resize-observer/observe-009.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-010.html`](https://wpt.fyi/results/resize-observer/observe-010.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-011.html`](https://wpt.fyi/results/resize-observer/observe-011.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-012.html`](https://wpt.fyi/results/resize-observer/observe-012.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-013.html`](https://wpt.fyi/results/resize-observer/observe-013.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-014.html`](https://wpt.fyi/results/resize-observer/observe-014.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-015.html`](https://wpt.fyi/results/resize-observer/observe-015.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-016.html`](https://wpt.fyi/results/resize-observer/observe-016.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-017.html`](https://wpt.fyi/results/resize-observer/observe-017.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-018.html`](https://wpt.fyi/results/resize-observer/observe-018.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-019.html`](https://wpt.fyi/results/resize-observer/observe-019.html) | Pass | 1 / 1 |  |  |  |
-| [`observe-020.html`](https://wpt.fyi/results/resize-observer/observe-020.html) | Pass | 1 / 1 |  |  |  |
-| [`observer-in-cross-origin-frame.sub.html`](https://wpt.fyi/results/resize-observer/observer-in-cross-origin-frame.sub.html) | Pass | 2 / 2 |  |  |  |
-| [`ordering.html`](https://wpt.fyi/results/resize-observer/ordering.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollbars-2.html`](https://wpt.fyi/results/resize-observer/scrollbars-2.html) | Pass | 1 / 1 |  |  |  |
-| [`scrollbars.html`](https://wpt.fyi/results/resize-observer/scrollbars.html) | Pass | 1 / 1 |  |  |  |
-| [`svg-with-css-box-001.html`](https://wpt.fyi/results/resize-observer/svg-with-css-box-001.html) | Pass | 4 / 4 |  |  |  |
-| [`svg-with-css-box-002.svg`](https://wpt.fyi/results/resize-observer/svg-with-css-box-002.svg) | Pass | 4 / 4 |  |  |  |
-| [`svg.html`](https://wpt.fyi/results/resize-observer/svg.html) | Pass | 20 / 20 |  |  |  |
-| [`zoom-fractional.html`](https://wpt.fyi/results/resize-observer/zoom-fractional.html) | Pass | 3 / 3 |  |  |  |
-| [`zoom.html`](https://wpt.fyi/results/resize-observer/zoom.html) | Pass | 1 / 1 |  |  |  |
+| [`calculate-depth-for-node.html`](https://wpt.fyi/results/resize-observer/calculate-depth-for-node.html) | Pass | 1 / 1 | C F S |  |  |
+| [`callback-cross-realm-report-exception.html`](https://wpt.fyi/results/resize-observer/callback-cross-realm-report-exception.html) | Pass | 1 / 1 | C F S |  |  |
+| [`change-layout-in-error.html`](https://wpt.fyi/results/resize-observer/change-layout-in-error.html) | Pass | 1 / 1 | C F S |  |  |
+| [`entry-size-arrays-cached.html`](https://wpt.fyi/results/resize-observer/entry-size-arrays-cached.html) | Pass | 1 / 1 | C F |  |  |
+| [`eventloop.html`](https://wpt.fyi/results/resize-observer/eventloop.html) | Pass | 5 / 5 | C F S |  |  |
+| [`fragments.html`](https://wpt.fyi/results/resize-observer/fragments.html) | Pass | 5 / 5 | none |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/resize-observer/idlharness.window.js) | Pass | 49 / 49 | C F |  |  |
+| [`notify.html`](https://wpt.fyi/results/resize-observer/notify.html) | Pass | 15 / 15 | C F S |  |  |
+| [`observe-001.html`](https://wpt.fyi/results/resize-observer/observe-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-002.html`](https://wpt.fyi/results/resize-observer/observe-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-003.html`](https://wpt.fyi/results/resize-observer/observe-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-004.html`](https://wpt.fyi/results/resize-observer/observe-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-005.html`](https://wpt.fyi/results/resize-observer/observe-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-006.html`](https://wpt.fyi/results/resize-observer/observe-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-007.html`](https://wpt.fyi/results/resize-observer/observe-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-008.html`](https://wpt.fyi/results/resize-observer/observe-008.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-009.html`](https://wpt.fyi/results/resize-observer/observe-009.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-010.html`](https://wpt.fyi/results/resize-observer/observe-010.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-011.html`](https://wpt.fyi/results/resize-observer/observe-011.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-012.html`](https://wpt.fyi/results/resize-observer/observe-012.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-013.html`](https://wpt.fyi/results/resize-observer/observe-013.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-014.html`](https://wpt.fyi/results/resize-observer/observe-014.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-015.html`](https://wpt.fyi/results/resize-observer/observe-015.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-016.html`](https://wpt.fyi/results/resize-observer/observe-016.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-017.html`](https://wpt.fyi/results/resize-observer/observe-017.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-018.html`](https://wpt.fyi/results/resize-observer/observe-018.html) | Pass | 1 / 1 | C F S |  |  |
+| [`observe-019.html`](https://wpt.fyi/results/resize-observer/observe-019.html) | Pass | 1 / 1 | C F |  |  |
+| [`observe-020.html`](https://wpt.fyi/results/resize-observer/observe-020.html) | Pass | 1 / 1 | C F |  |  |
+| [`observer-in-cross-origin-frame.sub.html`](https://wpt.fyi/results/resize-observer/observer-in-cross-origin-frame.sub.html) | Pass | 2 / 2 | C F S |  |  |
+| [`ordering.html`](https://wpt.fyi/results/resize-observer/ordering.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollbars-2.html`](https://wpt.fyi/results/resize-observer/scrollbars-2.html) | Pass | 1 / 1 | C F S |  |  |
+| [`scrollbars.html`](https://wpt.fyi/results/resize-observer/scrollbars.html) | Pass | 1 / 1 | C F S |  |  |
+| [`svg-with-css-box-001.html`](https://wpt.fyi/results/resize-observer/svg-with-css-box-001.html) | Pass | 4 / 4 | C F S |  |  |
+| [`svg-with-css-box-002.svg`](https://wpt.fyi/results/resize-observer/svg-with-css-box-002.svg) | Pass | 4 / 4 | C F S |  |  |
+| [`svg.html`](https://wpt.fyi/results/resize-observer/svg.html) | Pass | 20 / 20 | C F |  |  |
+| [`zoom-fractional.html`](https://wpt.fyi/results/resize-observer/zoom-fractional.html) | Pass | 3 / 3 | C |  |  |
+| [`zoom.html`](https://wpt.fyi/results/resize-observer/zoom.html) | Pass | 1 / 1 | C F |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`devicepixel.html`](https://wpt.fyi/results/resize-observer/devicepixel.html) | Pass | 1 / 1 |  |  |  |
-| [`devicepixel2.html`](https://wpt.fyi/results/resize-observer/devicepixel2.html) | Pass | 1 / 1 |  |  |  |
-| [`iframe-same-origin.html`](https://wpt.fyi/results/resize-observer/iframe-same-origin.html) | Pass | 1 / 1 |  |  |  |
+| [`devicepixel.html`](https://wpt.fyi/results/resize-observer/devicepixel.html) | Pass | 1 / 1 | C F |  |  |
+| [`devicepixel2.html`](https://wpt.fyi/results/resize-observer/devicepixel2.html) | Pass | 1 / 1 | C F S |  |  |
+| [`iframe-same-origin.html`](https://wpt.fyi/results/resize-observer/iframe-same-origin.html) | Pass | 1 / 1 | C F S |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`multiple-observers-with-mutation-crash.html`](https://wpt.fyi/results/resize-observer/multiple-observers-with-mutation-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`multiple-observers-with-mutation-crash.html`](https://wpt.fyi/results/resize-observer/multiple-observers-with-mutation-crash.html) | Pass | 1 / 1 | C F S |  |  |

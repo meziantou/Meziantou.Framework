@@ -25,41 +25,41 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`bufferSubData.html`](https://wpt.fyi/results/webgl/bufferSubData.html) | Pass | 1 / 1 |  |  |  |
-| [`compressed-tex-sub-image-2d-without-base-image.html`](https://wpt.fyi/results/webgl/compressed-tex-sub-image-2d-without-base-image.html) | Pass | 1 / 1 |  |  |  |
-| [`compressedTexImage2D.html`](https://wpt.fyi/results/webgl/compressedTexImage2D.html) | Pass | 4 / 4 |  |  |  |
-| [`compressedTexSubImage2D.html`](https://wpt.fyi/results/webgl/compressedTexSubImage2D.html) | Pass | 4 / 4 |  |  |  |
-| [`copyTexImage2D-unsized-effective-format.html`](https://wpt.fyi/results/webgl/copyTexImage2D-unsized-effective-format.html) | Pass | 5 / 5 |  |  |  |
-| [`drawingBufferToneMapping.html`](https://wpt.fyi/results/webgl/drawingBufferToneMapping.html) | Pass | 8 / 8 |  |  |  |
-| [`framebuffer-initial-state.html`](https://wpt.fyi/results/webgl/framebuffer-initial-state.html) | Pass | 4 / 4 |  |  |  |
-| [`framebuffer-without-color-attachment.html`](https://wpt.fyi/results/webgl/framebuffer-without-color-attachment.html) | Pass | 6 / 6 |  |  |  |
-| [`getParameter-stencil-masks.html`](https://wpt.fyi/results/webgl/getParameter-stencil-masks.html) | Pass | 5 / 5 |  |  |  |
-| [`getParameter-texture-binding-webgl1.html`](https://wpt.fyi/results/webgl/getParameter-texture-binding-webgl1.html) | Pass | 5 / 5 |  |  |  |
-| [`getUniformLocation-uniform-block-member.html`](https://wpt.fyi/results/webgl/getUniformLocation-uniform-block-member.html) | Pass | 2 / 2 |  |  |  |
+| [`bufferSubData.html`](https://wpt.fyi/results/webgl/bufferSubData.html) | Pass | 1 / 1 | C F S |  |  |
+| [`compressed-tex-sub-image-2d-without-base-image.html`](https://wpt.fyi/results/webgl/compressed-tex-sub-image-2d-without-base-image.html) | Pass | 1 / 1 | C F S |  |  |
+| [`compressedTexImage2D.html`](https://wpt.fyi/results/webgl/compressedTexImage2D.html) | Pass | 4 / 4 | C F S |  |  |
+| [`compressedTexSubImage2D.html`](https://wpt.fyi/results/webgl/compressedTexSubImage2D.html) | Pass | 4 / 4 | C F S |  |  |
+| [`copyTexImage2D-unsized-effective-format.html`](https://wpt.fyi/results/webgl/copyTexImage2D-unsized-effective-format.html) | Pass | 5 / 5 | F |  |  |
+| [`drawingBufferToneMapping.html`](https://wpt.fyi/results/webgl/drawingBufferToneMapping.html) | Pass | 8 / 8 | C |  |  |
+| [`framebuffer-initial-state.html`](https://wpt.fyi/results/webgl/framebuffer-initial-state.html) | Pass | 4 / 4 | C F S |  |  |
+| [`framebuffer-without-color-attachment.html`](https://wpt.fyi/results/webgl/framebuffer-without-color-attachment.html) | Pass | 6 / 6 | C F S |  |  |
+| [`getParameter-stencil-masks.html`](https://wpt.fyi/results/webgl/getParameter-stencil-masks.html) | Pass | 5 / 5 | C F S |  |  |
+| [`getParameter-texture-binding-webgl1.html`](https://wpt.fyi/results/webgl/getParameter-texture-binding-webgl1.html) | Pass | 5 / 5 | C F S |  |  |
+| [`getUniformLocation-uniform-block-member.html`](https://wpt.fyi/results/webgl/getUniformLocation-uniform-block-member.html) | Pass | 2 / 2 | C F S |  |  |
 | [`idlharness.any.js`](https://wpt.fyi/results/webgl/idlharness.any.js) | Fail | 4,192 / 4,198 | none | TEST BUG | 3 subtests: the "member names are unique" checks of idlharness run on the IDL alone and report the overloaded operations of the mixins (`bufferData` of `WebGLRenderingContextOverloads` and `WebGL2RenderingContextOverloads`, `texImage3D` of `WebGL2RenderingContextBase`) as duplicate members |
-| [`stencilMaskSeparate-front-and-back.html`](https://wpt.fyi/results/webgl/stencilMaskSeparate-front-and-back.html) | Pass | 2 / 2 |  |  |  |
-| [`texImage-half-float-type.html`](https://wpt.fyi/results/webgl/texImage-half-float-type.html) | Pass | 4 / 4 |  |  |  |
-| [`texImage2D-image-not-loaded.html`](https://wpt.fyi/results/webgl/texImage2D-image-not-loaded.html) | Pass | 1 / 1 |  |  |  |
-| [`texImage2D-source-ignores-unpack-alignment.html`](https://wpt.fyi/results/webgl/texImage2D-source-ignores-unpack-alignment.html) | Pass | 2 / 2 |  |  |  |
-| [`texImage2D.html`](https://wpt.fyi/results/webgl/texImage2D.html) | Pass | 1 / 1 |  |  |  |
-| [`texImage3D-size-limits.html`](https://wpt.fyi/results/webgl/texImage3D-size-limits.html) | Pass | 4 / 4 |  |  |  |
-| [`texStorage-format-checks.html`](https://wpt.fyi/results/webgl/texStorage-format-checks.html) | Pass | 5 / 5 |  |  |  |
-| [`texSubImage2D-format-and-type.html`](https://wpt.fyi/results/webgl/texSubImage2D-format-and-type.html) | Pass | 7 / 7 |  |  |  |
-| [`texSubImage2D-region-size.html`](https://wpt.fyi/results/webgl/texSubImage2D-region-size.html) | Pass | 4 / 4 |  |  |  |
-| [`texSubImage2D.html`](https://wpt.fyi/results/webgl/texSubImage2D.html) | Pass | 1 / 1 |  |  |  |
-| [`uniformMatrixNfv.html`](https://wpt.fyi/results/webgl/uniformMatrixNfv.html) | Pass | 3 / 3 |  |  |  |
-| [`vertexAttrib-keeps-array-type.html`](https://wpt.fyi/results/webgl/vertexAttrib-keeps-array-type.html) | Pass | 16 / 16 |  |  |  |
-| [`webgl2-drawing-buffer-bits.html`](https://wpt.fyi/results/webgl/webgl2-drawing-buffer-bits.html) | Pass | 2 / 2 |  |  |  |
+| [`stencilMaskSeparate-front-and-back.html`](https://wpt.fyi/results/webgl/stencilMaskSeparate-front-and-back.html) | Pass | 2 / 2 | C F S |  |  |
+| [`texImage-half-float-type.html`](https://wpt.fyi/results/webgl/texImage-half-float-type.html) | Pass | 4 / 4 | C F S |  |  |
+| [`texImage2D-image-not-loaded.html`](https://wpt.fyi/results/webgl/texImage2D-image-not-loaded.html) | Pass | 1 / 1 | F |  |  |
+| [`texImage2D-source-ignores-unpack-alignment.html`](https://wpt.fyi/results/webgl/texImage2D-source-ignores-unpack-alignment.html) | Pass | 2 / 2 | C F S |  |  |
+| [`texImage2D.html`](https://wpt.fyi/results/webgl/texImage2D.html) | Pass | 1 / 1 | C F S |  |  |
+| [`texImage3D-size-limits.html`](https://wpt.fyi/results/webgl/texImage3D-size-limits.html) | Pass | 4 / 4 | C F S |  |  |
+| [`texStorage-format-checks.html`](https://wpt.fyi/results/webgl/texStorage-format-checks.html) | Pass | 5 / 5 | C F S |  |  |
+| [`texSubImage2D-format-and-type.html`](https://wpt.fyi/results/webgl/texSubImage2D-format-and-type.html) | Pass | 7 / 7 | C F S |  |  |
+| [`texSubImage2D-region-size.html`](https://wpt.fyi/results/webgl/texSubImage2D-region-size.html) | Pass | 4 / 4 | C F S |  |  |
+| [`texSubImage2D.html`](https://wpt.fyi/results/webgl/texSubImage2D.html) | Pass | 1 / 1 | C F S |  |  |
+| [`uniformMatrixNfv.html`](https://wpt.fyi/results/webgl/uniformMatrixNfv.html) | Pass | 3 / 3 | C F S |  |  |
+| [`vertexAttrib-keeps-array-type.html`](https://wpt.fyi/results/webgl/vertexAttrib-keeps-array-type.html) | Pass | 16 / 16 | C F S |  |  |
+| [`webgl2-drawing-buffer-bits.html`](https://wpt.fyi/results/webgl/webgl2-drawing-buffer-bits.html) | Pass | 2 / 2 | C F S |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`blitFramebuffer-presents-drawing-buffer.html`](https://wpt.fyi/results/webgl/blitFramebuffer-presents-drawing-buffer.html) | Pass | 1 / 1 |  |  |  |
-| [`clearBufferfv-presents-drawing-buffer.html`](https://wpt.fyi/results/webgl/clearBufferfv-presents-drawing-buffer.html) | Pass | 1 / 1 |  |  |  |
+| [`blitFramebuffer-presents-drawing-buffer.html`](https://wpt.fyi/results/webgl/blitFramebuffer-presents-drawing-buffer.html) | Pass | 1 / 1 | C F S |  |  |
+| [`clearBufferfv-presents-drawing-buffer.html`](https://wpt.fyi/results/webgl/clearBufferfv-presents-drawing-buffer.html) | Pass | 1 / 1 | C F S |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`basic-unused-context-crash.html`](https://wpt.fyi/results/webgl/basic-unused-context-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`basic-unused-context-crash.html`](https://wpt.fyi/results/webgl/basic-unused-context-crash.html) | Pass | 1 / 1 | C F S |  |  |

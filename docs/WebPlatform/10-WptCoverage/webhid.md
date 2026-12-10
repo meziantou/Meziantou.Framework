@@ -19,8 +19,8 @@ description: "The results of the web-platform-tests of webhid, and why the tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`hid-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html`](https://wpt.fyi/results/webhid/hid-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html) | Pass | 4 / 4 |  |  |  |
-| [`hid-allowed-by-permissions-policy-attribute.https.sub.html`](https://wpt.fyi/results/webhid/hid-allowed-by-permissions-policy-attribute.https.sub.html) | Pass | 5 / 5 |  |  |  |
-| [`hid-allowed-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/webhid/hid-allowed-by-permissions-policy.https.sub.html) | Pass | 6 / 6 |  |  |  |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/webhid/idlharness.https.any.js) | Pass | 145 / 145 |  |  |  |
-| [`unload-iframe.https.window.js`](https://wpt.fyi/results/webhid/unload-iframe.https.window.js) | Pass | 2 / 2 |  |  |  |
+| [`hid-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html`](https://wpt.fyi/results/webhid/hid-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html) | Pass | 4 / 4 | C |  |  |
+| [`hid-allowed-by-permissions-policy-attribute.https.sub.html`](https://wpt.fyi/results/webhid/hid-allowed-by-permissions-policy-attribute.https.sub.html) | Pass | 5 / 5 | C |  |  |
+| [`hid-allowed-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/webhid/hid-allowed-by-permissions-policy.https.sub.html) | Pass | 6 / 6 | C |  |  |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/webhid/idlharness.https.any.js) | Pass | 145 / 145 | none |  |  |
+| [`unload-iframe.https.window.js`](https://wpt.fyi/results/webhid/unload-iframe.https.window.js) | Pass | 2 / 2 | C F S |  |  |

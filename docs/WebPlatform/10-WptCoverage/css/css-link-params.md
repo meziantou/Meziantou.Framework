@@ -25,12 +25,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`inheritance.html`](https://wpt.fyi/results/css/css-link-params/inheritance.html) | Pass | 2 / 2 |  |  |  |
-| [`link-parameters-computed.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-computed.html) | Pass | 12 / 12 |  |  |  |
-| [`link-parameters-dynamic.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-dynamic.html) | Pass | 1 / 1 |  |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-link-params/inheritance.html) | Pass | 2 / 2 | C |  |  |
+| [`link-parameters-computed.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-computed.html) | Pass | 12 / 12 | C |  |  |
+| [`link-parameters-dynamic.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-dynamic.html) | Pass | 1 / 1 | C |  |  |
 | [`link-parameters-invalid.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-invalid.html) | Fail | 8 / 13 | C | TEST BUG | the specification allows a `param()` without value (`param(--foo)` "indicates that the link parameter is using the default value, drawing from the '--foo' custom property on the element", https://drafts.csswg.org/css-link-params-1/#param) and an identifier as `<css-type>` (`<syntax-component>` includes `<ident>`): the test expects `param(--a)`, `param(--a), param(--b)`, `param(--)`, `param(--a` (closed at the end of the input) and `param(--a red)` (a parameter of type `red` with the default value) to be invalid |
-| [`link-parameters-no-interpolation.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-no-interpolation.html) | Pass | 42 / 42 |  |  |  |
+| [`link-parameters-no-interpolation.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-no-interpolation.html) | Pass | 42 / 42 | C |  |  |
 | [`link-parameters-substitution.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-substitution.html) | Fail | 1 / 5 | F S | TEST BUG | the test uses the comma of the former grammar (`param(--color, var(--brand))`), which the specification replaced with a colon (`param(--color: var(--brand))`, w3c/csswg-drafts#14275): the declarations are invalid |
-| [`link-parameters-typed.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-typed.html) | Pass | 15 / 15 |  |  |  |
-| [`link-parameters-valid.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-valid.html) | Pass | 6 / 6 |  |  |  |
-| [`url-modifier-param-typed.html`](https://wpt.fyi/results/css/css-link-params/url-modifier-param-typed.html) | Pass | 3 / 3 |  |  |  |
+| [`link-parameters-typed.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-typed.html) | Pass | 15 / 15 | none |  |  |
+| [`link-parameters-valid.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-valid.html) | Pass | 6 / 6 | C |  |  |
+| [`url-modifier-param-typed.html`](https://wpt.fyi/results/css/css-link-params/url-modifier-param-typed.html) | Pass | 3 / 3 | none |  |  |

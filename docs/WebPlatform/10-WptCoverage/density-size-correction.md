@@ -25,8 +25,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`density-corrected-image-in-canvas.html`](https://wpt.fyi/results/density-size-correction/density-corrected-image-in-canvas.html) | Pass | 5 / 5 |  |  |  |
-| [`density-corrected-natural-size.html`](https://wpt.fyi/results/density-size-correction/density-corrected-natural-size.html) | Pass | 1 / 1 |  |  |  |
+| [`density-corrected-image-in-canvas.html`](https://wpt.fyi/results/density-size-correction/density-corrected-image-in-canvas.html) | Pass | 5 / 5 | C F S |  |  |
+| [`density-corrected-natural-size.html`](https://wpt.fyi/results/density-size-correction/density-corrected-natural-size.html) | Pass | 1 / 1 | C F S |  |  |
 
 ## Reftests
 
@@ -34,21 +34,21 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`density-corrected-image-svg-aspect-ratio-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/density-corrected-image-svg-aspect-ratio-cross-origin.sub.html) | Fail | 0 / 1 | none | TEST BUG | the reference draws other JPEG files (`exif-resolution-preapplied-*.jpg`, the images scaled by an encoder) where the test scales the density-corrected images when it paints them: the pixels differ around the edges of the text and of the color areas (maximum difference 119); the test fails in Chrome, Firefox and Safari too |
 | [`density-corrected-image-svg-aspect-ratio.html`](https://wpt.fyi/results/density-size-correction/density-corrected-image-svg-aspect-ratio.html) | Fail | 0 / 1 | none | TEST BUG | the reference draws other JPEG files (`exif-resolution-preapplied-*.jpg`, the images scaled by an encoder) where the test scales the density-corrected images when it paints them: the pixels differ around the edges of the text and of the color areas (maximum difference 119); the test fails in Chrome, Firefox and Safari too |
-| [`density-corrected-image-svg-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/density-corrected-image-svg-cross-origin.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`density-corrected-image-svg.html`](https://wpt.fyi/results/density-size-correction/density-corrected-image-svg.html) | Pass | 1 / 1 |  |  |  |
-| [`density-corrected-size-bg-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/density-corrected-size-bg-cross-origin.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`density-corrected-size-bg-with-radius.html`](https://wpt.fyi/results/density-size-correction/density-corrected-size-bg-with-radius.html) | Pass | 1 / 1 |  |  |  |
-| [`density-corrected-size-bg.html`](https://wpt.fyi/results/density-size-correction/density-corrected-size-bg.html) | Pass | 1 / 1 |  |  |  |
-| [`density-corrected-size-img-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/density-corrected-size-img-cross-origin.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`density-corrected-size-img.html`](https://wpt.fyi/results/density-size-correction/density-corrected-size-img.html) | Pass | 1 / 1 |  |  |  |
-| [`density-corrected-size-pseudo-elements-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/density-corrected-size-pseudo-elements-cross-origin.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`density-corrected-size-pseudo-elements.html`](https://wpt.fyi/results/density-size-correction/density-corrected-size-pseudo-elements.html) | Pass | 1 / 1 |  |  |  |
-| [`density-corrected-various-elements-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/density-corrected-various-elements-cross-origin.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`density-corrected-various-elements.html`](https://wpt.fyi/results/density-size-correction/density-corrected-various-elements.html) | Pass | 1 / 1 |  |  |  |
-| [`image-set-001-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/image-set-001-cross-origin.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`image-set-001.html`](https://wpt.fyi/results/density-size-correction/image-set-001.html) | Pass | 1 / 1 |  |  |  |
-| [`image-set-002-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/image-set-002-cross-origin.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`image-set-002.html`](https://wpt.fyi/results/density-size-correction/image-set-002.html) | Pass | 1 / 1 |  |  |  |
-| [`image-set-003.html`](https://wpt.fyi/results/density-size-correction/image-set-003.html) | Pass | 1 / 1 |  |  |  |
-| [`srcset-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/srcset-cross-origin.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`srcset.html`](https://wpt.fyi/results/density-size-correction/srcset.html) | Pass | 1 / 1 |  |  |  |
+| [`density-corrected-image-svg-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/density-corrected-image-svg-cross-origin.sub.html) | Pass | 1 / 1 | S |  |  |
+| [`density-corrected-image-svg.html`](https://wpt.fyi/results/density-size-correction/density-corrected-image-svg.html) | Pass | 1 / 1 | S |  |  |
+| [`density-corrected-size-bg-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/density-corrected-size-bg-cross-origin.sub.html) | Pass | 1 / 1 | F |  |  |
+| [`density-corrected-size-bg-with-radius.html`](https://wpt.fyi/results/density-size-correction/density-corrected-size-bg-with-radius.html) | Pass | 1 / 1 | F |  |  |
+| [`density-corrected-size-bg.html`](https://wpt.fyi/results/density-size-correction/density-corrected-size-bg.html) | Pass | 1 / 1 | F |  |  |
+| [`density-corrected-size-img-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/density-corrected-size-img-cross-origin.sub.html) | Pass | 1 / 1 | F S |  |  |
+| [`density-corrected-size-img.html`](https://wpt.fyi/results/density-size-correction/density-corrected-size-img.html) | Pass | 1 / 1 | F S |  |  |
+| [`density-corrected-size-pseudo-elements-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/density-corrected-size-pseudo-elements-cross-origin.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`density-corrected-size-pseudo-elements.html`](https://wpt.fyi/results/density-size-correction/density-corrected-size-pseudo-elements.html) | Pass | 1 / 1 | C F S |  |  |
+| [`density-corrected-various-elements-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/density-corrected-various-elements-cross-origin.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`density-corrected-various-elements.html`](https://wpt.fyi/results/density-size-correction/density-corrected-various-elements.html) | Pass | 1 / 1 | C F S |  |  |
+| [`image-set-001-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/image-set-001-cross-origin.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`image-set-001.html`](https://wpt.fyi/results/density-size-correction/image-set-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`image-set-002-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/image-set-002-cross-origin.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`image-set-002.html`](https://wpt.fyi/results/density-size-correction/image-set-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`image-set-003.html`](https://wpt.fyi/results/density-size-correction/image-set-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`srcset-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/srcset-cross-origin.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`srcset.html`](https://wpt.fyi/results/density-size-correction/srcset.html) | Pass | 1 / 1 | C F S |  |  |

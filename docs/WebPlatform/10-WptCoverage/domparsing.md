@@ -26,114 +26,114 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`Comment-serialization-double-hyphen.html`](https://wpt.fyi/results/domparsing/Comment-serialization-double-hyphen.html) | Pass | 3 / 3 |  |  |  |
-| [`DOMParser-parseFromString-encoding.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-encoding.html) | Pass | 4 / 4 |  |  |  |
-| [`DOMParser-parseFromString-html-quirks.window.js`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-html-quirks.window.js) | Pass | 7 / 7 |  |  |  |
-| [`DOMParser-parseFromString-html.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-html.html) | Pass | 10 / 10 |  |  |  |
-| [`DOMParser-parseFromString-stylesheets.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-stylesheets.html) | Pass | 6 / 6 |  |  |  |
-| [`DOMParser-parseFromString-url-base-about.window.js`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-url-base-about.window.js) | Pass | 2 / 2 |  |  |  |
-| [`DOMParser-parseFromString-url-base-pushstate.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-url-base-pushstate.html) | Pass | 45 / 45 |  |  |  |
-| [`DOMParser-parseFromString-url-base.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-url-base.html) | Pass | 45 / 45 |  |  |  |
-| [`DOMParser-parseFromString-url-moretests.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-url-moretests.html) | Pass | 31 / 31 |  |  |  |
-| [`DOMParser-parseFromString-url-pushstate.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-url-pushstate.html) | Pass | 45 / 45 |  |  |  |
-| [`DOMParser-parseFromString-url.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-url.html) | Pass | 45 / 45 |  |  |  |
-| [`DOMParser-parseFromString-xml-CDATA.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml-CDATA.html) | Pass | 8 / 8 |  |  |  |
-| [`DOMParser-parseFromString-xml-doctype.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml-doctype.html) | Pass | 3 / 3 |  |  |  |
-| [`DOMParser-parseFromString-xml-empty-nodes.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml-empty-nodes.html) | Pass | 8 / 8 |  |  |  |
-| [`DOMParser-parseFromString-xml-internal-subset.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml-internal-subset.html) | Pass | 1 / 1 |  |  |  |
-| [`DOMParser-parseFromString-xml-parsererror.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml-parsererror.html) | Pass | 23 / 23 |  |  |  |
-| [`DOMParser-parseFromString-xml-scripting-support-disabled.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml-scripting-support-disabled.html) | Pass | 13 / 13 |  |  |  |
-| [`DOMParser-parseFromString-xml.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml.html) | Pass | 20 / 20 |  |  |  |
-| [`DOMParser-xml-character-entities.html`](https://wpt.fyi/results/domparsing/DOMParser-xml-character-entities.html) | Pass | 8 / 8 |  |  |  |
+| [`Comment-serialization-double-hyphen.html`](https://wpt.fyi/results/domparsing/Comment-serialization-double-hyphen.html) | Pass | 3 / 3 | C F S |  |  |
+| [`DOMParser-parseFromString-encoding.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-encoding.html) | Pass | 4 / 4 | C F S |  |  |
+| [`DOMParser-parseFromString-html-quirks.window.js`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-html-quirks.window.js) | Pass | 7 / 7 | C F |  |  |
+| [`DOMParser-parseFromString-html.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-html.html) | Pass | 10 / 10 | C F S |  |  |
+| [`DOMParser-parseFromString-stylesheets.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-stylesheets.html) | Pass | 6 / 6 | C F S |  |  |
+| [`DOMParser-parseFromString-url-base-about.window.js`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-url-base-about.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`DOMParser-parseFromString-url-base-pushstate.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-url-base-pushstate.html) | Pass | 45 / 45 | C F S |  |  |
+| [`DOMParser-parseFromString-url-base.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-url-base.html) | Pass | 45 / 45 | C F S |  |  |
+| [`DOMParser-parseFromString-url-moretests.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-url-moretests.html) | Pass | 31 / 31 | C F S |  |  |
+| [`DOMParser-parseFromString-url-pushstate.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-url-pushstate.html) | Pass | 45 / 45 | C F S |  |  |
+| [`DOMParser-parseFromString-url.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-url.html) | Pass | 45 / 45 | C F S |  |  |
+| [`DOMParser-parseFromString-xml-CDATA.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml-CDATA.html) | Pass | 8 / 8 | C F S |  |  |
+| [`DOMParser-parseFromString-xml-doctype.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml-doctype.html) | Pass | 3 / 3 | C F S |  |  |
+| [`DOMParser-parseFromString-xml-empty-nodes.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml-empty-nodes.html) | Pass | 8 / 8 | C F S |  |  |
+| [`DOMParser-parseFromString-xml-internal-subset.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml-internal-subset.html) | Pass | 1 / 1 | C F S |  |  |
+| [`DOMParser-parseFromString-xml-parsererror.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml-parsererror.html) | Pass | 23 / 23 | C F S |  |  |
+| [`DOMParser-parseFromString-xml-scripting-support-disabled.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml-scripting-support-disabled.html) | Pass | 13 / 13 | C F S |  |  |
+| [`DOMParser-parseFromString-xml.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml.html) | Pass | 20 / 20 | none |  |  |
+| [`DOMParser-xml-character-entities.html`](https://wpt.fyi/results/domparsing/DOMParser-xml-character-entities.html) | Pass | 8 / 8 | F |  |  |
 | [`XMLSerializer-serializeToString.html`](https://wpt.fyi/results/domparsing/XMLSerializer-serializeToString.html) | Fail | 30 / 33 | none | TEST BUG | 3 subtests contradict the DOM Parsing specification, which keeps the prefix of an attribute when the local prefixes map does not contain it (instead of generating `ns1`), and ignores a default namespace declaration (`xmlns=""`) equal to the inherited namespace |
-| [`all-stream-methods-with-trusted-types-no-policy.html`](https://wpt.fyi/results/domparsing/all-stream-methods-with-trusted-types-no-policy.html) | Pass | 38 / 38 |  |  |  |
-| [`createContextualFragment-external-scripts-async.html`](https://wpt.fyi/results/domparsing/createContextualFragment-external-scripts-async.html) | Pass | 1 / 1 |  |  |  |
-| [`createContextualFragment-xhtml.xhtml`](https://wpt.fyi/results/domparsing/createContextualFragment-xhtml.xhtml) | Pass | 4 / 4 |  |  |  |
-| [`createContextualFragment.html`](https://wpt.fyi/results/domparsing/createContextualFragment.html) | Pass | 35 / 35 |  |  |  |
-| [`domparser-spurious-attributes.html`](https://wpt.fyi/results/domparsing/domparser-spurious-attributes.html) | Pass | 2 / 2 |  |  |  |
-| [`html-insertion-methods-html-element.html`](https://wpt.fyi/results/domparsing/html-insertion-methods-html-element.html) | Pass | 26 / 26 |  |  |  |
-| [`html-unsafe-external-scripts-async.html`](https://wpt.fyi/results/domparsing/html-unsafe-external-scripts-async.html) | Pass | 15 / 15 |  |  |  |
-| [`innerhtml-01.xhtml`](https://wpt.fyi/results/domparsing/innerhtml-01.xhtml) | Pass | 2 / 2 |  |  |  |
-| [`innerhtml-03.xhtml`](https://wpt.fyi/results/domparsing/innerhtml-03.xhtml) | Pass | 8 / 8 |  |  |  |
-| [`innerhtml-04.html`](https://wpt.fyi/results/domparsing/innerhtml-04.html) | Pass | 1 / 1 |  |  |  |
+| [`all-stream-methods-with-trusted-types-no-policy.html`](https://wpt.fyi/results/domparsing/all-stream-methods-with-trusted-types-no-policy.html) | Pass | 38 / 38 | C |  |  |
+| [`createContextualFragment-external-scripts-async.html`](https://wpt.fyi/results/domparsing/createContextualFragment-external-scripts-async.html) | Pass | 1 / 1 | C F S |  |  |
+| [`createContextualFragment-xhtml.xhtml`](https://wpt.fyi/results/domparsing/createContextualFragment-xhtml.xhtml) | Pass | 4 / 4 | C S |  |  |
+| [`createContextualFragment.html`](https://wpt.fyi/results/domparsing/createContextualFragment.html) | Pass | 35 / 35 | C F S |  |  |
+| [`domparser-spurious-attributes.html`](https://wpt.fyi/results/domparsing/domparser-spurious-attributes.html) | Pass | 2 / 2 | C F S |  |  |
+| [`html-insertion-methods-html-element.html`](https://wpt.fyi/results/domparsing/html-insertion-methods-html-element.html) | Pass | 26 / 26 | C |  |  |
+| [`html-unsafe-external-scripts-async.html`](https://wpt.fyi/results/domparsing/html-unsafe-external-scripts-async.html) | Pass | 15 / 15 | C |  |  |
+| [`innerhtml-01.xhtml`](https://wpt.fyi/results/domparsing/innerhtml-01.xhtml) | Pass | 2 / 2 | none |  |  |
+| [`innerhtml-03.xhtml`](https://wpt.fyi/results/domparsing/innerhtml-03.xhtml) | Pass | 8 / 8 | C F S |  |  |
+| [`innerhtml-04.html`](https://wpt.fyi/results/domparsing/innerhtml-04.html) | Pass | 1 / 1 | C F S |  |  |
 | [`innerhtml-05.xhtml`](https://wpt.fyi/results/domparsing/innerhtml-05.xhtml) | Fail | 0 / 1 | none | TEST BUG | outdated test: the `data:` URL iframe has an opaque origin, so reading `window[0].document` throws (as in the browsers) |
-| [`innerhtml-06.html`](https://wpt.fyi/results/domparsing/innerhtml-06.html) | Pass | 1 / 1 |  |  |  |
-| [`innerhtml-07.html`](https://wpt.fyi/results/domparsing/innerhtml-07.html) | Pass | 5 / 5 |  |  |  |
-| [`innerhtml-08.html`](https://wpt.fyi/results/domparsing/innerhtml-08.html) | Pass | 2 / 2 |  |  |  |
-| [`innerhtml-empty-document-element.html`](https://wpt.fyi/results/domparsing/innerhtml-empty-document-element.html) | Pass | 1 / 1 |  |  |  |
-| [`innerhtml-li-autoclosing.html`](https://wpt.fyi/results/domparsing/innerhtml-li-autoclosing.html) | Pass | 7 / 7 |  |  |  |
-| [`innerhtml-mxss.sub.html`](https://wpt.fyi/results/domparsing/innerhtml-mxss.sub.html) | Pass | 60 / 60 |  |  |  |
-| [`insert-adjacent-parent-errors.html`](https://wpt.fyi/results/domparsing/insert-adjacent-parent-errors.html) | Pass | 7 / 7 |  |  |  |
-| [`insert-adjacent.html`](https://wpt.fyi/results/domparsing/insert-adjacent.html) | Pass | 4 / 4 |  |  |  |
-| [`insert_adjacent_html-xhtml.xhtml`](https://wpt.fyi/results/domparsing/insert_adjacent_html-xhtml.xhtml) | Pass | 30 / 30 |  |  |  |
-| [`insert_adjacent_html.html`](https://wpt.fyi/results/domparsing/insert_adjacent_html.html) | Pass | 31 / 31 |  |  |  |
-| [`outerhtml-01.html`](https://wpt.fyi/results/domparsing/outerhtml-01.html) | Pass | 1 / 1 |  |  |  |
-| [`outerhtml-02.html`](https://wpt.fyi/results/domparsing/outerhtml-02.html) | Pass | 5 / 5 |  |  |  |
-| [`outerhtml-03.html`](https://wpt.fyi/results/domparsing/outerhtml-03.html) | Pass | 4 / 4 |  |  |  |
-| [`parsed-document-origin.window.js`](https://wpt.fyi/results/domparsing/parsed-document-origin.window.js) | Pass | 7 / 7 |  |  |  |
-| [`positional-html-into-script-safe.html`](https://wpt.fyi/results/domparsing/positional-html-into-script-safe.html) | Pass | 91 / 91 |  |  |  |
-| [`positional-methods-with-parser-options.html`](https://wpt.fyi/results/domparsing/positional-methods-with-parser-options.html) | Pass | 284 / 284 |  |  |  |
-| [`positional-methods-with-trusted-types-no-createParserOptions.html`](https://wpt.fyi/results/domparsing/positional-methods-with-trusted-types-no-createParserOptions.html) | Pass | 180 / 180 |  |  |  |
-| [`positional-methods-with-trusted-types.html`](https://wpt.fyi/results/domparsing/positional-methods-with-trusted-types.html) | Pass | 355 / 355 |  |  |  |
-| [`positional-methods.html`](https://wpt.fyi/results/domparsing/positional-methods.html) | Pass | 480 / 480 |  |  |  |
-| [`positional-template-child.html`](https://wpt.fyi/results/domparsing/positional-template-child.html) | Pass | 6 / 6 |  |  |  |
-| [`stream-append-html-unsafe.html`](https://wpt.fyi/results/domparsing/stream-append-html-unsafe.html) | Pass | 14 / 14 |  |  |  |
-| [`stream-append-html.html`](https://wpt.fyi/results/domparsing/stream-append-html.html) | Pass | 17 / 17 |  |  |  |
-| [`stream-fragment-context.html`](https://wpt.fyi/results/domparsing/stream-fragment-context.html) | Pass | 81 / 81 |  |  |  |
-| [`stream-html-abort-unblocks-rendering-defer.html`](https://wpt.fyi/results/domparsing/stream-html-abort-unblocks-rendering-defer.html) | Pass | 1 / 1 |  |  |  |
-| [`stream-html-abort-unblocks-rendering.html`](https://wpt.fyi/results/domparsing/stream-html-abort-unblocks-rendering.html) | Pass | 1 / 1 |  |  |  |
-| [`stream-html-custom-element-sanitizer.html`](https://wpt.fyi/results/domparsing/stream-html-custom-element-sanitizer.html) | Pass | 122 / 122 |  |  |  |
-| [`stream-html-custom-element.html`](https://wpt.fyi/results/domparsing/stream-html-custom-element.html) | Pass | 59 / 59 |  |  |  |
-| [`stream-html-defer-async-script.html`](https://wpt.fyi/results/domparsing/stream-html-defer-async-script.html) | Pass | 15 / 15 |  |  |  |
-| [`stream-html-disconnected-target-scripts.html`](https://wpt.fyi/results/domparsing/stream-html-disconnected-target-scripts.html) | Pass | 4 / 4 |  |  |  |
-| [`stream-html-element.html`](https://wpt.fyi/results/domparsing/stream-html-element.html) | Pass | 28 / 28 |  |  |  |
-| [`stream-html-live-document.html`](https://wpt.fyi/results/domparsing/stream-html-live-document.html) | Pass | 9 / 9 |  |  |  |
-| [`stream-html-parser-blocking-script.html`](https://wpt.fyi/results/domparsing/stream-html-parser-blocking-script.html) | Pass | 30 / 30 |  |  |  |
+| [`innerhtml-06.html`](https://wpt.fyi/results/domparsing/innerhtml-06.html) | Pass | 1 / 1 | C F S |  |  |
+| [`innerhtml-07.html`](https://wpt.fyi/results/domparsing/innerhtml-07.html) | Pass | 5 / 5 | C F S |  |  |
+| [`innerhtml-08.html`](https://wpt.fyi/results/domparsing/innerhtml-08.html) | Pass | 2 / 2 | C F S |  |  |
+| [`innerhtml-empty-document-element.html`](https://wpt.fyi/results/domparsing/innerhtml-empty-document-element.html) | Pass | 1 / 1 | C F S |  |  |
+| [`innerhtml-li-autoclosing.html`](https://wpt.fyi/results/domparsing/innerhtml-li-autoclosing.html) | Pass | 7 / 7 | C F S |  |  |
+| [`innerhtml-mxss.sub.html`](https://wpt.fyi/results/domparsing/innerhtml-mxss.sub.html) | Pass | 60 / 60 | C F S |  |  |
+| [`insert-adjacent-parent-errors.html`](https://wpt.fyi/results/domparsing/insert-adjacent-parent-errors.html) | Pass | 7 / 7 | C F S |  |  |
+| [`insert-adjacent.html`](https://wpt.fyi/results/domparsing/insert-adjacent.html) | Pass | 4 / 4 | C F S |  |  |
+| [`insert_adjacent_html-xhtml.xhtml`](https://wpt.fyi/results/domparsing/insert_adjacent_html-xhtml.xhtml) | Pass | 30 / 30 | C F S |  |  |
+| [`insert_adjacent_html.html`](https://wpt.fyi/results/domparsing/insert_adjacent_html.html) | Pass | 31 / 31 | C F S |  |  |
+| [`outerhtml-01.html`](https://wpt.fyi/results/domparsing/outerhtml-01.html) | Pass | 1 / 1 | C F S |  |  |
+| [`outerhtml-02.html`](https://wpt.fyi/results/domparsing/outerhtml-02.html) | Pass | 5 / 5 | C F S |  |  |
+| [`outerhtml-03.html`](https://wpt.fyi/results/domparsing/outerhtml-03.html) | Pass | 4 / 4 | C F S |  |  |
+| [`parsed-document-origin.window.js`](https://wpt.fyi/results/domparsing/parsed-document-origin.window.js) | Pass | 7 / 7 | C F |  |  |
+| [`positional-html-into-script-safe.html`](https://wpt.fyi/results/domparsing/positional-html-into-script-safe.html) | Pass | 91 / 91 | C |  |  |
+| [`positional-methods-with-parser-options.html`](https://wpt.fyi/results/domparsing/positional-methods-with-parser-options.html) | Pass | 284 / 284 | C |  |  |
+| [`positional-methods-with-trusted-types-no-createParserOptions.html`](https://wpt.fyi/results/domparsing/positional-methods-with-trusted-types-no-createParserOptions.html) | Pass | 180 / 180 | C |  |  |
+| [`positional-methods-with-trusted-types.html`](https://wpt.fyi/results/domparsing/positional-methods-with-trusted-types.html) | Pass | 355 / 355 | C |  |  |
+| [`positional-methods.html`](https://wpt.fyi/results/domparsing/positional-methods.html) | Pass | 480 / 480 | C |  |  |
+| [`positional-template-child.html`](https://wpt.fyi/results/domparsing/positional-template-child.html) | Pass | 6 / 6 | C |  |  |
+| [`stream-append-html-unsafe.html`](https://wpt.fyi/results/domparsing/stream-append-html-unsafe.html) | Pass | 14 / 14 | C |  |  |
+| [`stream-append-html.html`](https://wpt.fyi/results/domparsing/stream-append-html.html) | Pass | 17 / 17 | C |  |  |
+| [`stream-fragment-context.html`](https://wpt.fyi/results/domparsing/stream-fragment-context.html) | Pass | 81 / 81 | C |  |  |
+| [`stream-html-abort-unblocks-rendering-defer.html`](https://wpt.fyi/results/domparsing/stream-html-abort-unblocks-rendering-defer.html) | Pass | 1 / 1 | C |  |  |
+| [`stream-html-abort-unblocks-rendering.html`](https://wpt.fyi/results/domparsing/stream-html-abort-unblocks-rendering.html) | Pass | 1 / 1 | C |  |  |
+| [`stream-html-custom-element-sanitizer.html`](https://wpt.fyi/results/domparsing/stream-html-custom-element-sanitizer.html) | Pass | 122 / 122 | C |  |  |
+| [`stream-html-custom-element.html`](https://wpt.fyi/results/domparsing/stream-html-custom-element.html) | Pass | 59 / 59 | C |  |  |
+| [`stream-html-defer-async-script.html`](https://wpt.fyi/results/domparsing/stream-html-defer-async-script.html) | Pass | 15 / 15 | C |  |  |
+| [`stream-html-disconnected-target-scripts.html`](https://wpt.fyi/results/domparsing/stream-html-disconnected-target-scripts.html) | Pass | 4 / 4 | C |  |  |
+| [`stream-html-element.html`](https://wpt.fyi/results/domparsing/stream-html-element.html) | Pass | 28 / 28 | C |  |  |
+| [`stream-html-live-document.html`](https://wpt.fyi/results/domparsing/stream-html-live-document.html) | Pass | 9 / 9 | C |  |  |
+| [`stream-html-parser-blocking-script.html`](https://wpt.fyi/results/domparsing/stream-html-parser-blocking-script.html) | Pass | 30 / 30 | C |  |  |
 | [`stream-html-pending-text.html`](https://wpt.fyi/results/domparsing/stream-html-pending-text.html) | Fail | 25 / 26 | none | NOT IMPLEMENTED | 22 of 26 subtests: the coalescing of the parser's text insertions (whatwg/html#13199): the streaming parser appends a chunk of text to the existing Text node without DOM's "replace data", so no `characterData` MutationRecord is queued |
 | [`stream-html-reentrancy.html`](https://wpt.fyi/results/domparsing/stream-html-reentrancy.html) | Fail | 34 / 40 | none | NOT IMPLEMENTED | 6 subtests: the upgrade of a customized built-in `template` element by the backup element queue (at a microtask checkpoint) when it is streamed: the streaming parser runs the custom element constructors synchronously when it creates the elements, so the constructor runs before the declarative shadow root is attached or before the content of `<template for>` is patched (the proposal creates the elements of a fragment parser without running their constructor, whatwg/html#12758) |
-| [`stream-html-run-scripts-option.html`](https://wpt.fyi/results/domparsing/stream-html-run-scripts-option.html) | Pass | 30 / 30 |  |  |  |
-| [`stream-html-sanitizer-safe.html`](https://wpt.fyi/results/domparsing/stream-html-sanitizer-safe.html) | Pass | 30 / 30 |  |  |  |
-| [`stream-html-sanitizer.html`](https://wpt.fyi/results/domparsing/stream-html-sanitizer.html) | Pass | 338 / 338 |  |  |  |
-| [`stream-html-script-safe.html`](https://wpt.fyi/results/domparsing/stream-html-script-safe.html) | Pass | 36 / 36 |  |  |  |
-| [`stream-html-stylesheet-does-not-block-scripts.html`](https://wpt.fyi/results/domparsing/stream-html-stylesheet-does-not-block-scripts.html) | Pass | 9 / 9 |  |  |  |
-| [`stream-html-unsafe.html`](https://wpt.fyi/results/domparsing/stream-html-unsafe.html) | Pass | 18 / 18 |  |  |  |
-| [`stream-html-with-declarative-shadow-root.html`](https://wpt.fyi/results/domparsing/stream-html-with-declarative-shadow-root.html) | Pass | 49 / 49 |  |  |  |
-| [`stream-html-with-trusted-types-createParserOptions-order.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-createParserOptions-order.html) | Pass | 19 / 19 |  |  |  |
-| [`stream-html-with-trusted-types-error-in-policy.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-error-in-policy.html) | Pass | 13 / 13 |  |  |  |
-| [`stream-html-with-trusted-types-no-createParserOptions.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-no-createParserOptions.html) | Pass | 12 / 12 |  |  |  |
-| [`stream-html-with-trusted-types-pass-trusted.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-pass-trusted.html) | Pass | 18 / 18 |  |  |  |
-| [`stream-html-with-trusted-types-report-only.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-report-only.html) | Pass | 24 / 24 |  |  |  |
-| [`stream-html-with-trusted-types-reporting.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-reporting.html) | Pass | 24 / 24 |  |  |  |
-| [`stream-html-with-trusted-types-runScripts-can-be-turned-on.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-runScripts-can-be-turned-on.html) | Pass | 6 / 6 |  |  |  |
-| [`stream-html-with-trusted-types-runScripts-off.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-runScripts-off.html) | Pass | 12 / 12 |  |  |  |
-| [`stream-html-with-trusted-types-sanitizer.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-sanitizer.html) | Pass | 24 / 24 |  |  |  |
-| [`stream-html.html`](https://wpt.fyi/results/domparsing/stream-html.html) | Pass | 18 / 18 |  |  |  |
-| [`stream-insertion-logic.html`](https://wpt.fyi/results/domparsing/stream-insertion-logic.html) | Pass | 153 / 153 |  |  |  |
-| [`stream-positional-template-child.html`](https://wpt.fyi/results/domparsing/stream-positional-template-child.html) | Pass | 12 / 12 |  |  |  |
-| [`stream-positional.html`](https://wpt.fyi/results/domparsing/stream-positional.html) | Pass | 142 / 142 |  |  |  |
-| [`stream-sanitizer-customized-builtins.html`](https://wpt.fyi/results/domparsing/stream-sanitizer-customized-builtins.html) | Pass | 30 / 30 |  |  |  |
-| [`stream-sanitizer-img-ctor.html`](https://wpt.fyi/results/domparsing/stream-sanitizer-img-ctor.html) | Pass | 78 / 78 |  |  |  |
-| [`stream-sanitizer-resource-fetch.html`](https://wpt.fyi/results/domparsing/stream-sanitizer-resource-fetch.html) | Pass | 42 / 42 |  |  |  |
-| [`stream-tokenizer-context.html`](https://wpt.fyi/results/domparsing/stream-tokenizer-context.html) | Pass | 49 / 49 |  |  |  |
-| [`style_attribute_html.html`](https://wpt.fyi/results/domparsing/style_attribute_html.html) | Pass | 4 / 4 |  |  |  |
-| [`svg-template.html`](https://wpt.fyi/results/domparsing/svg-template.html) | Pass | 2 / 2 |  |  |  |
-| [`unclosed-script-already-started.html`](https://wpt.fyi/results/domparsing/unclosed-script-already-started.html) | Pass | 4 / 4 |  |  |  |
-| [`unsafe-and-trusted-types-external-scripts-async.html`](https://wpt.fyi/results/domparsing/unsafe-and-trusted-types-external-scripts-async.html) | Pass | 12 / 12 |  |  |  |
-| [`xml-parse-serialize-roundtrip.html`](https://wpt.fyi/results/domparsing/xml-parse-serialize-roundtrip.html) | Pass | 2 / 2 |  |  |  |
-| [`xml-serialization.xhtml`](https://wpt.fyi/results/domparsing/xml-serialization.xhtml) | Pass | 17 / 17 |  |  |  |
-| [`xmldomparser.html`](https://wpt.fyi/results/domparsing/xmldomparser.html) | Pass | 1 / 1 |  |  |  |
+| [`stream-html-run-scripts-option.html`](https://wpt.fyi/results/domparsing/stream-html-run-scripts-option.html) | Pass | 30 / 30 | C |  |  |
+| [`stream-html-sanitizer-safe.html`](https://wpt.fyi/results/domparsing/stream-html-sanitizer-safe.html) | Pass | 30 / 30 | C |  |  |
+| [`stream-html-sanitizer.html`](https://wpt.fyi/results/domparsing/stream-html-sanitizer.html) | Pass | 338 / 338 | C |  |  |
+| [`stream-html-script-safe.html`](https://wpt.fyi/results/domparsing/stream-html-script-safe.html) | Pass | 36 / 36 | C |  |  |
+| [`stream-html-stylesheet-does-not-block-scripts.html`](https://wpt.fyi/results/domparsing/stream-html-stylesheet-does-not-block-scripts.html) | Pass | 9 / 9 | C |  |  |
+| [`stream-html-unsafe.html`](https://wpt.fyi/results/domparsing/stream-html-unsafe.html) | Pass | 18 / 18 | C |  |  |
+| [`stream-html-with-declarative-shadow-root.html`](https://wpt.fyi/results/domparsing/stream-html-with-declarative-shadow-root.html) | Pass | 49 / 49 | C |  |  |
+| [`stream-html-with-trusted-types-createParserOptions-order.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-createParserOptions-order.html) | Pass | 19 / 19 | C |  |  |
+| [`stream-html-with-trusted-types-error-in-policy.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-error-in-policy.html) | Pass | 13 / 13 | C |  |  |
+| [`stream-html-with-trusted-types-no-createParserOptions.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-no-createParserOptions.html) | Pass | 12 / 12 | C |  |  |
+| [`stream-html-with-trusted-types-pass-trusted.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-pass-trusted.html) | Pass | 18 / 18 | C |  |  |
+| [`stream-html-with-trusted-types-report-only.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-report-only.html) | Pass | 24 / 24 | C |  |  |
+| [`stream-html-with-trusted-types-reporting.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-reporting.html) | Pass | 24 / 24 | C |  |  |
+| [`stream-html-with-trusted-types-runScripts-can-be-turned-on.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-runScripts-can-be-turned-on.html) | Pass | 6 / 6 | C |  |  |
+| [`stream-html-with-trusted-types-runScripts-off.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-runScripts-off.html) | Pass | 12 / 12 | C |  |  |
+| [`stream-html-with-trusted-types-sanitizer.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-sanitizer.html) | Pass | 24 / 24 | C |  |  |
+| [`stream-html.html`](https://wpt.fyi/results/domparsing/stream-html.html) | Pass | 18 / 18 | C |  |  |
+| [`stream-insertion-logic.html`](https://wpt.fyi/results/domparsing/stream-insertion-logic.html) | Pass | 153 / 153 | C |  |  |
+| [`stream-positional-template-child.html`](https://wpt.fyi/results/domparsing/stream-positional-template-child.html) | Pass | 12 / 12 | C |  |  |
+| [`stream-positional.html`](https://wpt.fyi/results/domparsing/stream-positional.html) | Pass | 142 / 142 | C |  |  |
+| [`stream-sanitizer-customized-builtins.html`](https://wpt.fyi/results/domparsing/stream-sanitizer-customized-builtins.html) | Pass | 30 / 30 | C |  |  |
+| [`stream-sanitizer-img-ctor.html`](https://wpt.fyi/results/domparsing/stream-sanitizer-img-ctor.html) | Pass | 78 / 78 | C |  |  |
+| [`stream-sanitizer-resource-fetch.html`](https://wpt.fyi/results/domparsing/stream-sanitizer-resource-fetch.html) | Pass | 42 / 42 | C |  |  |
+| [`stream-tokenizer-context.html`](https://wpt.fyi/results/domparsing/stream-tokenizer-context.html) | Pass | 49 / 49 | none |  |  |
+| [`style_attribute_html.html`](https://wpt.fyi/results/domparsing/style_attribute_html.html) | Pass | 4 / 4 | C F S |  |  |
+| [`svg-template.html`](https://wpt.fyi/results/domparsing/svg-template.html) | Pass | 2 / 2 | C F S |  |  |
+| [`unclosed-script-already-started.html`](https://wpt.fyi/results/domparsing/unclosed-script-already-started.html) | Pass | 4 / 4 | C F |  |  |
+| [`unsafe-and-trusted-types-external-scripts-async.html`](https://wpt.fyi/results/domparsing/unsafe-and-trusted-types-external-scripts-async.html) | Pass | 12 / 12 | C |  |  |
+| [`xml-parse-serialize-roundtrip.html`](https://wpt.fyi/results/domparsing/xml-parse-serialize-roundtrip.html) | Pass | 2 / 2 | C F S |  |  |
+| [`xml-serialization.xhtml`](https://wpt.fyi/results/domparsing/xml-serialization.xhtml) | Pass | 17 / 17 | C S |  |  |
+| [`xmldomparser.html`](https://wpt.fyi/results/domparsing/xmldomparser.html) | Pass | 1 / 1 | C F S |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`stream-html-with-trusted-types-adopt.tentative.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-adopt.tentative.html) | Pass | 24 / 24 |  |  |  |
-| [`stream-html-with-trusted-types-from-non-tt.tentative.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-from-non-tt.tentative.html) | Pass | 12 / 12 |  |  |  |
+| [`stream-html-with-trusted-types-adopt.tentative.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-adopt.tentative.html) | Pass | 24 / 24 | C |  |  |
+| [`stream-html-with-trusted-types-from-non-tt.tentative.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-from-non-tt.tentative.html) | Pass | 12 / 12 | C |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`createContextualFragment-in-detached-xml-document-crash.html`](https://wpt.fyi/results/domparsing/createContextualFragment-in-detached-xml-document-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`insert_adjacent_html-001-crash.html`](https://wpt.fyi/results/domparsing/insert_adjacent_html-001-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`move-head-during-prepend-before-close-crash.html`](https://wpt.fyi/results/domparsing/move-head-during-prepend-before-close-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`createContextualFragment-in-detached-xml-document-crash.html`](https://wpt.fyi/results/domparsing/createContextualFragment-in-detached-xml-document-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`insert_adjacent_html-001-crash.html`](https://wpt.fyi/results/domparsing/insert_adjacent_html-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`move-head-during-prepend-before-close-crash.html`](https://wpt.fyi/results/domparsing/move-head-during-prepend-before-close-crash.html) | Pass | 1 / 1 | C F S |  |  |

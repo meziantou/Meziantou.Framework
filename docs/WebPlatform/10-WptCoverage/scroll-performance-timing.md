@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of scroll-performance-timing
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`tentative/supported-entry-types.window.js`](https://wpt.fyi/results/scroll-performance-timing/tentative/supported-entry-types.window.js) | Pass | 2 / 2 |  |  |  |
+| [`tentative/supported-entry-types.window.js`](https://wpt.fyi/results/scroll-performance-timing/tentative/supported-entry-types.window.js) | Pass | 2 / 2 | none |  |  |

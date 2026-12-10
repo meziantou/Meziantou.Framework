@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of dpub-aam, and why the tes
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`role/roles.html`](https://wpt.fyi/results/dpub-aam/role/roles.html) | Pass | 39 / 39 |  |  |  |
+| [`role/roles.html`](https://wpt.fyi/results/dpub-aam/role/roles.html) | Pass | 39 / 39 | C F |  |  |

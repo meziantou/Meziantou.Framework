@@ -19,171 +19,171 @@ description: "The results of the web-platform-tests of css/motion, and why the t
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animation/offset-anchor-composition.html`](https://wpt.fyi/results/css/motion/animation/offset-anchor-composition.html) | Pass | 56 / 56 |  |  |  |
-| [`animation/offset-anchor-interpolation.html`](https://wpt.fyi/results/css/motion/animation/offset-anchor-interpolation.html) | Pass | 312 / 312 |  |  |  |
-| [`animation/offset-distance-composition.html`](https://wpt.fyi/results/css/motion/animation/offset-distance-composition.html) | Pass | 40 / 40 |  |  |  |
-| [`animation/offset-distance-interpolation.html`](https://wpt.fyi/results/css/motion/animation/offset-distance-interpolation.html) | Pass | 192 / 192 |  |  |  |
-| [`animation/offset-interpolation.html`](https://wpt.fyi/results/css/motion/animation/offset-interpolation.html) | Pass | 36 / 36 |  |  |  |
-| [`animation/offset-path-composition.html`](https://wpt.fyi/results/css/motion/animation/offset-path-composition.html) | Pass | 84 / 84 |  |  |  |
-| [`animation/offset-path-coord-box-interpolation.html`](https://wpt.fyi/results/css/motion/animation/offset-path-coord-box-interpolation.html) | Pass | 144 / 144 |  |  |  |
-| [`animation/offset-path-interpolation-001.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-001.html) | Pass | 288 / 288 |  |  |  |
-| [`animation/offset-path-interpolation-002.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-002.html) | Pass | 144 / 144 |  |  |  |
-| [`animation/offset-path-interpolation-003.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-003.html) | Pass | 192 / 192 |  |  |  |
-| [`animation/offset-path-interpolation-004.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-004.html) | Pass | 192 / 192 |  |  |  |
-| [`animation/offset-path-interpolation-005.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-005.html) | Pass | 502 / 502 |  |  |  |
-| [`animation/offset-path-interpolation-006.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-006.html) | Pass | 510 / 510 |  |  |  |
-| [`animation/offset-path-interpolation-007.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-007.html) | Pass | 168 / 168 |  |  |  |
-| [`animation/offset-path-interpolation-008.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-008.html) | Pass | 614 / 614 |  |  |  |
-| [`animation/offset-path-interpolation-009.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-009.html) | Pass | 36 / 36 |  |  |  |
-| [`animation/offset-position-composition.html`](https://wpt.fyi/results/css/motion/animation/offset-position-composition.html) | Pass | 56 / 56 |  |  |  |
-| [`animation/offset-position-interpolation.html`](https://wpt.fyi/results/css/motion/animation/offset-position-interpolation.html) | Pass | 312 / 312 |  |  |  |
-| [`animation/offset-rotate-composition.html`](https://wpt.fyi/results/css/motion/animation/offset-rotate-composition.html) | Pass | 72 / 72 |  |  |  |
-| [`animation/offset-rotate-interpolation-math-functions.html`](https://wpt.fyi/results/css/motion/animation/offset-rotate-interpolation-math-functions.html) | Pass | 48 / 48 |  |  |  |
-| [`animation/offset-rotate-interpolation.html`](https://wpt.fyi/results/css/motion/animation/offset-rotate-interpolation.html) | Pass | 540 / 540 |  |  |  |
-| [`animation/ray-angle-interpolation-math-functions.html`](https://wpt.fyi/results/css/motion/animation/ray-angle-interpolation-math-functions.html) | Pass | 48 / 48 |  |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/motion/inheritance.html) | Pass | 10 / 10 |  |  |  |
-| [`offset-path-bounding-client-rect.html`](https://wpt.fyi/results/css/motion/offset-path-bounding-client-rect.html) | Pass | 2 / 2 |  |  |  |
-| [`offset-path-coord-box-corner-shape.html`](https://wpt.fyi/results/css/motion/offset-path-coord-box-corner-shape.html) | Pass | 4 / 4 |  |  |  |
-| [`offset-path-url-change.html`](https://wpt.fyi/results/css/motion/offset-path-url-change.html) | Pass | 15 / 15 |  |  |  |
-| [`offset-supports-calc.html`](https://wpt.fyi/results/css/motion/offset-supports-calc.html) | Pass | 5 / 5 |  |  |  |
-| [`parsing/offset-anchor-computed.html`](https://wpt.fyi/results/css/motion/parsing/offset-anchor-computed.html) | Pass | 14 / 14 |  |  |  |
-| [`parsing/offset-anchor-parsing-invalid.html`](https://wpt.fyi/results/css/motion/parsing/offset-anchor-parsing-invalid.html) | Pass | 3 / 3 |  |  |  |
-| [`parsing/offset-anchor-parsing-valid.html`](https://wpt.fyi/results/css/motion/parsing/offset-anchor-parsing-valid.html) | Pass | 11 / 11 |  |  |  |
-| [`parsing/offset-distance-computed.html`](https://wpt.fyi/results/css/motion/parsing/offset-distance-computed.html) | Pass | 6 / 6 |  |  |  |
-| [`parsing/offset-distance-parsing-invalid.html`](https://wpt.fyi/results/css/motion/parsing/offset-distance-parsing-invalid.html) | Pass | 2 / 2 |  |  |  |
-| [`parsing/offset-distance-parsing-valid.html`](https://wpt.fyi/results/css/motion/parsing/offset-distance-parsing-valid.html) | Pass | 4 / 4 |  |  |  |
-| [`parsing/offset-parsing-invalid.html`](https://wpt.fyi/results/css/motion/parsing/offset-parsing-invalid.html) | Pass | 13 / 13 |  |  |  |
-| [`parsing/offset-parsing-valid.html`](https://wpt.fyi/results/css/motion/parsing/offset-parsing-valid.html) | Pass | 29 / 29 |  |  |  |
-| [`parsing/offset-path-computed.html`](https://wpt.fyi/results/css/motion/parsing/offset-path-computed.html) | Pass | 65 / 65 |  |  |  |
-| [`parsing/offset-path-parsing-invalid.html`](https://wpt.fyi/results/css/motion/parsing/offset-path-parsing-invalid.html) | Pass | 24 / 24 |  |  |  |
-| [`parsing/offset-path-parsing-valid.html`](https://wpt.fyi/results/css/motion/parsing/offset-path-parsing-valid.html) | Pass | 70 / 70 |  |  |  |
-| [`parsing/offset-path-shape-computed.html`](https://wpt.fyi/results/css/motion/parsing/offset-path-shape-computed.html) | Pass | 12 / 12 |  |  |  |
-| [`parsing/offset-path-shape-parsing.html`](https://wpt.fyi/results/css/motion/parsing/offset-path-shape-parsing.html) | Pass | 35 / 35 |  |  |  |
-| [`parsing/offset-position-computed.html`](https://wpt.fyi/results/css/motion/parsing/offset-position-computed.html) | Pass | 15 / 15 |  |  |  |
-| [`parsing/offset-position-parsing-invalid.html`](https://wpt.fyi/results/css/motion/parsing/offset-position-parsing-invalid.html) | Pass | 3 / 3 |  |  |  |
-| [`parsing/offset-position-parsing-valid.html`](https://wpt.fyi/results/css/motion/parsing/offset-position-parsing-valid.html) | Pass | 12 / 12 |  |  |  |
-| [`parsing/offset-rotate-computed.html`](https://wpt.fyi/results/css/motion/parsing/offset-rotate-computed.html) | Pass | 5 / 5 |  |  |  |
-| [`parsing/offset-rotate-parsing-invalid.html`](https://wpt.fyi/results/css/motion/parsing/offset-rotate-parsing-invalid.html) | Pass | 4 / 4 |  |  |  |
-| [`parsing/offset-rotate-parsing-valid.html`](https://wpt.fyi/results/css/motion/parsing/offset-rotate-parsing-valid.html) | Pass | 7 / 7 |  |  |  |
-| [`parsing/offset-shorthand.html`](https://wpt.fyi/results/css/motion/parsing/offset-shorthand.html) | Pass | 18 / 18 |  |  |  |
+| [`animation/offset-anchor-composition.html`](https://wpt.fyi/results/css/motion/animation/offset-anchor-composition.html) | Pass | 56 / 56 | C F S |  |  |
+| [`animation/offset-anchor-interpolation.html`](https://wpt.fyi/results/css/motion/animation/offset-anchor-interpolation.html) | Pass | 312 / 312 | C F S |  |  |
+| [`animation/offset-distance-composition.html`](https://wpt.fyi/results/css/motion/animation/offset-distance-composition.html) | Pass | 40 / 40 | C F S |  |  |
+| [`animation/offset-distance-interpolation.html`](https://wpt.fyi/results/css/motion/animation/offset-distance-interpolation.html) | Pass | 192 / 192 | C F S |  |  |
+| [`animation/offset-interpolation.html`](https://wpt.fyi/results/css/motion/animation/offset-interpolation.html) | Pass | 36 / 36 | C F S |  |  |
+| [`animation/offset-path-composition.html`](https://wpt.fyi/results/css/motion/animation/offset-path-composition.html) | Pass | 84 / 84 | C F S |  |  |
+| [`animation/offset-path-coord-box-interpolation.html`](https://wpt.fyi/results/css/motion/animation/offset-path-coord-box-interpolation.html) | Pass | 144 / 144 | C F S |  |  |
+| [`animation/offset-path-interpolation-001.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-001.html) | Pass | 288 / 288 | C F S |  |  |
+| [`animation/offset-path-interpolation-002.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-002.html) | Pass | 144 / 144 | C F S |  |  |
+| [`animation/offset-path-interpolation-003.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-003.html) | Pass | 192 / 192 | C F S |  |  |
+| [`animation/offset-path-interpolation-004.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-004.html) | Pass | 192 / 192 | C F S |  |  |
+| [`animation/offset-path-interpolation-005.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-005.html) | Pass | 502 / 502 | C F S |  |  |
+| [`animation/offset-path-interpolation-006.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-006.html) | Pass | 510 / 510 | C F S |  |  |
+| [`animation/offset-path-interpolation-007.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-007.html) | Pass | 168 / 168 | C F S |  |  |
+| [`animation/offset-path-interpolation-008.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-008.html) | Pass | 614 / 614 | C F S |  |  |
+| [`animation/offset-path-interpolation-009.html`](https://wpt.fyi/results/css/motion/animation/offset-path-interpolation-009.html) | Pass | 36 / 36 | C F S |  |  |
+| [`animation/offset-position-composition.html`](https://wpt.fyi/results/css/motion/animation/offset-position-composition.html) | Pass | 56 / 56 | C F S |  |  |
+| [`animation/offset-position-interpolation.html`](https://wpt.fyi/results/css/motion/animation/offset-position-interpolation.html) | Pass | 312 / 312 | C F S |  |  |
+| [`animation/offset-rotate-composition.html`](https://wpt.fyi/results/css/motion/animation/offset-rotate-composition.html) | Pass | 72 / 72 | C F S |  |  |
+| [`animation/offset-rotate-interpolation-math-functions.html`](https://wpt.fyi/results/css/motion/animation/offset-rotate-interpolation-math-functions.html) | Pass | 48 / 48 | C F S |  |  |
+| [`animation/offset-rotate-interpolation.html`](https://wpt.fyi/results/css/motion/animation/offset-rotate-interpolation.html) | Pass | 540 / 540 | C F S |  |  |
+| [`animation/ray-angle-interpolation-math-functions.html`](https://wpt.fyi/results/css/motion/animation/ray-angle-interpolation-math-functions.html) | Pass | 48 / 48 | C F S |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/motion/inheritance.html) | Pass | 10 / 10 | C F S |  |  |
+| [`offset-path-bounding-client-rect.html`](https://wpt.fyi/results/css/motion/offset-path-bounding-client-rect.html) | Pass | 2 / 2 | C |  |  |
+| [`offset-path-coord-box-corner-shape.html`](https://wpt.fyi/results/css/motion/offset-path-coord-box-corner-shape.html) | Pass | 4 / 4 | C |  |  |
+| [`offset-path-url-change.html`](https://wpt.fyi/results/css/motion/offset-path-url-change.html) | Pass | 15 / 15 | C F |  |  |
+| [`offset-supports-calc.html`](https://wpt.fyi/results/css/motion/offset-supports-calc.html) | Pass | 5 / 5 | C F S |  |  |
+| [`parsing/offset-anchor-computed.html`](https://wpt.fyi/results/css/motion/parsing/offset-anchor-computed.html) | Pass | 14 / 14 | C F S |  |  |
+| [`parsing/offset-anchor-parsing-invalid.html`](https://wpt.fyi/results/css/motion/parsing/offset-anchor-parsing-invalid.html) | Pass | 3 / 3 | C F S |  |  |
+| [`parsing/offset-anchor-parsing-valid.html`](https://wpt.fyi/results/css/motion/parsing/offset-anchor-parsing-valid.html) | Pass | 11 / 11 | C F S |  |  |
+| [`parsing/offset-distance-computed.html`](https://wpt.fyi/results/css/motion/parsing/offset-distance-computed.html) | Pass | 6 / 6 | C F S |  |  |
+| [`parsing/offset-distance-parsing-invalid.html`](https://wpt.fyi/results/css/motion/parsing/offset-distance-parsing-invalid.html) | Pass | 2 / 2 | C F S |  |  |
+| [`parsing/offset-distance-parsing-valid.html`](https://wpt.fyi/results/css/motion/parsing/offset-distance-parsing-valid.html) | Pass | 4 / 4 | C F S |  |  |
+| [`parsing/offset-parsing-invalid.html`](https://wpt.fyi/results/css/motion/parsing/offset-parsing-invalid.html) | Pass | 13 / 13 | C F S |  |  |
+| [`parsing/offset-parsing-valid.html`](https://wpt.fyi/results/css/motion/parsing/offset-parsing-valid.html) | Pass | 29 / 29 | C F S |  |  |
+| [`parsing/offset-path-computed.html`](https://wpt.fyi/results/css/motion/parsing/offset-path-computed.html) | Pass | 65 / 65 | C |  |  |
+| [`parsing/offset-path-parsing-invalid.html`](https://wpt.fyi/results/css/motion/parsing/offset-path-parsing-invalid.html) | Pass | 24 / 24 | C F S |  |  |
+| [`parsing/offset-path-parsing-valid.html`](https://wpt.fyi/results/css/motion/parsing/offset-path-parsing-valid.html) | Pass | 70 / 70 | C |  |  |
+| [`parsing/offset-path-shape-computed.html`](https://wpt.fyi/results/css/motion/parsing/offset-path-shape-computed.html) | Pass | 12 / 12 | C F |  |  |
+| [`parsing/offset-path-shape-parsing.html`](https://wpt.fyi/results/css/motion/parsing/offset-path-shape-parsing.html) | Pass | 35 / 35 | C |  |  |
+| [`parsing/offset-position-computed.html`](https://wpt.fyi/results/css/motion/parsing/offset-position-computed.html) | Pass | 15 / 15 | C F S |  |  |
+| [`parsing/offset-position-parsing-invalid.html`](https://wpt.fyi/results/css/motion/parsing/offset-position-parsing-invalid.html) | Pass | 3 / 3 | C F S |  |  |
+| [`parsing/offset-position-parsing-valid.html`](https://wpt.fyi/results/css/motion/parsing/offset-position-parsing-valid.html) | Pass | 12 / 12 | C F S |  |  |
+| [`parsing/offset-rotate-computed.html`](https://wpt.fyi/results/css/motion/parsing/offset-rotate-computed.html) | Pass | 5 / 5 | C F S |  |  |
+| [`parsing/offset-rotate-parsing-invalid.html`](https://wpt.fyi/results/css/motion/parsing/offset-rotate-parsing-invalid.html) | Pass | 4 / 4 | C F S |  |  |
+| [`parsing/offset-rotate-parsing-valid.html`](https://wpt.fyi/results/css/motion/parsing/offset-rotate-parsing-valid.html) | Pass | 7 / 7 | C F S |  |  |
+| [`parsing/offset-shorthand.html`](https://wpt.fyi/results/css/motion/parsing/offset-shorthand.html) | Pass | 18 / 18 | C F S |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animation/reftests/offset-distance-interpolation-001.html`](https://wpt.fyi/results/css/motion/animation/reftests/offset-distance-interpolation-001.html) | Pass | 1 / 1 |  |  |  |
-| [`animation/reftests/offset-path-path-interpolation-001.html`](https://wpt.fyi/results/css/motion/animation/reftests/offset-path-path-interpolation-001.html) | Pass | 1 / 1 |  |  |  |
-| [`animation/reftests/offset-path-with-transforms-001.html`](https://wpt.fyi/results/css/motion/animation/reftests/offset-path-with-transforms-001.html) | Pass | 1 / 1 |  |  |  |
-| [`animation/reftests/offset-rotate-interpolation-001.html`](https://wpt.fyi/results/css/motion/animation/reftests/offset-rotate-interpolation-001.html) | Pass | 1 / 1 |  |  |  |
-| [`change-offset-path-ray-coord-box.html`](https://wpt.fyi/results/css/motion/change-offset-path-ray-coord-box.html) | Pass | 1 / 1 |  |  |  |
-| [`change-offset-path.html`](https://wpt.fyi/results/css/motion/change-offset-path.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-anchor-transform-box-fill-box-001.html`](https://wpt.fyi/results/css/motion/offset-anchor-transform-box-fill-box-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-anchor-transform-box-fill-box-002.html`](https://wpt.fyi/results/css/motion/offset-anchor-transform-box-fill-box-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-anchor-transform-box-fill-box-003.html`](https://wpt.fyi/results/css/motion/offset-anchor-transform-box-fill-box-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-distance-001.html`](https://wpt.fyi/results/css/motion/offset-distance-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-distance-002.html`](https://wpt.fyi/results/css/motion/offset-distance-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-distance-003.html`](https://wpt.fyi/results/css/motion/offset-distance-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-distance-004.html`](https://wpt.fyi/results/css/motion/offset-distance-004.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-distance-005.html`](https://wpt.fyi/results/css/motion/offset-distance-005.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-distance-006.html`](https://wpt.fyi/results/css/motion/offset-distance-006.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-distance-007.html`](https://wpt.fyi/results/css/motion/offset-distance-007.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-distance-008.html`](https://wpt.fyi/results/css/motion/offset-distance-008.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-distance-009.html`](https://wpt.fyi/results/css/motion/offset-distance-009.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-coord-box-001.html`](https://wpt.fyi/results/css/motion/offset-path-coord-box-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-coord-box-002.html`](https://wpt.fyi/results/css/motion/offset-path-coord-box-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-coord-box-003.html`](https://wpt.fyi/results/css/motion/offset-path-coord-box-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-coord-box-004.html`](https://wpt.fyi/results/css/motion/offset-path-coord-box-004.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-001.html`](https://wpt.fyi/results/css/motion/offset-path-ray-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-002.html`](https://wpt.fyi/results/css/motion/offset-path-ray-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-003.html`](https://wpt.fyi/results/css/motion/offset-path-ray-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-004.html`](https://wpt.fyi/results/css/motion/offset-path-ray-004.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-005.html`](https://wpt.fyi/results/css/motion/offset-path-ray-005.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-006.html`](https://wpt.fyi/results/css/motion/offset-path-ray-006.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-007.html`](https://wpt.fyi/results/css/motion/offset-path-ray-007.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-008.html`](https://wpt.fyi/results/css/motion/offset-path-ray-008.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-009.html`](https://wpt.fyi/results/css/motion/offset-path-ray-009.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-010.html`](https://wpt.fyi/results/css/motion/offset-path-ray-010.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-011.html`](https://wpt.fyi/results/css/motion/offset-path-ray-011.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-012.html`](https://wpt.fyi/results/css/motion/offset-path-ray-012.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-013.html`](https://wpt.fyi/results/css/motion/offset-path-ray-013.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-014.html`](https://wpt.fyi/results/css/motion/offset-path-ray-014.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-015.html`](https://wpt.fyi/results/css/motion/offset-path-ray-015.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-016.html`](https://wpt.fyi/results/css/motion/offset-path-ray-016.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-017.html`](https://wpt.fyi/results/css/motion/offset-path-ray-017.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-018.html`](https://wpt.fyi/results/css/motion/offset-path-ray-018.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-019.html`](https://wpt.fyi/results/css/motion/offset-path-ray-019.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-020.html`](https://wpt.fyi/results/css/motion/offset-path-ray-020.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-021.html`](https://wpt.fyi/results/css/motion/offset-path-ray-021.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-022.html`](https://wpt.fyi/results/css/motion/offset-path-ray-022.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-contain-001.html`](https://wpt.fyi/results/css/motion/offset-path-ray-contain-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-contain-002.html`](https://wpt.fyi/results/css/motion/offset-path-ray-contain-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-contain-003.html`](https://wpt.fyi/results/css/motion/offset-path-ray-contain-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-contain-004.html`](https://wpt.fyi/results/css/motion/offset-path-ray-contain-004.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-contain-005.html`](https://wpt.fyi/results/css/motion/offset-path-ray-contain-005.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-coord-box-offset-position-normal-001.html`](https://wpt.fyi/results/css/motion/offset-path-ray-coord-box-offset-position-normal-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-coord-box-offset-position-normal-002.html`](https://wpt.fyi/results/css/motion/offset-path-ray-coord-box-offset-position-normal-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-line-clamp-001.html`](https://wpt.fyi/results/css/motion/offset-path-ray-line-clamp-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-line-clamp-002.html`](https://wpt.fyi/results/css/motion/offset-path-ray-line-clamp-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-out-of-flow-move-001.html`](https://wpt.fyi/results/css/motion/offset-path-ray-out-of-flow-move-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-out-of-flow-resize-001.html`](https://wpt.fyi/results/css/motion/offset-path-ray-out-of-flow-resize-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-out-of-flow-resize-002.html`](https://wpt.fyi/results/css/motion/offset-path-ray-out-of-flow-resize-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-out-of-flow-resize-003.html`](https://wpt.fyi/results/css/motion/offset-path-ray-out-of-flow-resize-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-ray-sides-fourth-quadrant.html`](https://wpt.fyi/results/css/motion/offset-path-ray-sides-fourth-quadrant.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-circle-001.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-circle-002.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-circle-003.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-circle-004.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-004.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-circle-005.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-005.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-circle-006.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-006.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-circle-007.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-007.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-circle-008.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-008.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-ellipse-001.html`](https://wpt.fyi/results/css/motion/offset-path-shape-ellipse-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-ellipse-002.html`](https://wpt.fyi/results/css/motion/offset-path-shape-ellipse-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-ellipse-003.html`](https://wpt.fyi/results/css/motion/offset-path-shape-ellipse-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-ellipse-004.html`](https://wpt.fyi/results/css/motion/offset-path-shape-ellipse-004.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-ellipse-005.html`](https://wpt.fyi/results/css/motion/offset-path-shape-ellipse-005.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-ellipse-006.html`](https://wpt.fyi/results/css/motion/offset-path-shape-ellipse-006.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-ellipse-007.html`](https://wpt.fyi/results/css/motion/offset-path-shape-ellipse-007.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-inset-001.html`](https://wpt.fyi/results/css/motion/offset-path-shape-inset-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-inset-002.html`](https://wpt.fyi/results/css/motion/offset-path-shape-inset-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-polygon-001.html`](https://wpt.fyi/results/css/motion/offset-path-shape-polygon-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-polygon-002.html`](https://wpt.fyi/results/css/motion/offset-path-shape-polygon-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-polygon-003.html`](https://wpt.fyi/results/css/motion/offset-path-shape-polygon-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-rect-001.html`](https://wpt.fyi/results/css/motion/offset-path-shape-rect-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-rect-002.html`](https://wpt.fyi/results/css/motion/offset-path-shape-rect-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-rect-003.html`](https://wpt.fyi/results/css/motion/offset-path-shape-rect-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-shape-001.html`](https://wpt.fyi/results/css/motion/offset-path-shape-shape-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-shape-002.html`](https://wpt.fyi/results/css/motion/offset-path-shape-shape-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-shape-003.html`](https://wpt.fyi/results/css/motion/offset-path-shape-shape-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-xywh-001.html`](https://wpt.fyi/results/css/motion/offset-path-shape-xywh-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-xywh-002.html`](https://wpt.fyi/results/css/motion/offset-path-shape-xywh-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-shape-xywh-003.html`](https://wpt.fyi/results/css/motion/offset-path-shape-xywh-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-string-001.html`](https://wpt.fyi/results/css/motion/offset-path-string-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-string-002.html`](https://wpt.fyi/results/css/motion/offset-path-string-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-string-003.html`](https://wpt.fyi/results/css/motion/offset-path-string-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-url-001.html`](https://wpt.fyi/results/css/motion/offset-path-url-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-url-002.html`](https://wpt.fyi/results/css/motion/offset-path-url-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-url-003.html`](https://wpt.fyi/results/css/motion/offset-path-url-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-url-004.html`](https://wpt.fyi/results/css/motion/offset-path-url-004.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-url-005.html`](https://wpt.fyi/results/css/motion/offset-path-url-005.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-url-006.html`](https://wpt.fyi/results/css/motion/offset-path-url-006.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-url-007.html`](https://wpt.fyi/results/css/motion/offset-path-url-007.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-url-008.html`](https://wpt.fyi/results/css/motion/offset-path-url-008.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-url-009.html`](https://wpt.fyi/results/css/motion/offset-path-url-009.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-url-010.html`](https://wpt.fyi/results/css/motion/offset-path-url-010.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-url-011.html`](https://wpt.fyi/results/css/motion/offset-path-url-011.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-url-012.html`](https://wpt.fyi/results/css/motion/offset-path-url-012.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-rotate-001.html`](https://wpt.fyi/results/css/motion/offset-rotate-001.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-rotate-002.html`](https://wpt.fyi/results/css/motion/offset-rotate-002.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-rotate-003.html`](https://wpt.fyi/results/css/motion/offset-rotate-003.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-rotate-004.html`](https://wpt.fyi/results/css/motion/offset-rotate-004.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-rotate-005.html`](https://wpt.fyi/results/css/motion/offset-rotate-005.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/reftests/offset-distance-interpolation-001.html`](https://wpt.fyi/results/css/motion/animation/reftests/offset-distance-interpolation-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animation/reftests/offset-path-path-interpolation-001.html`](https://wpt.fyi/results/css/motion/animation/reftests/offset-path-path-interpolation-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animation/reftests/offset-path-with-transforms-001.html`](https://wpt.fyi/results/css/motion/animation/reftests/offset-path-with-transforms-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`animation/reftests/offset-rotate-interpolation-001.html`](https://wpt.fyi/results/css/motion/animation/reftests/offset-rotate-interpolation-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`change-offset-path-ray-coord-box.html`](https://wpt.fyi/results/css/motion/change-offset-path-ray-coord-box.html) | Pass | 1 / 1 | C F |  |  |
+| [`change-offset-path.html`](https://wpt.fyi/results/css/motion/change-offset-path.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-anchor-transform-box-fill-box-001.html`](https://wpt.fyi/results/css/motion/offset-anchor-transform-box-fill-box-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-anchor-transform-box-fill-box-002.html`](https://wpt.fyi/results/css/motion/offset-anchor-transform-box-fill-box-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-anchor-transform-box-fill-box-003.html`](https://wpt.fyi/results/css/motion/offset-anchor-transform-box-fill-box-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-distance-001.html`](https://wpt.fyi/results/css/motion/offset-distance-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-distance-002.html`](https://wpt.fyi/results/css/motion/offset-distance-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-distance-003.html`](https://wpt.fyi/results/css/motion/offset-distance-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-distance-004.html`](https://wpt.fyi/results/css/motion/offset-distance-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-distance-005.html`](https://wpt.fyi/results/css/motion/offset-distance-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-distance-006.html`](https://wpt.fyi/results/css/motion/offset-distance-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-distance-007.html`](https://wpt.fyi/results/css/motion/offset-distance-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-distance-008.html`](https://wpt.fyi/results/css/motion/offset-distance-008.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-distance-009.html`](https://wpt.fyi/results/css/motion/offset-distance-009.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-coord-box-001.html`](https://wpt.fyi/results/css/motion/offset-path-coord-box-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-coord-box-002.html`](https://wpt.fyi/results/css/motion/offset-path-coord-box-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-coord-box-003.html`](https://wpt.fyi/results/css/motion/offset-path-coord-box-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-coord-box-004.html`](https://wpt.fyi/results/css/motion/offset-path-coord-box-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-001.html`](https://wpt.fyi/results/css/motion/offset-path-ray-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-002.html`](https://wpt.fyi/results/css/motion/offset-path-ray-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-003.html`](https://wpt.fyi/results/css/motion/offset-path-ray-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-004.html`](https://wpt.fyi/results/css/motion/offset-path-ray-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-005.html`](https://wpt.fyi/results/css/motion/offset-path-ray-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-006.html`](https://wpt.fyi/results/css/motion/offset-path-ray-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-007.html`](https://wpt.fyi/results/css/motion/offset-path-ray-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-008.html`](https://wpt.fyi/results/css/motion/offset-path-ray-008.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-009.html`](https://wpt.fyi/results/css/motion/offset-path-ray-009.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-010.html`](https://wpt.fyi/results/css/motion/offset-path-ray-010.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-011.html`](https://wpt.fyi/results/css/motion/offset-path-ray-011.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-012.html`](https://wpt.fyi/results/css/motion/offset-path-ray-012.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-013.html`](https://wpt.fyi/results/css/motion/offset-path-ray-013.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-014.html`](https://wpt.fyi/results/css/motion/offset-path-ray-014.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-015.html`](https://wpt.fyi/results/css/motion/offset-path-ray-015.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-016.html`](https://wpt.fyi/results/css/motion/offset-path-ray-016.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-017.html`](https://wpt.fyi/results/css/motion/offset-path-ray-017.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-018.html`](https://wpt.fyi/results/css/motion/offset-path-ray-018.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-019.html`](https://wpt.fyi/results/css/motion/offset-path-ray-019.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-020.html`](https://wpt.fyi/results/css/motion/offset-path-ray-020.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-021.html`](https://wpt.fyi/results/css/motion/offset-path-ray-021.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-022.html`](https://wpt.fyi/results/css/motion/offset-path-ray-022.html) | Pass | 1 / 1 | S |  |  |
+| [`offset-path-ray-contain-001.html`](https://wpt.fyi/results/css/motion/offset-path-ray-contain-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-contain-002.html`](https://wpt.fyi/results/css/motion/offset-path-ray-contain-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-contain-003.html`](https://wpt.fyi/results/css/motion/offset-path-ray-contain-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-contain-004.html`](https://wpt.fyi/results/css/motion/offset-path-ray-contain-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-contain-005.html`](https://wpt.fyi/results/css/motion/offset-path-ray-contain-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-ray-coord-box-offset-position-normal-001.html`](https://wpt.fyi/results/css/motion/offset-path-ray-coord-box-offset-position-normal-001.html) | Pass | 1 / 1 | C F |  |  |
+| [`offset-path-ray-coord-box-offset-position-normal-002.html`](https://wpt.fyi/results/css/motion/offset-path-ray-coord-box-offset-position-normal-002.html) | Pass | 1 / 1 | C F |  |  |
+| [`offset-path-ray-line-clamp-001.html`](https://wpt.fyi/results/css/motion/offset-path-ray-line-clamp-001.html) | Pass | 1 / 1 | C F |  |  |
+| [`offset-path-ray-line-clamp-002.html`](https://wpt.fyi/results/css/motion/offset-path-ray-line-clamp-002.html) | Pass | 1 / 1 | C F |  |  |
+| [`offset-path-ray-out-of-flow-move-001.html`](https://wpt.fyi/results/css/motion/offset-path-ray-out-of-flow-move-001.html) | Pass | 1 / 1 | F |  |  |
+| [`offset-path-ray-out-of-flow-resize-001.html`](https://wpt.fyi/results/css/motion/offset-path-ray-out-of-flow-resize-001.html) | Pass | 1 / 1 | C F |  |  |
+| [`offset-path-ray-out-of-flow-resize-002.html`](https://wpt.fyi/results/css/motion/offset-path-ray-out-of-flow-resize-002.html) | Pass | 1 / 1 | C F |  |  |
+| [`offset-path-ray-out-of-flow-resize-003.html`](https://wpt.fyi/results/css/motion/offset-path-ray-out-of-flow-resize-003.html) | Pass | 1 / 1 | C F |  |  |
+| [`offset-path-ray-sides-fourth-quadrant.html`](https://wpt.fyi/results/css/motion/offset-path-ray-sides-fourth-quadrant.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-circle-001.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-circle-002.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-circle-003.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-circle-004.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-circle-005.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-circle-006.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-circle-007.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-circle-008.html`](https://wpt.fyi/results/css/motion/offset-path-shape-circle-008.html) | Pass | 1 / 1 | F S |  |  |
+| [`offset-path-shape-ellipse-001.html`](https://wpt.fyi/results/css/motion/offset-path-shape-ellipse-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-ellipse-002.html`](https://wpt.fyi/results/css/motion/offset-path-shape-ellipse-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-ellipse-003.html`](https://wpt.fyi/results/css/motion/offset-path-shape-ellipse-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-ellipse-004.html`](https://wpt.fyi/results/css/motion/offset-path-shape-ellipse-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-ellipse-005.html`](https://wpt.fyi/results/css/motion/offset-path-shape-ellipse-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-ellipse-006.html`](https://wpt.fyi/results/css/motion/offset-path-shape-ellipse-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-ellipse-007.html`](https://wpt.fyi/results/css/motion/offset-path-shape-ellipse-007.html) | Pass | 1 / 1 | F S |  |  |
+| [`offset-path-shape-inset-001.html`](https://wpt.fyi/results/css/motion/offset-path-shape-inset-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-inset-002.html`](https://wpt.fyi/results/css/motion/offset-path-shape-inset-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-polygon-001.html`](https://wpt.fyi/results/css/motion/offset-path-shape-polygon-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-polygon-002.html`](https://wpt.fyi/results/css/motion/offset-path-shape-polygon-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-polygon-003.html`](https://wpt.fyi/results/css/motion/offset-path-shape-polygon-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-rect-001.html`](https://wpt.fyi/results/css/motion/offset-path-shape-rect-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-rect-002.html`](https://wpt.fyi/results/css/motion/offset-path-shape-rect-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-rect-003.html`](https://wpt.fyi/results/css/motion/offset-path-shape-rect-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-shape-001.html`](https://wpt.fyi/results/css/motion/offset-path-shape-shape-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-shape-002.html`](https://wpt.fyi/results/css/motion/offset-path-shape-shape-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-shape-003.html`](https://wpt.fyi/results/css/motion/offset-path-shape-shape-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-xywh-001.html`](https://wpt.fyi/results/css/motion/offset-path-shape-xywh-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-xywh-002.html`](https://wpt.fyi/results/css/motion/offset-path-shape-xywh-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-shape-xywh-003.html`](https://wpt.fyi/results/css/motion/offset-path-shape-xywh-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-string-001.html`](https://wpt.fyi/results/css/motion/offset-path-string-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-string-002.html`](https://wpt.fyi/results/css/motion/offset-path-string-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-string-003.html`](https://wpt.fyi/results/css/motion/offset-path-string-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-url-001.html`](https://wpt.fyi/results/css/motion/offset-path-url-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-url-002.html`](https://wpt.fyi/results/css/motion/offset-path-url-002.html) | Pass | 1 / 1 | C F |  |  |
+| [`offset-path-url-003.html`](https://wpt.fyi/results/css/motion/offset-path-url-003.html) | Pass | 1 / 1 | C F |  |  |
+| [`offset-path-url-004.html`](https://wpt.fyi/results/css/motion/offset-path-url-004.html) | Pass | 1 / 1 | C F |  |  |
+| [`offset-path-url-005.html`](https://wpt.fyi/results/css/motion/offset-path-url-005.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-url-006.html`](https://wpt.fyi/results/css/motion/offset-path-url-006.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-url-007.html`](https://wpt.fyi/results/css/motion/offset-path-url-007.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-url-008.html`](https://wpt.fyi/results/css/motion/offset-path-url-008.html) | Pass | 1 / 1 | F |  |  |
+| [`offset-path-url-009.html`](https://wpt.fyi/results/css/motion/offset-path-url-009.html) | Pass | 1 / 1 | F |  |  |
+| [`offset-path-url-010.html`](https://wpt.fyi/results/css/motion/offset-path-url-010.html) | Pass | 1 / 1 | F |  |  |
+| [`offset-path-url-011.html`](https://wpt.fyi/results/css/motion/offset-path-url-011.html) | Pass | 1 / 1 | C F |  |  |
+| [`offset-path-url-012.html`](https://wpt.fyi/results/css/motion/offset-path-url-012.html) | Pass | 1 / 1 | C |  |  |
+| [`offset-rotate-001.html`](https://wpt.fyi/results/css/motion/offset-rotate-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-rotate-002.html`](https://wpt.fyi/results/css/motion/offset-rotate-002.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-rotate-003.html`](https://wpt.fyi/results/css/motion/offset-rotate-003.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-rotate-004.html`](https://wpt.fyi/results/css/motion/offset-rotate-004.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-rotate-005.html`](https://wpt.fyi/results/css/motion/offset-rotate-005.html) | Pass | 1 / 1 | C S |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`offset-path-huge-angle-deg-001-crash.html`](https://wpt.fyi/results/css/motion/offset-path-huge-angle-deg-001-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-huge-angle-grad-001-crash.html`](https://wpt.fyi/results/css/motion/offset-path-huge-angle-grad-001-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-huge-angle-turn-001-crash.html`](https://wpt.fyi/results/css/motion/offset-path-huge-angle-turn-001-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`offset-path-url-crash.html`](https://wpt.fyi/results/css/motion/offset-path-url-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`offset-path-huge-angle-deg-001-crash.html`](https://wpt.fyi/results/css/motion/offset-path-huge-angle-deg-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-huge-angle-grad-001-crash.html`](https://wpt.fyi/results/css/motion/offset-path-huge-angle-grad-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-huge-angle-turn-001-crash.html`](https://wpt.fyi/results/css/motion/offset-path-huge-angle-turn-001-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`offset-path-url-crash.html`](https://wpt.fyi/results/css/motion/offset-path-url-crash.html) | Pass | 1 / 1 | C F S |  |  |

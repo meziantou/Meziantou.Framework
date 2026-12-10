@@ -26,12 +26,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`reporting/sync-xhr-report-only.html`](https://wpt.fyi/results/document-policy/reporting/sync-xhr-report-only.html) | Pass | 1 / 1 |  |  |  |
-| [`reporting/sync-xhr-reporting.html`](https://wpt.fyi/results/document-policy/reporting/sync-xhr-reporting.html) | Pass | 1 / 1 |  |  |  |
-| [`required-policy/document-policy.html`](https://wpt.fyi/results/document-policy/required-policy/document-policy.html) | Pass | 3 / 3 |  |  |  |
-| [`required-policy/no-document-policy.html`](https://wpt.fyi/results/document-policy/required-policy/no-document-policy.html) | Pass | 2 / 2 |  |  |  |
-| [`required-policy/required-document-policy-nested.html`](https://wpt.fyi/results/document-policy/required-policy/required-document-policy-nested.html) | Pass | 3 / 3 |  |  |  |
-| [`required-policy/required-document-policy.html`](https://wpt.fyi/results/document-policy/required-policy/required-document-policy.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/sync-xhr-report-only.html`](https://wpt.fyi/results/document-policy/reporting/sync-xhr-report-only.html) | Pass | 1 / 1 | C |  |  |
+| [`reporting/sync-xhr-reporting.html`](https://wpt.fyi/results/document-policy/reporting/sync-xhr-reporting.html) | Pass | 1 / 1 | C |  |  |
+| [`required-policy/document-policy.html`](https://wpt.fyi/results/document-policy/required-policy/document-policy.html) | Pass | 3 / 3 | C |  |  |
+| [`required-policy/no-document-policy.html`](https://wpt.fyi/results/document-policy/required-policy/no-document-policy.html) | Pass | 2 / 2 | C |  |  |
+| [`required-policy/required-document-policy-nested.html`](https://wpt.fyi/results/document-policy/required-policy/required-document-policy-nested.html) | Pass | 3 / 3 | C |  |  |
+| [`required-policy/required-document-policy.html`](https://wpt.fyi/results/document-policy/required-policy/required-document-policy.html) | Pass | 2 / 2 | C |  |  |
 | [`required-policy/separate-document-policies.html`](https://wpt.fyi/results/document-policy/required-policy/separate-document-policies.html) | Fail | 0 / 4 | none | TEST BUG | uses the `lossless-images-max-bpp` and `font-display-late-swap` (`no-font-display-late-swap`, the former syntax of a disabled boolean) configuration points, which no browser supports anymore (Chromium removed them): they are ignored, so no required policy is sent; `required-document-policy.html` says that no configuration point with a numeric value is defined anymore |
 
 ## Tentative tests

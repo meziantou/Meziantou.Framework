@@ -19,41 +19,41 @@ description: "The results of the web-platform-tests of user-timing, and why the 
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`buffered-flag.any.js`](https://wpt.fyi/results/user-timing/buffered-flag.any.js) | Pass | 4 / 4 |  |  |  |
-| [`case-sensitivity.any.js`](https://wpt.fyi/results/user-timing/case-sensitivity.any.js) | Pass | 2 / 2 |  |  |  |
-| [`clearMarks.html`](https://wpt.fyi/results/user-timing/clearMarks.html) | Pass | 57 / 57 |  |  |  |
-| [`clearMeasures.html`](https://wpt.fyi/results/user-timing/clearMeasures.html) | Pass | 57 / 57 |  |  |  |
-| [`clear_all_marks.any.js`](https://wpt.fyi/results/user-timing/clear_all_marks.any.js) | Pass | 2 / 2 |  |  |  |
-| [`clear_all_measures.any.js`](https://wpt.fyi/results/user-timing/clear_all_measures.any.js) | Pass | 2 / 2 |  |  |  |
-| [`clear_non_existent_mark.any.js`](https://wpt.fyi/results/user-timing/clear_non_existent_mark.any.js) | Pass | 2 / 2 |  |  |  |
-| [`clear_non_existent_measure.any.js`](https://wpt.fyi/results/user-timing/clear_non_existent_measure.any.js) | Pass | 2 / 2 |  |  |  |
-| [`clear_one_mark.any.js`](https://wpt.fyi/results/user-timing/clear_one_mark.any.js) | Pass | 2 / 2 |  |  |  |
-| [`clear_one_measure.any.js`](https://wpt.fyi/results/user-timing/clear_one_measure.any.js) | Pass | 2 / 2 |  |  |  |
-| [`entry_type.any.js`](https://wpt.fyi/results/user-timing/entry_type.any.js) | Pass | 4 / 4 |  |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/user-timing/idlharness.any.js) | Pass | 108 / 108 |  |  |  |
-| [`invoke_with_timing_attributes.html`](https://wpt.fyi/results/user-timing/invoke_with_timing_attributes.html) | Pass | 42 / 42 |  |  |  |
-| [`invoke_with_timing_attributes.worker.js`](https://wpt.fyi/results/user-timing/invoke_with_timing_attributes.worker.js) | Pass | 42 / 42 |  |  |  |
-| [`invoke_without_parameter.html`](https://wpt.fyi/results/user-timing/invoke_without_parameter.html) | Pass | 2 / 2 |  |  |  |
-| [`mark-entry-constructor.any.js`](https://wpt.fyi/results/user-timing/mark-entry-constructor.any.js) | Pass | 12 / 12 |  |  |  |
-| [`mark-errors.any.js`](https://wpt.fyi/results/user-timing/mark-errors.any.js) | Pass | 20 / 20 |  |  |  |
-| [`mark-l3.any.js`](https://wpt.fyi/results/user-timing/mark-l3.any.js) | Pass | 2 / 2 |  |  |  |
-| [`mark-measure-feature-detection.html`](https://wpt.fyi/results/user-timing/mark-measure-feature-detection.html) | Pass | 2 / 2 |  |  |  |
-| [`mark-measure-return-objects.any.js`](https://wpt.fyi/results/user-timing/mark-measure-return-objects.any.js) | Pass | 10 / 10 |  |  |  |
-| [`mark.any.js`](https://wpt.fyi/results/user-timing/mark.any.js) | Pass | 44 / 44 |  |  |  |
-| [`mark.html`](https://wpt.fyi/results/user-timing/mark.html) | Pass | 119 / 119 |  |  |  |
-| [`mark_exceptions.html`](https://wpt.fyi/results/user-timing/mark_exceptions.html) | Pass | 22 / 22 |  |  |  |
-| [`measure-exceptions.html`](https://wpt.fyi/results/user-timing/measure-exceptions.html) | Pass | 13 / 13 |  |  |  |
-| [`measure-l3.any.js`](https://wpt.fyi/results/user-timing/measure-l3.any.js) | Pass | 6 / 6 |  |  |  |
-| [`measure-with-dict.any.js`](https://wpt.fyi/results/user-timing/measure-with-dict.any.js) | Pass | 4 / 4 |  |  |  |
-| [`measure.html`](https://wpt.fyi/results/user-timing/measure.html) | Pass | 38 / 38 |  |  |  |
-| [`measure_associated_with_navigation_timing.html`](https://wpt.fyi/results/user-timing/measure_associated_with_navigation_timing.html) | Pass | 8 / 8 |  |  |  |
-| [`measure_exception.html`](https://wpt.fyi/results/user-timing/measure_exception.html) | Pass | 10 / 10 |  |  |  |
-| [`measure_exceptions_navigation_timing.html`](https://wpt.fyi/results/user-timing/measure_exceptions_navigation_timing.html) | Pass | 4 / 4 |  |  |  |
-| [`measure_navigation_timing.html`](https://wpt.fyi/results/user-timing/measure_navigation_timing.html) | Pass | 17 / 17 |  |  |  |
-| [`measure_syntax_err.any.js`](https://wpt.fyi/results/user-timing/measure_syntax_err.any.js) | Pass | 10 / 10 |  |  |  |
-| [`measures.html`](https://wpt.fyi/results/user-timing/measures.html) | Pass | 119 / 119 |  |  |  |
-| [`performance-measure-invalid.worker.js`](https://wpt.fyi/results/user-timing/performance-measure-invalid.worker.js) | Pass | 2 / 2 |  |  |  |
-| [`structured-serialize-detail.any.js`](https://wpt.fyi/results/user-timing/structured-serialize-detail.any.js) | Pass | 18 / 18 |  |  |  |
-| [`supported-usertiming-types.any.js`](https://wpt.fyi/results/user-timing/supported-usertiming-types.any.js) | Pass | 6 / 6 |  |  |  |
-| [`user-timing-tojson.html`](https://wpt.fyi/results/user-timing/user-timing-tojson.html) | Pass | 2 / 2 |  |  |  |
-| [`user_timing_exists.any.js`](https://wpt.fyi/results/user-timing/user_timing_exists.any.js) | Pass | 8 / 8 |  |  |  |
+| [`buffered-flag.any.js`](https://wpt.fyi/results/user-timing/buffered-flag.any.js) | Pass | 4 / 4 | C F S |  |  |
+| [`case-sensitivity.any.js`](https://wpt.fyi/results/user-timing/case-sensitivity.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`clearMarks.html`](https://wpt.fyi/results/user-timing/clearMarks.html) | Pass | 57 / 57 | C F S |  |  |
+| [`clearMeasures.html`](https://wpt.fyi/results/user-timing/clearMeasures.html) | Pass | 57 / 57 | C F S |  |  |
+| [`clear_all_marks.any.js`](https://wpt.fyi/results/user-timing/clear_all_marks.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`clear_all_measures.any.js`](https://wpt.fyi/results/user-timing/clear_all_measures.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`clear_non_existent_mark.any.js`](https://wpt.fyi/results/user-timing/clear_non_existent_mark.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`clear_non_existent_measure.any.js`](https://wpt.fyi/results/user-timing/clear_non_existent_measure.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`clear_one_mark.any.js`](https://wpt.fyi/results/user-timing/clear_one_mark.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`clear_one_measure.any.js`](https://wpt.fyi/results/user-timing/clear_one_measure.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`entry_type.any.js`](https://wpt.fyi/results/user-timing/entry_type.any.js) | Pass | 4 / 4 | C F S |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/user-timing/idlharness.any.js) | Pass | 108 / 108 | C F S |  |  |
+| [`invoke_with_timing_attributes.html`](https://wpt.fyi/results/user-timing/invoke_with_timing_attributes.html) | Pass | 42 / 42 | C F S |  |  |
+| [`invoke_with_timing_attributes.worker.js`](https://wpt.fyi/results/user-timing/invoke_with_timing_attributes.worker.js) | Pass | 42 / 42 | C F S |  |  |
+| [`invoke_without_parameter.html`](https://wpt.fyi/results/user-timing/invoke_without_parameter.html) | Pass | 2 / 2 | C F S |  |  |
+| [`mark-entry-constructor.any.js`](https://wpt.fyi/results/user-timing/mark-entry-constructor.any.js) | Pass | 12 / 12 | C F S |  |  |
+| [`mark-errors.any.js`](https://wpt.fyi/results/user-timing/mark-errors.any.js) | Pass | 20 / 20 | C F S |  |  |
+| [`mark-l3.any.js`](https://wpt.fyi/results/user-timing/mark-l3.any.js) | Pass | 2 / 2 | C F S |  |  |
+| [`mark-measure-feature-detection.html`](https://wpt.fyi/results/user-timing/mark-measure-feature-detection.html) | Pass | 2 / 2 | C F S |  |  |
+| [`mark-measure-return-objects.any.js`](https://wpt.fyi/results/user-timing/mark-measure-return-objects.any.js) | Pass | 10 / 10 | C F S |  |  |
+| [`mark.any.js`](https://wpt.fyi/results/user-timing/mark.any.js) | Pass | 44 / 44 | C F S |  |  |
+| [`mark.html`](https://wpt.fyi/results/user-timing/mark.html) | Pass | 119 / 119 | C F S |  |  |
+| [`mark_exceptions.html`](https://wpt.fyi/results/user-timing/mark_exceptions.html) | Pass | 22 / 22 | C F S |  |  |
+| [`measure-exceptions.html`](https://wpt.fyi/results/user-timing/measure-exceptions.html) | Pass | 13 / 13 | C F S |  |  |
+| [`measure-l3.any.js`](https://wpt.fyi/results/user-timing/measure-l3.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`measure-with-dict.any.js`](https://wpt.fyi/results/user-timing/measure-with-dict.any.js) | Pass | 4 / 4 | C F S |  |  |
+| [`measure.html`](https://wpt.fyi/results/user-timing/measure.html) | Pass | 38 / 38 | C F S |  |  |
+| [`measure_associated_with_navigation_timing.html`](https://wpt.fyi/results/user-timing/measure_associated_with_navigation_timing.html) | Pass | 8 / 8 | C F S |  |  |
+| [`measure_exception.html`](https://wpt.fyi/results/user-timing/measure_exception.html) | Pass | 10 / 10 | C F S |  |  |
+| [`measure_exceptions_navigation_timing.html`](https://wpt.fyi/results/user-timing/measure_exceptions_navigation_timing.html) | Pass | 4 / 4 | C F S |  |  |
+| [`measure_navigation_timing.html`](https://wpt.fyi/results/user-timing/measure_navigation_timing.html) | Pass | 17 / 17 | C F S |  |  |
+| [`measure_syntax_err.any.js`](https://wpt.fyi/results/user-timing/measure_syntax_err.any.js) | Pass | 10 / 10 | C F S |  |  |
+| [`measures.html`](https://wpt.fyi/results/user-timing/measures.html) | Pass | 119 / 119 | C F S |  |  |
+| [`performance-measure-invalid.worker.js`](https://wpt.fyi/results/user-timing/performance-measure-invalid.worker.js) | Pass | 2 / 2 | F S |  |  |
+| [`structured-serialize-detail.any.js`](https://wpt.fyi/results/user-timing/structured-serialize-detail.any.js) | Pass | 18 / 18 | C F S |  |  |
+| [`supported-usertiming-types.any.js`](https://wpt.fyi/results/user-timing/supported-usertiming-types.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`user-timing-tojson.html`](https://wpt.fyi/results/user-timing/user-timing-tojson.html) | Pass | 2 / 2 | C F S |  |  |
+| [`user_timing_exists.any.js`](https://wpt.fyi/results/user-timing/user_timing_exists.any.js) | Pass | 8 / 8 | C F S |  |  |

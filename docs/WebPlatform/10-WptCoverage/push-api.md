@@ -31,7 +31,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`push-event.https.any.js`](https://wpt.fyi/results/push-api/push-event.https.any.js) | Disabled | – | none | NOT IMPLEMENTED, TEST RUNNER | Push API; the `window-module` global of the `.any.js` tests (`.any.window-module.html`, the test is run as a module script of a window) is not supported by the runner |
 | [`subscribe-with-faulty-applicationServerKey.https.window.js`](https://wpt.fyi/results/push-api/subscribe-with-faulty-applicationServerKey.https.window.js) | Fail | 0 / 5 | C F | NOT IMPLEMENTED | Push API |
 | [`supported-encodings.https.any.js`](https://wpt.fyi/results/push-api/supported-encodings.https.any.js) | Fail | 0 / 6 | C | NOT IMPLEMENTED | Push API |
-| [`window-pushManager-non-secure-context.http.html`](https://wpt.fyi/results/push-api/window-pushManager-non-secure-context.http.html) | Pass | 2 / 2 |  |  |  |
+| [`window-pushManager-non-secure-context.http.html`](https://wpt.fyi/results/push-api/window-pushManager-non-secure-context.http.html) | Pass | 2 / 2 | C F S |  |  |
 | [`window-pushManager.https.any.js`](https://wpt.fyi/results/push-api/window-pushManager.https.any.js) | Disabled | – | none | NOT IMPLEMENTED, TEST RUNNER | Push API; the `window-module` global of the `.any.js` tests (`.any.window-module.html`, the test is run as a module script of a window) is not supported by the runner |
 | [`worker-subscribe.https.window.js`](https://wpt.fyi/results/push-api/worker-subscribe.https.window.js) | Timeout | 0 / 1 | none | NOT IMPLEMENTED | Push API |
 

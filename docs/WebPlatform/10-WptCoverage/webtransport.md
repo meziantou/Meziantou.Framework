@@ -26,50 +26,50 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`anticipated-concurrent-incoming-streams.https.any.js`](https://wpt.fyi/results/webtransport/anticipated-concurrent-incoming-streams.https.any.js) | Pass | 54 / 54 |  |  |  |
-| [`anticipated-streams.https.any.js`](https://wpt.fyi/results/webtransport/anticipated-streams.https.any.js) | Pass | 24 / 24 |  |  |  |
-| [`back-forward-cache-with-closed-webtransport-connection.https.window.js`](https://wpt.fyi/results/webtransport/back-forward-cache-with-closed-webtransport-connection.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`back-forward-cache-with-open-webtransport-connection.https.window.js`](https://wpt.fyi/results/webtransport/back-forward-cache-with-open-webtransport-connection.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`close.https.any.js`](https://wpt.fyi/results/webtransport/close.https.any.js) | Pass | 36 / 36 |  |  |  |
-| [`close2.https.any.js`](https://wpt.fyi/results/webtransport/close2.https.any.js) | Pass | 3 / 3 |  |  |  |
-| [`congestion-control.https.any.js`](https://wpt.fyi/results/webtransport/congestion-control.https.any.js) | Pass | 12 / 12 |  |  |  |
-| [`connect.https.any.js`](https://wpt.fyi/results/webtransport/connect.https.any.js) | Pass | 45 / 45 |  |  |  |
-| [`constructor-certificate-hashes.https.sub.any.js`](https://wpt.fyi/results/webtransport/constructor-certificate-hashes.https.sub.any.js) | Pass | 15 / 15 |  |  |  |
-| [`constructor-sharedarraybuffer.https.any.js`](https://wpt.fyi/results/webtransport/constructor-sharedarraybuffer.https.any.js) | Pass | 6 / 6 |  |  |  |
-| [`constructor.https.sub.any.js`](https://wpt.fyi/results/webtransport/constructor.https.sub.any.js) | Pass | 87 / 87 |  |  |  |
-| [`csp-fail.https.window.js`](https://wpt.fyi/results/webtransport/csp-fail.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`csp-pass.https.window.js`](https://wpt.fyi/results/webtransport/csp-pass.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`datagram-bad-chunk.https.any.js`](https://wpt.fyi/results/webtransport/datagram-bad-chunk.https.any.js) | Pass | 3 / 3 |  |  |  |
-| [`datagram-cancel-crash.https.sub.window.js`](https://wpt.fyi/results/webtransport/datagram-cancel-crash.https.sub.window.js) | Pass | 1 / 1 |  |  |  |
-| [`datagrams-cleanup.https.any.js`](https://wpt.fyi/results/webtransport/datagrams-cleanup.https.any.js) | Pass | 9 / 9 |  |  |  |
-| [`datagrams-writable.https.any.js`](https://wpt.fyi/results/webtransport/datagrams-writable.https.any.js) | Pass | 13 / 13 |  |  |  |
-| [`datagrams.https.any.js`](https://wpt.fyi/results/webtransport/datagrams.https.any.js) | Pass | 33 / 33 |  |  |  |
-| [`draining.https.any.js`](https://wpt.fyi/results/webtransport/draining.https.any.js) | Pass | 24 / 24 |  |  |  |
-| [`echo-large-bidirectional-streams.https.any.js`](https://wpt.fyi/results/webtransport/echo-large-bidirectional-streams.https.any.js) | Pass | 3 / 3 |  |  |  |
+| [`anticipated-concurrent-incoming-streams.https.any.js`](https://wpt.fyi/results/webtransport/anticipated-concurrent-incoming-streams.https.any.js) | Pass | 54 / 54 | C F |  |  |
+| [`anticipated-streams.https.any.js`](https://wpt.fyi/results/webtransport/anticipated-streams.https.any.js) | Pass | 24 / 24 | C F |  |  |
+| [`back-forward-cache-with-closed-webtransport-connection.https.window.js`](https://wpt.fyi/results/webtransport/back-forward-cache-with-closed-webtransport-connection.https.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`back-forward-cache-with-open-webtransport-connection.https.window.js`](https://wpt.fyi/results/webtransport/back-forward-cache-with-open-webtransport-connection.https.window.js) | Pass | 1 / 1 | C S |  |  |
+| [`close.https.any.js`](https://wpt.fyi/results/webtransport/close.https.any.js) | Pass | 36 / 36 | C F S |  |  |
+| [`close2.https.any.js`](https://wpt.fyi/results/webtransport/close2.https.any.js) | Pass | 3 / 3 | F |  |  |
+| [`congestion-control.https.any.js`](https://wpt.fyi/results/webtransport/congestion-control.https.any.js) | Pass | 12 / 12 | C F S |  |  |
+| [`connect.https.any.js`](https://wpt.fyi/results/webtransport/connect.https.any.js) | Pass | 45 / 45 | C F S |  |  |
+| [`constructor-certificate-hashes.https.sub.any.js`](https://wpt.fyi/results/webtransport/constructor-certificate-hashes.https.sub.any.js) | Pass | 15 / 15 | F S |  |  |
+| [`constructor-sharedarraybuffer.https.any.js`](https://wpt.fyi/results/webtransport/constructor-sharedarraybuffer.https.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`constructor.https.sub.any.js`](https://wpt.fyi/results/webtransport/constructor.https.sub.any.js) | Pass | 87 / 87 | C F S |  |  |
+| [`csp-fail.https.window.js`](https://wpt.fyi/results/webtransport/csp-fail.https.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`csp-pass.https.window.js`](https://wpt.fyi/results/webtransport/csp-pass.https.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`datagram-bad-chunk.https.any.js`](https://wpt.fyi/results/webtransport/datagram-bad-chunk.https.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`datagram-cancel-crash.https.sub.window.js`](https://wpt.fyi/results/webtransport/datagram-cancel-crash.https.sub.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`datagrams-cleanup.https.any.js`](https://wpt.fyi/results/webtransport/datagrams-cleanup.https.any.js) | Pass | 9 / 9 | F |  |  |
+| [`datagrams-writable.https.any.js`](https://wpt.fyi/results/webtransport/datagrams-writable.https.any.js) | Pass | 13 / 13 | F |  |  |
+| [`datagrams.https.any.js`](https://wpt.fyi/results/webtransport/datagrams.https.any.js) | Pass | 33 / 33 | C F S |  |  |
+| [`draining.https.any.js`](https://wpt.fyi/results/webtransport/draining.https.any.js) | Pass | 24 / 24 | C |  |  |
+| [`echo-large-bidirectional-streams.https.any.js`](https://wpt.fyi/results/webtransport/echo-large-bidirectional-streams.https.any.js) | Pass | 3 / 3 | C F S |  |  |
 | [`export-keying-material.https.any.js`](https://wpt.fyi/results/webtransport/export-keying-material.https.any.js) | Fail | 3 / 45 | C F | NOT IMPLEMENTED | `exportKeyingMaterial()` (https://w3c.github.io/webtransport/#dom-webtransport-exportkeyingmaterial): MsQuic, which establishes the sessions of the HTTP loader, does not expose the TLS exporter, so the promise is rejected with a `NotSupportedError` |
-| [`headers.https.any.js`](https://wpt.fyi/results/webtransport/headers.https.any.js) | Pass | 63 / 63 |  |  |  |
-| [`historical.https.sub.any.js`](https://wpt.fyi/results/webtransport/historical.https.sub.any.js) | Pass | 12 / 12 |  |  |  |
-| [`idlharness-writer.https.sub.any.js`](https://wpt.fyi/results/webtransport/idlharness-writer.https.sub.any.js) | Pass | 33 / 33 |  |  |  |
-| [`idlharness.https.sub.any.js`](https://wpt.fyi/results/webtransport/idlharness.https.sub.any.js) | Pass | 336 / 336 |  |  |  |
-| [`in-removed-iframe.https.html`](https://wpt.fyi/results/webtransport/in-removed-iframe.https.html) | Pass | 1 / 1 |  |  |  |
-| [`incoming-multiple-streams.https.any.js`](https://wpt.fyi/results/webtransport/incoming-multiple-streams.https.any.js) | Pass | 6 / 6 |  |  |  |
-| [`receive-stream-pull.https.any.js`](https://wpt.fyi/results/webtransport/receive-stream-pull.https.any.js) | Pass | 9 / 9 |  |  |  |
-| [`receive-stream-stats.https.any.js`](https://wpt.fyi/results/webtransport/receive-stream-stats.https.any.js) | Pass | 12 / 12 |  |  |  |
-| [`reliability.https.any.js`](https://wpt.fyi/results/webtransport/reliability.https.any.js) | Pass | 3 / 3 |  |  |  |
-| [`reliability.https.window.js`](https://wpt.fyi/results/webtransport/reliability.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`response-headers.https.any.js`](https://wpt.fyi/results/webtransport/response-headers.https.any.js) | Pass | 6 / 6 |  |  |  |
-| [`send-stream-stats.https.any.js`](https://wpt.fyi/results/webtransport/send-stream-stats.https.any.js) | Pass | 3 / 3 |  |  |  |
-| [`sendgroup.https.any.js`](https://wpt.fyi/results/webtransport/sendgroup.https.any.js) | Pass | 39 / 39 |  |  |  |
-| [`sendorder.https.any.js`](https://wpt.fyi/results/webtransport/sendorder.https.any.js) | Pass | 9 / 9 |  |  |  |
-| [`sendstream-bad-chunk.https.any.js`](https://wpt.fyi/results/webtransport/sendstream-bad-chunk.https.any.js) | Pass | 3 / 3 |  |  |  |
-| [`server-certificate-hashes.https.any.js`](https://wpt.fyi/results/webtransport/server-certificate-hashes.https.any.js) | Pass | 3 / 3 |  |  |  |
-| [`stats.https.any.js`](https://wpt.fyi/results/webtransport/stats.https.any.js) | Pass | 24 / 24 |  |  |  |
+| [`headers.https.any.js`](https://wpt.fyi/results/webtransport/headers.https.any.js) | Pass | 63 / 63 | C F S |  |  |
+| [`historical.https.sub.any.js`](https://wpt.fyi/results/webtransport/historical.https.sub.any.js) | Pass | 12 / 12 | none |  |  |
+| [`idlharness-writer.https.sub.any.js`](https://wpt.fyi/results/webtransport/idlharness-writer.https.sub.any.js) | Pass | 33 / 33 | S |  |  |
+| [`idlharness.https.sub.any.js`](https://wpt.fyi/results/webtransport/idlharness.https.sub.any.js) | Pass | 336 / 336 | C F S |  |  |
+| [`in-removed-iframe.https.html`](https://wpt.fyi/results/webtransport/in-removed-iframe.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`incoming-multiple-streams.https.any.js`](https://wpt.fyi/results/webtransport/incoming-multiple-streams.https.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`receive-stream-pull.https.any.js`](https://wpt.fyi/results/webtransport/receive-stream-pull.https.any.js) | Pass | 9 / 9 | C F S |  |  |
+| [`receive-stream-stats.https.any.js`](https://wpt.fyi/results/webtransport/receive-stream-stats.https.any.js) | Pass | 12 / 12 | C |  |  |
+| [`reliability.https.any.js`](https://wpt.fyi/results/webtransport/reliability.https.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`reliability.https.window.js`](https://wpt.fyi/results/webtransport/reliability.https.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`response-headers.https.any.js`](https://wpt.fyi/results/webtransport/response-headers.https.any.js) | Pass | 6 / 6 | C F S |  |  |
+| [`send-stream-stats.https.any.js`](https://wpt.fyi/results/webtransport/send-stream-stats.https.any.js) | Pass | 3 / 3 | C |  |  |
+| [`sendgroup.https.any.js`](https://wpt.fyi/results/webtransport/sendgroup.https.any.js) | Pass | 39 / 39 | C F |  |  |
+| [`sendorder.https.any.js`](https://wpt.fyi/results/webtransport/sendorder.https.any.js) | Pass | 9 / 9 | C F S |  |  |
+| [`sendstream-bad-chunk.https.any.js`](https://wpt.fyi/results/webtransport/sendstream-bad-chunk.https.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`server-certificate-hashes.https.any.js`](https://wpt.fyi/results/webtransport/server-certificate-hashes.https.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`stats.https.any.js`](https://wpt.fyi/results/webtransport/stats.https.any.js) | Pass | 24 / 24 | C F S |  |  |
 | [`stream-stats.https.any.js`](https://wpt.fyi/results/webtransport/stream-stats.https.any.js) | Fail | 27 / 33 | none | TEST BUG | 2 subtests use the `stats-data-transfer.py` handler, which is not in `webtransport/handlers`: the session is rejected |
-| [`streams-close.https.any.js`](https://wpt.fyi/results/webtransport/streams-close.https.any.js) | Pass | 30 / 30 |  |  |  |
-| [`streams-echo.https.any.js`](https://wpt.fyi/results/webtransport/streams-echo.https.any.js) | Pass | 30 / 30 |  |  |  |
-| [`streams-reset-bidi-keeps-writing.https.any.js`](https://wpt.fyi/results/webtransport/streams-reset-bidi-keeps-writing.https.any.js) | Pass | 3 / 3 |  |  |  |
-| [`streams-stop-sending-bidi-keeps-reading.https.any.js`](https://wpt.fyi/results/webtransport/streams-stop-sending-bidi-keeps-reading.https.any.js) | Pass | 3 / 3 |  |  |  |
-| [`webtransport-error.https.any.js`](https://wpt.fyi/results/webtransport/webtransport-error.https.any.js) | Pass | 27 / 27 |  |  |  |
+| [`streams-close.https.any.js`](https://wpt.fyi/results/webtransport/streams-close.https.any.js) | Pass | 30 / 30 | C F S |  |  |
+| [`streams-echo.https.any.js`](https://wpt.fyi/results/webtransport/streams-echo.https.any.js) | Pass | 30 / 30 | C F S |  |  |
+| [`streams-reset-bidi-keeps-writing.https.any.js`](https://wpt.fyi/results/webtransport/streams-reset-bidi-keeps-writing.https.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`streams-stop-sending-bidi-keeps-reading.https.any.js`](https://wpt.fyi/results/webtransport/streams-stop-sending-bidi-keeps-reading.https.any.js) | Pass | 3 / 3 | C F S |  |  |
+| [`webtransport-error.https.any.js`](https://wpt.fyi/results/webtransport/webtransport-error.https.any.js) | Pass | 27 / 27 | C F |  |  |
 
 ## Tentative tests
 
@@ -82,4 +82,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`bidirectional-cancel-crash.https.html`](https://wpt.fyi/results/webtransport/bidirectional-cancel-crash.https.html) | Pass | 1 / 1 |  |  |  |
+| [`bidirectional-cancel-crash.https.html`](https://wpt.fyi/results/webtransport/bidirectional-cancel-crash.https.html) | Pass | 1 / 1 | C F S |  |  |

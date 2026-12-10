@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of media-playback-quality, a
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`idlharness.window.js`](https://wpt.fyi/results/media-playback-quality/idlharness.window.js) | Pass | 30 / 30 |  |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/media-playback-quality/idlharness.window.js) | Pass | 30 / 30 | C S |  |  |

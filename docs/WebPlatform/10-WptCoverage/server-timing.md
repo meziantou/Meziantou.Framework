@@ -19,12 +19,12 @@ description: "The results of the web-platform-tests of server-timing, and why th
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`cross_origin.https.html`](https://wpt.fyi/results/server-timing/cross_origin.https.html) | Pass | 3 / 3 |  |  |  |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/server-timing/idlharness.https.any.js) | Pass | 194 / 194 |  |  |  |
-| [`navigation-timing-trickle.https.html`](https://wpt.fyi/results/server-timing/navigation-timing-trickle.https.html) | Pass | 1 / 1 |  |  |  |
-| [`navigation_timing_idl.https.html`](https://wpt.fyi/results/server-timing/navigation_timing_idl.https.html) | Pass | 1 / 1 |  |  |  |
-| [`resource_timing_idl.https.html`](https://wpt.fyi/results/server-timing/resource_timing_idl.https.html) | Pass | 1 / 1 |  |  |  |
-| [`server_timing_header-parsing.https.html`](https://wpt.fyi/results/server-timing/server_timing_header-parsing.https.html) | Pass | 331 / 331 |  |  |  |
-| [`server_timing_headers_not_visible_in_fetch.https.html`](https://wpt.fyi/results/server-timing/server_timing_headers_not_visible_in_fetch.https.html) | Pass | 1 / 1 |  |  |  |
-| [`service_worker_idl.https.html`](https://wpt.fyi/results/server-timing/service_worker_idl.https.html) | Pass | 1 / 1 |  |  |  |
-| [`test_server_timing.https.html`](https://wpt.fyi/results/server-timing/test_server_timing.https.html) | Pass | 7 / 7 |  |  |  |
+| [`cross_origin.https.html`](https://wpt.fyi/results/server-timing/cross_origin.https.html) | Pass | 3 / 3 | C F |  |  |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/server-timing/idlharness.https.any.js) | Pass | 194 / 194 | C |  |  |
+| [`navigation-timing-trickle.https.html`](https://wpt.fyi/results/server-timing/navigation-timing-trickle.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`navigation_timing_idl.https.html`](https://wpt.fyi/results/server-timing/navigation_timing_idl.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`resource_timing_idl.https.html`](https://wpt.fyi/results/server-timing/resource_timing_idl.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`server_timing_header-parsing.https.html`](https://wpt.fyi/results/server-timing/server_timing_header-parsing.https.html) | Pass | 331 / 331 | C F |  |  |
+| [`server_timing_headers_not_visible_in_fetch.https.html`](https://wpt.fyi/results/server-timing/server_timing_headers_not_visible_in_fetch.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`service_worker_idl.https.html`](https://wpt.fyi/results/server-timing/service_worker_idl.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`test_server_timing.https.html`](https://wpt.fyi/results/server-timing/test_server_timing.https.html) | Pass | 7 / 7 | C F S |  |  |

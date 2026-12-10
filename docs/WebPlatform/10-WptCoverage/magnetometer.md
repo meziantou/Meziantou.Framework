@@ -25,13 +25,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`Magnetometer-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/magnetometer/Magnetometer-disabled-by-permissions-policy.https.html) | Pass | 6 / 6 |  |  |  |
-| [`Magnetometer-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/magnetometer/Magnetometer-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 4 / 4 |  |  |  |
-| [`Magnetometer-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/magnetometer/Magnetometer-enabled-by-permissions-policy-attribute.https.html) | Pass | 4 / 4 |  |  |  |
-| [`Magnetometer-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/magnetometer/Magnetometer-enabled-by-permissions-policy.https.html) | Pass | 6 / 6 |  |  |  |
-| [`Magnetometer-enabled-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/magnetometer/Magnetometer-enabled-on-self-origin-by-permissions-policy.https.html) | Pass | 6 / 6 |  |  |  |
+| [`Magnetometer-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/magnetometer/Magnetometer-disabled-by-permissions-policy.https.html) | Pass | 6 / 6 | none |  |  |
+| [`Magnetometer-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/magnetometer/Magnetometer-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 4 / 4 | none |  |  |
+| [`Magnetometer-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/magnetometer/Magnetometer-enabled-by-permissions-policy-attribute.https.html) | Pass | 4 / 4 | none |  |  |
+| [`Magnetometer-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/magnetometer/Magnetometer-enabled-by-permissions-policy.https.html) | Pass | 6 / 6 | none |  |  |
+| [`Magnetometer-enabled-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/magnetometer/Magnetometer-enabled-on-self-origin-by-permissions-policy.https.html) | Pass | 6 / 6 | none |  |  |
 | [`Magnetometer-iframe-access.https.html`](https://wpt.fyi/results/magnetometer/Magnetometer-iframe-access.https.html) | Timeout | 4 / 8 | none | TEST BUG | the `UncalibratedMagnetometer` subtests create the `magnetometer` virtual sensor instead of `uncalibrated-magnetometer` (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-automation): the sensors fail to start with a `NotReadableError` |
-| [`Magnetometer-supported-by-permissions-policy.html`](https://wpt.fyi/results/magnetometer/Magnetometer-supported-by-permissions-policy.html) | Pass | 1 / 1 |  |  |  |
+| [`Magnetometer-supported-by-permissions-policy.html`](https://wpt.fyi/results/magnetometer/Magnetometer-supported-by-permissions-policy.html) | Pass | 1 / 1 | C |  |  |
 | [`Magnetometer.https.html`](https://wpt.fyi/results/magnetometer/Magnetometer.https.html) | Timeout | 24 / 40 | none | TEST BUG | the `UncalibratedMagnetometer` subtests create the `magnetometer` virtual sensor instead of `uncalibrated-magnetometer` (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-automation), so `start()` fails with a `NotReadableError`, and `get_sensor_reading_properties()` of the helpers does not know `UncalibratedMagnetometer` |
-| [`Magnetometer_insecure_context.html`](https://wpt.fyi/results/magnetometer/Magnetometer_insecure_context.html) | Pass | 2 / 2 |  |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/magnetometer/idlharness.https.window.js) | Pass | 36 / 36 |  |  |  |
+| [`Magnetometer_insecure_context.html`](https://wpt.fyi/results/magnetometer/Magnetometer_insecure_context.html) | Pass | 2 / 2 | C F S |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/magnetometer/idlharness.https.window.js) | Pass | 36 / 36 | none |  |  |

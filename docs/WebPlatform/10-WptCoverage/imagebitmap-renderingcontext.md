@@ -19,17 +19,17 @@ description: "The results of the web-platform-tests of imagebitmap-renderingcont
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`bitmaprenderer-as-imagesource.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/bitmaprenderer-as-imagesource.html) | Pass | 3 / 3 |  |  |  |
-| [`context-creation-offscreen-with-alpha.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/context-creation-offscreen-with-alpha.html) | Pass | 3 / 3 |  |  |  |
-| [`context-creation-offscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/context-creation-offscreen.html) | Pass | 1 / 1 |  |  |  |
-| [`context-creation-with-alpha.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/context-creation-with-alpha.html) | Pass | 3 / 3 |  |  |  |
-| [`context-creation.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/context-creation.html) | Pass | 1 / 1 |  |  |  |
-| [`context-preserves-canvas.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/context-preserves-canvas.html) | Pass | 1 / 1 |  |  |  |
-| [`toBlob-origin-clean-offscreen.sub.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/toBlob-origin-clean-offscreen.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`transferFromImageBitmap-ToBlob-offscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-ToBlob-offscreen.html) | Pass | 1 / 1 |  |  |  |
-| [`transferFromImageBitmap-ToBlob-transferControlToOffscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-ToBlob-transferControlToOffscreen.html) | Pass | 1 / 1 |  |  |  |
-| [`transferFromImageBitmap-TransferToImageBitmap-offscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-TransferToImageBitmap-offscreen.html) | Pass | 1 / 1 |  |  |  |
-| [`transferFromImageBitmap-TransferToImageBitmap-transferControlToOffscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-TransferToImageBitmap-transferControlToOffscreen.html) | Pass | 1 / 1 |  |  |  |
-| [`transferFromImageBitmap-detached.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-detached.html) | Pass | 1 / 1 |  |  |  |
-| [`transferFromImageBitmap-null-offscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-null-offscreen.html) | Pass | 1 / 1 |  |  |  |
-| [`transferFromImageBitmap-null.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-null.html) | Pass | 1 / 1 |  |  |  |
+| [`bitmaprenderer-as-imagesource.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/bitmaprenderer-as-imagesource.html) | Pass | 3 / 3 | C F S |  |  |
+| [`context-creation-offscreen-with-alpha.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/context-creation-offscreen-with-alpha.html) | Pass | 3 / 3 | C F S |  |  |
+| [`context-creation-offscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/context-creation-offscreen.html) | Pass | 1 / 1 | C F S |  |  |
+| [`context-creation-with-alpha.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/context-creation-with-alpha.html) | Pass | 3 / 3 | C F S |  |  |
+| [`context-creation.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/context-creation.html) | Pass | 1 / 1 | C F S |  |  |
+| [`context-preserves-canvas.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/context-preserves-canvas.html) | Pass | 1 / 1 | C F S |  |  |
+| [`toBlob-origin-clean-offscreen.sub.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/toBlob-origin-clean-offscreen.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`transferFromImageBitmap-ToBlob-offscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-ToBlob-offscreen.html) | Pass | 1 / 1 | C F S |  |  |
+| [`transferFromImageBitmap-ToBlob-transferControlToOffscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-ToBlob-transferControlToOffscreen.html) | Pass | 1 / 1 | C F S |  |  |
+| [`transferFromImageBitmap-TransferToImageBitmap-offscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-TransferToImageBitmap-offscreen.html) | Pass | 1 / 1 | C F S |  |  |
+| [`transferFromImageBitmap-TransferToImageBitmap-transferControlToOffscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-TransferToImageBitmap-transferControlToOffscreen.html) | Pass | 1 / 1 | C F S |  |  |
+| [`transferFromImageBitmap-detached.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-detached.html) | Pass | 1 / 1 | C F S |  |  |
+| [`transferFromImageBitmap-null-offscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-null-offscreen.html) | Pass | 1 / 1 | C F S |  |  |
+| [`transferFromImageBitmap-null.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-null.html) | Pass | 1 / 1 | C F S |  |  |

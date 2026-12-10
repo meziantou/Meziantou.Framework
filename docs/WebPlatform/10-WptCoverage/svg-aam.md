@@ -25,11 +25,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`name/comp_host_language_label.html`](https://wpt.fyi/results/svg-aam/name/comp_host_language_label.html) | Pass | 18 / 18 |  |  |  |
-| [`name/comp_label.html`](https://wpt.fyi/results/svg-aam/name/comp_label.html) | Pass | 4 / 4 |  |  |  |
-| [`name/comp_labelledby.html`](https://wpt.fyi/results/svg-aam/name/comp_labelledby.html) | Pass | 9 / 9 |  |  |  |
-| [`role/roles-generic.html`](https://wpt.fyi/results/svg-aam/role/roles-generic.html) | Pass | 9 / 9 |  |  |  |
-| [`role/roles.html`](https://wpt.fyi/results/svg-aam/role/roles.html) | Pass | 4 / 4 |  |  |  |
+| [`name/comp_host_language_label.html`](https://wpt.fyi/results/svg-aam/name/comp_host_language_label.html) | Pass | 18 / 18 | C F S |  |  |
+| [`name/comp_label.html`](https://wpt.fyi/results/svg-aam/name/comp_label.html) | Pass | 4 / 4 | C F S |  |  |
+| [`name/comp_labelledby.html`](https://wpt.fyi/results/svg-aam/name/comp_labelledby.html) | Pass | 9 / 9 | C F S |  |  |
+| [`role/roles-generic.html`](https://wpt.fyi/results/svg-aam/role/roles-generic.html) | Pass | 9 / 9 | C F S |  |  |
+| [`role/roles.html`](https://wpt.fyi/results/svg-aam/role/roles.html) | Pass | 4 / 4 | C F S |  |  |
 
 ## Tentative tests
 

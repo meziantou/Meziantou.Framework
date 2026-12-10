@@ -19,13 +19,13 @@ description: "The results of the web-platform-tests of delegated-ink, and why th
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`delete-presentation-area.html`](https://wpt.fyi/results/delegated-ink/delete-presentation-area.html) | Pass | 1 / 1 |  |  |  |
+| [`delete-presentation-area.html`](https://wpt.fyi/results/delegated-ink/delete-presentation-area.html) | Pass | 1 / 1 | C |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`exception-thrown-bad-color.tentative.html`](https://wpt.fyi/results/delegated-ink/exception-thrown-bad-color.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`exception-thrown-diameter-less-than-or-equal-to-0.tentative.html`](https://wpt.fyi/results/delegated-ink/exception-thrown-diameter-less-than-or-equal-to-0.tentative.html) | Pass | 4 / 4 |  |  |  |
-| [`exception-thrown-untrusted-event.tentative.window.js`](https://wpt.fyi/results/delegated-ink/exception-thrown-untrusted-event.tentative.window.js) | Pass | 1 / 1 |  |  |  |
-| [`requestPresenter-returns-valid-promise.tentative.window.js`](https://wpt.fyi/results/delegated-ink/requestPresenter-returns-valid-promise.tentative.window.js) | Pass | 7 / 7 |  |  |  |
+| [`exception-thrown-bad-color.tentative.html`](https://wpt.fyi/results/delegated-ink/exception-thrown-bad-color.tentative.html) | Pass | 1 / 1 | C |  |  |
+| [`exception-thrown-diameter-less-than-or-equal-to-0.tentative.html`](https://wpt.fyi/results/delegated-ink/exception-thrown-diameter-less-than-or-equal-to-0.tentative.html) | Pass | 4 / 4 | C |  |  |
+| [`exception-thrown-untrusted-event.tentative.window.js`](https://wpt.fyi/results/delegated-ink/exception-thrown-untrusted-event.tentative.window.js) | Pass | 1 / 1 | C |  |  |
+| [`requestPresenter-returns-valid-promise.tentative.window.js`](https://wpt.fyi/results/delegated-ink/requestPresenter-returns-valid-promise.tentative.window.js) | Pass | 7 / 7 | C |  |  |

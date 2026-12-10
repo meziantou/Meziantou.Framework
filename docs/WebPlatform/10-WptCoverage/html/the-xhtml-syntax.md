@@ -19,23 +19,23 @@ description: "The results of the web-platform-tests of html/the-xhtml-syntax, an
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-1.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-1.htm) | Pass | 2,125 / 2,125 |  |  |  |
-| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-10.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-10.htm) | Pass | 2,231 / 2,231 |  |  |  |
-| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-11.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-11.htm) | Pass | 2,125 / 2,125 |  |  |  |
-| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-12.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-12.htm) | Pass | 2,125 / 2,125 |  |  |  |
-| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-2.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-2.htm) | Pass | 2,125 / 2,125 |  |  |  |
-| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-3.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-3.htm) | Pass | 2,125 / 2,125 |  |  |  |
-| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-4.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-4.htm) | Pass | 2,125 / 2,125 |  |  |  |
-| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-5.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-5.htm) | Pass | 2,125 / 2,125 |  |  |  |
-| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-6.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-6.htm) | Pass | 2,125 / 2,125 |  |  |  |
-| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-7.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-7.htm) | Pass | 2,125 / 2,125 |  |  |  |
-| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-8.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-8.htm) | Pass | 2,125 / 2,125 |  |  |  |
-| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-9.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-9.htm) | Pass | 2,125 / 2,125 |  |  |  |
-| [`parsing-xhtml-documents/xml-stylesheet-blocking.xhtml`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xml-stylesheet-blocking.xhtml) | Pass | 1 / 1 |  |  |  |
+| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-1.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-1.htm) | Pass | 2,125 / 2,125 | C F S |  |  |
+| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-10.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-10.htm) | Pass | 2,231 / 2,231 | C F S |  |  |
+| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-11.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-11.htm) | Pass | 2,125 / 2,125 | C F S |  |  |
+| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-12.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-12.htm) | Pass | 2,125 / 2,125 | C F S |  |  |
+| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-2.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-2.htm) | Pass | 2,125 / 2,125 | C F S |  |  |
+| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-3.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-3.htm) | Pass | 2,125 / 2,125 | C F S |  |  |
+| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-4.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-4.htm) | Pass | 2,125 / 2,125 | C F S |  |  |
+| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-5.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-5.htm) | Pass | 2,125 / 2,125 | C F S |  |  |
+| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-6.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-6.htm) | Pass | 2,125 / 2,125 | C F S |  |  |
+| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-7.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-7.htm) | Pass | 2,125 / 2,125 | C F S |  |  |
+| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-8.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-8.htm) | Pass | 2,125 / 2,125 | C F S |  |  |
+| [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-9.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-9.htm) | Pass | 2,125 / 2,125 | C F S |  |  |
+| [`parsing-xhtml-documents/xml-stylesheet-blocking.xhtml`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xml-stylesheet-blocking.xhtml) | Pass | 1 / 1 | C F S |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`parsing-xhtml-documents/adopt-while-parsing-001.html`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/adopt-while-parsing-001.html) | Pass | 1 / 1 |  |  |  |
-| [`parsing-xhtml-documents/data-xhtml-with-dtd.html`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/data-xhtml-with-dtd.html) | Pass | 1 / 1 |  |  |  |
+| [`parsing-xhtml-documents/adopt-while-parsing-001.html`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/adopt-while-parsing-001.html) | Pass | 1 / 1 | C F S |  |  |
+| [`parsing-xhtml-documents/data-xhtml-with-dtd.html`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/data-xhtml-with-dtd.html) | Pass | 1 / 1 | C F S |  |  |

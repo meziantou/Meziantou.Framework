@@ -19,11 +19,11 @@ description: "The results of the web-platform-tests of serial, and why the tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`getPorts/sandboxed_iframe.https.window.js`](https://wpt.fyi/results/serial/getPorts/sandboxed_iframe.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/serial/idlharness.https.any.js) | Pass | 113 / 113 |  |  |  |
-| [`requestPort/sandboxed_iframe.https.window.js`](https://wpt.fyi/results/serial/requestPort/sandboxed_iframe.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`serial-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html`](https://wpt.fyi/results/serial/serial-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html) | Pass | 4 / 4 |  |  |  |
-| [`serial-allowed-by-permissions-policy-attribute.https.sub.html`](https://wpt.fyi/results/serial/serial-allowed-by-permissions-policy-attribute.https.sub.html) | Pass | 5 / 5 |  |  |  |
-| [`serial-allowed-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/serial/serial-allowed-by-permissions-policy.https.sub.html) | Pass | 6 / 6 |  |  |  |
-| [`serial-default-permissions-policy.https.sub.html`](https://wpt.fyi/results/serial/serial-default-permissions-policy.https.sub.html) | Pass | 3 / 3 |  |  |  |
-| [`serial-disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/serial/serial-disabled-by-permissions-policy.https.sub.html) | Pass | 6 / 6 |  |  |  |
+| [`getPorts/sandboxed_iframe.https.window.js`](https://wpt.fyi/results/serial/getPorts/sandboxed_iframe.https.window.js) | Pass | 1 / 1 | C |  |  |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/serial/idlharness.https.any.js) | Pass | 113 / 113 | C F |  |  |
+| [`requestPort/sandboxed_iframe.https.window.js`](https://wpt.fyi/results/serial/requestPort/sandboxed_iframe.https.window.js) | Pass | 1 / 1 | none |  |  |
+| [`serial-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html`](https://wpt.fyi/results/serial/serial-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html) | Pass | 4 / 4 | C F |  |  |
+| [`serial-allowed-by-permissions-policy-attribute.https.sub.html`](https://wpt.fyi/results/serial/serial-allowed-by-permissions-policy-attribute.https.sub.html) | Pass | 5 / 5 | C F |  |  |
+| [`serial-allowed-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/serial/serial-allowed-by-permissions-policy.https.sub.html) | Pass | 6 / 6 | C F |  |  |
+| [`serial-default-permissions-policy.https.sub.html`](https://wpt.fyi/results/serial/serial-default-permissions-policy.https.sub.html) | Pass | 3 / 3 | C F |  |  |
+| [`serial-disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/serial/serial-disabled-by-permissions-policy.https.sub.html) | Pass | 6 / 6 | C |  |  |

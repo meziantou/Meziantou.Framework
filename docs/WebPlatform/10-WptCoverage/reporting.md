@@ -26,33 +26,33 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`bufferSize.html`](https://wpt.fyi/results/reporting/bufferSize.html) | Pass | 1 / 1 |  |  |  |
-| [`buffered-observe-again.html`](https://wpt.fyi/results/reporting/buffered-observe-again.html) | Pass | 1 / 1 |  |  |  |
-| [`callback-this.html`](https://wpt.fyi/results/reporting/callback-this.html) | Pass | 1 / 1 |  |  |  |
+| [`bufferSize.html`](https://wpt.fyi/results/reporting/bufferSize.html) | Pass | 1 / 1 | C F S |  |  |
+| [`buffered-observe-again.html`](https://wpt.fyi/results/reporting/buffered-observe-again.html) | Pass | 1 / 1 | C F S |  |  |
+| [`callback-this.html`](https://wpt.fyi/results/reporting/callback-this.html) | Pass | 1 / 1 | C F |  |  |
 | [`crashReport-test.html`](https://wpt.fyi/results/reporting/crashReport-test.html) | Fail | 0 / 10 | C | NOT IMPLEMENTED | the Crash Reporting API (`window.crashReport`, `CrashReportContext`, https://wicg.github.io/crash-reporting/), implemented by Chromium only |
-| [`cross-origin-report-no-credentials.https.sub.html`](https://wpt.fyi/results/reporting/cross-origin-report-no-credentials.https.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`cross-origin-reports-isolated.https.sub.html`](https://wpt.fyi/results/reporting/cross-origin-reports-isolated.https.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`cross-origin-same-site-credentials.https.sub.html`](https://wpt.fyi/results/reporting/cross-origin-same-site-credentials.https.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`disconnect.html`](https://wpt.fyi/results/reporting/disconnect.html) | Pass | 1 / 1 |  |  |  |
-| [`document-reporting-bypass-report-to.https.sub.html`](https://wpt.fyi/results/reporting/document-reporting-bypass-report-to.https.sub.html) | Pass | 2 / 2 |  |  |  |
+| [`cross-origin-report-no-credentials.https.sub.html`](https://wpt.fyi/results/reporting/cross-origin-report-no-credentials.https.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`cross-origin-reports-isolated.https.sub.html`](https://wpt.fyi/results/reporting/cross-origin-reports-isolated.https.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`cross-origin-same-site-credentials.https.sub.html`](https://wpt.fyi/results/reporting/cross-origin-same-site-credentials.https.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`disconnect.html`](https://wpt.fyi/results/reporting/disconnect.html) | Pass | 1 / 1 | C F S |  |  |
+| [`document-reporting-bypass-report-to.https.sub.html`](https://wpt.fyi/results/reporting/document-reporting-bypass-report-to.https.sub.html) | Pass | 2 / 2 | C |  |  |
 | [`document-reporting-default-endpoint.https.sub.html`](https://wpt.fyi/results/reporting/document-reporting-default-endpoint.https.sub.html) | Timeout | 0 / 2 | C F | OUT OF SCOPE | `deprecation` reports triggered by non-standard APIs: the tests call `webkitRequestAnimationFrame()` (the prefixed alias of Chromium and WebKit) or read `window.fullScreen` (a Gecko property) to make the browser report a deprecated feature; no specification (not even the Compatibility Standard) defines them, and the library only exposes the members that a specification defines (it reports the deprecated standard features it implements, e.g. a synchronous `XMLHttpRequest` in a window), so no report reaches the endpoint |
 | [`document-reporting-destroy-after-document-close.https.sub.html`](https://wpt.fyi/results/reporting/document-reporting-destroy-after-document-close.https.sub.html) | Fail | 0 / 1 | C F | OUT OF SCOPE | `deprecation` reports triggered by non-standard APIs: the tests call `webkitRequestAnimationFrame()` (the prefixed alias of Chromium and WebKit) or read `window.fullScreen` (a Gecko property) to make the browser report a deprecated feature; no specification (not even the Compatibility Standard) defines them, and the library only exposes the members that a specification defines (it reports the deprecated standard features it implements, e.g. a synchronous `XMLHttpRequest` in a window), so no report reaches the endpoint |
-| [`document-reporting-named-endpoints.https.sub.html`](https://wpt.fyi/results/reporting/document-reporting-named-endpoints.https.sub.html) | Pass | 4 / 4 |  |  |  |
+| [`document-reporting-named-endpoints.https.sub.html`](https://wpt.fyi/results/reporting/document-reporting-named-endpoints.https.sub.html) | Pass | 4 / 4 | C |  |  |
 | [`document-reporting-not-batch-different-document.https.html`](https://wpt.fyi/results/reporting/document-reporting-not-batch-different-document.https.html) | Fail | 0 / 1 | C F | OUT OF SCOPE | `deprecation` reports triggered by non-standard APIs: the tests call `webkitRequestAnimationFrame()` (the prefixed alias of Chromium and WebKit) or read `window.fullScreen` (a Gecko property) to make the browser report a deprecated feature; no specification (not even the Compatibility Standard) defines them, and the library only exposes the members that a specification defines (it reports the deprecated standard features it implements, e.g. a synchronous `XMLHttpRequest` in a window), so no report reaches the endpoint |
-| [`document-reporting-override-endpoint.https.sub.html`](https://wpt.fyi/results/reporting/document-reporting-override-endpoint.https.sub.html) | Pass | 2 / 2 |  |  |  |
+| [`document-reporting-override-endpoint.https.sub.html`](https://wpt.fyi/results/reporting/document-reporting-override-endpoint.https.sub.html) | Pass | 2 / 2 | C |  |  |
 | [`document-reporting-path-absolute.https.sub.html`](https://wpt.fyi/results/reporting/document-reporting-path-absolute.https.sub.html) | Timeout | 0 / 2 | C F | OUT OF SCOPE | `deprecation` reports triggered by non-standard APIs: the tests call `webkitRequestAnimationFrame()` (the prefixed alias of Chromium and WebKit) or read `window.fullScreen` (a Gecko property) to make the browser report a deprecated feature; no specification (not even the Compatibility Standard) defines them, and the library only exposes the members that a specification defines (it reports the deprecated standard features it implements, e.g. a synchronous `XMLHttpRequest` in a window), so no report reaches the endpoint |
-| [`generateTestReport-honors-endpoint.https.sub.html`](https://wpt.fyi/results/reporting/generateTestReport-honors-endpoint.https.sub.html) | Pass | 2 / 2 |  |  |  |
-| [`generateTestReport-honors-loopback-endpoint.https.sub.html`](https://wpt.fyi/results/reporting/generateTestReport-honors-loopback-endpoint.https.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`generateTestReport.html`](https://wpt.fyi/results/reporting/generateTestReport.html) | Pass | 1 / 1 |  |  |  |
-| [`historical.any.js`](https://wpt.fyi/results/reporting/historical.any.js) | Pass | 30 / 30 |  |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/reporting/idlharness.any.js) | Pass | 22 / 22 |  |  |  |
-| [`nestedReport.html`](https://wpt.fyi/results/reporting/nestedReport.html) | Pass | 1 / 1 |  |  |  |
-| [`order.html`](https://wpt.fyi/results/reporting/order.html) | Pass | 1 / 1 |  |  |  |
-| [`report-dictionary.html`](https://wpt.fyi/results/reporting/report-dictionary.html) | Pass | 1 / 1 |  |  |  |
-| [`reporting-api-honors-limits.https.sub.html`](https://wpt.fyi/results/reporting/reporting-api-honors-limits.https.sub.html) | Pass | 6 / 6 |  |  |  |
-| [`reporting-api-orders-reports-buffered.https.html`](https://wpt.fyi/results/reporting/reporting-api-orders-reports-buffered.https.html) | Pass | 1 / 1 |  |  |  |
-| [`reporting-isolated-across-navigations.https.sub.html`](https://wpt.fyi/results/reporting/reporting-isolated-across-navigations.https.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`same-origin-cross-site-credentials.https.sub.html`](https://wpt.fyi/results/reporting/same-origin-cross-site-credentials.https.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`same-origin-report-credentials.https.sub.html`](https://wpt.fyi/results/reporting/same-origin-report-credentials.https.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`same-origin-same-site-credentials.https.sub.html`](https://wpt.fyi/results/reporting/same-origin-same-site-credentials.https.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`takeRecords-before-callback.window.js`](https://wpt.fyi/results/reporting/takeRecords-before-callback.window.js) | Pass | 1 / 1 |  |  |  |
+| [`generateTestReport-honors-endpoint.https.sub.html`](https://wpt.fyi/results/reporting/generateTestReport-honors-endpoint.https.sub.html) | Pass | 2 / 2 | F S |  |  |
+| [`generateTestReport-honors-loopback-endpoint.https.sub.html`](https://wpt.fyi/results/reporting/generateTestReport-honors-loopback-endpoint.https.sub.html) | Pass | 1 / 1 | F |  |  |
+| [`generateTestReport.html`](https://wpt.fyi/results/reporting/generateTestReport.html) | Pass | 1 / 1 | C F S |  |  |
+| [`historical.any.js`](https://wpt.fyi/results/reporting/historical.any.js) | Pass | 30 / 30 | S |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/reporting/idlharness.any.js) | Pass | 22 / 22 | C F S |  |  |
+| [`nestedReport.html`](https://wpt.fyi/results/reporting/nestedReport.html) | Pass | 1 / 1 | C F S |  |  |
+| [`order.html`](https://wpt.fyi/results/reporting/order.html) | Pass | 1 / 1 | C F S |  |  |
+| [`report-dictionary.html`](https://wpt.fyi/results/reporting/report-dictionary.html) | Pass | 1 / 1 | S |  |  |
+| [`reporting-api-honors-limits.https.sub.html`](https://wpt.fyi/results/reporting/reporting-api-honors-limits.https.sub.html) | Pass | 6 / 6 | C F S |  |  |
+| [`reporting-api-orders-reports-buffered.https.html`](https://wpt.fyi/results/reporting/reporting-api-orders-reports-buffered.https.html) | Pass | 1 / 1 | F |  |  |
+| [`reporting-isolated-across-navigations.https.sub.html`](https://wpt.fyi/results/reporting/reporting-isolated-across-navigations.https.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`same-origin-cross-site-credentials.https.sub.html`](https://wpt.fyi/results/reporting/same-origin-cross-site-credentials.https.sub.html) | Pass | 1 / 1 | C |  |  |
+| [`same-origin-report-credentials.https.sub.html`](https://wpt.fyi/results/reporting/same-origin-report-credentials.https.sub.html) | Pass | 1 / 1 | C F S |  |  |
+| [`same-origin-same-site-credentials.https.sub.html`](https://wpt.fyi/results/reporting/same-origin-same-site-credentials.https.sub.html) | Pass | 1 / 1 | S |  |  |
+| [`takeRecords-before-callback.window.js`](https://wpt.fyi/results/reporting/takeRecords-before-callback.window.js) | Pass | 1 / 1 | F S |  |  |

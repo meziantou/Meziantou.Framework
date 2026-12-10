@@ -19,18 +19,18 @@ description: "The results of the web-platform-tests of permissions, and why the 
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`all-permissions.html`](https://wpt.fyi/results/permissions/all-permissions.html) | Pass | 19 / 19 |  |  |  |
-| [`camera-pan-tilt-zoom-permissions-policy.https.sub.window.js`](https://wpt.fyi/results/permissions/camera-pan-tilt-zoom-permissions-policy.https.sub.window.js) | Pass | 6 / 6 |  |  |  |
-| [`crashtests/permissions-query-worker.window.js`](https://wpt.fyi/results/permissions/crashtests/permissions-query-worker.window.js) | Pass | 1 / 1 |  |  |  |
-| [`crashtests/permissions-query.any.js`](https://wpt.fyi/results/permissions/crashtests/permissions-query.any.js) | Pass | 54 / 54 |  |  |  |
-| [`edge-cases.https.html`](https://wpt.fyi/results/permissions/edge-cases.https.html) | Pass | 1 / 1 |  |  |  |
-| [`event-model.https.html`](https://wpt.fyi/results/permissions/event-model.https.html) | Pass | 4 / 4 |  |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/permissions/idlharness.any.js) | Pass | 96 / 96 |  |  |  |
-| [`midi-permission.html`](https://wpt.fyi/results/permissions/midi-permission.html) | Pass | 1 / 1 |  |  |  |
-| [`non-fully-active.https.html`](https://wpt.fyi/results/permissions/non-fully-active.https.html) | Pass | 2 / 2 |  |  |  |
-| [`permissions-cg.https.html`](https://wpt.fyi/results/permissions/permissions-cg.https.html) | Pass | 1 / 1 |  |  |  |
-| [`permissions-garbage-collect.https.html`](https://wpt.fyi/results/permissions/permissions-garbage-collect.https.html) | Pass | 1 / 1 |  |  |  |
-| [`permissions-query-permissions-policy-attribute.https.sub.html`](https://wpt.fyi/results/permissions/permissions-query-permissions-policy-attribute.https.sub.html) | Pass | 4 / 4 |  |  |  |
-| [`permissionsstatus-name.html`](https://wpt.fyi/results/permissions/permissionsstatus-name.html) | Pass | 1 / 1 |  |  |  |
-| [`revocation.https.html`](https://wpt.fyi/results/permissions/revocation.https.html) | Pass | 2 / 2 |  |  |  |
-| [`worker.https.html`](https://wpt.fyi/results/permissions/worker.https.html) | Pass | 1 / 1 |  |  |  |
+| [`all-permissions.html`](https://wpt.fyi/results/permissions/all-permissions.html) | Pass | 19 / 19 | none |  |  |
+| [`camera-pan-tilt-zoom-permissions-policy.https.sub.window.js`](https://wpt.fyi/results/permissions/camera-pan-tilt-zoom-permissions-policy.https.sub.window.js) | Pass | 6 / 6 | F S |  |  |
+| [`crashtests/permissions-query-worker.window.js`](https://wpt.fyi/results/permissions/crashtests/permissions-query-worker.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/permissions-query.any.js`](https://wpt.fyi/results/permissions/crashtests/permissions-query.any.js) | Pass | 54 / 54 | F |  |  |
+| [`edge-cases.https.html`](https://wpt.fyi/results/permissions/edge-cases.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`event-model.https.html`](https://wpt.fyi/results/permissions/event-model.https.html) | Pass | 4 / 4 | C F |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/permissions/idlharness.any.js) | Pass | 96 / 96 | C F S |  |  |
+| [`midi-permission.html`](https://wpt.fyi/results/permissions/midi-permission.html) | Pass | 1 / 1 | C F |  |  |
+| [`non-fully-active.https.html`](https://wpt.fyi/results/permissions/non-fully-active.https.html) | Pass | 2 / 2 | C |  |  |
+| [`permissions-cg.https.html`](https://wpt.fyi/results/permissions/permissions-cg.https.html) | Pass | 1 / 1 | C |  |  |
+| [`permissions-garbage-collect.https.html`](https://wpt.fyi/results/permissions/permissions-garbage-collect.https.html) | Pass | 1 / 1 | C |  |  |
+| [`permissions-query-permissions-policy-attribute.https.sub.html`](https://wpt.fyi/results/permissions/permissions-query-permissions-policy-attribute.https.sub.html) | Pass | 4 / 4 | C S |  |  |
+| [`permissionsstatus-name.html`](https://wpt.fyi/results/permissions/permissionsstatus-name.html) | Pass | 1 / 1 | C F S |  |  |
+| [`revocation.https.html`](https://wpt.fyi/results/permissions/revocation.https.html) | Pass | 2 / 2 | C F |  |  |
+| [`worker.https.html`](https://wpt.fyi/results/permissions/worker.https.html) | Pass | 1 / 1 | C F |  |  |

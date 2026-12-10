@@ -28,64 +28,64 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`focus/chrome-object-tab-focus-bug.html`](https://wpt.fyi/results/html/interaction/focus/chrome-object-tab-focus-bug.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | `<object>` documents (the resource is not fetched), so sequential focus navigation cannot enter the object |
-| [`focus/composed.window.js`](https://wpt.fyi/results/html/interaction/focus/composed.window.js) | Pass | 1 / 1 |  |  |  |
-| [`focus/document-level-focus-apis/document-has-system-focus.html`](https://wpt.fyi/results/html/interaction/focus/document-level-focus-apis/document-has-system-focus.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/document-level-focus-apis/document-level-apis.html`](https://wpt.fyi/results/html/interaction/focus/document-level-focus-apis/document-level-apis.html) | Pass | 4 / 4 |  |  |  |
-| [`focus/focus-01.html`](https://wpt.fyi/results/html/interaction/focus/focus-01.html) | Pass | 3 / 3 |  |  |  |
-| [`focus/focus-02.html`](https://wpt.fyi/results/html/interaction/focus/focus-02.html) | Pass | 3 / 3 |  |  |  |
-| [`focus/focus-file-input.html`](https://wpt.fyi/results/html/interaction/focus/focus-file-input.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/focus-input-type-switch.html`](https://wpt.fyi/results/html/interaction/focus/focus-input-type-switch.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/focus-keyboard-js.html`](https://wpt.fyi/results/html/interaction/focus/focus-keyboard-js.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/focus-management/focus-event-targets-simple.html`](https://wpt.fyi/results/html/interaction/focus/focus-management/focus-event-targets-simple.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/focus-management/focus-event-view.html`](https://wpt.fyi/results/html/interaction/focus/focus-management/focus-event-view.html) | Pass | 5 / 5 |  |  |  |
-| [`focus/focus-management/focus-events.html`](https://wpt.fyi/results/html/interaction/focus/focus-management/focus-events.html) | Pass | 2 / 2 |  |  |  |
-| [`focus/focus-selection.html`](https://wpt.fyi/results/html/interaction/focus/focus-selection.html) | Pass | 2 / 2 |  |  |  |
-| [`focus/processing-model/blur-non-focusable.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/blur-non-focusable.html) | Pass | 3 / 3 |  |  |  |
-| [`focus/processing-model/focus-fixup-rule-one-no-dialogs.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-fixup-rule-one-no-dialogs.html) | Pass | 8 / 8 |  |  |  |
-| [`focus/processing-model/focusVisible.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focusVisible.html) | Pass | 5 / 5 |  |  |  |
-| [`focus/processing-model/legend-focusable.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/legend-focusable.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/processing-model/legend.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/legend.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/processing-model/preventScroll-nested-scroll-elements.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/preventScroll-nested-scroll-elements.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/processing-model/preventScroll-textarea.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/preventScroll-textarea.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/processing-model/preventScroll.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/preventScroll.html) | Pass | 7 / 7 |  |  |  |
-| [`focus/processing-model/textarea-scroll-selection.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/textarea-scroll-selection.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/sequential-focus-navigation-after-disabled.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-after-disabled.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-default-value.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-default-value.html) | Pass | 2 / 2 |  |  |  |
-| [`focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-negative.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-negative.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-order.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-order.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-positive.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-positive.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-zero.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-zero.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/sequential-focus-navigation-and-the-tabindex-attribute/tabindex-getter-frame.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/tabindex-getter-frame.html) | Pass | 8 / 8 |  |  |  |
-| [`focus/sequential-focus-navigation-and-the-tabindex-attribute/tabindex-getter.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/tabindex-getter.html) | Pass | 120 / 120 |  |  |  |
-| [`focus/tab-table-caption.html`](https://wpt.fyi/results/html/interaction/focus/tab-table-caption.html) | Pass | 12 / 12 |  |  |  |
-| [`focus/tabindex-focus-flag.html`](https://wpt.fyi/results/html/interaction/focus/tabindex-focus-flag.html) | Pass | 35 / 35 |  |  |  |
-| [`focus/the-autofocus-attribute/autofocus-area.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/autofocus-area.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/autofocus-dialog.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/autofocus-dialog.html) | Pass | 2 / 2 |  |  |  |
-| [`focus/the-autofocus-attribute/autofocus-in-not-fully-active-document.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/autofocus-in-not-fully-active-document.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/autofocus-not-processed-when-top-document-has-focused-element.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/autofocus-not-processed-when-top-document-has-focused-element.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/autofocus-on-stable-document.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/autofocus-on-stable-document.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/document-with-fragment-empty.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/document-with-fragment-empty.html) | Pass | 2 / 2 |  |  |  |
-| [`focus/the-autofocus-attribute/document-with-fragment-nonexistent.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/document-with-fragment-nonexistent.html) | Pass | 2 / 2 |  |  |  |
-| [`focus/the-autofocus-attribute/document-with-fragment-removed-target.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/document-with-fragment-removed-target.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/document-with-fragment-top.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/document-with-fragment-top.html) | Pass | 2 / 2 |  |  |  |
-| [`focus/the-autofocus-attribute/document-with-fragment-valid.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/document-with-fragment-valid.html) | Pass | 3 / 3 |  |  |  |
-| [`focus/the-autofocus-attribute/first-reconnected.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/first-reconnected.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/first-when-later-but-before.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/first-when-later-but-before.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/first-when-later.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/first-when-later.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/first.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/first.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/focusable-area-in-top-document.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/focusable-area-in-top-document.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/no-autofocus-on-changing-input-type.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/no-autofocus-on-changing-input-type.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/no-cross-origin-autofocus.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/no-cross-origin-autofocus.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/no-sandboxed-automatic-features.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/no-sandboxed-automatic-features.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/not-on-first-task.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/not-on-first-task.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/queue-non-focusable.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/queue-non-focusable.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/same-origin-autofocus.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/same-origin-autofocus.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/skip-another-top-level-browsing-context.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/skip-another-top-level-browsing-context.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/skip-non-focusable.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/skip-non-focusable.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/skip-not-fully-active.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/skip-not-fully-active.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/spin-by-blocking-style-sheet.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/spin-by-blocking-style-sheet.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/the-autofocus-attribute/supported-elements.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/supported-elements.html) | Pass | 6 / 6 |  |  |  |
-| [`focus/the-autofocus-attribute/update-the-rendering.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/update-the-rendering.html) | Pass | 1 / 1 |  |  |  |
+| [`focus/composed.window.js`](https://wpt.fyi/results/html/interaction/focus/composed.window.js) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/document-level-focus-apis/document-has-system-focus.html`](https://wpt.fyi/results/html/interaction/focus/document-level-focus-apis/document-has-system-focus.html) | Pass | 1 / 1 | C S |  |  |
+| [`focus/document-level-focus-apis/document-level-apis.html`](https://wpt.fyi/results/html/interaction/focus/document-level-focus-apis/document-level-apis.html) | Pass | 4 / 4 | C F S |  |  |
+| [`focus/focus-01.html`](https://wpt.fyi/results/html/interaction/focus/focus-01.html) | Pass | 3 / 3 | C F S |  |  |
+| [`focus/focus-02.html`](https://wpt.fyi/results/html/interaction/focus/focus-02.html) | Pass | 3 / 3 | C F S |  |  |
+| [`focus/focus-file-input.html`](https://wpt.fyi/results/html/interaction/focus/focus-file-input.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/focus-input-type-switch.html`](https://wpt.fyi/results/html/interaction/focus/focus-input-type-switch.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/focus-keyboard-js.html`](https://wpt.fyi/results/html/interaction/focus/focus-keyboard-js.html) | Pass | 1 / 1 | C F |  |  |
+| [`focus/focus-management/focus-event-targets-simple.html`](https://wpt.fyi/results/html/interaction/focus/focus-management/focus-event-targets-simple.html) | Pass | 1 / 1 | C S |  |  |
+| [`focus/focus-management/focus-event-view.html`](https://wpt.fyi/results/html/interaction/focus/focus-management/focus-event-view.html) | Pass | 5 / 5 | F |  |  |
+| [`focus/focus-management/focus-events.html`](https://wpt.fyi/results/html/interaction/focus/focus-management/focus-events.html) | Pass | 2 / 2 | C F S |  |  |
+| [`focus/focus-selection.html`](https://wpt.fyi/results/html/interaction/focus/focus-selection.html) | Pass | 2 / 2 | C F |  |  |
+| [`focus/processing-model/blur-non-focusable.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/blur-non-focusable.html) | Pass | 3 / 3 | C F |  |  |
+| [`focus/processing-model/focus-fixup-rule-one-no-dialogs.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-fixup-rule-one-no-dialogs.html) | Pass | 8 / 8 | F S |  |  |
+| [`focus/processing-model/focusVisible.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focusVisible.html) | Pass | 5 / 5 | C F S |  |  |
+| [`focus/processing-model/legend-focusable.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/legend-focusable.html) | Pass | 1 / 1 | C S |  |  |
+| [`focus/processing-model/legend.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/legend.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/processing-model/preventScroll-nested-scroll-elements.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/preventScroll-nested-scroll-elements.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/processing-model/preventScroll-textarea.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/preventScroll-textarea.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/processing-model/preventScroll.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/preventScroll.html) | Pass | 7 / 7 | C F |  |  |
+| [`focus/processing-model/textarea-scroll-selection.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/textarea-scroll-selection.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/sequential-focus-navigation-after-disabled.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-after-disabled.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-default-value.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-default-value.html) | Pass | 2 / 2 | C F S |  |  |
+| [`focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-negative.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-negative.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-order.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-order.html) | Pass | 1 / 1 | C F |  |  |
+| [`focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-positive.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-positive.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-zero.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-zero.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/sequential-focus-navigation-and-the-tabindex-attribute/tabindex-getter-frame.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/tabindex-getter-frame.html) | Pass | 8 / 8 | C F S |  |  |
+| [`focus/sequential-focus-navigation-and-the-tabindex-attribute/tabindex-getter.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/tabindex-getter.html) | Pass | 120 / 120 | C F S |  |  |
+| [`focus/tab-table-caption.html`](https://wpt.fyi/results/html/interaction/focus/tab-table-caption.html) | Pass | 12 / 12 | C F S |  |  |
+| [`focus/tabindex-focus-flag.html`](https://wpt.fyi/results/html/interaction/focus/tabindex-focus-flag.html) | Pass | 35 / 35 | C F S |  |  |
+| [`focus/the-autofocus-attribute/autofocus-area.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/autofocus-area.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/autofocus-dialog.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/autofocus-dialog.html) | Pass | 2 / 2 | C F S |  |  |
+| [`focus/the-autofocus-attribute/autofocus-in-not-fully-active-document.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/autofocus-in-not-fully-active-document.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/autofocus-not-processed-when-top-document-has-focused-element.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/autofocus-not-processed-when-top-document-has-focused-element.html) | Pass | 1 / 1 | C F |  |  |
+| [`focus/the-autofocus-attribute/autofocus-on-stable-document.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/autofocus-on-stable-document.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/document-with-fragment-empty.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/document-with-fragment-empty.html) | Pass | 2 / 2 | C F S |  |  |
+| [`focus/the-autofocus-attribute/document-with-fragment-nonexistent.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/document-with-fragment-nonexistent.html) | Pass | 2 / 2 | C F S |  |  |
+| [`focus/the-autofocus-attribute/document-with-fragment-removed-target.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/document-with-fragment-removed-target.html) | Pass | 1 / 1 | C S |  |  |
+| [`focus/the-autofocus-attribute/document-with-fragment-top.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/document-with-fragment-top.html) | Pass | 2 / 2 | C F S |  |  |
+| [`focus/the-autofocus-attribute/document-with-fragment-valid.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/document-with-fragment-valid.html) | Pass | 3 / 3 | F |  |  |
+| [`focus/the-autofocus-attribute/first-reconnected.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/first-reconnected.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/first-when-later-but-before.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/first-when-later-but-before.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/first-when-later.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/first-when-later.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/first.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/first.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/focusable-area-in-top-document.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/focusable-area-in-top-document.html) | Pass | 1 / 1 | C F |  |  |
+| [`focus/the-autofocus-attribute/no-autofocus-on-changing-input-type.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/no-autofocus-on-changing-input-type.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/no-cross-origin-autofocus.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/no-cross-origin-autofocus.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/no-sandboxed-automatic-features.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/no-sandboxed-automatic-features.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/not-on-first-task.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/not-on-first-task.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/queue-non-focusable.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/queue-non-focusable.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/same-origin-autofocus.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/same-origin-autofocus.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/skip-another-top-level-browsing-context.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/skip-another-top-level-browsing-context.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/skip-non-focusable.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/skip-non-focusable.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/skip-not-fully-active.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/skip-not-fully-active.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/spin-by-blocking-style-sheet.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/spin-by-blocking-style-sheet.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/the-autofocus-attribute/supported-elements.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/supported-elements.html) | Pass | 6 / 6 | C F S |  |  |
+| [`focus/the-autofocus-attribute/update-the-rendering.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/update-the-rendering.html) | Pass | 1 / 1 | C F S |  |  |
 
 ## Tentative tests
 
@@ -236,18 +236,18 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`focus/focusreset/focusreset-removal-variants.tentative.html`](https://wpt.fyi/results/html/interaction/focus/focusreset/focusreset-removal-variants.tentative.html) | Fail | 0 / 22 | C | NOT IMPLEMENTED | the tentative `focusreset` event (fired at the document when the focused element is removed) |
 | [`focus/focusreset/focusreset-timing.tentative.html`](https://wpt.fyi/results/html/interaction/focus/focusreset/focusreset-timing.tentative.html) | Fail | 0 / 9 | C | NOT IMPLEMENTED | the tentative `focusreset` event (fired at the document when the focused element is removed) |
 | [`focus/processing-model/focus-fixup-rule-disabled.tentative.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-fixup-rule-disabled.tentative.html) | Fail | 0 / 7 | none | NOT IMPLEMENTED | the tentative change of the focus fixup rule (whatwg/html#13159): a focused form control that becomes disabled keeps the focus and matches `:focus`; the library unfocuses it (the focused area becomes the body) |
-| [`focus/sequential-focus-navigation-starting-point.tentative.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-starting-point.tentative.html) | Pass | 20 / 20 |  |  |  |
+| [`focus/sequential-focus-navigation-starting-point.tentative.html`](https://wpt.fyi/results/html/interaction/focus/sequential-focus-navigation-starting-point.tentative.html) | Pass | 20 / 20 | F |  |  |
 | [`focus/setSequentialFocusStartingPoint.tentative.html`](https://wpt.fyi/results/html/interaction/focus/setSequentialFocusStartingPoint.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the tentative `document.setSequentialFocusStartingPoint()` |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`focus/anchor-element-focus-ring.html`](https://wpt.fyi/results/html/interaction/focus/anchor-element-focus-ring.html) | Pass | 1 / 1 |  |  |  |
+| [`focus/anchor-element-focus-ring.html`](https://wpt.fyi/results/html/interaction/focus/anchor-element-focus-ring.html) | Pass | 1 / 1 | C F S |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`focus/focus-after-attach-shadow-crash.html`](https://wpt.fyi/results/html/interaction/focus/focus-after-attach-shadow-crash.html) | Pass | 1 / 1 |  |  |  |
-| [`focus/focused-element-move-documents-crash.html`](https://wpt.fyi/results/html/interaction/focus/focused-element-move-documents-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`focus/focus-after-attach-shadow-crash.html`](https://wpt.fyi/results/html/interaction/focus/focus-after-attach-shadow-crash.html) | Pass | 1 / 1 | C F S |  |  |
+| [`focus/focused-element-move-documents-crash.html`](https://wpt.fyi/results/html/interaction/focus/focused-element-move-documents-crash.html) | Pass | 1 / 1 | C F S |  |  |

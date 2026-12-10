@@ -19,21 +19,21 @@ description: "The results of the web-platform-tests of secure-contexts, and why 
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`basic-dedicated-worker.html`](https://wpt.fyi/results/secure-contexts/basic-dedicated-worker.html) | Pass | 7 / 7 |  |  |  |
-| [`basic-dedicated-worker.https.html`](https://wpt.fyi/results/secure-contexts/basic-dedicated-worker.https.html) | Pass | 7 / 7 |  |  |  |
-| [`basic-popup-and-iframe-tests.html`](https://wpt.fyi/results/secure-contexts/basic-popup-and-iframe-tests.html) | Pass | 20 / 20 |  |  |  |
-| [`basic-popup-and-iframe-tests.https.html`](https://wpt.fyi/results/secure-contexts/basic-popup-and-iframe-tests.https.html) | Pass | 18 / 18 |  |  |  |
-| [`basic-shared-worker.html`](https://wpt.fyi/results/secure-contexts/basic-shared-worker.html) | Pass | 5 / 5 |  |  |  |
-| [`basic-shared-worker.https.html`](https://wpt.fyi/results/secure-contexts/basic-shared-worker.https.html) | Pass | 5 / 5 |  |  |  |
-| [`csp-sandbox.https.html`](https://wpt.fyi/results/secure-contexts/csp-sandbox.https.html) | Pass | 2 / 2 |  |  |  |
-| [`detached-iframe.html`](https://wpt.fyi/results/secure-contexts/detached-iframe.html) | Pass | 1 / 1 |  |  |  |
-| [`nested-data-url-iframe.html`](https://wpt.fyi/results/secure-contexts/nested-data-url-iframe.html) | Pass | 6 / 6 |  |  |  |
-| [`nested-data-url-iframe.https.html`](https://wpt.fyi/results/secure-contexts/nested-data-url-iframe.https.html) | Pass | 6 / 6 |  |  |  |
-| [`sandboxed-iframe-child.https.html`](https://wpt.fyi/results/secure-contexts/sandboxed-iframe-child.https.html) | Pass | 1 / 1 |  |  |  |
+| [`basic-dedicated-worker.html`](https://wpt.fyi/results/secure-contexts/basic-dedicated-worker.html) | Pass | 7 / 7 | C F S |  |  |
+| [`basic-dedicated-worker.https.html`](https://wpt.fyi/results/secure-contexts/basic-dedicated-worker.https.html) | Pass | 7 / 7 | C F S |  |  |
+| [`basic-popup-and-iframe-tests.html`](https://wpt.fyi/results/secure-contexts/basic-popup-and-iframe-tests.html) | Pass | 20 / 20 | C F S |  |  |
+| [`basic-popup-and-iframe-tests.https.html`](https://wpt.fyi/results/secure-contexts/basic-popup-and-iframe-tests.https.html) | Pass | 18 / 18 | C F S |  |  |
+| [`basic-shared-worker.html`](https://wpt.fyi/results/secure-contexts/basic-shared-worker.html) | Pass | 5 / 5 | F S |  |  |
+| [`basic-shared-worker.https.html`](https://wpt.fyi/results/secure-contexts/basic-shared-worker.https.html) | Pass | 5 / 5 | F S |  |  |
+| [`csp-sandbox.https.html`](https://wpt.fyi/results/secure-contexts/csp-sandbox.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`detached-iframe.html`](https://wpt.fyi/results/secure-contexts/detached-iframe.html) | Pass | 1 / 1 | C F S |  |  |
+| [`nested-data-url-iframe.html`](https://wpt.fyi/results/secure-contexts/nested-data-url-iframe.html) | Pass | 6 / 6 | C F S |  |  |
+| [`nested-data-url-iframe.https.html`](https://wpt.fyi/results/secure-contexts/nested-data-url-iframe.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`sandboxed-iframe-child.https.html`](https://wpt.fyi/results/secure-contexts/sandboxed-iframe-child.https.html) | Pass | 1 / 1 | C F S |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`shared-worker-insecure-first.tentative.https.html`](https://wpt.fyi/results/secure-contexts/shared-worker-insecure-first.tentative.https.html) | Pass | 4 / 4 |  |  |  |
-| [`shared-worker-secure-first.tentative.https.html`](https://wpt.fyi/results/secure-contexts/shared-worker-secure-first.tentative.https.html) | Pass | 4 / 4 |  |  |  |
+| [`shared-worker-insecure-first.tentative.https.html`](https://wpt.fyi/results/secure-contexts/shared-worker-insecure-first.tentative.https.html) | Pass | 4 / 4 | S |  |  |
+| [`shared-worker-secure-first.tentative.https.html`](https://wpt.fyi/results/secure-contexts/shared-worker-secure-first.tentative.https.html) | Pass | 4 / 4 | S |  |  |

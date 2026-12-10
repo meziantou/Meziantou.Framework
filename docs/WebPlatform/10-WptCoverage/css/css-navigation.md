@@ -37,10 +37,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tentative/navigation-004.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-004.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
 | [`tentative/navigation-source-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-source-001.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
 | [`tentative/navigation-source-nested-navigation.html`](https://wpt.fyi/results/css/css-navigation/tentative/navigation-source-nested-navigation.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/parsing/link-to-invalid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/link-to-invalid.html) | Pass | 8 / 8 |  |  |  |
+| [`tentative/parsing/link-to-invalid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/link-to-invalid.html) | Pass | 8 / 8 | C F S |  |  |
 | [`tentative/parsing/link-to-valid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/link-to-valid.html) | Fail | 3 / 9 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
-| [`tentative/parsing/location-invalid-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/location-invalid-001.html) | Pass | 6 / 6 |  |  |  |
-| [`tentative/parsing/location-invalid-002.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/location-invalid-002.html) | Pass | 1 / 1 |  |  |  |
+| [`tentative/parsing/location-invalid-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/location-invalid-001.html) | Pass | 6 / 6 | C F S |  |  |
+| [`tentative/parsing/location-invalid-002.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/location-invalid-002.html) | Pass | 1 / 1 | C F S |  |  |
 | [`tentative/parsing/location-valid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/location-valid.html) | Fail | 8 / 21 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
 | [`tentative/parsing/navigation-rule-invalid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/navigation-rule-invalid.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
 | [`tentative/parsing/navigation-rule-location-valid.html`](https://wpt.fyi/results/css/css-navigation/tentative/parsing/navigation-rule-location-valid.html) | Fail | 6 / 18 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
@@ -59,6 +59,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/invalid-location-descriptor-value.html`](https://wpt.fyi/results/css/css-navigation/crashtests/invalid-location-descriptor-value.html) | Pass | 1 / 1 |  |  |  |
-| [`crashtests/invalid-url-pattern-argument.html`](https://wpt.fyi/results/css/css-navigation/crashtests/invalid-url-pattern-argument.html) | Pass | 1 / 1 |  |  |  |
-| [`crashtests/url-pattern-null-document.html`](https://wpt.fyi/results/css/css-navigation/crashtests/url-pattern-null-document.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/invalid-location-descriptor-value.html`](https://wpt.fyi/results/css/css-navigation/crashtests/invalid-location-descriptor-value.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/invalid-url-pattern-argument.html`](https://wpt.fyi/results/css/css-navigation/crashtests/invalid-url-pattern-argument.html) | Pass | 1 / 1 | C F S |  |  |
+| [`crashtests/url-pattern-null-document.html`](https://wpt.fyi/results/css/css-navigation/crashtests/url-pattern-null-document.html) | Pass | 1 / 1 | C F S |  |  |

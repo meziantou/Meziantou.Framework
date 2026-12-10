@@ -19,19 +19,19 @@ description: "The results of the web-platform-tests of beacon, and why the tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`beacon-basic.https.window.js`](https://wpt.fyi/results/beacon/beacon-basic.https.window.js) | Pass | 25 / 25 |  |  |  |
-| [`beacon-cors.https.window.js`](https://wpt.fyi/results/beacon/beacon-cors.https.window.js) | Pass | 10 / 10 |  |  |  |
-| [`beacon-navigate.https.window.js`](https://wpt.fyi/results/beacon/beacon-navigate.https.window.js) | Pass | 4 / 4 |  |  |  |
-| [`beacon-redirect.https.window.js`](https://wpt.fyi/results/beacon/beacon-redirect.https.window.js) | Pass | 8 / 8 |  |  |  |
-| [`beacon-url-encoding-euc-kr.https.html`](https://wpt.fyi/results/beacon/beacon-url-encoding-euc-kr.https.html) | Pass | 1 / 1 |  |  |  |
-| [`headers/header-content-type-and-body.html`](https://wpt.fyi/results/beacon/headers/header-content-type-and-body.html) | Pass | 6 / 6 |  |  |  |
-| [`headers/header-origin-same-origin.html`](https://wpt.fyi/results/beacon/headers/header-origin-same-origin.html) | Pass | 4 / 4 |  |  |  |
-| [`headers/header-referrer-no-referrer-when-downgrade.https.html`](https://wpt.fyi/results/beacon/headers/header-referrer-no-referrer-when-downgrade.https.html) | Pass | 2 / 2 |  |  |  |
-| [`headers/header-referrer-no-referrer.html`](https://wpt.fyi/results/beacon/headers/header-referrer-no-referrer.html) | Pass | 1 / 1 |  |  |  |
-| [`headers/header-referrer-origin-when-cross-origin.html`](https://wpt.fyi/results/beacon/headers/header-referrer-origin-when-cross-origin.html) | Pass | 2 / 2 |  |  |  |
-| [`headers/header-referrer-origin.html`](https://wpt.fyi/results/beacon/headers/header-referrer-origin.html) | Pass | 1 / 1 |  |  |  |
-| [`headers/header-referrer-same-origin.html`](https://wpt.fyi/results/beacon/headers/header-referrer-same-origin.html) | Pass | 2 / 2 |  |  |  |
-| [`headers/header-referrer-strict-origin-when-cross-origin.https.html`](https://wpt.fyi/results/beacon/headers/header-referrer-strict-origin-when-cross-origin.https.html) | Pass | 2 / 2 |  |  |  |
-| [`headers/header-referrer-strict-origin.https.html`](https://wpt.fyi/results/beacon/headers/header-referrer-strict-origin.https.html) | Pass | 2 / 2 |  |  |  |
-| [`headers/header-referrer-unsafe-url.https.html`](https://wpt.fyi/results/beacon/headers/header-referrer-unsafe-url.https.html) | Pass | 2 / 2 |  |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/beacon/idlharness.any.js) | Pass | 30 / 30 |  |  |  |
+| [`beacon-basic.https.window.js`](https://wpt.fyi/results/beacon/beacon-basic.https.window.js) | Pass | 25 / 25 | C S |  |  |
+| [`beacon-cors.https.window.js`](https://wpt.fyi/results/beacon/beacon-cors.https.window.js) | Pass | 10 / 10 | C F S |  |  |
+| [`beacon-navigate.https.window.js`](https://wpt.fyi/results/beacon/beacon-navigate.https.window.js) | Pass | 4 / 4 | C F S |  |  |
+| [`beacon-redirect.https.window.js`](https://wpt.fyi/results/beacon/beacon-redirect.https.window.js) | Pass | 8 / 8 | C F S |  |  |
+| [`beacon-url-encoding-euc-kr.https.html`](https://wpt.fyi/results/beacon/beacon-url-encoding-euc-kr.https.html) | Pass | 1 / 1 | S |  |  |
+| [`headers/header-content-type-and-body.html`](https://wpt.fyi/results/beacon/headers/header-content-type-and-body.html) | Pass | 6 / 6 | C F S |  |  |
+| [`headers/header-origin-same-origin.html`](https://wpt.fyi/results/beacon/headers/header-origin-same-origin.html) | Pass | 4 / 4 | F S |  |  |
+| [`headers/header-referrer-no-referrer-when-downgrade.https.html`](https://wpt.fyi/results/beacon/headers/header-referrer-no-referrer-when-downgrade.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`headers/header-referrer-no-referrer.html`](https://wpt.fyi/results/beacon/headers/header-referrer-no-referrer.html) | Pass | 1 / 1 | C F S |  |  |
+| [`headers/header-referrer-origin-when-cross-origin.html`](https://wpt.fyi/results/beacon/headers/header-referrer-origin-when-cross-origin.html) | Pass | 2 / 2 | C F S |  |  |
+| [`headers/header-referrer-origin.html`](https://wpt.fyi/results/beacon/headers/header-referrer-origin.html) | Pass | 1 / 1 | C F S |  |  |
+| [`headers/header-referrer-same-origin.html`](https://wpt.fyi/results/beacon/headers/header-referrer-same-origin.html) | Pass | 2 / 2 | C F S |  |  |
+| [`headers/header-referrer-strict-origin-when-cross-origin.https.html`](https://wpt.fyi/results/beacon/headers/header-referrer-strict-origin-when-cross-origin.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`headers/header-referrer-strict-origin.https.html`](https://wpt.fyi/results/beacon/headers/header-referrer-strict-origin.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`headers/header-referrer-unsafe-url.https.html`](https://wpt.fyi/results/beacon/headers/header-referrer-unsafe-url.https.html) | Pass | 2 / 2 | C F S |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/beacon/idlharness.any.js) | Pass | 30 / 30 | C F S |  |  |

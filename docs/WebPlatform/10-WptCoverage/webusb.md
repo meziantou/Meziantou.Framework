@@ -26,35 +26,35 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`getDevices/reject_opaque_origin.https.html`](https://wpt.fyi/results/webusb/getDevices/reject_opaque_origin.https.html) | Pass | 1 / 1 |  |  |  |
-| [`getDevices/sandboxed_iframe.https.window.js`](https://wpt.fyi/results/webusb/getDevices/sandboxed_iframe.https.window.js) | Pass | 1 / 1 |  |  |  |
+| [`getDevices/reject_opaque_origin.https.html`](https://wpt.fyi/results/webusb/getDevices/reject_opaque_origin.https.html) | Pass | 1 / 1 | C |  |  |
+| [`getDevices/sandboxed_iframe.https.window.js`](https://wpt.fyi/results/webusb/getDevices/sandboxed_iframe.https.window.js) | Pass | 1 / 1 | C |  |  |
 | [`idlharness.https.any.js`](https://wpt.fyi/results/webusb/idlharness.https.any.js) | Fail | 395 / 557 | none | TEST BUG, NOT IMPLEMENTED | the setup awaits `getFakeDevice().device` (a property of the promise, undefined) instead of the device: the objects of the device are not created, in every browser; `USBPermissionResult` and the `usb` permission of `navigator.permissions.query()` (Chromium does not implement them either) |
-| [`insecure-context.any.js`](https://wpt.fyi/results/webusb/insecure-context.any.js) | Pass | 28 / 28 |  |  |  |
-| [`protected-interface-classes.https.any.js`](https://wpt.fyi/results/webusb/protected-interface-classes.https.any.js) | Pass | 14 / 14 |  |  |  |
-| [`requestDevice/reject_opaque_origin.https.html`](https://wpt.fyi/results/webusb/requestDevice/reject_opaque_origin.https.html) | Pass | 1 / 1 |  |  |  |
-| [`requestDevice/sandboxed_iframe.https.window.js`](https://wpt.fyi/results/webusb/requestDevice/sandboxed_iframe.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`usb-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html`](https://wpt.fyi/results/webusb/usb-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html) | Pass | 4 / 4 |  |  |  |
-| [`usb-allowed-by-permissions-policy-attribute.https.sub.html`](https://wpt.fyi/results/webusb/usb-allowed-by-permissions-policy-attribute.https.sub.html) | Pass | 5 / 5 |  |  |  |
-| [`usb-allowed-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/webusb/usb-allowed-by-permissions-policy.https.sub.html) | Pass | 6 / 6 |  |  |  |
-| [`usb-default-permissions-policy.https.sub.html`](https://wpt.fyi/results/webusb/usb-default-permissions-policy.https.sub.html) | Pass | 3 / 3 |  |  |  |
-| [`usb-disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/webusb/usb-disabled-by-permissions-policy.https.sub.html) | Pass | 7 / 7 |  |  |  |
-| [`usb-garbage-collection.https.window.js`](https://wpt.fyi/results/webusb/usb-garbage-collection.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`usb-supported-by-permissions-policy.html`](https://wpt.fyi/results/webusb/usb-supported-by-permissions-policy.html) | Pass | 1 / 1 |  |  |  |
-| [`usb.https.any.js`](https://wpt.fyi/results/webusb/usb.https.any.js) | Pass | 8 / 8 |  |  |  |
-| [`usb.https.window.js`](https://wpt.fyi/results/webusb/usb.https.window.js) | Pass | 7 / 7 |  |  |  |
+| [`insecure-context.any.js`](https://wpt.fyi/results/webusb/insecure-context.any.js) | Pass | 28 / 28 | C F S |  |  |
+| [`protected-interface-classes.https.any.js`](https://wpt.fyi/results/webusb/protected-interface-classes.https.any.js) | Pass | 14 / 14 | C |  |  |
+| [`requestDevice/reject_opaque_origin.https.html`](https://wpt.fyi/results/webusb/requestDevice/reject_opaque_origin.https.html) | Pass | 1 / 1 | C |  |  |
+| [`requestDevice/sandboxed_iframe.https.window.js`](https://wpt.fyi/results/webusb/requestDevice/sandboxed_iframe.https.window.js) | Pass | 1 / 1 | none |  |  |
+| [`usb-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html`](https://wpt.fyi/results/webusb/usb-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html) | Pass | 4 / 4 | C |  |  |
+| [`usb-allowed-by-permissions-policy-attribute.https.sub.html`](https://wpt.fyi/results/webusb/usb-allowed-by-permissions-policy-attribute.https.sub.html) | Pass | 5 / 5 | C |  |  |
+| [`usb-allowed-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/webusb/usb-allowed-by-permissions-policy.https.sub.html) | Pass | 6 / 6 | C |  |  |
+| [`usb-default-permissions-policy.https.sub.html`](https://wpt.fyi/results/webusb/usb-default-permissions-policy.https.sub.html) | Pass | 3 / 3 | C |  |  |
+| [`usb-disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/webusb/usb-disabled-by-permissions-policy.https.sub.html) | Pass | 7 / 7 | C |  |  |
+| [`usb-garbage-collection.https.window.js`](https://wpt.fyi/results/webusb/usb-garbage-collection.https.window.js) | Pass | 1 / 1 | C |  |  |
+| [`usb-supported-by-permissions-policy.html`](https://wpt.fyi/results/webusb/usb-supported-by-permissions-policy.html) | Pass | 1 / 1 | C |  |  |
+| [`usb.https.any.js`](https://wpt.fyi/results/webusb/usb.https.any.js) | Pass | 8 / 8 | C |  |  |
+| [`usb.https.window.js`](https://wpt.fyi/results/webusb/usb.https.window.js) | Pass | 7 / 7 | C |  |  |
 | [`usb.serviceworker.https.html`](https://wpt.fyi/results/webusb/usb.serviceworker.https.html) | Fail | 1 / 2 | C F S | TEST BUG | the test expects no `navigator.usb` in a service worker, as in Chromium: the IDL exposes `USB` and `WorkerNavigator.usb` in every worker (`[Exposed=Worker]`, https://usb.spec.whatwg.org/), and `getDevices()` uses the permission storage of the service worker client in a `ServiceWorkerGlobalScope`. Firefox and Safari pass because they do not implement WebUSB at all |
-| [`usbAlternateInterface.https.any.js`](https://wpt.fyi/results/webusb/usbAlternateInterface.https.any.js) | Pass | 4 / 4 |  |  |  |
-| [`usbConfiguration.https.any.js`](https://wpt.fyi/results/webusb/usbConfiguration.https.any.js) | Pass | 4 / 4 |  |  |  |
-| [`usbConnectionEvent.https.any.js`](https://wpt.fyi/results/webusb/usbConnectionEvent.https.any.js) | Pass | 4 / 4 |  |  |  |
-| [`usbDevice-iframe.https.html`](https://wpt.fyi/results/webusb/usbDevice-iframe.https.html) | Pass | 3 / 3 |  |  |  |
-| [`usbDevice-same-objecct.https.any.js`](https://wpt.fyi/results/webusb/usbDevice-same-objecct.https.any.js) | Pass | 2 / 2 |  |  |  |
-| [`usbDevice-worker.https.html`](https://wpt.fyi/results/webusb/usbDevice-worker.https.html) | Pass | 1 / 1 |  |  |  |
-| [`usbDevice.https.any.js`](https://wpt.fyi/results/webusb/usbDevice.https.any.js) | Pass | 150 / 150 |  |  |  |
-| [`usbEndpoint.https.any.js`](https://wpt.fyi/results/webusb/usbEndpoint.https.any.js) | Pass | 4 / 4 |  |  |  |
-| [`usbInTransferResult.https.any.js`](https://wpt.fyi/results/webusb/usbInTransferResult.https.any.js) | Pass | 8 / 8 |  |  |  |
-| [`usbInterface.https.any.js`](https://wpt.fyi/results/webusb/usbInterface.https.any.js) | Pass | 8 / 8 |  |  |  |
-| [`usbIsochronousInTransferPacket.https.any.js`](https://wpt.fyi/results/webusb/usbIsochronousInTransferPacket.https.any.js) | Pass | 8 / 8 |  |  |  |
-| [`usbIsochronousInTransferResult.https.any.js`](https://wpt.fyi/results/webusb/usbIsochronousInTransferResult.https.any.js) | Pass | 6 / 6 |  |  |  |
-| [`usbIsochronousOutTransferPacket.https.any.js`](https://wpt.fyi/results/webusb/usbIsochronousOutTransferPacket.https.any.js) | Pass | 6 / 6 |  |  |  |
-| [`usbIsochronousOutTransferResult.https.any.js`](https://wpt.fyi/results/webusb/usbIsochronousOutTransferResult.https.any.js) | Pass | 4 / 4 |  |  |  |
-| [`usbOutTransferResult.https.any.js`](https://wpt.fyi/results/webusb/usbOutTransferResult.https.any.js) | Pass | 6 / 6 |  |  |  |
+| [`usbAlternateInterface.https.any.js`](https://wpt.fyi/results/webusb/usbAlternateInterface.https.any.js) | Pass | 4 / 4 | C |  |  |
+| [`usbConfiguration.https.any.js`](https://wpt.fyi/results/webusb/usbConfiguration.https.any.js) | Pass | 4 / 4 | C |  |  |
+| [`usbConnectionEvent.https.any.js`](https://wpt.fyi/results/webusb/usbConnectionEvent.https.any.js) | Pass | 4 / 4 | C |  |  |
+| [`usbDevice-iframe.https.html`](https://wpt.fyi/results/webusb/usbDevice-iframe.https.html) | Pass | 3 / 3 | C |  |  |
+| [`usbDevice-same-objecct.https.any.js`](https://wpt.fyi/results/webusb/usbDevice-same-objecct.https.any.js) | Pass | 2 / 2 | C |  |  |
+| [`usbDevice-worker.https.html`](https://wpt.fyi/results/webusb/usbDevice-worker.https.html) | Pass | 1 / 1 | C |  |  |
+| [`usbDevice.https.any.js`](https://wpt.fyi/results/webusb/usbDevice.https.any.js) | Pass | 150 / 150 | C |  |  |
+| [`usbEndpoint.https.any.js`](https://wpt.fyi/results/webusb/usbEndpoint.https.any.js) | Pass | 4 / 4 | C |  |  |
+| [`usbInTransferResult.https.any.js`](https://wpt.fyi/results/webusb/usbInTransferResult.https.any.js) | Pass | 8 / 8 | C |  |  |
+| [`usbInterface.https.any.js`](https://wpt.fyi/results/webusb/usbInterface.https.any.js) | Pass | 8 / 8 | C |  |  |
+| [`usbIsochronousInTransferPacket.https.any.js`](https://wpt.fyi/results/webusb/usbIsochronousInTransferPacket.https.any.js) | Pass | 8 / 8 | C |  |  |
+| [`usbIsochronousInTransferResult.https.any.js`](https://wpt.fyi/results/webusb/usbIsochronousInTransferResult.https.any.js) | Pass | 6 / 6 | C |  |  |
+| [`usbIsochronousOutTransferPacket.https.any.js`](https://wpt.fyi/results/webusb/usbIsochronousOutTransferPacket.https.any.js) | Pass | 6 / 6 | C |  |  |
+| [`usbIsochronousOutTransferResult.https.any.js`](https://wpt.fyi/results/webusb/usbIsochronousOutTransferResult.https.any.js) | Pass | 4 / 4 | C |  |  |
+| [`usbOutTransferResult.https.any.js`](https://wpt.fyi/results/webusb/usbOutTransferResult.https.any.js) | Pass | 6 / 6 | C |  |  |

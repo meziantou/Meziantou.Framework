@@ -26,83 +26,83 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`about-blank-popup.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/about-blank-popup.https.html) | Pass | 1 / 1 |  |  |  |
-| [`blob.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/blob.https.html) | Pass | 9 / 9 |  |  |  |
+| [`about-blank-popup.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/about-blank-popup.https.html) | Pass | 1 / 1 | C S |  |  |
+| [`blob.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/blob.https.html) | Pass | 9 / 9 | C F |  |  |
 | [`block-local-documents-inheriting-none.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/block-local-documents-inheriting-none.https.html) | Fail | 0 / 1 | none | TEST BUG | the test calls `toJSON()` on the reports: `Report` and the report bodies are dictionaries since w3c/reporting#284 (https://w3c.github.io/reporting/#dictdef-report), so the reports given to the observers are plain objects without `toJSON()` (the browsers still implement the former `Report` interface) |
-| [`cache-storage-reporting-dedicated-worker.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cache-storage-reporting-dedicated-worker.https.html) | Pass | 2 / 2 |  |  |  |
-| [`cache-storage-reporting-document.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cache-storage-reporting-document.https.html) | Pass | 2 / 2 |  |  |  |
-| [`cache-storage-reporting-service-worker.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cache-storage-reporting-service-worker.https.html) | Pass | 2 / 2 |  |  |  |
-| [`cache-storage-reporting-shared-worker.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cache-storage-reporting-shared-worker.https.html) | Pass | 2 / 2 |  |  |  |
-| [`coep-frame-javascript.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/coep-frame-javascript.https.html) | Pass | 1 / 1 |  |  |  |
-| [`coep-on-response-from-service-worker.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/coep-on-response-from-service-worker.https.html) | Pass | 13 / 13 |  |  |  |
-| [`credentialless/cache-storage.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/cache-storage.https.window.js) | Pass | 56 / 56 |  |  |  |
-| [`credentialless/cache.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/cache.window.js) | Pass | 1 / 1 |  |  |  |
-| [`credentialless/cross-origin-isolated.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/cross-origin-isolated.window.js) | Pass | 5 / 5 |  |  |  |
-| [`credentialless/dedicated-worker.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/dedicated-worker.https.window.js) | Pass | 7 / 7 |  |  |  |
-| [`credentialless/fetch.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/fetch.https.window.js) | Pass | 13 / 13 |  |  |  |
-| [`credentialless/iframe-coep-credentialless.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/iframe-coep-credentialless.https.window.js) | Pass | 13 / 13 |  |  |  |
-| [`credentialless/iframe-coep-none.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/iframe-coep-none.https.window.js) | Pass | 6 / 6 |  |  |  |
-| [`credentialless/iframe-coep-redirect.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/iframe-coep-redirect.https.window.js) | Pass | 2 / 2 |  |  |  |
-| [`credentialless/iframe-coep-require-corp.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/iframe-coep-require-corp.https.window.js) | Pass | 13 / 13 |  |  |  |
-| [`credentialless/iframe.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/iframe.window.js) | Pass | 3 / 3 |  |  |  |
-| [`credentialless/image.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/image.https.window.js) | Pass | 7 / 7 |  |  |  |
-| [`credentialless/link.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/link.https.window.js) | Pass | 7 / 7 |  |  |  |
-| [`credentialless/no-cors-omit.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/no-cors-omit.https.window.js) | Pass | 3 / 3 |  |  |  |
-| [`credentialless/redirect.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/redirect.window.js) | Pass | 5 / 5 |  |  |  |
-| [`credentialless/reporting-navigation.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/reporting-navigation.https.window.js) | Pass | 13 / 13 |  |  |  |
-| [`credentialless/reporting-subresource-corp.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/reporting-subresource-corp.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`credentialless/script.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/script.https.window.js) | Pass | 7 / 7 |  |  |  |
-| [`credentialless/service-worker-coep-credentialless-proxy.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-coep-credentialless-proxy.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`credentialless/service-worker-coep-none-proxy.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-coep-none-proxy.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`credentialless/service-worker-race-network-and-fetch-handler.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-race-network-and-fetch-handler.https.window.js) | Pass | 3 / 3 |  |  |  |
-| [`credentialless/service-worker-soft-update.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-soft-update.https.window.js) | Pass | 1 / 1 |  |  |  |
-| [`credentialless/service-worker.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker.https.window.js) | Pass | 5 / 5 |  |  |  |
-| [`credentialless/shared-worker.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/shared-worker.https.window.js) | Pass | 8 / 8 |  |  |  |
-| [`credentialless/video.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/video.https.window.js) | Pass | 6 / 6 |  |  |  |
-| [`credentialless/websocket.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/websocket.https.window.js) | Pass | 3 / 3 |  |  |  |
-| [`cross-origin-iframe-navigates-to-own-blob.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cross-origin-iframe-navigates-to-own-blob.https.html) | Pass | 1 / 1 |  |  |  |
-| [`cross-origin-isolated-permission-iframe.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cross-origin-isolated-permission-iframe.https.window.js) | Pass | 8 / 8 |  |  |  |
-| [`cross-origin-isolated-permission-worker.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cross-origin-isolated-permission-worker.https.window.js) | Pass | 15 / 15 |  |  |  |
-| [`data.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/data.https.html) | Pass | 1 / 1 |  |  |  |
-| [`dedicated-worker-cache-storage.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/dedicated-worker-cache-storage.https.html) | Pass | 8 / 8 |  |  |  |
+| [`cache-storage-reporting-dedicated-worker.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cache-storage-reporting-dedicated-worker.https.html) | Pass | 2 / 2 | S |  |  |
+| [`cache-storage-reporting-document.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cache-storage-reporting-document.https.html) | Pass | 2 / 2 | S |  |  |
+| [`cache-storage-reporting-service-worker.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cache-storage-reporting-service-worker.https.html) | Pass | 2 / 2 | S |  |  |
+| [`cache-storage-reporting-shared-worker.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cache-storage-reporting-shared-worker.https.html) | Pass | 2 / 2 | S |  |  |
+| [`coep-frame-javascript.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/coep-frame-javascript.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`coep-on-response-from-service-worker.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/coep-on-response-from-service-worker.https.html) | Pass | 13 / 13 | C F S |  |  |
+| [`credentialless/cache-storage.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/cache-storage.https.window.js) | Pass | 56 / 56 | F |  |  |
+| [`credentialless/cache.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/cache.window.js) | Pass | 1 / 1 | C F |  |  |
+| [`credentialless/cross-origin-isolated.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/cross-origin-isolated.window.js) | Pass | 5 / 5 | C F |  |  |
+| [`credentialless/dedicated-worker.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/dedicated-worker.https.window.js) | Pass | 7 / 7 | F |  |  |
+| [`credentialless/fetch.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/fetch.https.window.js) | Pass | 13 / 13 | C F |  |  |
+| [`credentialless/iframe-coep-credentialless.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/iframe-coep-credentialless.https.window.js) | Pass | 13 / 13 | C F |  |  |
+| [`credentialless/iframe-coep-none.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/iframe-coep-none.https.window.js) | Pass | 6 / 6 | C F S |  |  |
+| [`credentialless/iframe-coep-redirect.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/iframe-coep-redirect.https.window.js) | Pass | 2 / 2 | C F S |  |  |
+| [`credentialless/iframe-coep-require-corp.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/iframe-coep-require-corp.https.window.js) | Pass | 13 / 13 | C F |  |  |
+| [`credentialless/iframe.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/iframe.window.js) | Pass | 3 / 3 | C F S |  |  |
+| [`credentialless/image.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/image.https.window.js) | Pass | 7 / 7 | C F |  |  |
+| [`credentialless/link.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/link.https.window.js) | Pass | 7 / 7 | C F |  |  |
+| [`credentialless/no-cors-omit.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/no-cors-omit.https.window.js) | Pass | 3 / 3 | F |  |  |
+| [`credentialless/redirect.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/redirect.window.js) | Pass | 5 / 5 | C F |  |  |
+| [`credentialless/reporting-navigation.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/reporting-navigation.https.window.js) | Pass | 13 / 13 | none |  |  |
+| [`credentialless/reporting-subresource-corp.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/reporting-subresource-corp.https.window.js) | Pass | 1 / 1 | none |  |  |
+| [`credentialless/script.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/script.https.window.js) | Pass | 7 / 7 | C F |  |  |
+| [`credentialless/service-worker-coep-credentialless-proxy.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-coep-credentialless-proxy.https.window.js) | Pass | 1 / 1 | C S |  |  |
+| [`credentialless/service-worker-coep-none-proxy.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-coep-none-proxy.https.window.js) | Pass | 1 / 1 | C |  |  |
+| [`credentialless/service-worker-race-network-and-fetch-handler.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-race-network-and-fetch-handler.https.window.js) | Pass | 3 / 3 | C F S |  |  |
+| [`credentialless/service-worker-soft-update.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-soft-update.https.window.js) | Pass | 1 / 1 | C |  |  |
+| [`credentialless/service-worker.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker.https.window.js) | Pass | 5 / 5 | C F |  |  |
+| [`credentialless/shared-worker.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/shared-worker.https.window.js) | Pass | 8 / 8 | C F |  |  |
+| [`credentialless/video.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/video.https.window.js) | Pass | 6 / 6 | C F |  |  |
+| [`credentialless/websocket.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/websocket.https.window.js) | Pass | 3 / 3 | C F S |  |  |
+| [`cross-origin-iframe-navigates-to-own-blob.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cross-origin-iframe-navigates-to-own-blob.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`cross-origin-isolated-permission-iframe.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cross-origin-isolated-permission-iframe.https.window.js) | Pass | 8 / 8 | C |  |  |
+| [`cross-origin-isolated-permission-worker.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cross-origin-isolated-permission-worker.https.window.js) | Pass | 15 / 15 | none |  |  |
+| [`data.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/data.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`dedicated-worker-cache-storage.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/dedicated-worker-cache-storage.https.html) | Pass | 8 / 8 | C F S |  |  |
 | [`dedicated-worker.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/dedicated-worker.https.html) | Fail | 12 / 14 | none | NOT IMPLEMENTED | `filesystem:` URLs (non-standard; the test helper reports them as unimplemented) |
-| [`header-parsing.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/header-parsing.https.html) | Pass | 25 / 25 |  |  |  |
-| [`iframe-history-none-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/iframe-history-none-require-corp.https.html) | Pass | 1 / 1 |  |  |  |
-| [`javascript.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/javascript.https.html) | Pass | 1 / 1 |  |  |  |
-| [`meta-http-equiv.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/meta-http-equiv.https.html) | Pass | 1 / 1 |  |  |  |
-| [`multi-globals/workers-coep-report.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/multi-globals/workers-coep-report.https.html) | Pass | 1 / 1 |  |  |  |
-| [`no-secure-context-https-iframe.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/no-secure-context-https-iframe.html) | Pass | 2 / 2 |  |  |  |
-| [`no-secure-context.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/no-secure-context.html) | Pass | 1 / 1 |  |  |  |
-| [`non-initial-about-blank.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/non-initial-about-blank.https.html) | Pass | 1 / 1 |  |  |  |
-| [`none-load-from-cache-storage.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none-load-from-cache-storage.https.html) | Pass | 29 / 29 |  |  |  |
-| [`none-sw-from-none.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none-sw-from-none.https.html) | Pass | 13 / 13 |  |  |  |
-| [`none-sw-from-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none-sw-from-require-corp.https.html) | Pass | 13 / 13 |  |  |  |
-| [`none.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none.https.html) | Pass | 4 / 4 |  |  |  |
-| [`report-only-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/report-only-require-corp.https.html) | Pass | 4 / 4 |  |  |  |
+| [`header-parsing.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/header-parsing.https.html) | Pass | 25 / 25 | C S |  |  |
+| [`iframe-history-none-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/iframe-history-none-require-corp.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`javascript.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/javascript.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`meta-http-equiv.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/meta-http-equiv.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`multi-globals/workers-coep-report.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/multi-globals/workers-coep-report.https.html) | Pass | 1 / 1 | S |  |  |
+| [`no-secure-context-https-iframe.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/no-secure-context-https-iframe.html) | Pass | 2 / 2 | F S |  |  |
+| [`no-secure-context.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/no-secure-context.html) | Pass | 1 / 1 | C F S |  |  |
+| [`non-initial-about-blank.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/non-initial-about-blank.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`none-load-from-cache-storage.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none-load-from-cache-storage.https.html) | Pass | 29 / 29 | C F S |  |  |
+| [`none-sw-from-none.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none-sw-from-none.https.html) | Pass | 13 / 13 | C F S |  |  |
+| [`none-sw-from-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none-sw-from-require-corp.https.html) | Pass | 13 / 13 | C F S |  |  |
+| [`none.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none.https.html) | Pass | 4 / 4 | C F S |  |  |
+| [`report-only-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/report-only-require-corp.https.html) | Pass | 4 / 4 | C F S |  |  |
 | [`reporting-cached-and-service-worker-responses.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-cached-and-service-worker-responses.https.html) | Fail | 8 / 12 | S | TEST BUG | the test calls `toJSON()` on the reports: `Report` and the report bodies are dictionaries since w3c/reporting#284 (https://w3c.github.io/reporting/#dictdef-report), so the reports given to the observers are plain objects without `toJSON()` (the browsers still implement the former `Report` interface); the observer callback of the first subtest throws, so it times out and the other subtests do not run |
 | [`reporting-navigation.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-navigation.https.html) | Fail | 22 / 30 | S | TEST BUG | the test calls `toJSON()` on the reports: `Report` and the report bodies are dictionaries since w3c/reporting#284 (https://w3c.github.io/reporting/#dictdef-report), so the reports given to the observers are plain objects without `toJSON()` (the browsers still implement the former `Report` interface) |
-| [`reporting-report-to-must-be-string.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-report-to-must-be-string.https.window.js) | Pass | 4 / 4 |  |  |  |
-| [`reporting-subresource-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-subresource-corp.https.html) | Pass | 26 / 26 |  |  |  |
-| [`reporting-to-document-reporting-endpoint.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-to-document-reporting-endpoint.https.window.js) | Pass | 3 / 3 |  |  |  |
+| [`reporting-report-to-must-be-string.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-report-to-must-be-string.https.window.js) | Pass | 4 / 4 | C S |  |  |
+| [`reporting-subresource-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-subresource-corp.https.html) | Pass | 26 / 26 | none |  |  |
+| [`reporting-to-document-reporting-endpoint.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-to-document-reporting-endpoint.https.window.js) | Pass | 3 / 3 | C S |  |  |
 | [`reporting-to-endpoint.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-to-endpoint.https.html) | Fail | 0 / 5 | none | TEST BUG | the endpoints named by the `report-to` parameters of the COEP headers of the frame and of the shared worker are defined by the `Reporting-Endpoints` header of the test page only, while a document or a worker only has the endpoints of its own response (https://w3c.github.io/reporting/#document-configuration); fails in every browser |
-| [`reporting-to-frame-owner.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-to-frame-owner.https.html) | Pass | 9 / 9 |  |  |  |
-| [`reporting-to-worker-owner.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-to-worker-owner.https.html) | Pass | 9 / 9 |  |  |  |
-| [`require-corp-about-blank.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-about-blank.https.html) | Pass | 3 / 3 |  |  |  |
-| [`require-corp-about-srcdoc.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-about-srcdoc.https.html) | Pass | 3 / 3 |  |  |  |
-| [`require-corp-cached-images.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-cached-images.https.html) | Pass | 5 / 5 |  |  |  |
-| [`require-corp-load-from-cache-storage.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-load-from-cache-storage.https.html) | Pass | 29 / 29 |  |  |  |
-| [`require-corp-redirect.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-redirect.https.html) | Pass | 1 / 1 |  |  |  |
-| [`require-corp-revalidated-images.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-revalidated-images.https.html) | Pass | 5 / 5 |  |  |  |
-| [`require-corp-sw-from-none.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-sw-from-none.https.html) | Pass | 13 / 13 |  |  |  |
-| [`require-corp-sw-from-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-sw-from-require-corp.https.html) | Pass | 13 / 13 |  |  |  |
-| [`require-corp-sw.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-sw.https.html) | Pass | 6 / 6 |  |  |  |
-| [`require-corp-worker-script-revalidation.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-worker-script-revalidation.html) | Pass | 1 / 1 |  |  |  |
-| [`require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp.https.html) | Pass | 16 / 16 |  |  |  |
-| [`sandbox.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/sandbox.https.html) | Pass | 1 / 1 |  |  |  |
-| [`service-worker-cache-storage.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/service-worker-cache-storage.https.html) | Pass | 4 / 4 |  |  |  |
+| [`reporting-to-frame-owner.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-to-frame-owner.https.html) | Pass | 9 / 9 | S |  |  |
+| [`reporting-to-worker-owner.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-to-worker-owner.https.html) | Pass | 9 / 9 | S |  |  |
+| [`require-corp-about-blank.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-about-blank.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`require-corp-about-srcdoc.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-about-srcdoc.https.html) | Pass | 3 / 3 | C F S |  |  |
+| [`require-corp-cached-images.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-cached-images.https.html) | Pass | 5 / 5 | C F S |  |  |
+| [`require-corp-load-from-cache-storage.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-load-from-cache-storage.https.html) | Pass | 29 / 29 | C S |  |  |
+| [`require-corp-redirect.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-redirect.https.html) | Pass | 1 / 1 | C F |  |  |
+| [`require-corp-revalidated-images.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-revalidated-images.https.html) | Pass | 5 / 5 | C F S |  |  |
+| [`require-corp-sw-from-none.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-sw-from-none.https.html) | Pass | 13 / 13 | C F S |  |  |
+| [`require-corp-sw-from-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-sw-from-require-corp.https.html) | Pass | 13 / 13 | C F S |  |  |
+| [`require-corp-sw.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-sw.https.html) | Pass | 6 / 6 | C F S |  |  |
+| [`require-corp-worker-script-revalidation.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp-worker-script-revalidation.html) | Pass | 1 / 1 | C F S |  |  |
+| [`require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/require-corp.https.html) | Pass | 16 / 16 | C F S |  |  |
+| [`sandbox.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/sandbox.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`service-worker-cache-storage.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/service-worker-cache-storage.https.html) | Pass | 4 / 4 | C F S |  |  |
 | [`shared-workers.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/shared-workers.https.html) | Fail | 6 / 11 | none | NOT IMPLEMENTED | the embedder policy of a shared worker created from a local URL is the one of its creator, not derived from all the owners of its owner set; `filesystem:` URLs (non-standard) |
-| [`srcdoc.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/srcdoc.https.html) | Pass | 1 / 1 |  |  |  |
-| [`worker-inheritance.sub.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/worker-inheritance.sub.https.html) | Pass | 9 / 9 |  |  |  |
+| [`srcdoc.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/srcdoc.https.html) | Pass | 1 / 1 | C F S |  |  |
+| [`worker-inheritance.sub.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/worker-inheritance.sub.https.html) | Pass | 9 / 9 | C |  |  |
 
 ## Tentative tests
 

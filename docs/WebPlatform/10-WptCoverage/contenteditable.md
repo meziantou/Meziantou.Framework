@@ -19,19 +19,19 @@ description: "The results of the web-platform-tests of contenteditable, and why 
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`anchor-active-contenteditable.html`](https://wpt.fyi/results/contenteditable/anchor-active-contenteditable.html) | Pass | 1 / 1 |  |  |  |
-| [`anchor-contenteditable-navigate.html`](https://wpt.fyi/results/contenteditable/anchor-contenteditable-navigate.html) | Pass | 1 / 1 |  |  |  |
-| [`designmode-iscontenteditable.html`](https://wpt.fyi/results/contenteditable/designmode-iscontenteditable.html) | Pass | 4 / 4 |  |  |  |
-| [`plaintext-only.html`](https://wpt.fyi/results/contenteditable/plaintext-only.html) | Pass | 2 / 2 |  |  |  |
+| [`anchor-active-contenteditable.html`](https://wpt.fyi/results/contenteditable/anchor-active-contenteditable.html) | Pass | 1 / 1 | C F S |  |  |
+| [`anchor-contenteditable-navigate.html`](https://wpt.fyi/results/contenteditable/anchor-contenteditable-navigate.html) | Pass | 1 / 1 | C F S |  |  |
+| [`designmode-iscontenteditable.html`](https://wpt.fyi/results/contenteditable/designmode-iscontenteditable.html) | Pass | 4 / 4 | F S |  |  |
+| [`plaintext-only.html`](https://wpt.fyi/results/contenteditable/plaintext-only.html) | Pass | 2 / 2 | C F S |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`synthetic-height.html`](https://wpt.fyi/results/contenteditable/synthetic-height.html) | Pass | 1 / 1 |  |  |  |
+| [`synthetic-height.html`](https://wpt.fyi/results/contenteditable/synthetic-height.html) | Pass | 1 / 1 | C F S |  |  |
 
 ## Crash tests
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`select-text-change-crash.html`](https://wpt.fyi/results/contenteditable/select-text-change-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`select-text-change-crash.html`](https://wpt.fyi/results/contenteditable/select-text-change-crash.html) | Pass | 1 / 1 | C F S |  |  |

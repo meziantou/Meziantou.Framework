@@ -19,4 +19,4 @@ description: "The results of the web-platform-tests of css/css-zoom, and why the
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/zoom-deeply-nested.html`](https://wpt.fyi/results/css/css-zoom/crashtests/zoom-deeply-nested.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/zoom-deeply-nested.html`](https://wpt.fyi/results/css/css-zoom/crashtests/zoom-deeply-nested.html) | Pass | 1 / 1 | C F S |  |  |

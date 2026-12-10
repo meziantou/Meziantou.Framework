@@ -81,7 +81,7 @@ internal sealed partial class LanguageParser
         var mark = _pending.Count;
         var context = _options.SourceKind == CssSourceKind.DeclarationList ? BlockContext.DeclarationsOnly : BlockContext.TopLevel;
         var statements = ParseStatements(context, isTopLevel: true);
-        var node = new CssStyleSheetSyntax(SyntaxFactory.List(statements), _tokens[_endOfFile]);
+        var node = new CssStyleSheetSyntax(PooledList(statements), _tokens[_endOfFile]);
 
         return (CssStyleSheetSyntax)Finish(node, 0, mark);
     }
@@ -111,7 +111,7 @@ internal sealed partial class LanguageParser
 
     private List<GreenNode?> ParseStatements(BlockContext context, bool isTopLevel)
     {
-        var statements = new List<GreenNode?>();
+        var statements = RentList();
         var nested = !isTopLevel || context != BlockContext.TopLevel;
         while (!AtEnd)
         {
@@ -275,7 +275,7 @@ internal sealed partial class LanguageParser
             AddErrorSpan(start, _index, CssDiagnosticDescriptors.DeclarationNotAllowed, DescribeContext(context));
         }
 
-        var node = new CssDeclarationSyntax(name, colon, SyntaxFactory.List(values), important, semicolon);
+        var node = new CssDeclarationSyntax(name, colon, PooledList(values), important, semicolon);
 
         return (CssDeclarationSyntax)Finish(node, _starts[start], mark);
     }
@@ -326,7 +326,7 @@ internal sealed partial class LanguageParser
                 AddErrorSpan(start, end, CssDiagnosticDescriptors.InvalidDeclaration, TextOf(start, end));
                 var values = ParseComponentValues(end);
                 var semicolon = _index < _limit && CurrentKind == SyntaxKind.SemicolonToken ? EatToken() : null;
-                return Finish(new CssBadDeclarationSyntax(SyntaxFactory.List(values), semicolon), _starts[start], mark);
+                return Finish(new CssBadDeclarationSyntax(PooledList(values), semicolon), _starts[start], mark);
             }
 
             // A prelude that runs to the end of the text never gets its block.
@@ -415,13 +415,14 @@ internal sealed partial class LanguageParser
             // The rest of the block is kept as it is, and reported once.
             var mark = _pending.Count;
             AddError(openIndex, CssDiagnosticDescriptors.NestingTooDeep, _depth);
-            var skipped = new List<GreenNode?>();
+            var skipped = RentList();
             while (_index < close)
             {
                 skipped.Add(SyntaxFactory.AsSkippedText(EatToken()));
             }
 
-            var statements = skipped.Count == 0 ? null : SyntaxFactory.List((ReadOnlySpan<GreenNode?>)[new CssSkippedTextSyntax(SyntaxFactory.TokenList(skipped))]);
+            var skippedText = PooledTokenList(skipped);
+            var statements = skippedText is null ? null : SyntaxFactory.List((ReadOnlySpan<GreenNode?>)[new CssSkippedTextSyntax(skippedText)]);
             var closeToken = EatCloser(close, SyntaxKind.CloseBraceToken);
             return (CssBlockSyntax)Finish(new CssBlockSyntax(open, statements, closeToken), _starts[openIndex], mark);
         }
@@ -434,7 +435,7 @@ internal sealed partial class LanguageParser
         _limit = savedLimit;
 
         var closeBrace = EatCloser(close, SyntaxKind.CloseBraceToken);
-        return new CssBlockSyntax(open, SyntaxFactory.List(content), closeBrace);
+        return new CssBlockSyntax(open, PooledList(content), closeBrace);
     }
 
     /// <summary>Eats the closing token at <paramref name="close"/>, or reports it missing when the block runs to the end of its range.</summary>
@@ -455,7 +456,7 @@ internal sealed partial class LanguageParser
     {
         var savedLimit = _limit;
         _limit = Math.Min(end, _limit);
-        var values = new List<GreenNode?>();
+        var values = RentList();
         while (!AtEnd)
         {
             values.Add(ParseComponentValue());
@@ -483,9 +484,10 @@ internal sealed partial class LanguageParser
                 var closeKind = SyntaxFacts.GetClosingKind((SyntaxKind)open.RawKind);
                 var mark = _pending.Count;
                 var closeToken = EatCloser(close, closeKind);
+                var content = PooledList(values);
                 GreenNode node = open.RawKind == (int)SyntaxKind.FunctionToken
-                    ? new CssFunctionSyntax(open, SyntaxFactory.List(values), closeToken)
-                    : new CssSimpleBlockSyntax(GetSimpleBlockKind((SyntaxKind)open.RawKind), open, SyntaxFactory.List(values), closeToken);
+                    ? new CssFunctionSyntax(open, content, closeToken)
+                    : new CssSimpleBlockSyntax(GetSimpleBlockKind((SyntaxKind)open.RawKind), open, content, closeToken);
                 return Finish(node, _starts[openIndex], mark);
 
             default:
@@ -507,20 +509,26 @@ internal sealed partial class LanguageParser
         var mark = _pending.Count;
         AddError(_index, CssDiagnosticDescriptors.NestingTooDeep, _depth);
         var end = SkipComponentValue(_index);
-        var tokens = new List<GreenNode?>();
+        var tokens = RentList();
         while (_index < end)
         {
             tokens.Add(SyntaxFactory.AsSkippedText(EatToken()));
         }
 
-        return (CssSkippedValueSyntax)Finish(new CssSkippedValueSyntax(SyntaxFactory.TokenList(tokens)), _starts[start], mark);
+        return (CssSkippedValueSyntax)Finish(new CssSkippedValueSyntax(PooledTokenList(tokens)), _starts[start], mark);
     }
 
     /// <summary>Parses the tokens up to <paramref name="end"/> as component values, or returns <see langword="null"/> when there are none.</summary>
     private CssGenericPreludeSyntax? ParseGenericPrelude(int end)
     {
         var values = ParseComponentValues(end);
-        return values.Count == 0 ? null : new CssGenericPreludeSyntax(SyntaxFactory.List(values));
+        if (values.Count == 0)
+        {
+            ReturnList(values);
+            return null;
+        }
+
+        return new CssGenericPreludeSyntax(PooledList(values));
     }
 
     /// <summary>Parses a prelude with its grammar, falling back to component values when the tokens do not match it.</summary>

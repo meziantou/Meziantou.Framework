@@ -7,8 +7,11 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Meziantou.Framework.WasmEngine\Meziantou.Framework.WasmEngine.csproj" />
+    <!-- A reference, not an analyzer: WasmImportGeneratorBenchmarks runs the generator. The package ships its netstandard2.0 build. -->
+    <ProjectReference Include="..\..\src\Meziantou.Framework.WasmEngine.SourceGenerator\Meziantou.Framework.WasmEngine.SourceGenerator.csproj" SetTargetFramework="TargetFramework=netstandard2.0" />
   </ItemGroup>
 </Project>

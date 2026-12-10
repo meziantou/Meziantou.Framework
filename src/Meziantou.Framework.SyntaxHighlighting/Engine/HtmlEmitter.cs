@@ -2,11 +2,12 @@ using System.Buffers;
 
 namespace Meziantou.Framework.SyntaxHighlighting.Engine;
 
-internal sealed class HtmlEmitter
+internal sealed class HtmlEmitter : IDisposable
 {
     private static readonly SearchValues<char> EscapeChars = SearchValues.Create("&<>\"'");
 
-    private readonly StringBuilder _buffer;
+    private char[] _chars;
+    private int _length;
     private readonly string _classPrefix;
 
     // Keyed by the scope after alias resolution: grammars embedded as sub-languages share this
@@ -22,25 +23,25 @@ internal sealed class HtmlEmitter
     public HtmlEmitter(HighlightOptions options, int capacity)
     {
         _classPrefix = options.ClassPrefix;
-        _buffer = new StringBuilder(capacity);
+        _chars = ArrayPool<char>.Shared.Rent(Math.Max(capacity, 256));
     }
 
     public void OpenScope(string scope, IReadOnlyDictionary<string, string>? aliases)
     {
         var resolved = aliases is not null && aliases.TryGetValue(scope, out var aliased) ? aliased : scope;
-        _buffer.Append(GetOpenTag(resolved));
+        Append(GetOpenTag(resolved));
     }
 
-    public void CloseScope() => _buffer.Append("</span>");
+    public void CloseScope() => Append("</span>");
 
     public void AddText(ReadOnlySpan<char> text)
     {
         if (text.IsEmpty)
             return;
 
-        if (_trailingHighSurrogateIndex >= 0 && _trailingHighSurrogateIndex != _buffer.Length - 1 && char.IsLowSurrogate(text[0]))
+        if (_trailingHighSurrogateIndex >= 0 && _trailingHighSurrogateIndex != _length - 1 && char.IsLowSurrogate(text[0]))
         {
-            _buffer.Insert(_trailingHighSurrogateIndex + 1, text[0]);
+            Insert(_trailingHighSurrogateIndex + 1, text[0]);
             text = text[1..];
             _trailingHighSurrogateIndex = -1;
             if (text.IsEmpty)
@@ -50,18 +51,57 @@ internal sealed class HtmlEmitter
         AppendEscaped(text);
 
         // Surrogates are never escaped, so the last character of the text is the last character of the buffer.
-        _trailingHighSurrogateIndex = char.IsHighSurrogate(text[^1]) ? _buffer.Length - 1 : -1;
+        _trailingHighSurrogateIndex = char.IsHighSurrogate(text[^1]) ? _length - 1 : -1;
     }
 
-    public void OpenSubLanguage(string name) => _buffer.Append("<span class=\"language-").Append(name).Append("\">");
-
-    public void Clear()
+    public void OpenSubLanguage(string name)
     {
-        _buffer.Clear();
-        _trailingHighSurrogateIndex = -1;
+        Append("<span class=\"language-");
+        Append(name);
+        Append("\">");
     }
 
-    public string ToHtml() => _buffer.ToString();
+    public ReadOnlySpan<char> Html => _chars.AsSpan(0, _length);
+
+    public string ToHtml() => new(Html);
+
+    public void Dispose()
+    {
+        var chars = _chars;
+        _chars = [];
+        _length = 0;
+        if (chars.Length > 0)
+            ArrayPool<char>.Shared.Return(chars);
+    }
+
+    private void Append(scoped ReadOnlySpan<char> value)
+    {
+        if (value.Length > _chars.Length - _length)
+            Grow(value.Length);
+
+        value.CopyTo(_chars.AsSpan(_length));
+        _length += value.Length;
+    }
+
+    private void Insert(int index, char value)
+    {
+        if (_length == _chars.Length)
+            Grow(1);
+
+        _chars.AsSpan(index, _length - index).CopyTo(_chars.AsSpan(index + 1));
+        _chars[index] = value;
+        _length++;
+    }
+
+    private void Grow(int additional)
+    {
+        var newChars = ArrayPool<char>.Shared.Rent(Math.Max(_length + additional, _chars.Length * 2));
+        _chars.AsSpan(0, _length).CopyTo(newChars);
+        var old = _chars;
+        _chars = newChars;
+        if (old.Length > 0)
+            ArrayPool<char>.Shared.Return(old);
+    }
 
     private string GetOpenTag(string scope)
     {
@@ -81,13 +121,13 @@ internal sealed class HtmlEmitter
             if (idx < 0)
             {
                 if (text.Length > 0)
-                    _buffer.Append(text);
+                    Append(text);
                 return;
             }
 
             if (idx > 0)
-                _buffer.Append(text[..idx]);
-            _buffer.Append(text[idx] switch
+                Append(text[..idx]);
+            Append(text[idx] switch
             {
                 '&' => "&amp;",
                 '<' => "&lt;",

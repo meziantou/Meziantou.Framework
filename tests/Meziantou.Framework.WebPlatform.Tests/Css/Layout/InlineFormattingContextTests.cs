@@ -176,6 +176,19 @@ public sealed class InlineFormattingContextTests : IDisposable
         Assert.Equal(4, hyphen.Start);
     }
 
+    [Theory]
+    [InlineData("<div id=d dir=rtl style='width: 40px'>XXX&shy;XXX</div>", 30)] // after the left-to-right text, in a right-to-left paragraph
+    [InlineData("<div id=d style='width: 40px'><bdo dir=rtl>XXX&shy;XXX</bdo></div>", 0)] // on the left of the right-to-left text, in a left-to-right paragraph
+    public void SoftHyphen_HyphenHasTheDirectionOfTheTextBeforeIt(string html, double hyphenX)
+    {
+        // Rule L1 of UAX #9 resets the soft hyphen at the end of the line to the paragraph level: the hyphen keeps the level of
+        // the text it follows, as in Gecko
+        var document = Parse(html);
+        Assert.Equal(20, GetRect(document, "d").Height);
+        var hyphen = Assert.Single(GetTextFragments(document, "d"), text => text.IsHyphen);
+        Assert.Equal(new PhysicalRect(hyphenX, 0, 10, 10), hyphen.GetRectInRoot());
+    }
+
     [Fact]
     public void SoftHyphen_HyphensNone()
     {

@@ -123,6 +123,14 @@
       "enabled": false
     },
     {
+      // The inputs of the YAML tests and benchmarks (the styml-corpus files are generated, see their header): an update
+      // changes what is tested. The docker-compose manager matches styml-corpus/compose-m.yaml by its name.
+      "matchFileNames": [
+        "tests/Meziantou.Framework.Yaml.Tests/files/**"
+      ],
+      "enabled": false
+    },
+    {
       // The expected results of the workloads come from Chromium: a new version of a package or of Playwright needs them
       // regenerated (see the readme of the project), which Renovate cannot do
       "matchFileNames": [

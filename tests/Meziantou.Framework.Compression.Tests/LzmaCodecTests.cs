@@ -390,6 +390,237 @@ public sealed class LzmaCodecTests
         Assert.Throws<InvalidDataException>(() => ReadAll(decoder));
     }
 
+    [Theory]
+    [InlineData(0xE8, false, -1)]
+    [InlineData(0xE8, false, 5)]
+    [InlineData(0xE8, true, -1)]
+    [InlineData(0xE8, true, 5)]
+    [InlineData(0xE9, true, -1)]
+    [InlineData(0xE9, true, 5)]
+    [InlineData(0x85, false, 5)]
+    [InlineData(0x85, true, -1)]
+    public void Bcj2_InstructionAtEndOfReadFailsInNextRead(int instruction, bool converted, long outputLength)
+    {
+        // The range coder is empty, or decodes a converted instruction whose address is missing from the call or jump stream
+        byte[] main = [0x90, 0x0F, (byte)instruction, 0x90, 0x90];
+        byte[] rangeCoder = converted ? [0x00, 0xFF, 0xFF, 0xFF, 0xFF] : [];
+        using var decoder = new Bcj2DecoderStream(new MemoryStream(main), new MemoryStream(), new MemoryStream(), new MemoryStream(rangeCoder), outputLength, leaveOpen: false);
+        var buffer = new byte[3];
+        Assert.Equal(3, decoder.Read(buffer));
+        Assert.Equal(main[..3], buffer);
+        Assert.Throws<InvalidDataException>(() => decoder.Read(buffer));
+    }
+
+#pragma warning disable CA5394 // Reproducible test data, not a secret
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Bcj2_MatchesByteByByteDecoder(int seed)
+    {
+        var random = new Random(seed);
+        for (var iteration = 0; iteration < 500; iteration++)
+        {
+            var large = iteration % 10 == 0;
+            var main = CreateX86Like(random, random.Next(0, large ? 5000 : 300));
+            var call = new byte[random.Next(0, large ? 5000 : 200)];
+            var jump = new byte[random.Next(0, large ? 5000 : 200)];
+            var rangeCoder = new byte[random.Next(0, large ? 2000 : 100)];
+            random.NextBytes(call);
+            random.NextBytes(jump);
+            random.NextBytes(rangeCoder);
+            long outputLength = random.Next(4) switch
+            {
+                0 => -1,
+                1 => random.Next(0, main.Length + 1),
+                _ => main.Length + random.Next(0, 40),
+            };
+
+            var (expected, expectedError) = DecodeBcj2ByteByByte(main, call, jump, rangeCoder, outputLength);
+            var maxReadSize = random.Next(4) == 0 ? 1 : random.Next(1, 600);
+            var maxChunkSize = random.Next(4) == 0 ? 1 : random.Next(1, 300);
+            using var decoder = new Bcj2DecoderStream(
+                new ChunkedReadStream(main, random, maxChunkSize),
+                new ChunkedReadStream(call, random, maxChunkSize),
+                new ChunkedReadStream(jump, random, maxChunkSize),
+                new ChunkedReadStream(rangeCoder, random, maxChunkSize),
+                outputLength,
+                leaveOpen: false);
+
+            using var output = new MemoryStream();
+            string? error = null;
+            var buffer = new byte[maxReadSize];
+            try
+            {
+                int read;
+                while ((read = decoder.Read(buffer, 0, random.Next(1, maxReadSize + 1))) > 0)
+                {
+                    output.Write(buffer, 0, read);
+                }
+            }
+            catch (InvalidDataException ex)
+            {
+                error = ex.Message;
+            }
+
+            Assert.Equal(expectedError, error);
+            if (error is null)
+            {
+                Assert.Equal(expected, output.ToArray());
+            }
+            else
+            {
+                // The bytes of the read that throws are lost
+                Assert.Equal(expected.AsSpan(0, (int)output.Length).ToArray(), output.ToArray());
+            }
+        }
+
+        // Dense instructions, or a few instructions far apart so the vectorized search scans long runs
+        static byte[] CreateX86Like(Random random, int length)
+        {
+            var data = new byte[length];
+            var density = random.Next(3) switch
+            {
+                0 => 10,
+                1 => 100,
+                _ => 1000,
+            };
+            for (var i = 0; i < data.Length; i++)
+            {
+                data[i] = random.Next(density) switch
+                {
+                    0 or 1 => 0x0F,
+                    2 => 0xE8,
+                    3 => 0xE9,
+                    4 or 5 => (byte)(0x80 + random.Next(16)),
+                    6 => (byte)(random.Next(2) == 0 ? 0x00 : 0xFF),
+                    _ => (byte)random.Next(0x10, 0x80),
+                };
+            }
+
+            return data;
+        }
+    }
+
+    /// <summary>Decodes BCJ2 one byte at a time, as the BCJ2 decoder of 7-Zip does, and returns the error message when the data is invalid.</summary>
+    private static (byte[] Output, string? Error) DecodeBcj2ByteByByte(byte[] main, byte[] call, byte[] jump, byte[] rangeCoder, long outputLength)
+    {
+        var output = new List<byte>();
+        var probs = new ushort[258];
+        probs.AsSpan().Fill(1024);
+        int mainPosition = 0, callPosition = 0, jumpPosition = 0, rangeCoderPosition = 0;
+        uint range = 0, code = 0;
+        var initialized = false;
+        byte previous = 0;
+        try
+        {
+            while (outputLength < 0 || output.Count < outputLength)
+            {
+                if (mainPosition == main.Length)
+                {
+                    if (outputLength >= 0)
+                        throw new InvalidDataException("The BCJ2 data is corrupt: the main stream is too short.");
+
+                    break;
+                }
+
+                var b = main[mainPosition++];
+                output.Add(b);
+                if ((b & 0xFE) != 0xE8 && (previous != 0x0F || (b & 0xF0) != 0x80))
+                {
+                    previous = b;
+                    continue;
+                }
+
+                if (output.Count == outputLength)
+                    break;
+
+                if (DecodeBit(b == 0xE8 ? previous : b == 0xE9 ? 256 : 257) == 0)
+                {
+                    previous = b;
+                    continue;
+                }
+
+                uint address = 0;
+                for (var i = 0; i < 4; i++)
+                {
+                    address = (address << 8) | (b == 0xE8 ? ReadByte(call, ref callPosition) : ReadByte(jump, ref jumpPosition));
+                }
+
+                var dest = address - (uint)(output.Count + 4);
+                for (var i = 0; i < 4 && (outputLength < 0 || output.Count < outputLength); i++)
+                {
+                    output.Add((byte)(dest >> (8 * i)));
+                }
+
+                previous = (byte)(dest >> 24);
+            }
+        }
+        catch (InvalidDataException ex)
+        {
+            return (output.ToArray(), ex.Message);
+        }
+
+        return (output.ToArray(), null);
+
+        uint DecodeBit(int index)
+        {
+            if (!initialized)
+            {
+                initialized = true;
+                for (var i = 0; i < 5; i++)
+                {
+                    code = (code << 8) | ReadByte(rangeCoder, ref rangeCoderPosition);
+                }
+
+                range = uint.MaxValue;
+            }
+
+            uint prob = probs[index];
+            var bound = (range >> 11) * prob;
+            uint bit;
+            if (code < bound)
+            {
+                range = bound;
+                probs[index] = (ushort)(prob + ((2048 - prob) >> 5));
+                bit = 0;
+            }
+            else
+            {
+                range -= bound;
+                code -= bound;
+                probs[index] = (ushort)(prob - (prob >> 5));
+                bit = 1;
+            }
+
+            if (range < (1u << 24))
+            {
+                range <<= 8;
+                code = (code << 8) | ReadByte(rangeCoder, ref rangeCoderPosition);
+            }
+
+            return bit;
+        }
+
+        static byte ReadByte(byte[] data, ref int position)
+        {
+            if (position == data.Length)
+                throw new InvalidDataException("Unexpected end of data.");
+
+            return data[position++];
+        }
+    }
+
+    /// <summary>A stream that returns at most a random number of bytes per read, so the decoders see data split at any position.</summary>
+    private sealed class ChunkedReadStream(byte[] data, Random random, int maxChunkSize) : MemoryStream(data, writable: false)
+    {
+        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, random.Next(1, maxChunkSize + 1)));
+
+        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, random.Next(1, maxChunkSize + 1))]);
+    }
+#pragma warning restore CA5394
+
     [Fact]
     public void Lzma2DictionaryProperty()
     {

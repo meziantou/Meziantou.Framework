@@ -2046,6 +2046,9 @@ of the embedder policy, the `coop` reports of the opener policy, the `permission
   specified (w3c/reporting#284), `Report` and the report bodies are dictionaries: the observers get plain objects
   (`JSON.stringify()` serializes them), without the `toJSON()` method and the `Report` interface of the browsers. The
   `coep` bodies, which have no IDL, are the objects of their JSON serialization.
+- The `url` of a report is the URL of the document or of the worker without its credentials and its fragment, whatever its
+  scheme (e.g. `about:blank` or `about:srcdoc`): unlike the URLs of the bodies of the `csp-violation` reports, it is
+  not reduced to its scheme when it is not an HTTP(S) URL.
 - The reports are delivered by a task queued on the event loop of the global object (it runs even if the document is
   unloaded in the meantime): the reports of an endpoint are sent together, one POST request (`application/reports+json`,
   a JSON array of `{age, type, url, user_agent, body}`) per endpoint and origin of the reports, whose destination is

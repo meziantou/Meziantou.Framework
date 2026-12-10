@@ -21,7 +21,7 @@
 
   <ItemGroup>
     <!-- CRC-32 and CRC-64/XZ (Crc64ParameterSet) -->
-    <PackageReference Include="System.IO.Hashing" Version="11.0.0" />
+    <PackageReference Include="System.IO.Hashing" Version="11.0.1" />
   </ItemGroup>
 
   <!-- The Zstandard decoder of Meziantou.Framework.Imaging, for the targets older than .NET 11 and for the browser (ZstandardStream is not available there): the files are compiled here too, in the namespace of the library, so that they stay internal to both -->

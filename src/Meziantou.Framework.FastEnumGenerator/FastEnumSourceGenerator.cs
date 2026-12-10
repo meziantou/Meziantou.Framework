@@ -325,7 +325,7 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
             if (!FastEnumAnalyzerCommon.IsSupportedEnumType(enumType))
                 continue;
 
-            var members = GetMembers(enumType);
+            var members = GetMembers(enumType, ctx.SemanticModel.Compilation);
             if (members.Length == 0)
                 continue;
 
@@ -384,7 +384,7 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
         return hash;
     }
 
-    private static ImmutableArray<EnumMemberToProcess> GetMembers(INamedTypeSymbol enumType)
+    private static ImmutableArray<EnumMemberToProcess> GetMembers(INamedTypeSymbol enumType, Compilation compilation)
     {
         var members = ImmutableArray.CreateBuilder<EnumMemberToProcess>();
         foreach (var member in enumType.GetMembers())
@@ -392,7 +392,7 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
             if (member is not IFieldSymbol field || field.ConstantValue is null)
                 continue;
 
-            members.Add(new EnumMemberToProcess(field.Name, EscapeIdentifier(field.Name), ConvertToUInt64(field.ConstantValue), GetMetadataName(field)));
+            members.Add(new EnumMemberToProcess(field.Name, EscapeIdentifier(field.Name), ConvertToUInt64(field.ConstantValue), GetMetadataName(field, compilation)));
         }
 
         // Enum.GetNames/GetValues order by the underlying value, keeping declaration order for aliases.
@@ -456,11 +456,16 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
         return result;
     }
 
-    private static string? GetMetadataName(IFieldSymbol field)
+    private static string? GetMetadataName(IFieldSymbol field, Compilation compilation)
     {
-        foreach (var attribute in field.GetAttributes())
+        var attributes = field.GetAttributes();
+        if (attributes.IsEmpty)
+            return null;
+
+        var knownTypes = KnownTypes.Get(compilation);
+        foreach (var attribute in attributes)
         {
-            if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "System.ComponentModel.DataAnnotations.DisplayAttribute", StringComparison.Ordinal))
+            if (!KnownTypes.IsType(attribute.AttributeClass, knownTypes.DisplayAttribute))
                 continue;
 
             foreach (var namedArgument in attribute.NamedArguments)
@@ -470,18 +475,18 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
             }
         }
 
-        foreach (var attribute in field.GetAttributes())
+        foreach (var attribute in attributes)
         {
-            if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "System.ComponentModel.DisplayNameAttribute", StringComparison.Ordinal))
+            if (!KnownTypes.IsType(attribute.AttributeClass, knownTypes.DisplayNameAttribute))
                 continue;
 
             if (attribute.ConstructorArguments is [{ Value: string value }] && !string.IsNullOrEmpty(value))
                 return value;
         }
 
-        foreach (var attribute in field.GetAttributes())
+        foreach (var attribute in attributes)
         {
-            if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "System.Runtime.Serialization.EnumMemberAttribute", StringComparison.Ordinal))
+            if (!KnownTypes.IsType(attribute.AttributeClass, knownTypes.EnumMemberAttribute))
                 continue;
 
             foreach (var namedArgument in attribute.NamedArguments)

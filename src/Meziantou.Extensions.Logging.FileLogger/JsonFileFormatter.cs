@@ -9,8 +9,10 @@ namespace Meziantou.Extensions.Logging;
 /// <summary>A <see cref="FileFormatter"/> that writes one JSON object per log entry.</summary>
 public sealed class JsonFileFormatter : FileFormatter
 {
-    // Keep the cached buffer small, so a single big entry doesn't retain a big buffer for the lifetime of the thread
-    private const int MaxCachedCapacity = 4 * 1024;
+    // Keep the cached buffer small, so a single big entry doesn't retain a big buffer for the lifetime of the thread.
+    // Utf8JsonWriter asks the IBufferWriter for at least 4096 bytes when it needs space, so the buffer grows to
+    // 4096 + the initial capacity on the first entry: the limit must be above that, or the buffer is never cached.
+    private const int MaxCachedCapacity = 16 * 1024;
 
     [ThreadStatic]
     private static ArrayBufferWriter<byte>? s_buffer;
@@ -60,7 +62,15 @@ public sealed class JsonFileFormatter : FileFormatter
             // A null format means the timestamp must be omitted, like in SimpleFileFormatter
             if (options.TimestampFormat is not null)
             {
-                writer.WriteString("Timestamp", timestamp.ToString(options.TimestampFormat, CultureInfo.InvariantCulture));
+                Span<char> timestampBuffer = stackalloc char[64];
+                if (timestamp.TryFormat(timestampBuffer, out var written, options.TimestampFormat, CultureInfo.InvariantCulture))
+                {
+                    writer.WriteString("Timestamp", timestampBuffer[..written]);
+                }
+                else
+                {
+                    writer.WriteString("Timestamp", timestamp.ToString(options.TimestampFormat, CultureInfo.InvariantCulture));
+                }
             }
 
             if (options.IncludeLogLevel)

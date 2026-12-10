@@ -3,6 +3,7 @@
     <Project Path="benchmarks/Meziantou.AspNetCore.Authentication.HttpBasic.Benchmarks/Meziantou.AspNetCore.Authentication.HttpBasic.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.AspNetCore.Components.Benchmarks/Meziantou.AspNetCore.Components.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.AspNetCore.Testing.Benchmarks/Meziantou.AspNetCore.Testing.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Extensions.Logging.FileLogger.Benchmarks/Meziantou.Extensions.Logging.FileLogger.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.AnsiFormatting.Benchmarks/Meziantou.Framework.AnsiFormatting.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Assertions.Benchmarks/Meziantou.Framework.Assertions.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.AtlassianDataFormat.Benchmarks/Meziantou.Framework.AtlassianDataFormat.Benchmarks.csproj" />

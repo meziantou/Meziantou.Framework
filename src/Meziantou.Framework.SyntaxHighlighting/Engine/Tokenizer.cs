@@ -111,17 +111,14 @@ internal static class Tokenizer
                 session.Emitter.Dispose();
                 return Fallback(text, options);
             }
+
+            return lineEndings.Restore(session.Emitter.Html);
         }
         catch (RegexMatchTimeoutException)
         {
             isFallback = true;
             session.Emitter.Dispose();
             return Fallback(text, options);
-        }
-
-        try
-        {
-            return lineEndings.Restore(session.Emitter.Html);
         }
         finally
         {

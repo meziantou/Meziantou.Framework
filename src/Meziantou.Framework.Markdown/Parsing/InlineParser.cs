@@ -3726,6 +3726,8 @@ internal sealed class InlineParser
     }
 
     // An extended URL autolink: http://, https:// or ftp://, and a domain. The scheme is already text, which the link takes back.
+    // As cmark-gfm, the scheme is all the letters before the colon, even when they are in several text tokens, such as a w read
+    // on its own where a www. link can start: whttps:// is not a link.
     private bool ParseUrlAutolink()
     {
         if (_brackets is not null || _end - _pos < 4 || _text[_pos + 1] != '/' || _text[_pos + 2] != '/' || _root.LastChild is not { Kind: SyntaxKind.TextToken } scheme || scheme.End != _pos)
@@ -3734,9 +3736,20 @@ internal sealed class InlineParser
         }
 
         var start = _pos;
-        while (start > scheme.Start && char.IsAsciiLetter(_text[start - 1]))
+        var first = scheme;
+        while (true)
         {
-            start--;
+            while (start > first.Start && char.IsAsciiLetter(_text[start - 1]))
+            {
+                start--;
+            }
+
+            if (start > first.Start || first.Previous is not { Kind: SyntaxKind.TextToken } previous || previous.End != first.Start)
+            {
+                break;
+            }
+
+            first = previous;
         }
 
         if (!IsSafeScheme(start) || CheckDomain(_pos + 3, _end - _pos - 3, allowShort: true) == 0)
@@ -3750,10 +3763,23 @@ internal sealed class InlineParser
             return false;
         }
 
-        scheme.End = start;
-        if (scheme.End == scheme.Start)
+        // The text tokens give the letters of the scheme to the link
+        for (var token = scheme; token.End > start;)
         {
-            scheme.Unlink();
+            var previous = token.Previous;
+            if (token.Start < start)
+            {
+                token.End = start;
+                break;
+            }
+
+            token.Unlink();
+            if (previous is null)
+            {
+                break;
+            }
+
+            token = previous;
         }
 
         AppendAutolink(start, _pos + length);

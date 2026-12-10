@@ -493,6 +493,14 @@ public static class MarkdownFuzzTargets
 
         _ = MarkdownHtmlRenderer.ToHtml(tree);
 
+        // As cmark-gfm, the scheme of an extended URL autolink is all the letters before its colon, and a www. link starts after
+        // whitespace or one of *, _, ~ and (: no such link starts after a letter
+        foreach (var autolink in tree.GetRoot().DescendantNodes().OfType<MarkdownAutolinkSyntax>())
+        {
+            var start = autolink.Span.Start;
+            FuzzAssert.True(!autolink.IsExtended || autolink.IsMarkdigAutolink || autolink.IsEmail || start == 0 || !char.IsAsciiLetter(text[start - 1]), $"The extended autolink {FuzzAssert.Format(autolink.Text)} starts after a letter: {FuzzAssert.Format(text)}");
+        }
+
         // The inlines of the lines that follow each other with \n are read in the text itself, and the others in a copy: the
         // line endings do not change the tokens, their values, or the HTML
         var lf = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
@@ -1073,6 +1081,7 @@ public static class MarkdownFuzzTargets
     private static IEnumerable<FuzzSeed> GetGfmSeeds() => GetSeeds("markdown.CommonMark.md", "commonmark").Concat(GetSeeds("markdown.GfmExtensions.md", "gfm")).Concat(
     [
         FuzzSeed.FromText("gfm-email-schemes", "mailto:a@b.c/mailto:d@e.f. mmmailto:g@h.i xmpp:j@k.l/m/n. at:o@p.q\n"),
+        FuzzSeed.FromText("gfm-url-scheme-letters", "whttps://a.b/x`<img src=x>`\n\n*a*whttps://a.b wwhttp://a.b a:wftp://a.b w HTTPS://a.b\n\nsee https://a.b *a*https://a.b 1ftp://a.b\n"),
     ]);
 
     // The examples of the GFM extensions and of the extensions of the 1.x library

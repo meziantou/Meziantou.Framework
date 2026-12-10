@@ -165,6 +165,26 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Empty(tree.GetRoot().DescendantNodes().OfType<MarkdownRawHtmlSyntax>());
     }
 
+    // As cmark-gfm, the scheme of an extended URL autolink is all the letters before the colon, even when the w that can start
+    // a www. link is read on its own, at the start of the text or after another node
+    [Theory]
+    [InlineData("whttps://a.b/x", "<p>whttps://a.b/x</p>\n")]
+    [InlineData("*a*whttps://a.b/x", "<p><em>a</em>whttps://a.b/x</p>\n")]
+    [InlineData("wwhttp://a.b", "<p>wwhttp://a.b</p>\n")]
+    [InlineData("a:wftp://a.b", "<p>a:wftp://a.b</p>\n")]
+    [InlineData("whttps://a.b/x`<img src=x onerror=alert(1)>`", "<p>whttps://a.b/x<code>&lt;img src=x onerror=alert(1)&gt;</code></p>\n")]
+    [InlineData("see https://a.b", "<p>see <a href=\"https://a.b\">https://a.b</a></p>\n")]
+    [InlineData("*a*https://a.b", "<p><em>a</em><a href=\"https://a.b\">https://a.b</a></p>\n")]
+    [InlineData("1ftp://a.b", "<p>1<a href=\"ftp://a.b\">ftp://a.b</a></p>\n")]
+    [InlineData("w HTTPS://a.b", "<p>w <a href=\"HTTPS://a.b\">HTTPS://a.b</a></p>\n")]
+    public void ExtendedAutolink_SchemeIsAllTheLettersBeforeTheColon(string markdown, string expectedHtml)
+    {
+        var tree = MarkdownSyntaxTree.ParseText(markdown, MarkdownParseOptions.GitHubFlavored);
+
+        Assert.Equal(expectedHtml, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Empty(tree.GetRoot().DescendantNodes().OfType<MarkdownRawHtmlSyntax>());
+    }
+
     [Fact]
     public void DocumentationExample_TagFilter()
     {

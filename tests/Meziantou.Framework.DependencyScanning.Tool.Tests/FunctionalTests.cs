@@ -947,6 +947,8 @@ public sealed class FunctionalTests
 
         Assert.Equal("^2.0.0", strategy.GetUpdateReferenceText("^1.0.0", "2.0.0"));
         Assert.Equal("~2.0.0", strategy.GetUpdateReferenceText("~1.0.0", "2.0.0"));
+        Assert.Equal(">=2.0.0", strategy.GetUpdateReferenceText(">=1.0.0", "2.0.0"));
+        Assert.Equal("=2.0.0", strategy.GetUpdateReferenceText("=1.0.0", "2.0.0"));
         Assert.Equal("2.0.0", strategy.GetUpdateReferenceText("1.0.0", "2.0.0"));
 
         // A partial range keeps its prefix and gains the full version, like 'npm update --save'
@@ -956,10 +958,18 @@ public sealed class FunctionalTests
 
     [Theory]
     [InlineData("1.0.0", true)]
+    [InlineData("^1.0.0", true)]
     [InlineData("^1.1", true)]
+    [InlineData("~1.0.0", true)]
     [InlineData("~7", true)]
+    [InlineData(">=1.0.0", true)]
     [InlineData(">=2.4", true)]
+    [InlineData("=1.0.0", true)]
     [InlineData("v1.2", true)]
+    // Replacing the version of these ranges with a newer one would exclude it ('>') or lift an intentional cap ('<', '<=')
+    [InlineData(">1.0.0", false)]
+    [InlineData("<2.0.0", false)]
+    [InlineData("<=2.0.0", false)]
     [InlineData("1.x", false)]
     [InlineData("*", false)]
     [InlineData("latest", false)]
@@ -974,6 +984,15 @@ public sealed class FunctionalTests
     [InlineData("~7", "7.7.4", true)]
     [InlineData("^1.1", "1.1.0", false)]
     [InlineData("^2", "1.9.4", false)]
+    [InlineData("1.0.0", "3.1.0", true)]
+    [InlineData("^1.0.0", "3.1.0", true)]
+    [InlineData("~1.0.0", "3.1.0", true)]
+    [InlineData(">=1.0.0", "3.1.0", true)]
+    [InlineData("=1.0.0", "3.1.0", true)]
+    [InlineData(">1.0.0", "3.1.0", false)]
+    [InlineData("<2.0.0", "3.1.0", false)]
+    [InlineData("<2.0.0", "1.5.0", false)]
+    [InlineData("<=2.0.0", "3.1.0", false)]
     public void NpmVersioningStrategy_IsCompatibleVersion(string currentVersion, string candidateVersion, bool expectedResult)
     {
         Assert.Equal(expectedResult, NpmVersioningStrategy.Instance.IsCompatibleVersion(currentVersion, candidateVersion));

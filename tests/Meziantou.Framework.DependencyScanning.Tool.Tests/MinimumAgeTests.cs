@@ -125,6 +125,30 @@ public sealed class MinimumAgeTests
         Assert.Equal("2.0.0", location.UpdatedValue);
     }
 
+    [Theory]
+    [InlineData("1.0.0", "3.1.0")]
+    [InlineData("^1.0.0", "^3.1.0")]
+    [InlineData("~1.0.0", "~3.1.0")]
+    [InlineData(">=1.0.0", ">=3.1.0")]
+    [InlineData("=1.0.0", "=3.1.0")]
+    [InlineData(">1.0.0", null)]
+    [InlineData("<2.0.0", null)]
+    [InlineData("<=2.0.0", null)]
+    public async Task NpmRangeIsUpdatedOnlyWhenItStillContainsTheNewVersion(string currentVersion, string? expectedVersion)
+    {
+        var location = new RecordingLocation();
+        var dependency = new Dependency("foo", currentVersion, DependencyType.Npm, nameLocation: null, versionLocation: location);
+        var updater = new FakePackageUpdater([new PackageVersion("1.0.0", PublishedDate: null), new PackageVersion("1.5.0", PublishedDate: null), new PackageVersion("3.1.0", PublishedDate: null)], versionsHavePublicationDates: false)
+        {
+            VersioningStrategy = NpmVersioningStrategy.Instance,
+        };
+
+        var result = await updater.UpdateAsync(dependency, XunitCancellationToken);
+
+        Assert.Equal(expectedVersion, result);
+        Assert.Equal(expectedVersion, location.UpdatedValue);
+    }
+
     private static async Task<(string? Result, Dependency Dependency, RecordingLocation Location)> RunUpdateAsync(PackageVersion[] versions, int minimumAge, bool versionsHavePublicationDates = true)
     {
         var location = new RecordingLocation();

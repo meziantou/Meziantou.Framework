@@ -53,6 +53,21 @@ var result = await ProcessWrapper.Create("my-app")
 ```
 <!-- endref -->
 
+The callback runs before the limits of [ProcessLimits](cref:Meziantou.Framework.ProcessLimits) are added to the job. They are added to the limits
+that the callback sets, even when it calls [SetLimits](cref:Meziantou.Framework.Win32.JobObject.SetLimits), which replaces all the limits of the job: this process
+runs with the memory limit and [KillOnJobClose](cref:Meziantou.Framework.Win32.JobObjectLimitFlags.KillOnJobClose).
+
+When the callback sets a limit that [ProcessLimits](cref:Meziantou.Framework.ProcessLimits) also sets, the value of the callback is kept, as on Linux:
+
+| [ProcessLimits](cref:Meziantou.Framework.ProcessLimits) property | Job object limit that takes precedence |
+| --- | --- |
+| [CpuPercentage](cref:Meziantou.Framework.ProcessLimits.CpuPercentage) | The CPU rate that [SetCpuRateHardCap](cref:Meziantou.Framework.Win32.JobObject.SetCpuRateHardCap), [SetCpuRate](cref:Meziantou.Framework.Win32.JobObject.SetCpuRate), [SetCpuRateWeight](cref:Meziantou.Framework.Win32.JobObject.SetCpuRateWeight) or [DisableCpuRateHardCap](cref:Meziantou.Framework.Win32.JobObject.DisableCpuRateHardCap) set |
+| [MemoryLimitInBytes](cref:Meziantou.Framework.ProcessLimits.MemoryLimitInBytes) | [JobMemoryLimit](cref:Meziantou.Framework.Win32.JobObjectLimits.JobMemoryLimit) |
+| [ProcessCountLimit](cref:Meziantou.Framework.ProcessLimits.ProcessCountLimit) | [ActiveProcessLimit](cref:Meziantou.Framework.Win32.JobObjectLimits.ActiveProcessLimit) |
+
+The other limits of [JobObjectLimits](cref:Meziantou.Framework.Win32.JobObjectLimits), such as [ProcessMemoryLimit](cref:Meziantou.Framework.Win32.JobObjectLimits.ProcessMemoryLimit), apply in addition to
+[ProcessLimits](cref:Meziantou.Framework.ProcessLimits).
+
 The callback runs on Windows only. Using [WithWindowsJobObject](cref:Meziantou.Framework.ProcessWrapper.WithWindowsJobObject) on another operating system throws a
 `PlatformNotSupportedException` when the process starts.
 

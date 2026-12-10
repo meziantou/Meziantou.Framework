@@ -199,6 +199,9 @@ var result = await ProcessWrapper.Create("my-app")
 ```
 <!-- endref -->
 
+The limits of `WithLimits` are added to the ones that the callback sets, so this process runs with the memory limit and
+`KillOnJobClose`. When the callback sets a limit that `ProcessLimits` also sets, the value of the callback is kept.
+
 `WithLinuxControlGroup` configures a `CGroup2` (in the `Meziantou.Framework.Unix.ControlGroups` namespace), whose
 methods are only supported on Linux:
 

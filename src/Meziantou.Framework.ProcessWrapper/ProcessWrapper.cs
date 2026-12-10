@@ -418,6 +418,12 @@ public sealed class ProcessWrapper
     }
 
     /// <summary>Configures the Windows Job Object used to apply process limits.</summary>
+    /// <remarks>
+    /// The limits configured with <see cref="WithLimits(ProcessLimits)"/> are added to the ones that <paramref name="configure"/> sets,
+    /// even when it calls <see cref="JobObject.SetLimits(JobObjectLimits)"/>. When <paramref name="configure"/> sets a limit that
+    /// <see cref="ProcessLimits"/> also sets (<see cref="JobObjectLimits.JobMemoryLimit"/>, <see cref="JobObjectLimits.ActiveProcessLimit"/>,
+    /// or the CPU rate), the value of <paramref name="configure"/> is kept.
+    /// </remarks>
     public ProcessWrapper WithWindowsJobObject(Action<JobObject> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
@@ -917,29 +923,32 @@ public sealed class ProcessWrapper
         {
             _jobObject = new JobObject();
 
-            if (limits?.MemoryLimitInBytes is not null || limits?.ProcessCountLimit is not null)
-            {
-                var jobLimits = new JobObjectLimits();
-
-                if (limits.MemoryLimitInBytes is not null)
-                {
-                    jobLimits.JobMemoryLimit = checked((nuint)limits.MemoryLimitInBytes.Value);
-                }
-
-                if (limits.ProcessCountLimit is not null)
-                {
-                    jobLimits.ActiveProcessLimit = checked((uint)limits.ProcessCountLimit.Value);
-                }
-
-                _jobObject.SetLimits(jobLimits);
-            }
-
+            // The callback can change the CPU rate set here: SetLimits does not change it
             if (limits?.CpuPercentage is not null)
             {
                 _jobObject.SetCpuRateHardCap(limits.CpuPercentage.Value * 100);
             }
 
             configure?.Invoke(_jobObject);
+
+            // SetLimits replaces every limit of the job, so a SetLimits call in the callback would remove the limits set before it.
+            // Add the limits to the ones of the callback instead. A limit that the callback sets keeps its value.
+            if (limits?.MemoryLimitInBytes is not null || limits?.ProcessCountLimit is not null)
+            {
+                var jobLimits = _jobObject.GetLimits();
+
+                if (limits.MemoryLimitInBytes is not null)
+                {
+                    jobLimits.JobMemoryLimit ??= checked((nuint)limits.MemoryLimitInBytes.Value);
+                }
+
+                if (limits.ProcessCountLimit is not null)
+                {
+                    jobLimits.ActiveProcessLimit ??= checked((uint)limits.ProcessCountLimit.Value);
+                }
+
+                _jobObject.SetLimits(jobLimits);
+            }
         }
 
         public void Apply(IProcessHandle processHandle)

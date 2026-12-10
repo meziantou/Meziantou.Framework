@@ -37,6 +37,7 @@ namespace Meziantou.Framework.Win32
         public Meziantou.Framework.Win32.JobObjectBasicAccountingInformation GetBasicAccountingInformation() => throw null;
         public Meziantou.Framework.Win32.JobObjectBasicAndIoAccountingInformation GetBasicAndIoAccountingInformation() => throw null;
         public Meziantou.Framework.Win32.JobObjectCpuHardCap GetCpuRateHardCap() => throw null;
+        public Meziantou.Framework.Win32.JobObjectLimits GetLimits() => throw null;
         public Meziantou.Framework.Win32.JobObjectMemoryAccountingInformation GetMemoryAccountingInformation() => throw null;
         public bool IsAssignedToProcess(System.Diagnostics.Process process) => throw null;
         public static Meziantou.Framework.Win32.JobObject Open(Meziantou.Framework.Win32.JobObjectAccessRights desiredAccess, bool inherited, string name) => throw null;

@@ -93,6 +93,35 @@ job.SetLimits(new JobObjectLimits
 | [Affinity](cref:Meziantou.Framework.Win32.JobObjectLimits.Affinity) | The processors the processes can run on |
 | [PriorityClass](cref:Meziantou.Framework.Win32.JobObjectLimits.PriorityClass), [SchedulingClass](cref:Meziantou.Framework.Win32.JobObjectLimits.SchedulingClass) | The priority class and the scheduling class of the processes |
 
+To change one limit and keep the others, such as limits that another component set, read them with
+[GetLimits](cref:Meziantou.Framework.Win32.JobObject.GetLimits), change them, and pass them to [SetLimits](cref:Meziantou.Framework.Win32.JobObject.SetLimits):
+
+<!-- ref:../../tests/Meziantou.Framework.Win32.Jobs.Tests/JobObjectTests.cs;region=JobObject_AddLimit;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var job = new JobObject();
+job.SetLimits(new JobObjectLimits
+{
+    Flags = JobObjectLimitFlags.KillOnJobClose,
+});
+
+// SetLimits replaces every limit: read the current limits to add one to them
+var limits = job.GetLimits();
+limits.ActiveProcessLimit = 4;
+job.SetLimits(limits);
+
+limits = job.GetLimits();
+Assert.Equal(JobObjectLimitFlags.KillOnJobClose, limits.Flags);
+Assert.Equal(4u, limits.ActiveProcessLimit);
+```
+<!-- endref -->
+
+A limit that the job does not have is `null` in the result, so [SetLimits](cref:Meziantou.Framework.Win32.JobObject.SetLimits) sets the same limits again.
+
+A new [PerJobUserTimeLimit](cref:Meziantou.Framework.Win32.JobObjectLimits.PerJobUserTimeLimit) counts from the time of the call: Windows adds the user-mode time that the
+processes of the job have already used to it, and [GetLimits](cref:Meziantou.Framework.Win32.JobObject.GetLimits) returns the sum. [SetLimits](cref:Meziantou.Framework.Win32.JobObject.SetLimits) does not add that time
+again when the property still has the value that [GetLimits](cref:Meziantou.Framework.Win32.JobObject.GetLimits) read from the same [JobObject](cref:Meziantou.Framework.Win32.JobObject) instance: the job keeps its
+limit.
+
 ## Limit the CPU
 
 The CPU rate is a number of cycles per 10,000: 2,000 is 20% of the CPU.

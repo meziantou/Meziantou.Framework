@@ -6,6 +6,9 @@
   <ItemGroup>
     <EmbeddedResource Include="Corpus/*.jsonl" />
     <EmbeddedResource Include="Corpus/*.txt.gz" LogicalName="Corpus.%(Filename)%(Extension)" />
+    <!-- The script that runs the regular expression corpora (Corpus/RegExpV8.md). WithCulture: "run" is a culture name
+         (Rundi), which would move the script to a satellite assembly -->
+    <EmbeddedResource Include="Corpus/RegExpV8.run.js" LogicalName="Corpus.RegExpV8.run.js" WithCulture="false" />
     <!-- The conformance corpus of Meziantou.Framework.Language.Regex: patterns and the verdicts of V8 -->
     <EmbeddedResource Include="../Meziantou.Framework.Language.Regex.Tests/Corpus/JavaScriptConformance.jsonl" LogicalName="Corpus.JavaScriptConformance.jsonl" Link="Corpus/JavaScriptConformance.jsonl" />
     <!-- test_parsing of JSONTestSuite (JSONTestSuite/README.md) -->

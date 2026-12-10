@@ -101,6 +101,166 @@ internal static class TomlFuzzTargets
                     break;
             }
         }
+
+        foreach (var token in root.DescendantTokens())
+        {
+            if (SyntaxFacts.IsStringToken(token.Kind()))
+            {
+                CheckStringValue(token);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The value of a string, in a key or a value, is what decoding its text one character at a time gives, whether it is
+    /// valid or not. The lexer takes the text between the delimiters when nothing changes it, and copies the runs between
+    /// escapes and line breaks otherwise.
+    /// </summary>
+    private static void CheckStringValue(SyntaxToken token)
+    {
+        var text = token.Text;
+        if (text is not ['"' or '\'', ..])
+            return;
+
+        var kind = token.Kind();
+        var isMultiLine = kind is SyntaxKind.MultiLineBasicStringToken or SyntaxKind.MultiLineLiteralStringToken;
+        var isBasic = kind is SyntaxKind.BasicStringToken or SyntaxKind.MultiLineBasicStringToken;
+        FuzzAssert.Equal(DecodeString(text, isBasic, isMultiLine), token.ValueText, $"The value of the string {FuzzAssert.Format(text)} is not its decoded text");
+
+        static string DecodeString(string text, bool isBasic, bool isMultiLine)
+        {
+            var quote = text[0];
+            var builder = new StringBuilder();
+            var index = isMultiLine ? 3 : 1;
+
+            // The line break after the opening delimiter of a multi-line string is not part of the value.
+            if (isMultiLine && At(index) == '\n')
+            {
+                index++;
+            }
+            else if (isMultiLine && At(index) == '\r' && At(index + 1) == '\n')
+            {
+                index += 2;
+            }
+
+            while (index < text.Length)
+            {
+                var current = text[index];
+                if (current == quote)
+                {
+                    if (!isMultiLine)
+                        break;
+
+                    if (At(index + 1) == quote && At(index + 2) == quote)
+                    {
+                        // Up to two quotes before the closing delimiter belong to the value.
+                        var count = 3;
+                        while (count < 5 && At(index + count) == quote)
+                        {
+                            count++;
+                        }
+
+                        builder.Append(quote, count - 3);
+                        break;
+                    }
+
+                    builder.Append(current);
+                    index++;
+                    continue;
+                }
+
+                if (isMultiLine && current == '\r' && At(index + 1) == '\n')
+                {
+                    builder.Append('\n');
+                    index += 2;
+                    continue;
+                }
+
+                if (!isBasic || current != '\\')
+                {
+                    builder.Append(current);
+                    index++;
+                    continue;
+                }
+
+                // A backslash that ends a line of a multi-line string removes the whitespace and line breaks after it.
+                if (isMultiLine)
+                {
+                    var next = index + 1;
+                    while (At(next) is ' ' or '\t')
+                    {
+                        next++;
+                    }
+
+                    if (At(next) == '\n' || (At(next) == '\r' && At(next + 1) == '\n'))
+                    {
+                        index = next;
+                        while (At(index) is ' ' or '\t' or '\n' || (At(index) == '\r' && At(index + 1) == '\n'))
+                        {
+                            index += At(index) == '\r' ? 2 : 1;
+                        }
+
+                        continue;
+                    }
+                }
+
+                index++;
+
+                // A backslash that ends the token is followed by a line break or the end of the text: it escapes nothing.
+                if (index == text.Length)
+                    break;
+
+                var escaped = text[index++];
+                switch (escaped)
+                {
+                    case 'b':
+                        builder.Append('\b');
+                        break;
+                    case 'e':
+                        builder.Append('\u001B');
+                        break;
+                    case 'f':
+                        builder.Append('\f');
+                        break;
+                    case 'n':
+                        builder.Append('\n');
+                        break;
+                    case 'r':
+                        builder.Append('\r');
+                        break;
+                    case 't':
+                        builder.Append('\t');
+                        break;
+                    case 'x' or 'u' or 'U':
+                        // An incomplete escape, or one that is not a scalar value, is dropped, and the character that
+                        // stopped it is read on its own.
+                        var length = escaped switch { 'x' => 2, 'u' => 4, _ => 8 };
+                        var digits = 0;
+                        var value = 0L;
+                        while (digits < length && index < text.Length && char.IsAsciiHexDigit(text[index]))
+                        {
+                            value = (value * 16) + int.Parse(text.AsSpan(index, 1), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                            index++;
+                            digits++;
+                        }
+
+                        if (digits == length && value <= 0x10FFFF && value is not (>= 0xD800 and <= 0xDFFF))
+                        {
+                            builder.Append(char.ConvertFromUtf32((int)value));
+                        }
+
+                        break;
+                    default:
+                        // A known escape of a quote or a backslash, or an invalid escape, stands for the escaped character.
+                        builder.Append(escaped);
+                        break;
+                }
+            }
+
+            return builder.ToString();
+
+            char At(int position) => position < text.Length ? text[position] : '\0';
+        }
     }
 
     /// <summary>Checks that the properties are grouped under the table header before them.</summary>
@@ -182,6 +342,8 @@ internal static class TomlFuzzTargets
         }
 
         yield return FuzzSeed.FromText("depth", [0, 1], "a = [[1], [[2]], { b = { c = [3] } }]\n[t]\nx = { y = [ { z = 1 } ] }\n");
+        yield return FuzzSeed.FromText("strings", [0, 0], "\"k\\ty\".'q' = \"a\\u00e9b\\u12\\\"c\u0001d\\x4\\U00110000\\e\\q\"\r\nb = \"\"\"\r\n x\\  \r\n\r\n  y\r\nz\r\"\"\"\"\"\nc = '''\nq\r\nr''''' # c\nd = 'it\u007fs' \ne = \"\U0001F600 tail\\");
+        yield return FuzzSeed.FromText("strings-1.0", [1, 0], "a = \"\\e\\x41\"\nb = \"\"\"\\\n  c\\\"\"\"\" \"\"\"\nc = \"unterminated\nd = '''abc");
     }
 
     private sealed class CountingWalker() : TomlSyntaxWalker(SyntaxWalkerDepth.Trivia)

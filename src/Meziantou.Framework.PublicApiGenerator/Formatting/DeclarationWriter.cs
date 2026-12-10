@@ -33,6 +33,10 @@ internal sealed class DeclarationWriter
 
     public bool IsTextOnly => _text is not null;
 
+    // The number of characters of a text-only writer, or the number of segments of the other writers.
+    // EndsWith(char, int) uses it to inspect only what was written after a given position.
+    public int Position => _text is not null ? _text.Length : _segments!.Count;
+
     public DeclarationWriter CreateWriter() => new(_newLine, IsTextOnly);
 
     public void Write(PublicApiDeclarationSegmentKind kind, string text, PublicApiTypeReference? typeReference = null, PublicApiSymbol? symbol = null)
@@ -166,6 +170,9 @@ internal sealed class DeclarationWriter
 
         return _segments!.Count > 0 && _segments[^1].Text[^1] == value;
     }
+
+    // Returns true when something was written after the position (see Position) and the writer ends with the character
+    public bool EndsWith(char value, int position) => Position > position && EndsWith(value);
 
     public string GetText() => _text is not null ? _text.ToString() : string.Concat(_segments!.Select(static segment => segment.Text));
 

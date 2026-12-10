@@ -5270,6 +5270,81 @@ public sealed class PublicApiGeneratorTests
     }
 
     [Fact]
+    public async Task Method_NullableAnnotationsInTypeArguments()
+    {
+        await Validate("""
+            using System;
+            using System.Collections.Generic;
+
+            namespace Demo;
+
+            public class Sample<T>
+            {
+                public List<string?[]?> A() => null!;
+                public Dictionary<string, List<T?>?> B() => null!;
+                public List<(int Id, string? Name)?> C() => null!;
+                public List<int?[]>? D() => null;
+                public Func<string?[]?, (int Id, object? Value)[]?>? E() => null;
+                public KeyValuePair<T?[]?, (T? First, T Second)>[]? F() => null;
+
+                public class Nested
+                {
+                    public List<string?[]?>? Field;
+                }
+            }
+            """, """
+            #nullable enable
+
+            namespace Demo
+            {
+                public class Sample<T>
+                {
+                    public System.Collections.Generic.List<string?[]?> A() => throw null;
+                    public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<T?>?> B() => throw null;
+                    public System.Collections.Generic.List<(int Id, string? Name)?> C() => throw null;
+                    public System.Collections.Generic.List<int?[]>? D() => throw null;
+                    public System.Func<string?[]?, (int Id, object? Value)[]?>? E() => throw null;
+                    public System.Collections.Generic.KeyValuePair<T?[]?, (T? First, T Second)>[]? F() => throw null;
+                    public class Nested
+                    {
+                        public System.Collections.Generic.List<string?[]?>? Field;
+                    }
+                }
+            }
+            """);
+    }
+
+    // The generated files use text-only writers, which receive the type references directly. The writers that keep the segments
+    // copy each type reference from a child writer, so both must produce the same text.
+    [Theory]
+    [InlineData("System.Private.CoreLib")]
+    [InlineData("System.Text.Json")]
+    public void Format_TextOnlyWriterMatchesSegmentWriter(string assemblyName)
+    {
+        var assemblyPath = assemblyName switch
+        {
+            "System.Private.CoreLib" => typeof(object).Assembly.Location,
+            "System.Text.Json" => typeof(System.Text.Json.JsonSerializer).Assembly.Location,
+            _ => throw new ArgumentOutOfRangeException(nameof(assemblyName)),
+        };
+
+        var assembly = PublicApi.ReadAssembly(assemblyPath);
+        var options = new PublicApiFormattingOptions { Style = PublicApiDeclarationStyle.Compilable, NewLine = "\n" };
+        var textOnlyFormatter = new CSharpCompilableFormatter(options, textOnly: true);
+        var segmentFormatter = new CSharpCompilableFormatter(options);
+        foreach (var type in assembly.Types)
+        {
+            var textOnlyWriter = new DeclarationWriter(options.NewLine, textOnly: true);
+            textOnlyFormatter.WriteType(textOnlyWriter, type);
+
+            var segmentWriter = new DeclarationWriter(options.NewLine);
+            segmentFormatter.WriteType(segmentWriter, type);
+
+            Assert.Equal(segmentWriter.GetText(), textOnlyWriter.GetText());
+        }
+    }
+
+    [Fact]
     public async Task Tuples_NamedElementsUseTupleSyntax()
     {
         await Validate("""

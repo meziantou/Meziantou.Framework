@@ -226,8 +226,14 @@ internal static class CSharpSyntaxFacts
     }
 
     // Returns the elements of a tuple, including the ones stored in the nested tuple of the last type argument of a tuple of more than 7 elements
-    public static bool TryGetTupleElements(PublicApiNamedTypeReference type, out List<(PublicApiTypeReference Type, string? Name)> elements)
+    public static bool TryGetTupleElements(PublicApiNamedTypeReference type, [MaybeNullWhen(false)] out List<(PublicApiTypeReference Type, string? Name)> elements)
     {
+        if (!type.IsTupleType)
+        {
+            elements = null;
+            return false;
+        }
+
         elements = [];
         var current = type;
         while (true)

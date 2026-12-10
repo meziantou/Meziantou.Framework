@@ -674,6 +674,36 @@ public sealed class CssSyntaxTreeTests
         Assert.Equal("  /* next line */ ", declarations[1].NameToken.LeadingTrivia.ToFullString());
     }
 
+    [Theory]
+    [InlineData("a { b: c /* x */\n d: e }", SyntaxKind.IdentToken, "c", "c", " /* x */\n", " ")]
+    [InlineData("a { b: 1px /* x */\r\n\n d: e }", SyntaxKind.DimensionToken, "1px", "1px", " /* x */\r\n", "\n ")]
+    [InlineData("a { b: url(x) /* x */\n}", SyntaxKind.UrlToken, "url(x)", "x", " /* x */\n", "")]
+    [InlineData("a { b: \"x\"/* x */\n}", SyntaxKind.StringToken, "\"x\"", "x", "/* x */\n", "")]
+    [InlineData("a { b: \"\" }", SyntaxKind.StringToken, "\"\"", "", " ", "")]
+    [InlineData("a { b: 'a\"b' }", SyntaxKind.StringToken, "'a\"b'", "a\"b", " ", "")]
+    [InlineData("a { b: \"abc\\41 d\" }", SyntaxKind.StringToken, "\"abc\\41 d\"", "abcAd", " ", "")]
+    [InlineData("a { b: \"ab\\\ncd\" }", SyntaxKind.StringToken, "\"ab\\\ncd\"", "abcd", " ", "")]
+    [InlineData("a { b: \"ab\0c\" }", SyntaxKind.StringToken, "\"ab\0c\"", "ab�c", " ", "")]
+    [InlineData("a { b: \"ab😀c\" }", SyntaxKind.StringToken, "\"ab😀c\"", "ab😀c", " ", "")]
+    [InlineData("a { b: \"abc", SyntaxKind.StringToken, "\"abc", "abc", "", "")]
+    [InlineData("a { b: \"abc\\", SyntaxKind.StringToken, "\"abc\\", "abc", "", "")]
+    [InlineData("a { b: \"abc\n }", SyntaxKind.BadStringToken, "\"abc", "\"abc", "\n", " ")]
+    [InlineData("a { b: \"abc\r\n }", SyntaxKind.BadStringToken, "\"abc", "\"abc", "\r\n", " ")]
+    public void ParseText_TokenAndTrivia(string text, SyntaxKind kind, string expectedText, string expectedValue, string expectedTrailingTrivia, string expectedNextLeadingTrivia)
+    {
+        var tree = CssSyntaxAssert.TextIsFaithful(text);
+        var tokens = tree.GetRoot().DescendantTokens().ToArray();
+        var index = Array.FindIndex(tokens, token => token.IsKind(kind) && token.Text == expectedText);
+        var token = tokens[index];
+
+        Assert.Equal(expectedText, token.Text);
+        Assert.Equal(expectedValue, token.ValueText);
+        Assert.Equal(" ", tokens[index - 1].TrailingTrivia.ToFullString());
+        Assert.Equal("", token.LeadingTrivia.ToFullString());
+        Assert.Equal(expectedTrailingTrivia, token.TrailingTrivia.ToFullString());
+        Assert.Equal(expectedNextLeadingTrivia, tokens[index + 1].LeadingTrivia.ToFullString());
+    }
+
     [Fact]
     public void ParseText_Tokens()
     {

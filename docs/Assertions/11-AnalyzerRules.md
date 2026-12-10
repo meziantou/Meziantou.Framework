@@ -64,6 +64,11 @@ shows the collection, the text or the range, not only `false`.
 | `Assert.True(!condition)` | `Assert.False(condition)` | `MFAS0045` |
 | `Assert.True(false)` | [Assert.Fail()](cref:Meziantou.Framework.Assertions.Assert.Fail) | `MFAS0050` |
 
+The count rules, `MFAS0004` and `MFAS0005`, keep the message: `Assert.Equal(3, list.Count, "message")` becomes
+`Assert.HasCount(3, list, "message")`. They don't report an `Assert.Equal` or `Assert.NotEqual` that takes a tolerance
+or a comparer, such as `Assert.Equal(100, list.Count, 5.0)`: the count assertions compare the exact count, so a count
+of 97 would fail where the original assertion passes.
+
 Each rule that rewrites `Assert.True(...)` has a twin for the negated form, `Assert.False(...)`, which suggests the
 negative assertion: [DoesNotContain](cref:Meziantou.Framework.Assertions.Assert.DoesNotContain), [DoesNotStartWith](cref:Meziantou.Framework.Assertions.Assert.DoesNotStartWith), [DoesNotEndWith](cref:Meziantou.Framework.Assertions.Assert.DoesNotEndWith), [DoesNotMatch](cref:Meziantou.Framework.Assertions.Assert.DoesNotMatch), [DoesNotAll](cref:Meziantou.Framework.Assertions.Assert.DoesNotAll), [Empty](cref:Meziantou.Framework.Assertions.Assert.Empty),
 [NotEqual](cref:Meziantou.Framework.Assertions.Assert.NotEqual), [NotSame](cref:Meziantou.Framework.Assertions.Assert.NotSame), [NotNull](cref:Meziantou.Framework.Assertions.Assert.NotNull), [IsNotAssignableTo](cref:Meziantou.Framework.Assertions.Assert.IsNotAssignableTo), [IsNotType](cref:Meziantou.Framework.Assertions.Assert.IsNotType), [NotInRange](cref:Meziantou.Framework.Assertions.Assert.NotInRange), [NotProperSubset](cref:Meziantou.Framework.Assertions.Assert.NotProperSubset) or

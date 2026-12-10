@@ -1065,6 +1065,164 @@ public sealed class CountAssertionRuleTests : AssertionsAnalyzerTestBase
     }
 
     [Theory]
+    [InlineData("Assert.Equal(100, collection.Count, 5.0);")]
+    [InlineData("Assert.NotEqual(100, collection.Count, 5.0);")]
+    [InlineData("Assert.Equal(0, collection.Count, 5.0);")]
+    [InlineData("Assert.Equal(3, collection.Count, EqualityComparer<int>.Default);")]
+    [InlineData("Assert.NotEqual(3, collection.Count, EqualityComparer<int>.Default);")]
+    [InlineData("Assert.Equal(0, collection.Count, EqualityComparer<int>.Default);")]
+    public async Task Analyzer_DoesNotReportDiagnostic_WhenTheOverloadChangesTheComparison(string assertion)
+    {
+        var source = $$"""
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(List<int> collection)
+                {
+                    {{assertion}}
+                }
+            }
+            """;
+
+        await CreateAnalyzerTest<CountAssertionAnalyzerType>(source).RunAsync(XunitCancellationToken);
+    }
+
+    [Theory]
+    [InlineData("Assert.Equal(3, {|MFAS0005:collection.Count|}, \"custom message\");", "Assert.HasCount(3, collection, \"custom message\");")]
+    [InlineData("Assert.Equal(0, {|MFAS0004:collection.Count|}, \"custom message\");", "Assert.Empty(collection, \"custom message\");")]
+    [InlineData("Assert.NotEqual(3, {|MFAS0005:collection.Count|}, message: \"custom message\");", "Assert.DoesNotHaveCount(3, collection, message: \"custom message\");")]
+    [InlineData("Assert.Equal(expected: 3, actual: {|MFAS0005:collection.Count|}, message: \"custom message\");", "Assert.HasCount(3, collection, message: \"custom message\");")]
+    [InlineData("Assert.True({|MFAS0005:collection.Count|} > 3, \"custom message\");", "Assert.HasCountGreaterThan(3, collection, \"custom message\");")]
+    [InlineData("Assert.False({|MFAS0004:collection.Count|} > 0, message: \"custom message\");", "Assert.Empty(collection, message: \"custom message\");")]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_PreservesMessage(string assertion, string fixedAssertion)
+    {
+        var source = $$"""
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(List<int> collection)
+                {
+                    {{assertion}}
+                }
+            }
+            """;
+
+        var fixedSource = $$"""
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(List<int> collection)
+                {
+                    {{fixedAssertion}}
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<CountAssertionAnalyzerType, CountAssertionCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
+
+    [Theory]
+    [InlineData("Assert.Equal(message: \"custom message\", expected: 3, actual: {|MFAS0005:collection.Count|});", "Assert.HasCount(message: \"custom message\", expectedCount: 3, actual: collection);")]
+    [InlineData("Assert.Equal(expected: 3, message: \"custom message\", actual: {|MFAS0005:collection.Count|});", "Assert.HasCount(expectedCount: 3, message: \"custom message\", actual: collection);")]
+    [InlineData("Assert.Equal(message: \"custom message\", expected: 0, actual: {|MFAS0004:collection.Count|});", "Assert.Empty(message: \"custom message\", actual: collection);")]
+    [InlineData("Assert.True(message: \"custom message\", condition: {|MFAS0005:collection.Count|} > 3);", "Assert.HasCountGreaterThan(message: \"custom message\", expectedCount: 3, actual: collection);")]
+    [InlineData("Assert.Equal(actual: {|MFAS0005:collection.Count|}, expected: 3);", "Assert.HasCount(actual: collection, expectedCount: 3);")]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_KeepsTheArgumentOrder(string assertion, string fixedAssertion)
+    {
+        var source = $$"""
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(List<int> collection)
+                {
+                    {{assertion}}
+                }
+            }
+            """;
+
+        var fixedSource = $$"""
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(List<int> collection)
+                {
+                    {{fixedAssertion}}
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<CountAssertionAnalyzerType, CountAssertionCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
+
+    [Fact]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_WhenTheMessageDeclaresTheCollection()
+    {
+        var source = """
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M()
+                {
+                    Assert.Equal(message: GetMessage(out var collection), expected: 3, actual: {|MFAS0005:collection.Count|});
+                }
+
+                private static string GetMessage(out List<int> collection)
+                {
+                    collection = new List<int> { 1, 2, 3 };
+                    return "custom message";
+                }
+            }
+            """;
+
+        var fixedSource = """
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M()
+                {
+                    Assert.HasCount(message: GetMessage(out var collection), expectedCount: 3, actual: collection);
+                }
+
+                private static string GetMessage(out List<int> collection)
+                {
+                    collection = new List<int> { 1, 2, 3 };
+                    return "custom message";
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<CountAssertionAnalyzerType, CountAssertionCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
+
+    [Theory]
     [InlineData("Assert.NotEqual(0, {|MFAS0004:collection.Count|});", "Assert.NotEmpty(collection);")]
     [InlineData("Assert.NotEqual(3, {|MFAS0005:collection.Count|});", "Assert.DoesNotHaveCount(3, collection);")]
     public async Task Analyzer_ReportDiagnostic_AndCodeFix_ForAssertNotEqualCount(string assertion, string fixedAssertion)

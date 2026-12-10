@@ -115,13 +115,20 @@ A [Secure](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Se
   exists between it and the wildcard of the signature: the signature of `*.example.com` does not answer
   `x.a.example.com` when `a.example.com` exists (RFC 4035 section 5.3.4, RFC 5155 section 8.8). The signatures that
   verify tell whether the answer comes from a wildcard: an extra RRSIG that does not verify does not remove the need for
-  the proof.
+  the proof. The proof is signed by the zone of the wildcard: a parent zone knows nothing of the names of a child zone.
 - An NXDOMAIN or NODATA answer comes with the NSEC or NSEC3 records that prove it. With NSEC3, an NXDOMAIN proves the
   closest existing parent of the name, that the name one label below it does not exist, and that the parent has no
-  wildcard (RFC 5155 section 8.4). When the answer section has a CNAME
-  or DNAME chain that does not end with the RRset of the question type, the NXDOMAIN or NODATA is proven for the last
-  name of the chain. An NXDOMAIN response whose answer section answers the question is Bogus. A NODATA for a name that
-  only a wildcard answers proves that the name does not exist and that the wildcard has no record of the type.
+  wildcard (RFC 5155 section 8.4). With NSEC as with NSEC3, the wildcard of that parent must fall in a gap of the
+  proof: an NSEC or NSEC3 record owned by the wildcard shows that it exists, so it answers the name. When the answer
+  section has a CNAME or DNAME chain that does not end with the RRset of the question type, the NXDOMAIN or NODATA is
+  proven for the last name of the chain. An NXDOMAIN response whose answer section answers the question is Bogus. A
+  NODATA for a name that only a wildcard answers proves that the name does not exist and that the wildcard has no
+  record of the type.
+- The NSEC or NSEC3 record of a delegation (the NS type without the SOA type) comes from the parent zone: it proves
+  nothing about the names below the delegation, which are in the child zone, and at its own name, it only proves that
+  there is no DS record. The record of a DNAME proves nothing about the names below it, which the DNAME redirects (RFC
+  6840 section 4.1). Without these rules, the parent zone's NSEC record of `child.example.com` would deny
+  `www.child.example.com`, which comes after it in canonical order.
 - The authority and additional sections are not covered, except for the NSEC and NSEC3 records of the proofs: the NS
   records of a referral and the glue addresses are not validated.
 

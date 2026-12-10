@@ -138,8 +138,9 @@ internal static class DnsClientFuzzTargets
     /// trust, the CNAME and DNAME chains, the wildcard expansions and the NSEC and NSEC3 denial proofs. Validation must not
     /// throw, must explain any status but Secure, and a Secure response is no longer Secure without its RRSIG records, or
     /// with an unsigned answer RRset that does not answer the question, or when its denial rests on NSEC and NSEC3 records
-    /// signed as wildcard expansions. A response that is not Secure does not become Secure with more RRSIG records that do
-    /// not verify.
+    /// signed as wildcard expansions, on the records of delegations or DNAMEs above the denied name, or on the NSEC record
+    /// of the wildcard that answers the name, or when the proof of its wildcard answer is signed by another zone. A response
+    /// that is not Secure does not become Secure with more RRSIG records that do not verify.
     /// </summary>
     public static void SignedDnssec(ReadOnlySpan<byte> data)
     {
@@ -193,6 +194,33 @@ internal static class DnsClientFuzzTargets
                 var wildcardResult = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
                 FuzzAssert.True(wildcardResult.Status is not DnssecValidationStatus.Secure, "A denial whose NSEC and NSEC3 records are signed as wildcard expansions must not validate as Secure");
             }
+
+            // RFC 6840 section 4.1: the NSEC or NSEC3 record of a delegation (NS without SOA) or of a DNAME proves nothing
+            // about the names below its owner, and the record of a delegation denies no type at its owner but DS
+            List<(string Description, DnsResponseMessage Response)> forgedResponses = [.. CreateDenialsAtZoneCut(response)];
+            if (MarkNsec3EnclosersAsDelegations(response) is { } nsec3Delegations)
+            {
+                forgedResponses.Add(("A denial whose NSEC3 records of the queried name and its ancestors are the records of delegations", nsec3Delegations));
+            }
+
+            // The proof of a wildcard answer comes from the zone of the wildcard, not from a zone above it
+            if (SignDenialByRoot(response) is { } rootDenial)
+            {
+                forgedResponses.Add(("A wildcard answer whose NSEC and NSEC3 records are signed by the root zone", rootDenial));
+            }
+
+            // An NSEC record that matches the wildcard of the closest encloser shows that the wildcard exists and answers the name
+            if (CreateNxDomainWithExistingWildcard(response) is { } existingWildcard)
+            {
+                forgedResponses.Add(("A NXDOMAIN whose NSEC record is owned by the wildcard of the closest encloser", existingWildcard));
+            }
+
+            foreach (var (description, forgedResponse) in forgedResponses)
+            {
+                messages[0] = forgedResponse;
+                var forgedResult = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
+                FuzzAssert.True(forgedResult.Status is not DnssecValidationStatus.Secure, $"{description} must not validate as Secure");
+            }
         }
         else if (response.Answers.Count > 0)
         {
@@ -235,22 +263,7 @@ internal static class DnsClientFuzzTargets
                 return null;
 
             hasDenialSignature = true;
-            authorities.Add(new DnsRrsigRecord
-            {
-                Name = signature.Name,
-                RecordType = signature.RecordType,
-                RecordClass = signature.RecordClass,
-                TimeToLive = signature.TimeToLive,
-                TypeCovered = signature.TypeCovered,
-                Algorithm = signature.Algorithm,
-                Labels = (byte)(labels - 1),
-                OriginalTtl = signature.OriginalTtl,
-                SignatureExpiration = signature.SignatureExpiration,
-                SignatureInception = signature.SignatureInception,
-                KeyTag = signature.KeyTag,
-                SignerName = signature.SignerName,
-                Signature = signature.Signature,
-            });
+            authorities.Add(CopySignature(signature, labels: (byte)(labels - 1)));
         }
 
         if (!hasDenialSignature)
@@ -267,6 +280,254 @@ internal static class DnsClientFuzzTargets
         // The harness key signs the RRSIG records again, for the wildcard name their new Labels field gives
         DnssecSigningKey.Sign(result);
         return result;
+    }
+
+    /// <summary>
+    /// Creates, from the first signed NSEC record of the authority section, denials that rest on it as the record of a
+    /// delegation (NS without SOA) or of a DNAME: a NXDOMAIN for the first name below its owner in canonical order, which
+    /// the record covers, and for the delegation, a NODATA for a type at its owner. Such records prove neither.
+    /// </summary>
+    private static IEnumerable<(string Description, DnsResponseMessage Response)> CreateDenialsAtZoneCut(DnsResponseMessage response)
+    {
+        if (response.Authorities.OfType<DnsNsecRecord>().FirstOrDefault() is not { } nsec)
+            yield break;
+
+        var signatures = GetSignatures(response.Authorities, nsec.Name, DnsQueryType.NSEC);
+        if (signatures.Length is 0)
+            yield break;
+
+        var ownerName = DnssecCanonicalizer.NormalizeName(nsec.Name);
+        var questionType = response.Questions[0].Type;
+        var belowOwnerName = ownerName.Length is 0 ? @"\000" : @"\000." + ownerName;
+        if (DnssecCanonicalizer.GetWireLength(belowOwnerName) <= DnsName.MaxLength)
+        {
+            DnsQueryType[] delegationTypes = [.. nsec.TypeBitMaps.Append(DnsQueryType.NS).Where(type => type is not DnsQueryType.SOA).Distinct()];
+            yield return ("A NXDOMAIN below the owner of the NSEC record of a delegation", CreateNsecDenial(belowOwnerName, questionType, DnsResponseCode.NameError, nsec.Name, nsec, delegationTypes, signatures));
+
+            DnsQueryType[] dnameTypes = [.. nsec.TypeBitMaps.Append(DnsQueryType.DNAME).Distinct()];
+            yield return ("A NXDOMAIN below the owner of the NSEC record of a DNAME", CreateNsecDenial(belowOwnerName, questionType, DnsResponseCode.NameError, nsec.Name, nsec, dnameTypes, signatures));
+        }
+
+        DnsQueryType[] noDataTypes = [.. nsec.TypeBitMaps.Append(DnsQueryType.NS).Where(type => type is not (DnsQueryType.SOA or DnsQueryType.TXT or DnsQueryType.CNAME)).Distinct()];
+        yield return ("A NODATA for TXT at the owner of the NSEC record of a delegation", CreateNsecDenial(ownerName, DnsQueryType.TXT, DnsResponseCode.NoError, nsec.Name, nsec, noDataTypes, signatures));
+    }
+
+    /// <summary>
+    /// Returns a copy of a denial without answers proven by NSEC3 records only, where the records that match the queried
+    /// name or one of its ancestors are the records of delegations (NS without SOA). The closest encloser of a NXDOMAIN is
+    /// then a delegation, and the record of the queried name of a NODATA denies no type but DS. Returns
+    /// <see langword="null"/> when no record changes, for DS, and for a NODATA without the record of the queried name.
+    /// </summary>
+    private static DnsResponseMessage? MarkNsec3EnclosersAsDelegations(DnsResponseMessage response)
+    {
+        var question = response.Questions[0];
+        if (response.Answers.Count > 0 || question.Type is DnsQueryType.DS || response.Authorities.Any(record => record is DnsNsecRecord))
+            return null;
+
+        var name = DnssecCanonicalizer.NormalizeName(question.Name);
+        var authorities = new List<DnsRecord>(response.Authorities.Count);
+        var hasDelegation = false;
+        var matchesQuestionName = false;
+        foreach (var record in response.Authorities)
+        {
+            if (record is DnsNsec3Record nsec3 && GetMatchedNameOrAncestor(nsec3, name) is { } matchedName)
+            {
+                hasDelegation = true;
+                matchesQuestionName |= matchedName == name;
+                authorities.Add(new DnsNsec3Record
+                {
+                    Name = nsec3.Name,
+                    RecordType = nsec3.RecordType,
+                    RecordClass = nsec3.RecordClass,
+                    TimeToLive = nsec3.TimeToLive,
+                    HashAlgorithm = nsec3.HashAlgorithm,
+                    Flags = nsec3.Flags,
+                    Iterations = nsec3.Iterations,
+                    Salt = nsec3.Salt,
+                    NextHashedOwnerName = nsec3.NextHashedOwnerName,
+                    TypeBitMaps = [.. nsec3.TypeBitMaps.Append(DnsQueryType.NS).Where(type => type is not DnsQueryType.SOA).Distinct()],
+                });
+            }
+            else
+            {
+                // The harness signs the RRSIG records in place: they are copied so the response keeps its own
+                authorities.Add(record is DnsRrsigRecord signature ? CopySignature(signature) : record);
+            }
+        }
+
+        if (!hasDelegation || (response.Header.ResponseCode is not DnsResponseCode.NameError && !matchesQuestionName))
+            return null;
+
+        var result = new DnsResponseMessage(response.Header)
+        {
+            Questions = response.Questions,
+            Answers = response.Answers,
+            Authorities = authorities,
+            AdditionalRecords = response.AdditionalRecords,
+        };
+
+        DnssecSigningKey.Sign(result);
+        return result;
+    }
+
+    /// <summary>Returns <paramref name="name"/> or its deepest ancestor whose hash is the owner hash of the NSEC3 record, or <see langword="null"/> when there is none.</summary>
+    private static string? GetMatchedNameOrAncestor(DnsNsec3Record nsec3, string name)
+    {
+        var labels = DnsNameComparer.SplitLabels(DnssecCanonicalizer.NormalizeName(nsec3.Name));
+        var ownerHash = labels.Length is 0 ? [] : DnssecCanonicalizer.DecodeBase32Hex(labels[0]);
+        if (ownerHash.Length is 0)
+            return null;
+
+        var candidate = name;
+        while (true)
+        {
+            var hash = DnssecCanonicalizer.ComputeNsec3Hash(candidate, nsec3);
+            if (hash.Length > 0 && ownerHash.AsSpan().SequenceEqual(hash))
+                return candidate;
+
+            if (candidate.Length is 0)
+                return null;
+
+            candidate = DnssecCanonicalizer.GetParentName(candidate);
+        }
+    }
+
+    /// <summary>
+    /// Returns a copy of a response whose answer of the question type is signed only as a wildcard expansion, by zones below
+    /// the root, where the RRSIG records of the NSEC and NSEC3 records of the authority section are signed by the root, or
+    /// <see langword="null"/> when there is no such answer. The proof then no longer comes from the zone of the wildcard.
+    /// </summary>
+    private static DnsResponseMessage? SignDenialByRoot(DnsResponseMessage response)
+    {
+        // A CNAME of the answer can be the one a server synthesizes from a DNAME, which needs no proof
+        var question = response.Questions[0];
+        if (question.Type is DnsQueryType.CNAME)
+            return null;
+
+        var hasWildcardAnswer = response.Answers
+            .Where(record => record is not DnsRrsigRecord && record.RecordType == question.Type)
+            .Select(record => DnssecCanonicalizer.NormalizeName(record.Name))
+            .Distinct(StringComparer.Ordinal)
+            .Any(ownerName =>
+            {
+                var signatures = GetSignatures(response.Answers, ownerName, question.Type);
+                return signatures.Length > 0 && signatures.All(signature =>
+                    signature.Labels < DnssecCanonicalizer.CountLabels(ownerName) && DnssecCanonicalizer.NormalizeName(signature.SignerName).Length > 0);
+            });
+        if (!hasWildcardAnswer)
+            return null;
+
+        var result = new DnsResponseMessage(response.Header)
+        {
+            Questions = response.Questions,
+            Answers = response.Answers,
+            Authorities =
+            [
+                .. response.Authorities.Select(record => record is DnsRrsigRecord { TypeCovered: DnsQueryType.NSEC or DnsQueryType.NSEC3 } signature
+                    ? CopySignature(signature, signerName: ".")
+                    : record),
+            ],
+            AdditionalRecords = response.AdditionalRecords,
+        };
+
+        DnssecSigningKey.Sign(result);
+        return result;
+    }
+
+    /// <summary>
+    /// Returns, for a NXDOMAIN without answers, a NXDOMAIN for the same name whose only NSEC record is owned by the wildcard
+    /// of the closest encloser and has the next name of an NSEC record that covers the name, or <see langword="null"/>
+    /// when there is no such record. The record covers the name, but it shows that the wildcard exists.
+    /// </summary>
+    private static DnsResponseMessage? CreateNxDomainWithExistingWildcard(DnsResponseMessage response)
+    {
+        if (response.Header.ResponseCode is not DnsResponseCode.NameError || response.Answers.Count > 0)
+            return null;
+
+        var question = response.Questions[0];
+        var name = DnssecCanonicalizer.NormalizeName(question.Name);
+        if (response.Authorities.OfType<DnsNsecRecord>().FirstOrDefault(nsec => DnssecCanonicalizer.NsecCovers(nsec.Name, nsec.NextDomainName, name)) is not { } coveringNsec)
+            return null;
+
+        var signatures = GetSignatures(response.Authorities, coveringNsec.Name, DnsQueryType.NSEC);
+        var ownerSuffix = DnssecCanonicalizer.GetLongestCommonSuffix(name, coveringNsec.Name);
+        var nextSuffix = DnssecCanonicalizer.GetLongestCommonSuffix(name, coveringNsec.NextDomainName);
+        var closestEncloser = DnssecCanonicalizer.CountLabels(nextSuffix) > DnssecCanonicalizer.CountLabels(ownerSuffix) ? nextSuffix : ownerSuffix;
+        var wildcard = closestEncloser.Length is 0 ? "*" : "*." + closestEncloser;
+
+        // When the wildcard is the name or one of its ancestors, it is not the wildcard of the closest encloser
+        if (signatures.Length is 0 || DnssecCanonicalizer.CompareCanonicalNames(closestEncloser, name) is 0 || DnssecCanonicalizer.IsAncestorOrEqual(wildcard, name))
+            return null;
+
+        return CreateNsecDenial(question.Name, question.Type, DnsResponseCode.NameError, wildcard, coveringNsec, coveringNsec.TypeBitMaps, signatures);
+    }
+
+    /// <summary>
+    /// Creates a denial whose authority section is a copy of the NSEC record, owned by <paramref name="ownerName"/> with
+    /// <paramref name="types"/>, and of its RRSIG records, signed again by the harness key.
+    /// </summary>
+    private static DnsResponseMessage CreateNsecDenial(string questionName, DnsQueryType questionType, DnsResponseCode responseCode, string ownerName, DnsNsecRecord nsec, IReadOnlyList<DnsQueryType> types, DnsRrsigRecord[] signatures)
+    {
+        var labels = (byte)DnssecCanonicalizer.CountRrsigLabels(ownerName);
+        var header = new DnsResponseHeader
+        {
+            IsResponse = true,
+            ResponseCode = responseCode,
+            QuestionCount = 1,
+            AuthorityCount = (ushort)(1 + signatures.Length),
+        };
+
+        var result = new DnsResponseMessage(header)
+        {
+            Questions = [new DnsQuestion(questionName, questionType)],
+            Authorities =
+            [
+                new DnsNsecRecord
+                {
+                    Name = ownerName,
+                    RecordType = DnsQueryType.NSEC,
+                    RecordClass = nsec.RecordClass,
+                    TimeToLive = nsec.TimeToLive,
+                    NextDomainName = nsec.NextDomainName,
+                    TypeBitMaps = types,
+                },
+                .. signatures.Select(signature => CopySignature(signature, name: ownerName, labels: labels)),
+            ],
+        };
+
+        DnssecSigningKey.Sign(result);
+        return result;
+    }
+
+    /// <summary>Returns the RRSIG records of <paramref name="records"/> that cover the RRset of the type at the owner name.</summary>
+    private static DnsRrsigRecord[] GetSignatures(IReadOnlyList<DnsRecord> records, string ownerName, DnsQueryType type)
+    {
+        var normalizedOwnerName = DnssecCanonicalizer.NormalizeName(ownerName);
+        return records
+            .OfType<DnsRrsigRecord>()
+            .Where(signature => signature.TypeCovered == type && DnssecCanonicalizer.NormalizeName(signature.Name) == normalizedOwnerName)
+            .ToArray();
+    }
+
+    /// <summary>Copies an RRSIG record, which the harness can then sign again without changing the original.</summary>
+    private static DnsRrsigRecord CopySignature(DnsRrsigRecord signature, string? name = null, string? signerName = null, byte? labels = null)
+    {
+        return new DnsRrsigRecord
+        {
+            Name = name ?? signature.Name,
+            RecordType = signature.RecordType,
+            RecordClass = signature.RecordClass,
+            TimeToLive = signature.TimeToLive,
+            TypeCovered = signature.TypeCovered,
+            Algorithm = signature.Algorithm,
+            Labels = labels ?? signature.Labels,
+            OriginalTtl = signature.OriginalTtl,
+            SignatureExpiration = signature.SignatureExpiration,
+            SignatureInception = signature.SignatureInception,
+            KeyTag = signature.KeyTag,
+            SignerName = signerName ?? signature.SignerName,
+            Signature = signature.Signature,
+        };
     }
 
     /// <summary>

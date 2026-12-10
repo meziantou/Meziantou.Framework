@@ -112,10 +112,10 @@ internal sealed class DnssecValidator
             // RFC 4035 5.3.4: an RRset synthesized from a wildcard needs a denial proving the queried name has no
             // exact match, otherwise a captured wildcard signature can be replayed for a name with real data. Only the
             // signatures that verified tell how the RRset was signed: a response can add RRSIGs that do not verify.
-            var wildcardLabels = GetWildcardLabels(rrset.Name, verifiedSignatures);
-            if (wildcardLabels.Length > 0)
+            var wildcardSignatures = GetWildcardSignatures(rrset.Name, verifiedSignatures);
+            if (wildcardSignatures.Length > 0)
             {
-                outcomes.Add(await ValidateWildcardDenialAsync(response, rrset, wildcardLabels, cancellationToken).ConfigureAwait(false));
+                outcomes.Add(await ValidateWildcardDenialAsync(response, rrset, wildcardSignatures, cancellationToken).ConfigureAwait(false));
             }
         }
 
@@ -392,6 +392,7 @@ internal sealed class DnssecValidator
         if (combined.Status is not DnssecValidationStatus.Secure)
             return new(combined);
 
+        RemoveNsecRecordsAboveZoneCut(nsecRecords, questionName);
         var proven = response.Header.ResponseCode is DnsResponseCode.NameError
             ? ProvesNameError(questionName, nsecRecords, nsec3Records, denialKind)
             : ProvesNoData(questionName, questionType, nsecRecords, nsec3Records, denialKind);
@@ -405,8 +406,8 @@ internal sealed class DnssecValidator
     /// Determines whether a wildcard-expanded answer is accompanied by a proof that the queried name has no exact match
     /// and no closer match than the wildcard that signed it (RFC 4035 section 5.3.4, RFC 5155 section 8.8).
     /// </summary>
-    /// <param name="wildcardLabels">The Labels fields of the wildcard signatures that verified the answer.</param>
-    private async Task<ValidationOutcome> ValidateWildcardDenialAsync(DnsResponseMessage response, DnsRecordRrset answer, IReadOnlyList<byte> wildcardLabels, CancellationToken cancellationToken)
+    /// <param name="wildcardSignatures">The wildcard signatures that verified the answer.</param>
+    private async Task<ValidationOutcome> ValidateWildcardDenialAsync(DnsResponseMessage response, DnsRecordRrset answer, IReadOnlyList<DnsRrsigRecord> wildcardSignatures, CancellationToken cancellationToken)
     {
         var questionName = answer.Name;
         var questionType = answer.Type;
@@ -418,13 +419,29 @@ internal sealed class DnssecValidator
             return ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidDenialProof, "The answer was synthesized from a wildcard but the response carries no NSEC or NSEC3 proving the queried name does not exist.", questionName, questionType));
         }
 
+        // The proof comes from the zone that synthesized the answer, the signer of the wildcard signature. A zone above it
+        // knows nothing of the names below its zone cuts, yet the NSEC record of a delegation covers them in canonical
+        // order, and the NSEC3 chain of the zone covers their hashes.
+        var outcomes = new List<ValidationOutcome>();
+        foreach (var zone in wildcardSignatures.GroupBy(signature => DnssecCanonicalizer.NormalizeName(signature.SignerName), StringComparer.Ordinal))
+        {
+            outcomes.Add(await ValidateWildcardDenialOfZoneAsync(nsecRrsets, questionName, questionType, zone.Key, [.. zone.Select(signature => signature.Labels).Distinct()], cancellationToken).ConfigureAwait(false));
+        }
+
+        return CombineAll(outcomes);
+    }
+
+    /// <summary>Validates the proof of a wildcard answer with the NSEC and NSEC3 records signed by the zone of the wildcard.</summary>
+    /// <param name="wildcardLabels">The Labels fields of the wildcard signatures of the zone that verified the answer.</param>
+    private async Task<ValidationOutcome> ValidateWildcardDenialOfZoneAsync(DnsRecordRrset[] nsecRrsets, string questionName, DnsQueryType questionType, string zoneName, IReadOnlyList<byte> wildcardLabels, CancellationToken cancellationToken)
+    {
         var outcomes = new List<ValidationOutcome>(nsecRrsets.Length);
         var nsecRecords = new List<DnsNsecRecord>();
         var nsec3Records = new List<DnsNsec3Record>();
 
         foreach (var rrset in nsecRrsets)
         {
-            if (!SignsForQuestion(rrset.Signatures, questionName))
+            if (!IsSignedBy(rrset.Signatures, zoneName))
                 continue;
 
             var validation = await ValidateRrsetAsync(rrset.Records, rrset.Signatures, verifiedSignatures: null, cancellationToken).ConfigureAwait(false);
@@ -448,11 +465,12 @@ internal sealed class DnssecValidator
         }
 
         var combined = outcomes.Count is 0
-            ? ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidDenialProof, "The wildcard denial records are not signed by a zone that is authoritative for the queried name.", questionName, questionType))
+            ? ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidDenialProof, "The answer was synthesized from a wildcard but no NSEC or NSEC3 record is signed by the zone of the wildcard.", questionName, questionType))
             : CombineAll(outcomes);
         if (combined.Status is not DnssecValidationStatus.Secure)
             return combined;
 
+        RemoveNsecRecordsAboveZoneCut(nsecRecords, questionName);
         if (!CoversName(questionName, nsecRecords, nsec3Records, DenialKind.NameOrData))
         {
             return ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidDenialProof, "The answer was synthesized from a wildcard but no NSEC or NSEC3 proves the queried name does not exist.", questionName, questionType));
@@ -507,6 +525,52 @@ internal sealed class DnssecValidator
     {
         return signatures.Count > 0
             && signatures.All(signature => DnssecCanonicalizer.IsAncestorOrEqual(signature.SignerName, questionName));
+    }
+
+    /// <summary>Determines whether every signature on a denial RRset was made by the zone whose apex is <paramref name="zoneName"/>.</summary>
+    private static bool IsSignedBy(IReadOnlyList<DnsRrsigRecord> signatures, string zoneName)
+    {
+        return signatures.Count > 0
+            && signatures.All(signature => DnssecCanonicalizer.CompareCanonicalNames(signature.SignerName, zoneName) is 0);
+    }
+
+    /// <summary>
+    /// Removes the NSEC records owned by an ancestor of <paramref name="name"/> that prove nothing about the names below
+    /// their owner (RFC 6840 section 4.1). These names follow the owner in canonical order, so the record covers them.
+    /// </summary>
+    private static void RemoveNsecRecordsAboveZoneCut(List<DnsNsecRecord> nsecRecords, string name)
+    {
+        nsecRecords.RemoveAll(nsec => !CanDenyNamesBelow(nsec.TypeBitMaps)
+            && DnssecCanonicalizer.IsAncestorOrEqual(nsec.Name, name)
+            && DnssecCanonicalizer.CompareCanonicalNames(nsec.Name, name) is not 0);
+    }
+
+    /// <summary>
+    /// Determines whether the NSEC or NSEC3 record of a name can prove that a name below it does not exist (RFC 6840
+    /// section 4.1). The record of a delegation (NS without SOA) comes from the parent zone, which knows nothing of the
+    /// names of the child zone, and a DNAME redirects the names below its owner.
+    /// </summary>
+    private static bool CanDenyNamesBelow(IReadOnlyList<DnsQueryType> types)
+    {
+        return !IsDelegation(types) && !types.Contains(DnsQueryType.DNAME);
+    }
+
+    /// <summary>
+    /// Determines whether the NSEC or NSEC3 record of a name proves that the name has no record of the type and no CNAME.
+    /// The record of a delegation proves it only for DS (RFC 6840 section 4.1): the other records of the name are in the
+    /// child zone.
+    /// </summary>
+    private static bool ProvesTypeAbsent(IReadOnlyList<DnsQueryType> types, DnsQueryType type)
+    {
+        return (type is DnsQueryType.DS || !IsDelegation(types))
+            && !types.Contains(type)
+            && !types.Contains(DnsQueryType.CNAME);
+    }
+
+    /// <summary>Determines whether the NSEC or NSEC3 record is the one of a delegation in the parent zone: NS without SOA.</summary>
+    private static bool IsDelegation(IReadOnlyList<DnsQueryType> types)
+    {
+        return types.Contains(DnsQueryType.NS) && !types.Contains(DnsQueryType.SOA);
     }
 
     private ValidationOutcome VerifyRrsetWithKeys(IReadOnlyList<DnsRecord> rrset, IReadOnlyList<DnsRrsigRecord> signatures, IReadOnlyList<DnsDnskeyRecord> keys)
@@ -657,13 +721,13 @@ internal sealed class DnssecValidator
         foreach (var nsec in nsecRecords)
         {
             if (DnssecCanonicalizer.CompareCanonicalNames(nsec.Name, questionName) is 0)
-                return !nsec.TypeBitMaps.Contains(questionType) && !nsec.TypeBitMaps.Contains(DnsQueryType.CNAME);
+                return ProvesTypeAbsent(nsec.TypeBitMaps, questionType);
         }
 
         foreach (var nsec3 in nsec3Records)
         {
             if (Nsec3Matches(nsec3, questionName))
-                return !nsec3.TypeBitMaps.Contains(questionType) && !nsec3.TypeBitMaps.Contains(DnsQueryType.CNAME);
+                return ProvesTypeAbsent(nsec3.TypeBitMaps, questionType);
         }
 
         if (ProvesWildcardNoData(questionName, questionType, nsecRecords, nsec3Records, denialKind))
@@ -694,28 +758,23 @@ internal sealed class DnssecValidator
             foreach (var nsec in nsecRecords)
             {
                 if (DnssecCanonicalizer.CompareCanonicalNames(nsec.Name, wildcard) is 0)
-                    return HasNeitherTypeNorCname(nsec.TypeBitMaps, questionType);
+                    return ProvesTypeAbsent(nsec.TypeBitMaps, questionType);
             }
         }
 
         // NSEC3: a closest encloser proof (a record matches the closest encloser and another covers the next closer
         // name), and the record of the wildcard has neither the type nor CNAME
         var nextCloser = GetNextCloserName(questionName, closestEncloser);
-        if (nsec3Records.Any(nsec3 => Nsec3Matches(nsec3, closestEncloser)) && nsec3Records.Any(nsec3 => IsOptOutUsable(nsec3, denialKind) && Nsec3Covers(nsec3, nextCloser)))
+        if (MatchesClosestEncloser(closestEncloser, nsec3Records) is true && nsec3Records.Any(nsec3 => IsOptOutUsable(nsec3, denialKind) && Nsec3Covers(nsec3, nextCloser)))
         {
             foreach (var nsec3 in nsec3Records)
             {
                 if (Nsec3Matches(nsec3, wildcard))
-                    return HasNeitherTypeNorCname(nsec3.TypeBitMaps, questionType);
+                    return ProvesTypeAbsent(nsec3.TypeBitMaps, questionType);
             }
         }
 
         return false;
-
-        static bool HasNeitherTypeNorCname(IReadOnlyList<DnsQueryType> types, DnsQueryType type)
-        {
-            return !types.Contains(type) && !types.Contains(DnsQueryType.CNAME);
-        }
     }
 
     /// <summary>
@@ -734,8 +793,9 @@ internal sealed class DnssecValidator
         if (!CoversName(questionName, nsecRecords, [], denialKind) && !CoversName(nextCloser, [], nsec3Records, denialKind))
             return false;
 
+        // The wildcard must be covered: an NSEC or NSEC3 record that matches it shows that it exists, so it answers the name
         var wildcard = closestEncloser.Length is 0 ? "*" : "*." + closestEncloser;
-        return CoversOrMatchesAbsentWildcard(wildcard, nsecRecords, nsec3Records, denialKind);
+        return CoversName(wildcard, nsecRecords, nsec3Records, denialKind);
     }
 
     /// <summary>Determines whether some NSEC/NSEC3 proves the name does not exist (its hash or canonical position falls inside a gap).</summary>
@@ -757,24 +817,6 @@ internal sealed class DnssecValidator
         }
 
         return false;
-    }
-
-    /// <summary>Determines whether the wildcard name is proven absent, either by an exact NSEC/NSEC3 with no relevant types or by a covering gap.</summary>
-    private static bool CoversOrMatchesAbsentWildcard(string wildcard, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records, DenialKind denialKind)
-    {
-        foreach (var nsec in nsecRecords)
-        {
-            if (DnssecCanonicalizer.CompareCanonicalNames(nsec.Name, wildcard) is 0)
-                return true;
-        }
-
-        foreach (var nsec3 in nsec3Records)
-        {
-            if (Nsec3Matches(nsec3, wildcard))
-                return true;
-        }
-
-        return CoversName(wildcard, nsecRecords, nsec3Records, denialKind);
     }
 
     /// <summary>
@@ -810,7 +852,10 @@ internal sealed class DnssecValidator
         return closest;
     }
 
-    /// <summary>RFC 5155 section 8.3: the closest encloser is the deepest proper ancestor whose hash matches an NSEC3 owner.</summary>
+    /// <summary>
+    /// RFC 5155 section 8.3: the closest encloser is the deepest proper ancestor whose hash matches an NSEC3 owner. There is
+    /// none when the record of that ancestor is a delegation or a DNAME: the zone proves nothing about the names below it.
+    /// </summary>
     private static string? GetNsec3ClosestEncloser(string name, IReadOnlyList<DnsNsec3Record> nsec3Records)
     {
         if (nsec3Records.Count is 0)
@@ -819,17 +864,34 @@ internal sealed class DnssecValidator
         var candidate = DnssecCanonicalizer.GetParentName(DnssecCanonicalizer.NormalizeName(name));
         while (true)
         {
-            foreach (var nsec3 in nsec3Records)
-            {
-                if (Nsec3Matches(nsec3, candidate))
-                    return candidate;
-            }
+            if (MatchesClosestEncloser(candidate, nsec3Records) is { } canDenyNamesBelow)
+                return canDenyNamesBelow ? candidate : null;
 
             if (candidate.Length is 0)
                 return null;
 
             candidate = DnssecCanonicalizer.GetParentName(candidate);
         }
+    }
+
+    /// <summary>
+    /// Determines whether the NSEC3 records that match <paramref name="name"/> prove that it is the closest encloser of the
+    /// names below it. The record of a delegation or a DNAME proves that the name exists, but nothing about the names below
+    /// it (RFC 6840 section 4.1).
+    /// </summary>
+    /// <returns><see langword="null"/> when no record matches the name.</returns>
+    private static bool? MatchesClosestEncloser(string name, IReadOnlyList<DnsNsec3Record> nsec3Records)
+    {
+        bool? result = null;
+        foreach (var nsec3 in nsec3Records)
+        {
+            if (Nsec3Matches(nsec3, name))
+            {
+                result = (result ?? true) && CanDenyNamesBelow(nsec3.TypeBitMaps);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>RFC 5155 section 1.3: the next closer name is the ancestor of the name that has one label more than the closest encloser.</summary>
@@ -882,7 +944,7 @@ internal sealed class DnssecValidator
 
         static bool IsUnsignedDelegation(IReadOnlyList<DnsQueryType> types)
         {
-            return types.Contains(DnsQueryType.NS) && !types.Contains(DnsQueryType.SOA) && !types.Contains(DnsQueryType.DS);
+            return IsDelegation(types) && !types.Contains(DnsQueryType.DS);
         }
     }
 
@@ -1037,17 +1099,14 @@ internal sealed class DnssecValidator
     }
 
     /// <summary>
-    /// Returns the distinct Labels fields of the signatures that verified an RRset as synthesized from a wildcard: the
-    /// ones that cover fewer labels than the owner name has (RFC 4035 section 5.3.4). Empty when no wildcard signature
-    /// verified the RRset.
+    /// Returns the signatures that verified an RRset as synthesized from a wildcard: the ones that cover fewer labels than
+    /// the owner name has (RFC 4035 section 5.3.4). Empty when no wildcard signature verified the RRset.
     /// </summary>
-    private static byte[] GetWildcardLabels(string ownerName, IReadOnlyList<DnsRrsigRecord> verifiedSignatures)
+    private static DnsRrsigRecord[] GetWildcardSignatures(string ownerName, IReadOnlyList<DnsRrsigRecord> verifiedSignatures)
     {
         var ownerLabels = DnssecCanonicalizer.CountLabels(ownerName);
         return verifiedSignatures
-            .Select(signature => signature.Labels)
-            .Where(labels => labels < ownerLabels)
-            .Distinct()
+            .Where(signature => signature.Labels < ownerLabels)
             .ToArray();
     }
 

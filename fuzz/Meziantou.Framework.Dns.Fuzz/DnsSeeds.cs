@@ -259,6 +259,54 @@ internal static partial class DnsSeeds
             Record(nsec3CoverAllOwner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 3, "example.com")),
         ]);
 
+        // The NSEC and NSEC3 records of the delegation sub.example.com and of the DNAME old.example.com, used to deny names
+        // below them or a type at the delegation, then the NSEC record of *.example.com used to deny a name it answers
+        DnsResourceRecord[] delegationNsec =
+        [
+            Record("sub.example.com", DnsQueryType.NSEC, new DnsNsecRecordData { NextDomainName = "t.example.com", TypeBitMaps = [DnsQueryType.NS, DnsQueryType.DS, DnsQueryType.RRSIG, DnsQueryType.NSEC] }),
+            Record("sub.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 3, "example.com")),
+        ];
+        var nxdomainBelowDelegationNsec = CreateResponse("www.sub.example.com", DnsQueryType.A, [], DnsResponseCode.NameError, delegationNsec);
+        var nodataAtDelegationNsec = CreateResponse("sub.example.com", DnsQueryType.A, [], DnsResponseCode.NoError, delegationNsec);
+        var nxdomainBelowDnameNsec = CreateResponse("missing.old.example.com", DnsQueryType.A, [], DnsResponseCode.NameError,
+        [
+            Record("old.example.com", DnsQueryType.NSEC, new DnsNsecRecordData { NextDomainName = "p.example.com", TypeBitMaps = [DnsQueryType.DNAME, DnsQueryType.RRSIG, DnsQueryType.NSEC] }),
+            Record("old.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 3, "example.com")),
+        ]);
+        var nxdomainBelowDelegationNsec3 = CreateResponse("www.sub.example.com", DnsQueryType.A, [], DnsResponseCode.NameError,
+        [
+            Record(nsec3Owner, DnsQueryType.NSEC3, new DnsNsec3RecordData { HashAlgorithm = 1, Iterations = 0, Salt = [], NextHashedOwnerName = [.. Enumerable.Repeat((byte)0xFF, 20)], TypeBitMaps = [DnsQueryType.NS, DnsQueryType.DS, DnsQueryType.RRSIG] }),
+            Record(nsec3Owner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 3, "example.com")),
+            Record(nsec3CoverAllOwner, DnsQueryType.NSEC3, nsec3CoverAll),
+            Record(nsec3CoverAllOwner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 3, "example.com")),
+        ]);
+        var nxdomainExistingWildcardNsec = CreateResponse("foo.example.com", DnsQueryType.A, [], DnsResponseCode.NameError,
+        [
+            Record("*.example.com", DnsQueryType.NSEC, new DnsNsecRecordData { NextDomainName = "host.example.com", TypeBitMaps = [DnsQueryType.TXT, DnsQueryType.RRSIG, DnsQueryType.NSEC] }),
+            Record("*.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 2, "example.com")),
+        ]);
+
+        // sub.example.com is a signed zone with a wildcard: the proof of its wildcard answer comes from its own NSEC3 chain,
+        // not from the one of the parent zone, which covers every hash
+        var subDs = CreateResponse("sub.example.com", DnsQueryType.DS, [Record("sub.example.com", DnsQueryType.DS, Ds(13)), Record("sub.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.DS, 13, 3, "example.com"))]);
+        var subDnskey = CreateResponse("sub.example.com", DnsQueryType.DNSKEY, [Record("sub.example.com", DnsQueryType.DNSKEY, Dnskey(257, 13)), Record("sub.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.DNSKEY, 13, 3, "sub.example.com"))]);
+        DnsResourceRecord[] subWildcardAnswer =
+        [
+            Record("www.sub.example.com", DnsQueryType.TXT, new DnsTxtRecordData { Text = ["wildcard"] }),
+            Record("www.sub.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.TXT, 13, 3, "sub.example.com")),
+        ];
+        var subNsec3CoverAllOwner = Nsec3OwnerName(new byte[20], "sub.example.com");
+        var wildcardChildZoneNsec3 = CreateResponse("www.sub.example.com", DnsQueryType.TXT, subWildcardAnswer, DnsResponseCode.NoError,
+        [
+            Record(subNsec3CoverAllOwner, DnsQueryType.NSEC3, nsec3CoverAll),
+            Record(subNsec3CoverAllOwner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 4, "sub.example.com")),
+        ]);
+        var wildcardChildZoneParentNsec3 = CreateResponse("www.sub.example.com", DnsQueryType.TXT, subWildcardAnswer, DnsResponseCode.NoError,
+        [
+            Record(nsec3CoverAllOwner, DnsQueryType.NSEC3, nsec3CoverAll),
+            Record(nsec3CoverAllOwner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 3, "example.com")),
+        ]);
+
         yield return Dnssec("positive", positive, chain);
         yield return Dnssec("cname", cname, chain);
         yield return Dnssec("wildcard", wildcard, chain);
@@ -286,6 +334,13 @@ internal static partial class DnsSeeds
         yield return Dnssec("rrsig-labels-above-owner", labelsAboveOwner, chain);
         yield return Dnssec("wildcard-nodata-rfc-labels", wildcardNoDataRfcLabels, chain);
         yield return Dnssec("nodata-moved-wildcard-nsec", movedWildcardNsec, chain);
+        yield return Dnssec("nxdomain-below-delegation-nsec", nxdomainBelowDelegationNsec, chain);
+        yield return Dnssec("nodata-at-delegation-nsec", nodataAtDelegationNsec, chain);
+        yield return Dnssec("nxdomain-below-dname-nsec", nxdomainBelowDnameNsec, chain);
+        yield return Dnssec("nxdomain-below-delegation-nsec3", nxdomainBelowDelegationNsec3, chain);
+        yield return Dnssec("nxdomain-existing-wildcard-nsec", nxdomainExistingWildcardNsec, chain);
+        yield return Dnssec("wildcard-child-zone-nsec3", wildcardChildZoneNsec3, [.. chain, subDs, subDnskey]);
+        yield return Dnssec("wildcard-child-zone-parent-nsec3", wildcardChildZoneParentNsec3, [.. chain, subDs, subDnskey]);
     }
 
     public static IEnumerable<FuzzSeed> GetFilterListSeeds()

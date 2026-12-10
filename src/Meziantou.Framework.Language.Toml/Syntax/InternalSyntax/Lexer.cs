@@ -297,24 +297,35 @@ internal sealed class Lexer(SourceText source, TomlVersion version)
         StringBuilder? builder = null;
         var runStart = Position;
         terminated = false;
+
+        // The position of the next special character, or the end of the text when there is none. It stays valid while
+        // the surrogates before it are read, so that a string full of them is not searched again after each one.
+        var nextSpecial = -1;
         while (true)
         {
-            var remaining = _text.AsSpan(Position);
-            var index = remaining.IndexOfAny(specialChars);
-            var surrogate = (index < 0 ? remaining : remaining[..index]).IndexOfAnyInRange('\uD800', '\uDFFF');
-            if (surrogate >= 0)
+            if (nextSpecial < Position)
             {
-                index = surrogate;
+                var index = _text.AsSpan(Position).IndexOfAny(specialChars);
+                nextSpecial = index < 0 ? _text.Length : Position + index;
             }
 
-            if (index < 0)
-            {
-                Position = _text.Length;
+            var surrogate = _text.AsSpan(Position, nextSpecial - Position).IndexOfAnyInRange('\uD800', '\uDFFF');
+            Position = surrogate < 0 ? nextSpecial : Position + surrogate;
+            if (IsAtEnd)
                 break;
+
+            var current = Current;
+            if (char.IsSurrogate(current))
+            {
+                // A pair is part of the value as written, and a lone surrogate is reported and kept.
+                while (Position < nextSpecial && char.IsSurrogate(Current))
+                {
+                    ScanVerbatimCharacter();
+                }
+
+                continue;
             }
 
-            Position += index;
-            var current = Current;
             if (current == quote)
             {
                 if (!isMultiLine)

@@ -25,6 +25,8 @@ An extended autolink is a [MarkdownAutolinkSyntax](cref:Meziantou.Framework.Mark
 the tokens of its text: [Destination](cref:Meziantou.Framework.Markdown.MarkdownAutolinkSyntax.Destination) gives the
 URL, and [IsExtended](cref:Meziantou.Framework.Markdown.MarkdownAutolinkSyntax.IsExtended) tells it from an autolink
 between angle brackets. The trailing punctuation, such as the period that ends a sentence, is not part of the link.
+As in cmark-gfm, the scheme of an address is all the letters before its colon: `1https://example.com` is a link from
+`https`, and `xhttps://example.com` or `whttps://example.com` is not a link.
 
 A backslash escape, such as `\<`, or a backslash that ends a line, ends the link as a space does, and stays an escape:
 `https://example.com/a\<b>` links to `https://example.com/a`, followed by the text `<b>`. cmark-gfm takes the backslash

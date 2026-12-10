@@ -445,6 +445,51 @@ public sealed partial class WasmSourceGeneratorTests
     }
 
     [Fact]
+    public void Generator_Imports_UnrelatedEdit_DoesNotEmitAgain()
+    {
+        var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);
+        var compilation = CreateCompilation("""
+            using Meziantou.Framework.WasmEngine;
+
+            namespace App
+            {
+                public partial class Outer
+                {
+                    public sealed partial class Host
+                    {
+                        [WasmImport("env", "log")]
+                        public static int Log(int value, long other, double number) => value;
+
+                        [WasmImport("env", "values")]
+                        public (int, object?) Values(WasmCaller caller, object? value) => (0, value);
+                    }
+                }
+            }
+
+            public partial struct InGlobalNamespace
+            {
+                [WasmImport("env", "f")]
+                public static void F() { }
+            }
+            """, parseOptions);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new WasmImportGenerator().AsSourceGenerator()], parseOptions: parseOptions, driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
+        driver = driver.RunGenerators(compilation);
+        Assert.HasCount(2, Assert.Single(driver.GetRunResult().Results).GeneratedSources);
+
+        driver = driver.RunGenerators(compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("public sealed class Other { }", parseOptions)));
+
+        var result = Assert.Single(driver.GetRunResult().Results);
+        Assert.Empty(result.Diagnostics);
+        Assert.HasCount(2, result.GeneratedSources);
+
+        // The models are bound again from the new compilation, and are equal: the sources are not written again
+        var models = Assert.Single(result.TrackedSteps["WasmImportModels"]);
+        Assert.Equal(IncrementalStepRunReason.Unchanged, Assert.Single(models.Outputs).Reason);
+        var outputs = Assert.Single(result.TrackedSteps["WasmImportOutputs"]);
+        Assert.Equal(IncrementalStepRunReason.Cached, Assert.Single(outputs.Outputs).Reason);
+    }
+
+    [Fact]
     public void Generator_TextModule_CompilesWithoutWarnings()
     {
         var result = RunGenerator(

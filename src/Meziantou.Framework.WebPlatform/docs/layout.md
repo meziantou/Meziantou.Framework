@@ -5462,11 +5462,20 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   through a translucent border between two shapes), `background-clip: border-area` is the area of the shaped border (also
   outside of the border box; an image layer is masked by the border painted in a `destination-in` layer), the backgrounds
   of the rows and of the columns painted in a cell are clipped by the shape of the cell; the outline follows the outer
-  path at the distance of `outline-offset` (a rounded rectangle is outlined as a box with border radii, with all the
-  outline styles; for the other shapes `double` is two bands, `dotted` and `dashed` are a dashed stroke and the other
-  styles are solid). Unlike Blink, the contents are also hit tested in the inner path (Blink tests them in the outer one),
-  and `overflow-clip-margin` offsets the path by its length instead of resolving the shapes in an expanded reference box.
-  The stroke of a rectangle with circular corners (or of a circle) is painted as the ring of a border and the edges of a
+  path at the distance of `outline-offset`, and its styles are painted along the whole shape, whose sides cannot be told
+  apart: `solid` is one band, `double` two bands of a third of the width, `inset` and `outset` one band of the darker or
+  the lighter shade of the color (the shades of the 3D border styles), `groove` and `ridge` two bands of half the width,
+  the outer one of the darker shade for `groove` (of the lighter one for `ridge`) and the inner one of the other shade,
+  `dotted` and `dashed` a dashed stroke along the middle of the outline, clipped to it, whose dots and dashes are spaced
+  as Blink spaces them along a path (`BorderPainter.GetPathDashes`, from the length of the path). The path of an ellipse
+  starts at its rightmost point, and the one of another rounded rectangle at the bottom end of its left side (the paths of
+  Blink), so the dots are at the same positions; the bands of a rounded rectangle, and its `double` and `dashed`
+  outlines, are painted as the border of a box with border radii. Unlike Blink, the contents are also hit tested in the
+  inner path (Blink tests them in the outer one), and `overflow-clip-margin` offsets the path by its length instead of
+  resolving the shapes in an expanded reference box. The stroke of a `circle()` or an `ellipse()` is the stroke of its
+  path (as the stroke of an SVG circle), the stroke of a rounded rectangle with circular corners (`inset()`, `rect()`,
+  `xywh()`) is painted as the ring of a border (as the border of a box with border radii: the backends approximate the
+  curves of a ring and of a stroke differently), and the edges of a
   rounded rectangle stay rounded rectangles (`PathOperations.Offset`: the radii grow or shrink, the edges of an ellipse
   are ellipses, an approximation of its stroke); the edges of the other shapes are computed by `PathOperations`: the
   stroke is the union of the quadrilaterals of its flattened segments and of its joins, and the unions and the differences

@@ -35,11 +35,12 @@ internal sealed class BorderShapeGeometry
     private DisplayPath? _outerPath;
     private DisplayPath? _innerPath;
 
-    private BorderShapeGeometry(ComputedStyle style, PhysicalSize size, DisplayPath shape, DisplayPath? innerShape, PhysicalSide relevantSide, double strokeWidth)
+    private BorderShapeGeometry(ComputedStyle style, PhysicalSize size, DisplayPath shape, bool isEllipse, DisplayPath? innerShape, PhysicalSide relevantSide, double strokeWidth)
     {
         _style = style;
         _size = size;
         Shape = shape;
+        IsEllipse = isEllipse;
         InnerShape = innerShape;
         RelevantSide = relevantSide;
         StrokeWidth = innerShape is null ? strokeWidth : 0;
@@ -48,6 +49,9 @@ internal sealed class BorderShapeGeometry
 
     /// <summary>The first shape: the path that is stroked, or the outer edge of the border when there are two shapes.</summary>
     public DisplayPath Shape { get; }
+
+    /// <summary>Whether the first shape is a <c>circle()</c> or an <c>ellipse()</c> (not a rounded rectangle of <c>inset()</c>, <c>rect()</c> or <c>xywh()</c> whose radii make it an ellipse).</summary>
+    public bool IsEllipse { get; }
 
     /// <summary>The second shape (the inner edge of the border), or null when the border is the stroke of <see cref="Shape"/>.</summary>
     public DisplayPath? InnerShape { get; }
@@ -162,7 +166,8 @@ internal sealed class BorderShapeGeometry
         }
 
         var side = GetRelevantSide(fragment, style);
-        return new BorderShapeGeometry(style, fragment.Size, shape, innerShape, side, fragment.Border.Get(side));
+        var isEllipse = InfraAscii.ToAsciiLowercase(shapes[0].Shape.Name) is "circle" or "ellipse";
+        return new BorderShapeGeometry(style, fragment.Size, shape, isEllipse, innerShape, side, fragment.Border.Get(side));
 
         DisplayPath? CreatePath((CssFunction Shape, string? Box) item, string defaultBox)
             => BasicShapePaths.CreatePath(item.Shape, BasicShapePaths.GetReferenceBox(fragment, item.Box ?? defaultBox), zoom);

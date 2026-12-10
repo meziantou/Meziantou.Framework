@@ -568,7 +568,7 @@ distance of `outline-offset` from the curves.
 
 The borders shaped by `border-shape` ([CSS Borders 4](https://drafts.csswg.org/css-borders-4/#border-shape)) are painted
 with the same operations (`BorderShapeGeometry`, see [the layout](layout.md#painting-csslayoutpainting)): the stroke of a
-shape is a stroked `draw-path` (a `draw-ring` for a rectangle with circular corners or a circle), the area between two
+shape is a stroked `draw-path` (a `draw-ring` for the rounded rectangle of an `inset()`, a `rect()` or an `xywh()` with circular corners), the area between two
 shapes is the outside of the inner shape clipped to the outer one (a `draw-ring` between two rounded rectangles), and the
 edges of the border that the shadows, the outline and the clips follow are paths computed by the library
 (`PathOperations`: the area of a stroke, the union and the difference of two areas as a path of trapezoids), or rounded

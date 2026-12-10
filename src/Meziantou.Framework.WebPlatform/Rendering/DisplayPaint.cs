@@ -67,26 +67,37 @@ internal readonly record struct DisplayColor(float R, float G, float B, float A)
 
         // https://drafts.csswg.org/css-color-4/#missing: the missing components (none) are zero when the color is rendered,
         // the alpha included
-        if (CurrentGamutScope is { } scope && gamut == RenderingColorSpace.Srgb)
+        return gamut == RenderingColorSpace.Srgb ? FromCssPainted(components, defaultAlpha: 0) : FromCss(components, gamut, defaultAlpha: 0);
+    }
+
+    /// <summary>
+    /// Converts the components of a color painted by the current thread to a display color: CSS gamut mapped to sRGB, or to the
+    /// gamut of the current <see cref="PaintForGamut"/> scope (unmapped when the scope keeps the colors outside of sRGB).
+    /// </summary>
+    internal static DisplayColor FromCssPainted(CssColorComponents color, double defaultAlpha)
+    {
+        switch (CurrentGamutScope)
         {
-            if (scope.IsDetection)
-            {
-                if (!scope.HasOutOfGamutColors && FromCssUnmapped(color) is { } unmapped && (IsOutOfGamut(unmapped.R) || IsOutOfGamut(unmapped.G) || IsOutOfGamut(unmapped.B)))
+            case { IsDetection: true } detection:
+                if (!detection.HasOutOfGamutColors)
                 {
-                    scope.HasOutOfGamutColors = true;
+                    var unmapped = FromCssUnmapped(color, defaultAlpha);
+                    if (IsOutOfGamut(unmapped.R) || IsOutOfGamut(unmapped.G) || IsOutOfGamut(unmapped.B))
+                    {
+                        detection.HasOutOfGamutColors = true;
+                    }
                 }
-            }
-            else if (scope.Gamut is { } paintedGamut)
-            {
-                gamut = paintedGamut;
-            }
-            else
-            {
-                return FromCssUnmapped(color);
-            }
+
+                break;
+
+            case { Gamut: { } gamut }:
+                return FromCss(color, gamut, defaultAlpha);
+
+            case { }:
+                return FromCssUnmapped(color, defaultAlpha);
         }
 
-        return FromCss(components, gamut, defaultAlpha: 0);
+        return FromCss(color, RenderingColorSpace.Srgb, defaultAlpha);
 
         static bool IsOutOfGamut(float component) => component is < -0.0001f or > 1.0001f;
     }
@@ -140,11 +151,14 @@ internal readonly record struct DisplayColor(float R, float G, float B, float A)
         if (color.LegacyRgb)
             return FromCss(color);
 
-        if (CssColorConversion.FromColor(color) is not { } components)
-            return null;
+        return CssColorConversion.FromColor(color) is { } components ? FromCssUnmapped(components, defaultAlpha: 0) : null;
+    }
 
-        var channels = CssColorConversion.FromXyz("srgb", CssColorConversion.ToXyz(components.Space, [components.Channels[0] ?? 0, components.Channels[1] ?? 0, components.Channels[2] ?? 0]));
-        return new DisplayColor((float)channels[0], (float)channels[1], (float)channels[2], (float)Math.Clamp(components.Alpha ?? 0, 0, 1));
+    /// <summary>Converts the components of a color to extended sRGB without gamut mapping.</summary>
+    private static DisplayColor FromCssUnmapped(CssColorComponents color, double defaultAlpha)
+    {
+        var channels = CssColorConversion.FromXyz("srgb", CssColorConversion.ToXyz(color.Space, [color.Channels[0] ?? 0, color.Channels[1] ?? 0, color.Channels[2] ?? 0]));
+        return new DisplayColor((float)channels[0], (float)channels[1], (float)channels[2], (float)Math.Clamp(color.Alpha ?? defaultAlpha, 0, 1));
     }
 
     /// <summary>Converts the components of a color to a display color, CSS gamut mapped to the gamut of a surface (<see cref="FromCss(CssColor, RenderingColorSpace)"/>).</summary>

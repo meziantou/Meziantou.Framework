@@ -585,8 +585,9 @@ The CSS colors are [CSS gamut mapped](https://drafts.csswg.org/css-color-4/#css-
 they are painted on when they become display colors (`DisplayColor.FromCss`, the sampled colors of the CSS gradients): sRGB
 for the documents, sRGB or Display P3 for a canvas (its components are then extended sRGB). A document painted for a
 canvas (an SVG image drawn by `drawImage()`, the drawable elements of HTML-in-canvas) is painted again for the gamut of the
-canvas (`DisplayColor.PaintForGamut`): the SVG images cache a display list per gamut, and the display list painted for
-another gamut than sRGB is not the cached display list of the document. The library uses the Ray Trace
+canvas (`DisplayColor.PaintForGamut`, for the colors and the stops of the CSS gradients): the SVG images cache a display list
+per gamut, and the display list painted for another gamut than sRGB is not the cached display list of the document. The stops
+of the gradients have 16-bit components in the drawing API: a gradient painted on a `float16` canvas is clipped to sRGB. The library uses the Ray Trace
 algorithm (`CssColorConversion.GamutMap`): the OkLCh chroma is reduced at constant lightness and hue, and a lightness of at
 least 100% is white and of at most 0% black. The browsers clip each component instead: the tests written for clipping (e.g.
 `xyz-d50-004`, `color-mix-non-srgb-001`) differ by one level of a component. The legacy sRGB colors (`rgb()`, `hsl()` and

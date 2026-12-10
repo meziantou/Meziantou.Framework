@@ -119,6 +119,95 @@ internal static class DnsServerFuzzTargets
     }
 
     /// <summary>
+    /// A text of lines, each one a step: "=name" writes a name without compression, "#..." writes 256 bytes for each
+    /// character after the '#' (to move the names past the offsets a pointer can reach), and any other line writes a
+    /// compressible name. The writer must produce the same bytes and throw the same exception at the same step as the
+    /// dictionary of suffixes it used before (<see cref="DnsNameCompressionOracle"/>).
+    /// </summary>
+    public static void NameCompression(ReadOnlySpan<byte> data)
+    {
+        const int MaxPaddingLength = 0x8000;
+
+        var oracle = new DnsNameCompressionOracle();
+        var writer = new DnsWireWriter();
+        try
+        {
+            var step = 0;
+            var paddingLength = 0;
+            while (!data.IsEmpty)
+            {
+                var line = FuzzInput.ReadText(FuzzInput.ReadUntil(ref data, (byte)'\n'));
+                if (line.StartsWith('#', StringComparison.Ordinal))
+                {
+                    var length = Math.Min((line.Length - 1) * 256, MaxPaddingLength - paddingLength);
+                    paddingLength += length;
+                    var padding = new byte[length];
+                    padding.AsSpan().Fill(0xC0);
+                    oracle.WriteBytes(padding);
+                    writer.WriteBytes(padding);
+                    continue;
+                }
+
+                var compress = !line.StartsWith('=', StringComparison.Ordinal);
+                var name = compress ? line : line[1..];
+
+                // The writer finds a suffix through its hash, so a wrong comparison only shows on a hash collision: compare
+                // every suffix of the name with every suffix written so far, as the dictionary does
+                foreach (var suffix in DnsNameCompressionOracle.GetSuffixes(name))
+                {
+                    foreach (var (key, offset) in oracle.NameOffsets)
+                    {
+                        var expected = string.Equals(key, suffix, StringComparison.OrdinalIgnoreCase);
+                        FuzzAssert.Equal(expected, writer.NameEquals(offset, key.EndsWith('.', StringComparison.Ordinal), suffix), $"Comparing {FuzzAssert.Format(suffix)} with the suffix {FuzzAssert.Format(key)} written at {offset}");
+                    }
+                }
+
+                string? expectedError = null;
+                try
+                {
+                    oracle.WriteDomainName(name, compress);
+                }
+                catch (DnsProtocolException ex)
+                {
+                    expectedError = ex.Message;
+                }
+
+                string? actualError = null;
+                try
+                {
+                    if (compress)
+                    {
+                        writer.WriteCompressibleDomainName(name);
+                    }
+                    else
+                    {
+                        writer.WriteDomainName(name);
+                    }
+                }
+                catch (DnsProtocolException ex)
+                {
+                    actualError = ex.Message;
+                }
+
+                FuzzAssert.Equal(expectedError, actualError, $"Step {step} ({FuzzAssert.Format(name)}) must throw the same exception as the dictionary of suffixes");
+
+                // The encoder never writes after an exception
+                if (expectedError is not null)
+                    return;
+
+                FuzzAssert.Equal(oracle.Position, writer.Position, $"Step {step} ({FuzzAssert.Format(name)}) must write as many bytes as the dictionary of suffixes");
+                step++;
+            }
+
+            FuzzAssert.True(oracle.ToArray().AsSpan().SequenceEqual(writer.ToArray()), "The names must be written as with the dictionary of suffixes");
+        }
+        finally
+        {
+            writer.Dispose();
+        }
+    }
+
+    /// <summary>
     /// The first two bytes select the transport, the handler, the size limits and how malformed messages are answered;
     /// the rest is a message, given to the request processor that every transport uses. It never throws for a handler
     /// that only answers the questions; it answers a malformed message with FORMERR, ignores a response, answers an

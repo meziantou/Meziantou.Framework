@@ -56,9 +56,22 @@ internal sealed class Lexer(SourceText source)
 
         // Diagnostics are recorded against the text, and stored against the start of the token, trivia included.
         var leadingWidth = _tokenBodyStart - fullStart;
-        var moved = _tokenDiagnostics.Select(info => info.WithOffset(info.Offset + leadingWidth)).ToArray();
+        var moved = MoveDiagnostics(_tokenDiagnostics, leadingWidth);
 
         return (GreenToken)token.WithAdditionalDiagnostics(moved);
+    }
+
+    // Not a lambda: a closure over leadingWidth would be allocated on every call of Lex, even for tokens without diagnostics
+    private static SyntaxDiagnosticInfo[] MoveDiagnostics(List<SyntaxDiagnosticInfo> diagnostics, int offset)
+    {
+        var result = new SyntaxDiagnosticInfo[diagnostics.Count];
+        for (var i = 0; i < result.Length; i++)
+        {
+            var info = diagnostics[i];
+            result[i] = info.WithOffset(info.Offset + offset);
+        }
+
+        return result;
     }
 
     private SyntaxKind ScanTokenBody(out string text, out string? valueText)

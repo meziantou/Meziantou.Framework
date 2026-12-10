@@ -23,7 +23,7 @@ internal sealed partial class LanguageParser
 
     private CssMediaQueryListSyntax ParseMediaQueryList()
     {
-        var items = new List<GreenNode?>();
+        var items = RentList();
         while (true)
         {
             var start = _index;
@@ -55,8 +55,9 @@ internal sealed partial class LanguageParser
                 var values = ParseComponentValues(end);
 
                 // An empty query has no text to carry the diagnostic, which the list carries instead.
-                GreenNode invalid = new CssInvalidMediaQuerySyntax(SyntaxFactory.List(values));
-                items.Add(values.Count == 0 ? invalid : Finish(invalid, _starts[start], mark));
+                var isEmpty = values.Count == 0;
+                GreenNode invalid = new CssInvalidMediaQuerySyntax(PooledList(values));
+                items.Add(isEmpty ? invalid : Finish(invalid, _starts[start], mark));
             }
 
             if (AtEnd)
@@ -65,7 +66,7 @@ internal sealed partial class LanguageParser
             items.Add(EatToken());
         }
 
-        return new CssMediaQueryListSyntax(SyntaxFactory.List(items));
+        return new CssMediaQueryListSyntax(PooledList(items));
     }
 
     private GreenNode? ParseMediaQuery()
@@ -125,7 +126,8 @@ internal sealed partial class LanguageParser
             return Fail<GreenNode>(_index, CssDiagnosticDescriptors.InvalidCondition, "'or' cannot follow a media type");
 
         var other = keyword == "and" ? "or" : "and";
-        var items = new List<GreenNode?> { first };
+        var items = RentList();
+        items.Add(first);
         while (!AtEnd)
         {
             if (IsKeyword(_index, other))
@@ -142,7 +144,7 @@ internal sealed partial class LanguageParser
             items.Add(operand);
         }
 
-        return new CssConditionChainSyntax(keyword == "and" ? SyntaxKind.AndCondition : SyntaxKind.OrCondition, SyntaxFactory.List(items));
+        return new CssConditionChainSyntax(keyword == "and" ? SyntaxKind.AndCondition : SyntaxKind.OrCondition, PooledList(items));
     }
 
     private GreenNode? ParseConditionInParens(ConditionFlavor flavor)
@@ -440,7 +442,8 @@ internal sealed partial class LanguageParser
         if (AtEnd || IsComparisonStart())
             return Fail<CssFeatureValueSyntax>(_index, CssDiagnosticDescriptors.InvalidCondition, "expected a value");
 
-        var values = new List<GreenNode?> { ParseComponentValue() };
+        var values = RentList();
+        values.Add(ParseComponentValue());
         if (CurrentKind == SyntaxKind.SlashToken)
         {
             values.Add(new CssTokenValueSyntax(EatToken()));
@@ -453,7 +456,7 @@ internal sealed partial class LanguageParser
         if (!AtEnd && !IsComparisonStart())
             return Fail<CssFeatureValueSyntax>(_index, CssDiagnosticDescriptors.UnexpectedToken, Current.Text);
 
-        return new CssFeatureValueSyntax(SyntaxFactory.List(values));
+        return new CssFeatureValueSyntax(PooledList(values));
     }
 
     private bool IsComparisonStart() => CurrentKind is SyntaxKind.LessThanToken or SyntaxKind.GreaterThanToken or SyntaxKind.EqualsToken;

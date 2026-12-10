@@ -3556,6 +3556,181 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void ASubsetKeepsTheGlyphsOfTheClosureAndTheOthersAreEmpty()
+    {
+        var face = Font.Load(FixtureRoot.GetDirectory() / "fonts/noto-sans/NotoSans-Regular.subset.ttf").Face;
+        var last = face.GlyphCount - 1;
+        foreach (var glyphs in (int[][])[[], [0], [last], [1, 2, 3], [5, 40, last - 1, last], [.. Enumerable.Range(0, face.GlyphCount)]])
+        {
+            var closure = FontSubsetter.GetClosure(face, glyphs);
+            var subset = FontSubsetter.SubsetTrueType(face, glyphs);
+            var glyf = GetSfntTable(subset, FontTags.Glyf);
+            var loca = GetSfntTable(subset, FontTags.Loca);
+            Assert.HasCount((face.GlyphCount + 1) * 4, loca);
+            Assert.Equal(glyf.Length, ReadOffset(loca, face.GlyphCount));
+            Assert.Equal(glyphs.Contains(last), closure.Contains(last));
+
+            for (var glyph = 0; glyph < face.GlyphCount; glyph++)
+            {
+                var start = ReadOffset(loca, glyph);
+                var end = ReadOffset(loca, glyph + 1);
+                if (closure.Contains(glyph))
+                {
+                    // The data of the glyph, padded to a multiple of 4 bytes
+                    var original = GetOriginalGlyph(face, glyph);
+                    Assert.Equal((original.Length + 3) & ~3, end - start);
+                    Assert.Equal(original, glyf[start..(start + original.Length)]);
+                    Assert.All(glyf[(start + original.Length)..end], value => Assert.Equal(0, value));
+                }
+                else
+                {
+                    // An empty glyph that starts where the next kept glyph starts, or at the end of the table
+                    var next = closure.GetViewBetween(glyph, last).FirstOrDefault(-1);
+                    Assert.Equal(next < 0 ? glyf.Length : ReadOffset(loca, next), start);
+                    Assert.Equal(start, end);
+                }
+            }
+        }
+
+        static int ReadOffset(byte[] loca, int glyph) => (int)BinaryPrimitives.ReadUInt32BigEndian(loca.AsSpan(glyph * 4));
+    }
+
+    [Fact]
+    public void ASubsetDoesNotCopyAGlyphShorterThanItsHeader()
+    {
+        // Glyph 1 has 9 bytes, glyph 2 has the data of the glyph H of the font
+        var face = Font.Load(FixtureRoot.GetDirectory() / "fonts/noto-sans/NotoSans-Regular.subset.ttf").Face;
+        var h = GetOriginalGlyph(face, face.MapCodePoint('H'));
+        var tables = new SortedDictionary<uint, byte[]>();
+        foreach (var tag in face.TableTags)
+        {
+            Assert.True(face.TryGetTable(tag, out var table));
+            tables[tag] = table.ToArray();
+        }
+
+        tables[FontTags.Glyf] = [.. new byte[9], .. h];
+        var loca = new byte[(face.GlyphCount + 1) * 4];
+        BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(2 * 4), 9);
+        for (var glyph = 3; glyph <= face.GlyphCount; glyph++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(glyph * 4), (uint)(9 + h.Length));
+        }
+
+        tables[FontTags.Loca] = loca;
+        BinaryPrimitives.WriteInt16BigEndian(tables[FontTags.Head].AsSpan(50), 1);
+        var truncated = Assert.Single(FontLoader.Load(FontSubsetter.WriteSfnt(0x00010000, tables), face.Data.Environment));
+
+        var subset = FontSubsetter.SubsetTrueType(truncated, [1, 2]);
+
+        var newLoca = GetSfntTable(subset, FontTags.Loca);
+        var newGlyf = GetSfntTable(subset, FontTags.Glyf);
+        Assert.Equal([0u, 0, 0, (uint)newGlyf.Length], Enumerable.Range(0, 4).Select(glyph => BinaryPrimitives.ReadUInt32BigEndian(newLoca.AsSpan(glyph * 4))));
+        Assert.HasCount((h.Length + 3) & ~3, newGlyf);
+        Assert.Equal(h, newGlyf[..h.Length]);
+        Assert.Equal((uint)newGlyf.Length, BinaryPrimitives.ReadUInt32BigEndian(newLoca.AsSpan(face.GlyphCount * 4)));
+    }
+
+    [Fact]
+    public void ASubsetOfACffFontWithOneGlyphKeepsItsGlyph()
+    {
+        var cff = new FontCffWriter();
+        cff.CharStrings.Add(new FontCharstring().Op(FontCharstring.RMoveTo, 10, 0).Op(FontCharstring.RLineTo, 500, 0, 0, 600, -500, 0).Op(FontCharstring.EndChar).ToArray());
+        var face = LoadCff(cff).Face;
+        Assert.Equal(1, face.GlyphCount);
+        Assert.True(face.TryGetTable(FontTags.Cff, out var original));
+
+        foreach (var glyphs in (int[][])[[], [0], [1, 5]])
+        {
+            var subset = CffFont.Load(FontSubsetter.SubsetCff(face, glyphs, "Subset"));
+            Assert.Equal(1, subset.GlyphCount);
+            Assert.True(subset.IsCidKeyed);
+            Assert.Equal("M10,0L510,0L510,600L10,600L10,0Z", GetCffOutline(subset, 0));
+            Assert.Equal(GetCffOutline(CffFont.Load(original.Span), 0), GetCffOutline(subset, 0));
+        }
+
+        static string GetCffOutline(CffFont font, int glyph)
+        {
+            var sink = new FontTestSupport.SvgPathSink();
+            var budget = new GlyphBudget(FontResourceLimits.Default);
+            font.DecodeOutline(glyph, sink, ref budget);
+            return sink.ToString();
+        }
+    }
+
+    [Fact]
+    public void ASubsetOfACffFontKeepsItsGlyphsAndTheOthersAreEndchar()
+    {
+        var face = Font.Load(FixtureRoot.GetDirectory() / "fonts/noto-sans-cjk/NotoSansCJKjp-Regular.subset.otf").Face;
+        Assert.True(face.TryGetTable(FontTags.Cff, out var originalTable));
+        var original = CffFont.Load(originalTable.Span);
+        var last = face.GlyphCount - 1;
+        var subset = CffFont.Load(FontSubsetter.SubsetCff(face, [3, 100, last], "Subset"));
+        Assert.Equal(face.GlyphCount, subset.GlyphCount);
+        for (var glyph = 0; glyph < face.GlyphCount; glyph++)
+        {
+            var expected = glyph is 0 or 3 or 100 || glyph == last ? GetCffOutline(original, glyph) : "";
+            Assert.Equal(expected, GetCffOutline(subset, glyph));
+        }
+
+        Assert.NotEqual("", GetCffOutline(subset, last));
+
+        static string GetCffOutline(CffFont font, int glyph)
+        {
+            var sink = new FontTestSupport.SvgPathSink();
+            var budget = new GlyphBudget(FontResourceLimits.Default);
+            font.DecodeOutline(glyph, sink, ref budget);
+            return sink.ToString();
+        }
+    }
+
+    [Theory]
+    [InlineData("noto-sans-tai-tham/NotoSansTaiTham-Regular.ttf", "hinted", "25D873E13A18FC571176719B49D16C4CDDE9B92F160A976A63672D18EE46259A")]
+    [InlineData("noto-sans-tai-tham/NotoSansTaiTham-Regular.ttf", "unhinted", "FDE62F276F00C68C7AA36DA6B4D2FADEBCFC2107269C45747CD1EA60AE31F0DD")]
+    [InlineData("noto-sans-duployan/NotoSansDuployan-Regular.subset.ttf", "hinted", "35C1DCCF9EBF42E5BC707FD743451941140339C58727B13997D68303ABA7F236")]
+    [InlineData("noto-sans-cjk/NotoSansCJKjp-Regular.subset.otf", "cff", "EA11B50248F1C433A7610295CF483C44722379F4C8958AE12FB08A7FE431E02D")]
+    [InlineData("noto-sans-cff/NotoSans-Regular.subset.otf", "cff", "99519F12B5F87B39A4D49A94D611BDCF51476F8AE8B34790C42D17F084BAF081")]
+    public void ASubsetIsTheSameAsBefore(string path, string mode, string expectedHash)
+    {
+        // The hashes of the subsets written before the subsetter visited only the kept glyphs
+        var face = Font.Load(FixtureRoot.GetDirectory() / "fonts" / path).Face;
+        int[] glyphs = [.. Enumerable.Range(0, face.GlyphCount).Where(glyph => glyph % 7 == 3), face.GlyphCount - 1];
+        var subset = mode switch
+        {
+            "hinted" => FontSubsetter.SubsetTrueType(face, glyphs, keepHinting: true),
+            "unhinted" => FontSubsetter.SubsetTrueType(face, glyphs, keepHinting: false),
+            _ => FontSubsetter.SubsetCff(face, glyphs, "ABCDEF+Subset"),
+        };
+
+        Assert.Equal(expectedHash, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(subset)));
+    }
+
+    /// <summary>Gets a table of a font file from its directory.</summary>
+    private static byte[] GetSfntTable(byte[] font, uint tag)
+    {
+        var tableCount = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+        for (var i = 0; i < tableCount; i++)
+        {
+            var record = font.AsSpan(12 + (i * 16), 16);
+            if (BinaryPrimitives.ReadUInt32BigEndian(record) == tag)
+                return font.AsSpan((int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]), (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..])).ToArray();
+        }
+
+        throw new InvalidOperationException($"The font has no '{FontTags.Format(tag)}' table.");
+    }
+
+    /// <summary>Gets the data of a glyph of a face with TrueType outlines.</summary>
+    private static byte[] GetOriginalGlyph(FontFace face, int glyph)
+    {
+        Assert.True(face.TryGetTable(FontTags.Glyf, out var glyf));
+        Assert.True(face.TryGetTable(FontTags.Loca, out var loca));
+        Assert.True(face.TryGetTable(FontTags.Head, out var head));
+        var (start, end) = BinaryPrimitives.ReadInt16BigEndian(head.Span[50..]) != 0
+            ? ((int)BinaryPrimitives.ReadUInt32BigEndian(loca.Span[(glyph * 4)..]), (int)BinaryPrimitives.ReadUInt32BigEndian(loca.Span[((glyph + 1) * 4)..]))
+            : (BinaryPrimitives.ReadUInt16BigEndian(loca.Span[(glyph * 2)..]) * 2, BinaryPrimitives.ReadUInt16BigEndian(loca.Span[((glyph + 1) * 2)..]) * 2);
+        return glyf.Span[start..end].ToArray();
+    }
+
+    [Fact]
     public void TheHintsOfACffFontFitItsStemsToThePixels()
     {
         // Glyph 3: a ghost edge at 0 (the baseline zone), and the stems 224 to 297 and 658 to 733 (the top of the

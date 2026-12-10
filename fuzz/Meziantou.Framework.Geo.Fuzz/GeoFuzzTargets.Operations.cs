@@ -34,7 +34,8 @@ public static partial class GeoFuzzTargets
     /// The operations do not throw for coordinates in their range. Repairing a repaired geometry keeps its area, and
     /// the areas of the boolean operations of the repaired polygons add up: |A ∪ B| + |A ∩ B| = |A| + |B| and
     /// |A \ B| = |A| - |A ∩ B|. A clipped geometry is in its box (to about two units of the grid of the polygon combiner,
-    /// for shapes larger than a few units), and a simplified line keeps a subset of the positions.
+    /// for shapes larger than a few units), a simplified line keeps a subset of the positions, and the vertices of a convex
+    /// hull are the first positions of their coordinates.
     /// </summary>
     private static void OperationsTarget(ReadOnlySpan<byte> data)
     {
@@ -59,6 +60,7 @@ public static partial class GeoFuzzTargets
             AssertBoundaryLines(geometry);
             AssertClip(geometry, box, checkPositions: scale >= MinPositionCheckScale);
             AssertSimplify(geometry, tolerance, checkPositions: scale >= MinPositionCheckScale);
+            AssertConvexHull(geometry);
             var valid = geometry.MakeValid();
             Exercise(valid);
 
@@ -264,6 +266,56 @@ public static partial class GeoFuzzTargets
         {
             const double Margin = 2.5e-7;
             FuzzAssert.True(simplifiedBounds.West >= bounds.West - Margin && simplifiedBounds.East <= bounds.East + Margin && simplifiedBounds.South >= bounds.South - Margin && simplifiedBounds.North <= bounds.North + Margin, "The simplified geometry is outside of the bounds of the geometry");
+        }
+    }
+
+    /// <summary>
+    /// The vertices of the convex hull are the first positions of their coordinates, its first vertex is the westernmost
+    /// position (the southernmost of them), and a flat hull ends at the easternmost one (the northernmost of them). The
+    /// positions are checked once more with their index as altitude, so that the positions of equal coordinates differ.
+    /// </summary>
+    private static void AssertConvexHull(GeoGeometry geometry)
+    {
+        AssertConvexHullVertices(geometry);
+        AssertConvexHullVertices(new GeoMultiPoint(geometry.GetPositions().Select((position, index) => position with { Altitude = index })));
+
+        static void AssertConvexHullVertices(GeoGeometry geometry)
+        {
+            var positions = geometry.GetPositions()
+                .DistinctBy(position => (position.Longitude, position.Latitude))
+                .OrderBy(position => position.Longitude)
+                .ThenBy(position => position.Latitude)
+                .ToList();
+            var hull = geometry.ConvexHull();
+            IReadOnlyList<GeoPosition> vertices;
+            switch (positions.Count, hull)
+            {
+                case (0, _):
+                    FuzzAssert.True(hull is null, "The convex hull of a geometry without positions is not null");
+                    return;
+
+                case (1, _):
+                    FuzzAssert.True(hull is GeoPoint point && point.Position == positions[0], $"The convex hull of a single position is not that position: {Describe(hull)}");
+                    return;
+
+                case (_, GeoLineString line):
+                    vertices = line.Positions;
+                    FuzzAssert.True(vertices.Count is 2 && vertices[1] == positions[^1], $"The flat convex hull does not end at the easternmost position: {Describe(hull)}");
+                    break;
+
+                case (_, GeoPolygon polygon):
+                    vertices = polygon.Rings[0];
+                    FuzzAssert.True(polygon.Rings.Count is 1 && vertices.Count >= 4 && vertices[0] == vertices[^1], $"The convex hull is not a closed ring: {Describe(hull)}");
+                    break;
+
+                default:
+                    FuzzAssert.Fail($"The convex hull of several positions is not a line or a polygon: {Describe(hull)}");
+                    return;
+            }
+
+            FuzzAssert.True(vertices[0] == positions[0], $"The convex hull does not start at the westernmost position: {Describe(hull)}");
+            var firstPositions = positions.ToHashSet();
+            FuzzAssert.True(vertices.All(firstPositions.Contains), $"A vertex of the convex hull is not the first position of its coordinates: {Describe(hull)}");
         }
     }
 

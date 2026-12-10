@@ -379,6 +379,73 @@ public sealed class DnssecValidatorTests
         Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.MissingRrsig);
     }
 
+    [Theory]
+    [InlineData(ParentZoneDenial.NsecNameErrorBelowTheCut)]
+    [InlineData(ParentZoneDenial.NsecNoDataAtTheCut)]
+    [InlineData(ParentZoneDenial.Nsec3NameErrorBelowTheCut)]
+    [InlineData(ParentZoneDenial.Nsec3NoDataAtTheCut)]
+    [InlineData(ParentZoneDenial.NsecWildcardProof)]
+    [InlineData(ParentZoneDenial.Nsec3WildcardProof)]
+    public async Task ValidateAsync_BogusWhenTheParentZoneDeniesANameOfTheChildZone(ParentZoneDenial denial)
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.ParentZoneDenialResponses[denial]);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidDenialProof);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SecureNxDomainCoveredByTheNsecOfADelegation()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.NxDomainBesideADelegationResponse);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SecureWildcardAnswerOfAChildZone()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.ChildWildcardAnswerResponse);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SecureWildcardAnswerOfAChildZoneWhenTheProofHasAnExtraRrsigOfAnotherZone()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.ChildWildcardAnswerWithForeignRrsigResponse);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Theory]
+    [InlineData(DenialRecordType.Nsec)]
+    [InlineData(DenialRecordType.Nsec3)]
+    public async Task ValidateAsync_BogusNxDomainBelowADname(DenialRecordType denialRecordType)
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.NxDomainBelowDnameResponses[denialRecordType]);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidDenialProof);
+    }
+
+    [Theory]
+    [InlineData(DenialRecordType.Nsec)]
+    [InlineData(DenialRecordType.Nsec3)]
+    public async Task ValidateAsync_BogusNxDomainWhenTheWildcardExists(DenialRecordType denialRecordType)
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.NxDomainWithExistingWildcardResponses[denialRecordType]);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidDenialProof);
+    }
+
     [Fact]
     public async Task ValidateAsync_SecureWildcardNoDataWithNsec3()
     {
@@ -744,6 +811,22 @@ public sealed class DnssecValidatorTests
         SignerNotAnAncestor,
     }
 
+    public enum ParentZoneDenial
+    {
+        NsecNameErrorBelowTheCut,
+        NsecNoDataAtTheCut,
+        Nsec3NameErrorBelowTheCut,
+        Nsec3NoDataAtTheCut,
+        NsecWildcardProof,
+        Nsec3WildcardProof,
+    }
+
+    public enum DenialRecordType
+    {
+        Nsec,
+        Nsec3,
+    }
+
     private sealed class DnssecTestFixture
     {
         private DnssecTestFixture(IReadOnlyDictionary<QueryKey, DnsResponseMessage> responses, IReadOnlyList<DnssecTrustAnchor> trustAnchors, TimeProvider timeProvider)
@@ -863,6 +946,18 @@ public sealed class DnssecValidatorTests
 
         public required DnsResponseMessage NxDomainNsec3WithoutNextCloserResponse { get; init; }
 
+        public required Dictionary<ParentZoneDenial, DnsResponseMessage> ParentZoneDenialResponses { get; init; }
+
+        public required DnsResponseMessage NxDomainBesideADelegationResponse { get; init; }
+
+        public required DnsResponseMessage ChildWildcardAnswerResponse { get; init; }
+
+        public required DnsResponseMessage ChildWildcardAnswerWithForeignRrsigResponse { get; init; }
+
+        public required Dictionary<DenialRecordType, DnsResponseMessage> NxDomainBelowDnameResponses { get; init; }
+
+        public required Dictionary<DenialRecordType, DnsResponseMessage> NxDomainWithExistingWildcardResponses { get; init; }
+
         public static DnssecTestFixture Create(bool dsMismatch = false, ushort? exampleKeyFlags = null, WwwDsProof wwwDsProof = WwwDsProof.NsecNoData)
         {
             var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -872,11 +967,13 @@ public sealed class DnssecValidatorTests
             using var comRsa = RSA.Create(2048);
             using var exampleRsa = RSA.Create(2048);
             using var attackerRsa = RSA.Create(2048);
+            using var childRsa = RSA.Create(2048);
 
             var rootKey = CreateDnskey(".", rootRsa);
             var comKey = CreateDnskey("com", comRsa);
             var exampleKey = CreateDnskey("example.com", exampleRsa);
             var attackerKey = CreateDnskey("attacker.example.com", attackerRsa);
+            var childKey = CreateDnskey("child.example.com", childRsa);
             if (exampleKeyFlags is not null)
             {
                 exampleKey.Flags = exampleKeyFlags.Value;
@@ -913,6 +1010,13 @@ public sealed class DnssecValidatorTests
 
             var attackerDnskeySignature = CreateSignature([attackerKey], DnsQueryType.DNSKEY, "attacker.example.com", attackerKey, attackerRsa, now);
             responses.Add(new("attacker.example.com", DnsQueryType.DNSKEY), CreateMessage("attacker.example.com", DnsQueryType.DNSKEY, [attackerKey, attackerDnskeySignature]));
+
+            var childDs = CreateDs("child.example.com", childKey);
+            var childDsSignature = CreateSignature([childDs], DnsQueryType.DS, "example.com", exampleKey, exampleRsa, now);
+            responses.Add(new("child.example.com", DnsQueryType.DS), CreateMessage("child.example.com", DnsQueryType.DS, [childDs, childDsSignature]));
+
+            var childDnskeySignature = CreateSignature([childKey], DnsQueryType.DNSKEY, "child.example.com", childKey, childRsa, now);
+            responses.Add(new("child.example.com", DnsQueryType.DNSKEY), CreateMessage("child.example.com", DnsQueryType.DNSKEY, [childKey, childDnskeySignature]));
 
             var unsignedDsDenial = CreateNsec("unsigned.com", "z.com", [DnsQueryType.NS, DnsQueryType.NSEC, DnsQueryType.RRSIG]);
             var unsignedDsDenialSignature = CreateSignature([unsignedDsDenial], DnsQueryType.NSEC, "com", comKey, comRsa, now);
@@ -1168,6 +1272,89 @@ public sealed class DnssecValidatorTests
                 SignEach([closestEncloserNsec3, CreateNsec3("example.com", Decrement(HashNsec3("x.a.example.com")), Increment(HashNsec3("x.a.example.com")), flags: 0, [DnsQueryType.A, DnsQueryType.RRSIG]), wildcardDenialNsec3], exampleKey, exampleRsa, now),
                 DnsResponseCode.NameError);
 
+            // child.example.com is a signed delegation. The record of the parent zone at the delegation (NS and DS, no SOA)
+            // knows nothing of the names of the child zone (RFC 6840 section 4.1), but canonical order puts them between its
+            // owner and its next name, and the NSEC3 chain of the parent zone covers their hashes.
+            var childDelegationNsec = CreateNsec("child.example.com", "d.example.com", [DnsQueryType.NS, DnsQueryType.DS, DnsQueryType.RRSIG, DnsQueryType.NSEC]);
+            var childDelegationNsecSignature = CreateSignature([childDelegationNsec], DnsQueryType.NSEC, "example.com", exampleKey, exampleRsa, now);
+            var childDelegationNsec3 = CreateNsec3("example.com", HashNsec3("child.example.com"), Increment(HashNsec3("child.example.com")), flags: 0, [DnsQueryType.NS, DnsQueryType.DS, DnsQueryType.RRSIG]);
+            var childNameNsec3 = CreateNsec3("example.com", Decrement(HashNsec3("www.child.example.com")), Increment(HashNsec3("www.child.example.com")), flags: 0, [DnsQueryType.A, DnsQueryType.RRSIG]);
+            var childWildcardNameNsec3 = CreateNsec3("example.com", Decrement(HashNsec3("*.child.example.com")), Increment(HashNsec3("*.child.example.com")), flags: 0, [DnsQueryType.A, DnsQueryType.RRSIG]);
+
+            // The A record of *.child.example.com (Labels = 3) for www.child.example.com. Replayed when www.child.example.com
+            // has data of its own, it needs the proof that the name does not exist, which only the child zone can give.
+            var childWildcardA = CreateRecord(new DnsARecord { Address = IPAddress.Parse("192.0.2.95") }, "www.child.example.com", DnsQueryType.A);
+            var childWildcardSignature = CreateSignature([childWildcardA], DnsQueryType.A, "child.example.com", childKey, childRsa, now, inceptionOffset: null, expirationOffset: null, labels: 3);
+
+            var parentZoneDenialResponses = new Dictionary<ParentZoneDenial, DnsResponseMessage>
+            {
+                [ParentZoneDenial.NsecNameErrorBelowTheCut] = CreateMessage("www.child.example.com", DnsQueryType.A, [], [childDelegationNsec, childDelegationNsecSignature], DnsResponseCode.NameError),
+                [ParentZoneDenial.NsecNoDataAtTheCut] = CreateMessage("child.example.com", DnsQueryType.A, [], [childDelegationNsec, childDelegationNsecSignature]),
+                [ParentZoneDenial.Nsec3NameErrorBelowTheCut] = CreateMessage("www.child.example.com", DnsQueryType.A, [], SignEach([childDelegationNsec3, childNameNsec3, childWildcardNameNsec3], exampleKey, exampleRsa, now), DnsResponseCode.NameError),
+                [ParentZoneDenial.Nsec3NoDataAtTheCut] = CreateSignedMessage("child.example.com", DnsQueryType.A, [childDelegationNsec3], exampleKey, exampleRsa, now),
+                [ParentZoneDenial.NsecWildcardProof] = CreateMessage("www.child.example.com", DnsQueryType.A, [childWildcardA, childWildcardSignature], [childDelegationNsec, childDelegationNsecSignature]),
+                [ParentZoneDenial.Nsec3WildcardProof] = CreateMessage("www.child.example.com", DnsQueryType.A, [childWildcardA, childWildcardSignature], SignEach([childNameNsec3], exampleKey, exampleRsa, now)),
+            };
+
+            // The record of the delegation still denies the names of the parent zone that follow it: childz.example.com is
+            // not below child.example.com. The NSEC of the apex covers the wildcard *.example.com.
+            var nxDomainBesideADelegationResponse = CreateMessage("childz.example.com", DnsQueryType.A, [], [childDelegationNsec, childDelegationNsecSignature, nxDomainWildcardNsec, nxDomainWildcardNsecSignature], DnsResponseCode.NameError);
+
+            // The wildcard answer with its proof from the child zone: the NSEC of *.child.example.com covers www.child.example.com
+            var childWildcardNsec = CreateNsec("*.child.example.com", "zzz.child.example.com", [DnsQueryType.A, DnsQueryType.RRSIG, DnsQueryType.NSEC]);
+            var childWildcardNsecSignature = CreateSignature([childWildcardNsec], DnsQueryType.NSEC, "child.example.com", childKey, childRsa, now);
+            var childWildcardAnswerResponse = CreateMessage("www.child.example.com", DnsQueryType.A, [childWildcardA, childWildcardSignature], [childWildcardNsec, childWildcardNsecSignature]);
+
+            // The same proof with one more RRSIG, from the parent zone, that does not verify: the RRSIG of the zone of the
+            // wildcard still proves the record
+            var foreignChildWildcardNsecSignature = CreateSignature([childWildcardNsec], DnsQueryType.NSEC, "example.com", exampleKey, exampleRsa, now);
+            foreignChildWildcardNsecSignature.Signature[0] ^= 0xFF;
+            var childWildcardAnswerWithForeignRrsigResponse = CreateMessage("www.child.example.com", DnsQueryType.A, [childWildcardA, childWildcardSignature], [childWildcardNsec, childWildcardNsecSignature, foreignChildWildcardNsecSignature]);
+
+            // old.example.com is a DNAME: it redirects the names below it, so its NSEC and NSEC3 do not deny them (RFC 6840
+            // section 4.1), although the NSEC covers them in canonical order
+            var dnameNsec = CreateNsec("old.example.com", "p.example.com", [DnsQueryType.DNAME, DnsQueryType.RRSIG, DnsQueryType.NSEC]);
+            var dnameNsecSignature = CreateSignature([dnameNsec], DnsQueryType.NSEC, "example.com", exampleKey, exampleRsa, now);
+            var nxDomainBelowDnameResponses = new Dictionary<DenialRecordType, DnsResponseMessage>
+            {
+                [DenialRecordType.Nsec] = CreateMessage("missing.old.example.com", DnsQueryType.A, [], [dnameNsec, dnameNsecSignature], DnsResponseCode.NameError),
+                [DenialRecordType.Nsec3] = CreateMessage(
+                    "missing.old.example.com",
+                    DnsQueryType.A,
+                    [],
+                    SignEach(
+                    [
+                        CreateNsec3("example.com", HashNsec3("old.example.com"), Increment(HashNsec3("old.example.com")), flags: 0, [DnsQueryType.DNAME, DnsQueryType.RRSIG]),
+                        CreateNsec3("example.com", Decrement(HashNsec3("missing.old.example.com")), Increment(HashNsec3("missing.old.example.com")), flags: 0, [DnsQueryType.A, DnsQueryType.RRSIG]),
+                        CreateNsec3("example.com", Decrement(HashNsec3("*.old.example.com")), Increment(HashNsec3("*.old.example.com")), flags: 0, [DnsQueryType.A, DnsQueryType.RRSIG]),
+                    ],
+                    exampleKey,
+                    exampleRsa,
+                    now),
+                    DnsResponseCode.NameError),
+            };
+
+            // *.example.com exists, so it answers the names of example.com that do not exist. Its NSEC covers foo.example.com
+            // and matches the wildcard of the closest encloser; the NSEC3 matches the wildcard. Neither proves a NXDOMAIN.
+            var nxDomainWithExistingWildcardResponses = new Dictionary<DenialRecordType, DnsResponseMessage>
+            {
+                [DenialRecordType.Nsec] = CreateMessage("foo.example.com", DnsQueryType.A, [], [wildcardOwnNsec, wildcardOwnNsecSignature], DnsResponseCode.NameError),
+                [DenialRecordType.Nsec3] = CreateMessage(
+                    "missing3.example.com",
+                    DnsQueryType.A,
+                    [],
+                    SignEach(
+                    [
+                        closestEncloserNsec3,
+                        CreateNsec3("example.com", Decrement(HashNsec3("missing3.example.com")), Increment(HashNsec3("missing3.example.com")), flags: 0, [DnsQueryType.A, DnsQueryType.RRSIG]),
+                        CreateNsec3("example.com", HashNsec3("*.example.com"), Increment(HashNsec3("*.example.com")), flags: 0, [DnsQueryType.TXT, DnsQueryType.RRSIG]),
+                    ],
+                    exampleKey,
+                    exampleRsa,
+                    now),
+                    DnsResponseCode.NameError),
+            };
+
             // A correctly signed RRset for a name nobody asked about.
             var unrelatedAnswerResponse = CreateMessage("bank.example.com", DnsQueryType.A, [a, aSignature]);
 
@@ -1225,6 +1412,12 @@ public sealed class DnssecValidatorTests
                 WildcardAnswerWithoutNextCloserNsec3Response = wildcardAnswerWithoutNextCloserNsec3Response,
                 NxDomainNsec3Response = nxDomainNsec3Response,
                 NxDomainNsec3WithoutNextCloserResponse = nxDomainNsec3WithoutNextCloserResponse,
+                ParentZoneDenialResponses = parentZoneDenialResponses,
+                NxDomainBesideADelegationResponse = nxDomainBesideADelegationResponse,
+                ChildWildcardAnswerResponse = childWildcardAnswerResponse,
+                ChildWildcardAnswerWithForeignRrsigResponse = childWildcardAnswerWithForeignRrsigResponse,
+                NxDomainBelowDnameResponses = nxDomainBelowDnameResponses,
+                NxDomainWithExistingWildcardResponses = nxDomainWithExistingWildcardResponses,
             };
         }
 

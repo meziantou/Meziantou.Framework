@@ -43,8 +43,7 @@ internal sealed partial class LanguageParser
     public LanguageParser(SourceText source, CssParseOptions options)
     {
         _options = options;
-        var tokens = new Lexer(source).LexAll();
-        _tokens = [.. tokens];
+        _tokens = new Lexer(source).LexAll();
         _endOfFile = _tokens.Length - 1;
         _limit = _endOfFile;
         _starts = new int[_tokens.Length];

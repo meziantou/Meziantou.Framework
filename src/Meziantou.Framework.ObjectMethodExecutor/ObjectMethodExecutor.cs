@@ -40,10 +40,11 @@ namespace Meziantou.Framework;
 /// }
 /// </code>
 /// </example>
-[RequiresUnreferencedCode("ObjectMethodExecutor performs reflection on arbitrary types.")]
-[RequiresDynamicCode("ObjectMethodExecutor compiles expression trees and may construct generic types at runtime.")]
 public sealed class ObjectMethodExecutor
 {
+    private const string RequiresUnreferencedCodeMessage = "ObjectMethodExecutor performs reflection on arbitrary types.";
+    private const string RequiresDynamicCodeMessage = "ObjectMethodExecutor compiles expression trees and may construct generic types at runtime.";
+
     private readonly object?[]? _parameterDefaultValues;
     private readonly string _methodName;
     private readonly MethodExecutorAsync? _executorAsync;
@@ -59,14 +60,20 @@ public sealed class ObjectMethodExecutor
             typeof(Action<object, Action>), // unsafeOnCompletedMethod
         ])!;
 
-    private ObjectMethodExecutor(MethodInfo methodInfo, TypeInfo targetTypeInfo, object?[]? parameterDefaultValues)
+    private ObjectMethodExecutor(MethodInfo methodInfo)
     {
         ArgumentNullException.ThrowIfNull(methodInfo);
 
         MethodParameters = methodInfo.GetParameters();
         _methodName = $"{methodInfo.DeclaringType?.FullName}.{methodInfo.Name}";
         MethodReturnType = methodInfo.ReturnType;
+    }
 
+    [RequiresUnreferencedCode(RequiresUnreferencedCodeMessage)]
+    [RequiresDynamicCode(RequiresDynamicCodeMessage)]
+    private ObjectMethodExecutor(MethodInfo methodInfo, TypeInfo targetTypeInfo, object?[]? parameterDefaultValues)
+        : this(methodInfo)
+    {
         var isAwaitable = CoercedAwaitableInfo.IsTypeAwaitable(MethodReturnType, out var coercedAwaitableInfo);
 
         IsMethodAsync = isAwaitable;
@@ -95,6 +102,29 @@ public sealed class ObjectMethodExecutor
         _parameterDefaultValues = parameterDefaultValues;
     }
 
+    private ObjectMethodExecutor(MethodInfo methodInfo, bool isTrimAotCompatible)
+        : this(methodInfo)
+    {
+        Debug.Assert(isTrimAotCompatible, "isTrimAotCompatible should always be true.");
+
+        // The method is called through reflection, which does not wrap the exceptions it throws, as the compiled delegates do
+        _executor = (target, parameters) => methodInfo.Invoke(target, BindingFlags.DoNotWrapExceptions, binder: null, parameters, culture: null);
+
+        IsMethodAsync = IsTaskType(MethodReturnType, out var resultType);
+        if (IsMethodAsync)
+        {
+            _executorAsync = GetExecutorAsyncTrimAotCompatible(_executor, MethodReturnType, resultType!);
+        }
+        else if (IsAsyncVoidMethod(methodInfo))
+        {
+            _executorAsync = GetAsyncVoidExecutorAsync(methodInfo);
+        }
+        else
+        {
+            _executorAsync = GetExecutorAsyncFromSync(_executor);
+        }
+    }
+
     private delegate ObjectMethodExecutorAwaitable MethodExecutorAsync(object? target, object?[]? parameters);
 
     private delegate object? MethodExecutor(object? target, object?[]? parameters);
@@ -111,6 +141,8 @@ public sealed class ObjectMethodExecutor
     /// <summary>Creates an executor for the specified method.</summary>
     /// <param name="methodInfo">The method to be invoked.</param>
     /// <returns>An <see cref="ObjectMethodExecutor"/> that can invoke the specified method.</returns>
+    [RequiresUnreferencedCode(RequiresUnreferencedCodeMessage)]
+    [RequiresDynamicCode(RequiresDynamicCodeMessage)]
     public static ObjectMethodExecutor Create(MethodInfo methodInfo)
     {
         ArgumentNullException.ThrowIfNull(methodInfo);
@@ -122,6 +154,8 @@ public sealed class ObjectMethodExecutor
     /// <param name="methodInfo">The method to be invoked.</param>
     /// <param name="parameterDefaultValues">The default values for the method parameters, readable afterwards through <see cref="GetDefaultValueForParameter"/>. Must contain exactly one entry per parameter.</param>
     /// <returns>An <see cref="ObjectMethodExecutor"/> that can invoke the specified method.</returns>
+    [RequiresUnreferencedCode(RequiresUnreferencedCodeMessage)]
+    [RequiresDynamicCode(RequiresDynamicCodeMessage)]
     public static ObjectMethodExecutor Create(MethodInfo methodInfo, object?[]? parameterDefaultValues)
     {
         ArgumentNullException.ThrowIfNull(methodInfo);
@@ -130,6 +164,23 @@ public sealed class ObjectMethodExecutor
             throw new ArgumentException("methodInfo.DeclaringType is null", nameof(methodInfo));
 
         return new ObjectMethodExecutor(methodInfo, methodInfo.DeclaringType.GetTypeInfo(), parameterDefaultValues);
+    }
+
+    /// <summary>Creates an executor for the specified method that is compatible with trimming and Native AOT.</summary>
+    /// <remarks>
+    /// Unlike <see cref="Create(MethodInfo)"/>, the executor calls the method through reflection instead of compiling an
+    /// expression tree, and <see cref="ExecuteAsync"/> awaits only <see cref="Task"/>, <see cref="Task{TResult}"/>,
+    /// <see cref="ValueTask"/> and <see cref="ValueTask{TResult}"/>: a method that returns any other awaitable type, such
+    /// as an F# <c>Async&lt;T&gt;</c>, is not asynchronous for this executor, and <see cref="ExecuteAsync"/> completes with the
+    /// awaitable itself.
+    /// </remarks>
+    /// <param name="methodInfo">The method to be invoked.</param>
+    /// <returns>An <see cref="ObjectMethodExecutor"/> that can invoke the specified method.</returns>
+    public static ObjectMethodExecutor CreateTrimAotCompatible(MethodInfo methodInfo)
+    {
+        ArgumentNullException.ThrowIfNull(methodInfo);
+
+        return new ObjectMethodExecutor(methodInfo, isTrimAotCompatible: true);
     }
 
     /// <summary>
@@ -206,6 +257,8 @@ public sealed class ObjectMethodExecutor
         return _parameterDefaultValues[index];
     }
 
+    [RequiresUnreferencedCode(RequiresUnreferencedCodeMessage)]
+    [RequiresDynamicCode(RequiresDynamicCodeMessage)]
     private static MethodExecutor GetExecutor(MethodInfo methodInfo, TypeInfo targetTypeInfo)
     {
         // Parameters to executor
@@ -276,6 +329,8 @@ public sealed class ObjectMethodExecutor
             : Expression.Convert(targetParameter, targetType);
     }
 
+    [RequiresUnreferencedCode(RequiresUnreferencedCodeMessage)]
+    [RequiresDynamicCode(RequiresDynamicCodeMessage)]
     private static MethodExecutorAsync GetExecutorAsync(
         MethodInfo methodInfo,
         TypeInfo targetTypeInfo,
@@ -451,6 +506,126 @@ public sealed class ObjectMethodExecutor
                 (taskAwaiter, action) => ((TaskAwaiter<object?>)taskAwaiter).OnCompleted(action),
                 (taskAwaiter, action) => ((TaskAwaiter<object?>)taskAwaiter).UnsafeOnCompleted(action));
         };
+    }
+
+    private static readonly MethodInfo TaskGetAwaiterMethodInfo = typeof(Task<>).GetMethod(nameof(Task<>.GetAwaiter))!;
+    private static readonly MethodInfo TaskAwaiterGetIsCompletedMethodInfo = typeof(TaskAwaiter<>).GetProperty(nameof(TaskAwaiter<>.IsCompleted))!.GetMethod!;
+    private static readonly MethodInfo TaskAwaiterGetResultMethodInfo = typeof(TaskAwaiter<>).GetMethod(nameof(TaskAwaiter<>.GetResult))!;
+    private static readonly MethodInfo TaskAwaiterOnCompletedMethodInfo = typeof(TaskAwaiter<>).GetMethod(nameof(TaskAwaiter<>.OnCompleted))!;
+    private static readonly MethodInfo TaskAwaiterUnsafeOnCompletedMethodInfo = typeof(TaskAwaiter<>).GetMethod(nameof(TaskAwaiter<>.UnsafeOnCompleted))!;
+
+    private static readonly MethodInfo ValueTaskGetAwaiterMethodInfo = typeof(ValueTask<>).GetMethod(nameof(ValueTask<>.GetAwaiter))!;
+    private static readonly MethodInfo ValueTaskAwaiterGetIsCompletedMethodInfo = typeof(ValueTaskAwaiter<>).GetProperty(nameof(ValueTaskAwaiter<>.IsCompleted))!.GetMethod!;
+    private static readonly MethodInfo ValueTaskAwaiterGetResultMethodInfo = typeof(ValueTaskAwaiter<>).GetMethod(nameof(ValueTaskAwaiter<>.GetResult))!;
+    private static readonly MethodInfo ValueTaskAwaiterOnCompletedMethodInfo = typeof(ValueTaskAwaiter<>).GetMethod(nameof(ValueTaskAwaiter<>.OnCompleted))!;
+    private static readonly MethodInfo ValueTaskAwaiterUnsafeOnCompletedMethodInfo = typeof(ValueTaskAwaiter<>).GetMethod(nameof(ValueTaskAwaiter<>.UnsafeOnCompleted))!;
+
+    // Task, ValueTask, ValueTask<T>, and Task<T> or a type that derives from them; the result type of Task and ValueTask is void
+    private static bool IsTaskType(Type methodReturnType, [NotNullWhen(true)] out Type? resultType)
+    {
+        if (methodReturnType == typeof(Task) || methodReturnType == typeof(ValueTask))
+        {
+            resultType = typeof(void);
+            return true;
+        }
+
+        if (methodReturnType.IsGenericType && methodReturnType.GetGenericTypeDefinition() == typeof(ValueTask<>))
+        {
+            resultType = methodReturnType.GetGenericArguments()[0];
+            return true;
+        }
+
+        var currentType = methodReturnType;
+        while (currentType is not null)
+        {
+            if (currentType == typeof(Task))
+            {
+                resultType = typeof(void);
+                return true;
+            }
+
+            if (currentType.IsGenericType && currentType.GetGenericTypeDefinition() == typeof(Task<>))
+            {
+                var taskGetAwaiterMethodInfo = (MethodInfo)currentType.GetMemberWithSameMetadataDefinitionAs(TaskGetAwaiterMethodInfo);
+                var taskAwaiterGetResultMethodInfo = (MethodInfo)taskGetAwaiterMethodInfo.ReturnType.GetMemberWithSameMetadataDefinitionAs(TaskAwaiterGetResultMethodInfo);
+                resultType = taskAwaiterGetResultMethodInfo.ReturnType;
+                return true;
+            }
+
+            currentType = currentType.BaseType;
+        }
+
+        resultType = null;
+        return false;
+    }
+
+    private static MethodExecutorAsync GetExecutorAsyncTrimAotCompatible(MethodExecutor executor, Type methodReturnType, Type asyncResultType)
+    {
+        if (asyncResultType == typeof(void))
+        {
+            if (methodReturnType == typeof(ValueTask))
+            {
+                return (target, parameters) => new ObjectMethodExecutorAwaitable(
+                    executor(target, parameters)!,
+                    awaitable => ((ValueTask)awaitable).GetAwaiter(),
+                    awaiter => ((ValueTaskAwaiter)awaiter).IsCompleted,
+                    awaiter =>
+                    {
+                        ((ValueTaskAwaiter)awaiter).GetResult();
+                        return null;
+                    },
+                    (awaiter, continuation) => ((ValueTaskAwaiter)awaiter).OnCompleted(continuation),
+                    (awaiter, continuation) => ((ValueTaskAwaiter)awaiter).UnsafeOnCompleted(continuation));
+            }
+
+            // The method returns Task, or a type that derives from Task and not from Task<T>
+            return (target, parameters) => new ObjectMethodExecutorAwaitable(
+                executor(target, parameters)!,
+                awaitable => ((Task)awaitable).GetAwaiter(),
+                awaiter => ((TaskAwaiter)awaiter).IsCompleted,
+                awaiter =>
+                {
+                    ((TaskAwaiter)awaiter).GetResult();
+                    return null;
+                },
+                (awaiter, continuation) => ((TaskAwaiter)awaiter).OnCompleted(continuation),
+                (awaiter, continuation) => ((TaskAwaiter)awaiter).UnsafeOnCompleted(continuation));
+        }
+
+        // The members of ValueTask<T>, Task<T> and their awaiters are found from the generic definitions, which does not
+        // construct a generic type at run time
+        if (methodReturnType.IsGenericType && methodReturnType.GetGenericTypeDefinition() == typeof(ValueTask<>))
+        {
+            return (target, parameters) => new ObjectMethodExecutorAwaitable(
+                executor(target, parameters)!,
+                awaitable => InvokeMember(awaitable, ValueTaskGetAwaiterMethodInfo)!,
+                awaiter => (bool)InvokeMember(awaiter, ValueTaskAwaiterGetIsCompletedMethodInfo)!,
+                awaiter => InvokeMember(awaiter, ValueTaskAwaiterGetResultMethodInfo),
+                (awaiter, continuation) => InvokeMember(awaiter, ValueTaskAwaiterOnCompletedMethodInfo, continuation),
+                (awaiter, continuation) => InvokeMember(awaiter, ValueTaskAwaiterUnsafeOnCompletedMethodInfo, continuation));
+        }
+
+        // The method returns Task<T> or a type that derives from it
+        return (target, parameters) => new ObjectMethodExecutorAwaitable(
+            executor(target, parameters)!,
+            awaitable => InvokeMember(awaitable, TaskGetAwaiterMethodInfo)!,
+            awaiter => (bool)InvokeMember(awaiter, TaskAwaiterGetIsCompletedMethodInfo)!,
+            awaiter => InvokeMember(awaiter, TaskAwaiterGetResultMethodInfo),
+            (awaiter, continuation) => InvokeMember(awaiter, TaskAwaiterOnCompletedMethodInfo, continuation),
+            (awaiter, continuation) => InvokeMember(awaiter, TaskAwaiterUnsafeOnCompletedMethodInfo, continuation));
+
+        // The awaitable can be of a type that derives from Task<T>: its members are the ones of the Task<T> it derives from
+        static object? InvokeMember(object instance, MethodInfo genericDefinitionMember, params object?[] arguments)
+        {
+            var type = instance.GetType();
+            while (!type.IsGenericType || type.GetGenericTypeDefinition() != genericDefinitionMember.DeclaringType)
+            {
+                type = type.BaseType!;
+            }
+
+            var member = (MethodInfo)type.GetMemberWithSameMetadataDefinitionAs(genericDefinitionMember);
+            return member.Invoke(instance, BindingFlags.DoNotWrapExceptions, binder: null, arguments, culture: null);
+        }
     }
 
     private void ValidateParameters(object?[]? parameters)

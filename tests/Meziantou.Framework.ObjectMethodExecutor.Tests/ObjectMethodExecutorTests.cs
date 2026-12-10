@@ -419,6 +419,125 @@ public sealed class ObjectMethodExecutorTests
         Assert.Null(result);
     }
 
+    [Theory]
+    [InlineData("get_taskUnit")]
+    [InlineData("get_valueTaskUnit")]
+    public async Task FSharpTaskOfUnit_IsAwaitedAsATaskWithoutResult(string methodName)
+    {
+        var executor = ObjectMethodExecutor.Create(typeof(FSharpTests.Say).GetMethod(methodName)!);
+        Assert.True(executor.IsMethodAsync);
+        var result = await executor.ExecuteAsync(new FSharpTests.Say(), []);
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task FSharpTaskOfUnit_PropagatesTheException()
+    {
+        var executor = ObjectMethodExecutor.Create(typeof(FSharpTests.Say).GetMethod("get_failingTaskUnit")!);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () => await executor.ExecuteAsync(new FSharpTests.Say(), []));
+        Assert.Equal("failed", exception.Message);
+    }
+
+    [Fact]
+    public async Task Documentation_TrimAotCompatible()
+    {
+        #region ObjectMethodExecutor_TrimAotCompatible
+        var methodInfo = typeof(Sample).GetMethod(nameof(Sample.AsyncMethod))!;
+
+        // Calls the method through reflection: no expression tree is compiled
+        var executor = ObjectMethodExecutor.CreateTrimAotCompatible(methodInfo);
+
+        Assert.True(executor.IsMethodAsync);
+        Assert.Equal(13, await executor.ExecuteAsync(new Sample { Offset = 10 }, [1, 2]));
+        #endregion
+    }
+
+    [Theory]
+    [InlineData(nameof(Test.AsyncTaskInt32), 1)]
+    [InlineData(nameof(Test.ValueTaskInt32), 1)]
+    [InlineData(nameof(Test.AsyncTaskString), "a")]
+    [InlineData(nameof(Test.ValueTaskString), "a")]
+    [InlineData(nameof(Test.DerivedTaskInt32), 2)]
+    public async Task TrimAotCompatible_AwaitsTheResultOfTasks(string methodName, object expected)
+    {
+        var executor = ObjectMethodExecutor.CreateTrimAotCompatible(typeof(Test).GetMethod(methodName)!);
+        Assert.True(executor.IsMethodAsync);
+        Assert.Equal(expected, await executor.ExecuteAsync(new Test(), []));
+    }
+
+    [Theory]
+    [InlineData(nameof(Test.AsyncTask))]
+    [InlineData(nameof(Test.AsyncValueTask))]
+    public async Task TrimAotCompatible_AwaitsTasksWithoutResult(string methodName)
+    {
+        var executor = ObjectMethodExecutor.CreateTrimAotCompatible(typeof(Test).GetMethod(methodName)!);
+        var validator = new Validator();
+        Assert.True(executor.IsMethodAsync);
+        Assert.Null(await executor.ExecuteAsync(new Test(), [validator]));
+        Assert.True(validator.HasBeenInvoked);
+    }
+
+    [Fact]
+    public async Task TrimAotCompatible_StaticAsyncTask()
+    {
+        var executor = ObjectMethodExecutor.CreateTrimAotCompatible(typeof(Test).GetMethod(nameof(Test.StaticAsyncTask))!);
+        var validator = new Validator();
+        Assert.Null(await executor.ExecuteAsync(target: null, [validator]));
+        Assert.True(validator.HasBeenInvoked);
+    }
+
+    [Fact]
+    public async Task TrimAotCompatible_SyncMethod()
+    {
+        var executor = ObjectMethodExecutor.CreateTrimAotCompatible(typeof(Test).GetMethod(nameof(Test.SyncInt32WithParam))!);
+        Assert.False(executor.IsMethodAsync);
+        Assert.Equal(5, executor.Execute(new Test(), [5]));
+        Assert.Equal(5, await executor.ExecuteAsync(new Test(), [5]));
+    }
+
+    [Fact]
+    public async Task TrimAotCompatible_CustomAwaitableIsNotAsync()
+    {
+        var executor = ObjectMethodExecutor.CreateTrimAotCompatible(typeof(Test).GetMethod(nameof(Test.NotifyOnlyAwaitable))!);
+        Assert.False(executor.IsMethodAsync);
+        _ = Assert.IsType<NotifyOnlyAwaitable>(await executor.ExecuteAsync(new Test(), []));
+    }
+
+    [Fact]
+    public async Task TrimAotCompatible_DoesNotWrapExceptions()
+    {
+        var syncExecutor = ObjectMethodExecutor.CreateTrimAotCompatible(typeof(Test).GetMethod(nameof(Test.Throw))!);
+        Assert.Throws<InvalidOperationException>(() => syncExecutor.Execute(new Test(), []));
+
+        var asyncExecutor = ObjectMethodExecutor.CreateTrimAotCompatible(typeof(Test).GetMethod(nameof(Test.ThrowAsync))!);
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await asyncExecutor.ExecuteAsync(new Test(), []));
+    }
+
+    [Fact]
+    public void TrimAotCompatible_MutatingStructMethod_AppliesMutationToBoxedInstance()
+    {
+        object boxed = new MutableCounter();
+        var executor = ObjectMethodExecutor.CreateTrimAotCompatible(typeof(MutableCounter).GetMethod(nameof(MutableCounter.Increment))!);
+        executor.Execute(boxed, []);
+        Assert.Equal(1, ((MutableCounter)boxed).Value);
+    }
+
+    [Fact]
+    public void TrimAotCompatible_AsyncVoid_ExecuteAsyncThrows()
+    {
+        var executor = ObjectMethodExecutor.CreateTrimAotCompatible(typeof(Test).GetMethod(nameof(Test.AsyncVoid))!);
+        Assert.False(executor.IsMethodAsync);
+        var exception = Assert.Throws<InvalidOperationException>(() => _ = executor.ExecuteAsync(new Test(), [new Validator()]));
+        Assert.Contains("async void", exception.Message);
+    }
+
+    [Fact]
+    public void TrimAotCompatible_ThrowsWhenParameterCountIsWrong()
+    {
+        var executor = ObjectMethodExecutor.CreateTrimAotCompatible(typeof(Test).GetMethod(nameof(Test.SyncInt32WithParam))!);
+        Assert.Throws<ArgumentException>(() => executor.Execute(new Test(), []));
+    }
+
     private sealed class Validator
     {
         public bool HasBeenInvoked { get; private set; }
@@ -465,6 +584,25 @@ public sealed class ObjectMethodExecutorTests
 
         public ValueTask<int> ValueTaskInt32() => ValueTask.FromResult(1);
 
+        public async Task<string> AsyncTaskString()
+        {
+            await Task.Yield();
+            return "a";
+        }
+
+        public ValueTask<string> ValueTaskString() => new(AsyncTaskString());
+
+        public DerivedTask DerivedTaskInt32()
+        {
+            var task = new DerivedTask();
+            task.Start();
+            return task;
+        }
+
+        public int Throw() => throw new InvalidOperationException();
+
+        public Task<int> ThrowAsync() => throw new InvalidOperationException();
+
         public NotifyOnlyAwaitable NotifyOnlyAwaitable() => new();
 
         public async ValueTask AsyncValueTask(Validator validator)
@@ -483,5 +621,7 @@ public sealed class ObjectMethodExecutorTests
         }
 #pragma warning restore MA0155
     }
+
+    private sealed class DerivedTask() : Task<int>(() => 2);
 #pragma warning restore CA1822
 }

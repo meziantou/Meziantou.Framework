@@ -4,13 +4,16 @@
 
 namespace Meziantou.Framework
 {
-    [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("ObjectMethodExecutor compiles expression trees and may construct generic types at runtime.")]
-    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("ObjectMethodExecutor performs reflection on arbitrary types.")]
     public sealed class ObjectMethodExecutor
     {
         public bool IsMethodAsync { get => throw null; }
+        [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("ObjectMethodExecutor compiles expression trees and may construct generic types at runtime.")]
+        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("ObjectMethodExecutor performs reflection on arbitrary types.")]
         public static Meziantou.Framework.ObjectMethodExecutor Create(System.Reflection.MethodInfo methodInfo) => throw null;
+        [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("ObjectMethodExecutor compiles expression trees and may construct generic types at runtime.")]
+        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("ObjectMethodExecutor performs reflection on arbitrary types.")]
         public static Meziantou.Framework.ObjectMethodExecutor Create(System.Reflection.MethodInfo methodInfo, object?[]? parameterDefaultValues) => throw null;
+        public static Meziantou.Framework.ObjectMethodExecutor CreateTrimAotCompatible(System.Reflection.MethodInfo methodInfo) => throw null;
         public object? Execute(object? target, object?[]? parameters) => throw null;
         public Meziantou.Framework.ObjectMethodExecutorAwaitable ExecuteAsync(object? target, object?[]? parameters) => throw null;
         public object? GetDefaultValueForParameter(int index) => throw null;

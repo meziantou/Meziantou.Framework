@@ -1946,8 +1946,13 @@ internal sealed partial class InlineLayoutAlgorithm
 
     /// <summary>
     /// Sets the block extent of an annotation (<see cref="LineNode.GroupTop"/>, <see cref="LineNode.GroupBottom"/>, relative to its
-    /// baseline) to the one of its content: the content areas of its texts and the margin boxes of its atomic inlines (not the line
-    /// height of its boxes), or the content area of the annotation when it is empty, and its block-axis margins, borders and paddings.
+    /// baseline) to the one of its content: the content areas of its texts and of the inline boxes it contains, and the margin boxes
+    /// of its atomic inlines (not the line height of its boxes: <c>line-height</c> does not apply to the annotations,
+    /// https://drafts.csswg.org/css-ruby-1/#box-style), or the content area of the annotation when it is empty, and its block-axis
+    /// margins, borders and paddings. As in Chrome, the content area of the annotation box itself is not part of the extent of an
+    /// annotation whose content is atomic inlines (WPT css/css-ruby/br-clear-all-002.html), but the one of an inline box whose
+    /// content is atomic inlines is: the inline-blocks of the blocks inlinified in it are shorter than its content area with
+    /// <c>line-height: 1</c> (WPT css/css-ruby/ruby-inlinize-recursive-simple.html).
     /// </summary>
     private void SetRubyAnnotationExtent(int root)
     {
@@ -1957,8 +1962,20 @@ internal sealed partial class InlineLayoutAlgorithm
         for (var i = root + 1; i < nodes.Length; i++)
         {
             ref readonly var node = ref nodes[i];
-            if (node.AlignRoot != root || node.Leaf < 0)
+            if (node.AlignRoot != root)
                 continue;
+
+            if (node.Leaf < 0)
+            {
+                // An inline box in the annotation (https://drafts.csswg.org/css-inline-3/#inline-box-dimensions)
+                if (node.Box is not null)
+                {
+                    over = Math.Min(over, node.Baseline - node.Metrics.Ascent);
+                    under = Math.Max(under, node.Baseline + node.Metrics.Descent);
+                }
+
+                continue;
+            }
 
             switch (_leaves[node.Leaf].Kind)
             {

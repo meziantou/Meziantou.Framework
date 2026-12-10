@@ -413,7 +413,7 @@ internal sealed partial class LanguageParser
 
     private CssContainerPreludeSyntax? ParseContainerPrelude()
     {
-        var items = new List<GreenNode?>();
+        var items = RentList();
         while (true)
         {
             GreenToken? name = null;
@@ -447,12 +447,12 @@ internal sealed partial class LanguageParser
             items.Add(EatToken());
         }
 
-        return new CssContainerPreludeSyntax(SyntaxFactory.List(items));
+        return new CssContainerPreludeSyntax(PooledList(items));
     }
 
     private CssLayerPreludeSyntax? ParseLayerPrelude(string ruleName, bool hasBlock)
     {
-        var items = new List<GreenNode?>();
+        var items = RentList();
         while (true)
         {
             var name = ParseLayerName();
@@ -472,7 +472,7 @@ internal sealed partial class LanguageParser
             items.Add(EatToken());
         }
 
-        return new CssLayerPreludeSyntax(SyntaxFactory.List(items));
+        return new CssLayerPreludeSyntax(PooledList(items));
     }
 
     /// <summary>Parses a layer name: identifiers joined by dots, with no whitespace between them.</summary>
@@ -484,7 +484,8 @@ internal sealed partial class LanguageParser
         if (SyntaxFacts.IsCssWideKeyword(Current.ValueText))
             return Fail<CssLayerNameSyntax>(_index, CssDiagnosticDescriptors.InvalidLayerName, "'" + Current.Text + "' is a reserved keyword");
 
-        var tokens = new List<GreenNode?> { EatToken() };
+        var tokens = RentList();
+        tokens.Add(EatToken());
         while (CurrentKind == SyntaxKind.DotToken && !HasWhitespaceBefore(_index))
         {
             if (KindAt(_index + 1) != SyntaxKind.IdentToken || HasWhitespaceBefore(_index + 1))
@@ -494,7 +495,7 @@ internal sealed partial class LanguageParser
             tokens.Add(EatToken());
         }
 
-        return new CssLayerNameSyntax(SyntaxFactory.TokenList(tokens));
+        return new CssLayerNameSyntax(PooledTokenList(tokens));
     }
 
     private CssScopePreludeSyntax? ParseScopePrelude()
@@ -546,7 +547,7 @@ internal sealed partial class LanguageParser
 
     private CssKeyframeSelectorListSyntax? ParseKeyframeSelectorList()
     {
-        var items = new List<GreenNode?>();
+        var items = RentList();
         while (true)
         {
             GreenToken? rangeName = null;
@@ -580,12 +581,12 @@ internal sealed partial class LanguageParser
             items.Add(EatToken());
         }
 
-        return new CssKeyframeSelectorListSyntax(SyntaxFactory.List(items));
+        return new CssKeyframeSelectorListSyntax(PooledList(items));
     }
 
     private CssPageSelectorListSyntax? ParsePageSelectorList()
     {
-        var items = new List<GreenNode?>();
+        var items = RentList();
         while (true)
         {
             GreenToken? name = null;
@@ -594,7 +595,7 @@ internal sealed partial class LanguageParser
                 name = EatToken();
             }
 
-            var pseudoPages = new List<GreenNode?>();
+            var pseudoPages = RentList();
             while (CurrentKind == SyntaxKind.ColonToken && (name is null && pseudoPages.Count == 0 || !HasWhitespaceBefore(_index)))
             {
                 if (KindAt(_index + 1) != SyntaxKind.IdentToken || HasWhitespaceBefore(_index + 1))
@@ -609,7 +610,7 @@ internal sealed partial class LanguageParser
             if (name is null && pseudoPages.Count == 0)
                 return Fail<CssPageSelectorListSyntax>(_index, CssDiagnosticDescriptors.InvalidPageSelector, AtEnd ? "expected a page name or a pseudo-page" : "unexpected '" + Current.Text + "'");
 
-            items.Add(new CssPageSelectorSyntax(name, SyntaxFactory.List(pseudoPages)));
+            items.Add(new CssPageSelectorSyntax(name, PooledList(pseudoPages)));
             if (AtEnd)
                 break;
 
@@ -619,13 +620,13 @@ internal sealed partial class LanguageParser
             items.Add(EatToken());
         }
 
-        return new CssPageSelectorListSyntax(SyntaxFactory.List(items));
+        return new CssPageSelectorListSyntax(PooledList(items));
     }
 
     /// <summary>Parses the font families of <c>@font-feature-values</c>: strings, or identifiers that whitespace separates, between commas.</summary>
     private CssNameListSyntax? ParseFamilyNameList(string ruleName)
     {
-        var tokens = new List<GreenNode?>();
+        var tokens = RentList();
         while (true)
         {
             if (CurrentKind == SyntaxKind.StringToken)
@@ -653,6 +654,6 @@ internal sealed partial class LanguageParser
             tokens.Add(EatToken());
         }
 
-        return new CssNameListSyntax(SyntaxFactory.TokenList(tokens));
+        return new CssNameListSyntax(PooledTokenList(tokens));
     }
 }

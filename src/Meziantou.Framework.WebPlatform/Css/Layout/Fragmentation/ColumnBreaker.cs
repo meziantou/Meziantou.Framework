@@ -569,6 +569,8 @@ internal static partial class ColumnBreaker
             // As in Blink, a grid item with break-inside: avoid that is stretched in its row is broken when an item that ends in the
             // same row continues in the next fragmentainer (the row grows): the break inside the row violates the rule, so the row is
             // rather pushed to the next fragmentainer (WPT css/css-break/grid/grid-lanes/row-expansion-007.html)
+            // (the rows where an item continues are collected once, when such an item is found)
+            HashSet<(ParallelGroup Group, int Track)>? continuingRows = null;
             foreach (var item in _advanced)
             {
                 if (!item.Avoid || !item.Stretches || !item.IsBoxDone || item.EndIndex != _index
@@ -577,13 +579,21 @@ internal static partial class ColumnBreaker
                     continue;
                 }
 
-                foreach (var other in _advanced)
+                if (continuingRows is null)
                 {
-                    if (!ReferenceEquals(other, item) && ReferenceEquals(other.Group, item.Group) && other.EndTrack == item.EndTrack && (!other.IsBoxDone || other.EndIndex != _index))
+                    continuingRows = [];
+                    foreach (var other in _advanced)
                     {
-                        _penalties.Add((item.Start, BreakAppeal.Avoid, false));
-                        break;
+                        if (other.Group is not null && (!other.IsBoxDone || other.EndIndex != _index))
+                        {
+                            continuingRows.Add((other.Group, other.EndTrack));
+                        }
                     }
+                }
+
+                if (continuingRows.Contains((item.Group, item.EndTrack)))
+                {
+                    _penalties.Add((item.Start, BreakAppeal.Avoid, false));
                 }
             }
 

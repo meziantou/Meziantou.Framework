@@ -3397,36 +3397,52 @@ internal sealed class ParallelStructure
 
     /// <summary>
     /// Returns whether a forced break is between the in-flow descendants of a box (not the ones propagated to its edges: before
-    /// its first child, after its last one).
+    /// its first child, after its last one). The break between two siblings is the one of their edges or the one propagated from
+    /// their descendants (https://drafts.csswg.org/css-break-3/#break-propagation).
     /// </summary>
     private static bool HasForcedBreakInside(BoxFragment box)
     {
+        BoxFragment? previous = null;
         var children = box.ChildrenSpan;
         var count = Math.Min(box.InFlowChildCount, children.Length);
-        var isFirst = true;
         for (var i = 0; i < count; i++)
         {
             if (children[i] is not BoxFragment { Box.IsOutOfFlow: false } child)
                 continue;
 
-            var fragmentation = child.Box.Style.Layout.Fragmentation;
-            if ((!isFirst && FragmentationFlow.IsForcedBreak(fragmentation.BreakBefore)) || HasForcedBreakInside(child))
+            if ((previous is not null && (HasForcedBreakAtEdge(previous, start: false) || HasForcedBreakAtEdge(child, start: true))) || HasForcedBreakInside(child))
                 return true;
 
-            isFirst = false;
-            for (var j = i + 1; j < count; j++)
-            {
-                if (children[j] is BoxFragment { Box.IsOutOfFlow: false })
-                {
-                    if (FragmentationFlow.IsForcedBreak(fragmentation.BreakAfter))
-                        return true;
-
-                    break;
-                }
-            }
+            previous = child;
         }
 
         return false;
+    }
+
+    /// <summary>Returns whether a forced break is before (or after) a box, or propagated from its first (or last) in-flow descendants.</summary>
+    private static bool HasForcedBreakAtEdge(BoxFragment box, bool start)
+    {
+        for (BoxFragment? current = box; current is not null; current = GetEdgeChild(current, start))
+        {
+            var fragmentation = current.Box.Style.Layout.Fragmentation;
+            if (FragmentationFlow.IsForcedBreak(start ? fragmentation.BreakBefore : fragmentation.BreakAfter))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static BoxFragment? GetEdgeChild(BoxFragment box, bool start)
+    {
+        var children = box.ChildrenSpan;
+        var count = Math.Min(box.InFlowChildCount, children.Length);
+        for (var i = 0; i < count; i++)
+        {
+            if (children[start ? i : count - 1 - i] is BoxFragment { Box.IsOutOfFlow: false } child)
+                return child;
+        }
+
+        return null;
     }
 }
 

@@ -778,6 +778,22 @@ public sealed class ParallelFlowFragmentationTests : IDisposable
     }
 
     [Fact]
+    public void RowGridLanes_ForcedBreakPropagatedFromAWrapperInsideAnItemOfAFixedRowDoesNotBreakTheRow()
+    {
+        // The forced break of the first child of a wrapper is propagated to the start of the wrapper, between it and its previous sibling
+        var document = Parse("""
+            <div style='display: grid-lanes; grid-template-rows: 60px 20px'>
+              <div style='grid-row: 1; width: 25px'><div style='height: 30px'></div><div><div id=a2 style='height: 30px; break-before: column'></div></div></div>
+              <div id=b style='grid-row: 1; width: 25px'></div>
+              <div id=c style='grid-row: 2; width: 25px'></div>
+            </div>
+            """);
+        Assert.Equal([Rect(50, 0, 25, 30)], GetClientRects(document, "a2"));
+        Assert.Equal([Rect(25, 0, 25, 60)], GetClientRects(document, "b"));
+        Assert.Equal([Rect(0, 60, 25, 20)], GetClientRects(document, "c"));
+    }
+
+    [Fact]
     public void RowGridLanes_ItemWithANegativeMarginStartsWithItsRow()
     {
         // WPT css/css-break/grid/grid-lanes/row-breaks-017.html: the second row starts 50px down the second column, and its item

@@ -410,4 +410,75 @@ public sealed class PowerShellErrorRecoveryTests
 
         Assert.NotEmpty(tree.GetDiagnostics());
     }
+
+    [Theory]
+    [InlineData(". ")]
+    [InlineData(". ;Get-Date")]
+    [InlineData(". | Out-Null")]
+    public void DotSourceOperator_RequiresSomethingToInvoke(string text)
+    {
+        foreach (var dialect in Dialects)
+        {
+            var tree = ShellSyntaxAssert.TextIsFaithful(text, dialect);
+
+            var diagnostic = Assert.Single(tree.GetDiagnostics(), diagnostic => diagnostic.Id == "SHELL0001");
+            Assert.Equal("Expected a command after '.'.", diagnostic.Message);
+            Assert.Equal(new TextSpan(0, 1), diagnostic.Location.SourceSpan);
+        }
+    }
+
+    [Theory]
+    [InlineData(". ./script.ps1")]
+    [InlineData("Write-Output .")]
+    [InlineData(".. ")]
+    [InlineData("./script.ps1")]
+    [InlineData("\u00A0. ")]
+    public void Dot_IsOnlyTheDotSourceOperatorAloneAtTheStartOfACommand(string text)
+    {
+        foreach (var dialect in Dialects)
+        {
+            var tree = ShellSyntaxAssert.TextIsFaithful(text, dialect);
+
+            Assert.DoesNotContain(tree.GetDiagnostics(), diagnostic => diagnostic.Message == "Expected a command after '.'.");
+        }
+    }
+
+    [Theory]
+    [InlineData("Get-Item -Path:", "-Path:")]
+    [InlineData("Get-Item -Path: ", "-Path:")]
+    [InlineData("Get-Item -Path:;Get-Date", "-Path:")]
+    [InlineData("Get-Item -Path: | Out-Null", "-Path:")]
+    [InlineData("Get-Item -P:\nGet-Date", "-P:")]
+    [InlineData("Get-Item x -_a:", "-_a:")]
+    [InlineData("(Get-Item -Path:)", "-Path:")]
+    public void ParameterWithColon_RequiresAnArgument(string text, string parameter)
+    {
+        foreach (var dialect in Dialects)
+        {
+            var tree = ShellSyntaxAssert.TextIsFaithful(text, dialect);
+
+            var diagnostic = Assert.Single(tree.GetDiagnostics(), diagnostic => diagnostic.Id == "SHELL0026");
+            Assert.Equal($"The parameter '{parameter}' requires an argument.", diagnostic.Message);
+            Assert.Equal(new TextSpan(text.IndexOf(parameter, StringComparison.Ordinal) + parameter.Length, 0), diagnostic.Location.SourceSpan);
+        }
+    }
+
+    [Theory]
+    [InlineData("Get-Item -Path: x")]
+    [InlineData("Get-Item -Path:x")]
+    [InlineData("Get-Item -Path:$x")]
+    [InlineData("Get-Item -Path")]
+    [InlineData("Get-Item -1:")]
+    [InlineData("Get-Item -:")]
+    [InlineData("Get-Item --:")]
+    [InlineData("Get-Item a-b:")]
+    public void ParameterWithColon_IsOnlyReportedWithoutAnArgument(string text)
+    {
+        foreach (var dialect in Dialects)
+        {
+            var tree = ShellSyntaxAssert.TextIsFaithful(text, dialect);
+
+            Assert.DoesNotContain(tree.GetDiagnostics(), diagnostic => diagnostic.Id == "SHELL0026");
+        }
+    }
 }

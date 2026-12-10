@@ -101,8 +101,41 @@ public sealed class ShellUnsupportedConstructTests
     [InlineData("cmd --%")]
     [InlineData("cmd --% ")]
     [InlineData("cmd --%\nnext")]
+    [InlineData("cmd <# c #> --% $x")]
+    [InlineData("cmd <# c #>--% $x\nnext")]
+    [InlineData("cmd `\n --% $x")]
     public void PowerShell_StopParsingKeepsSpansFaithful(string text)
     {
         ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.PowerShellCore);
+    }
+
+    [Theory]
+    // PowerShell reads U+00A0 as whitespace, so `--%` after it still stops parsing.
+    [InlineData("cmd --% /c $x")]
+    [InlineData("cmd \t--% /c $x")]
+    [InlineData("cmd \u00A0--% /c $x")]
+    [InlineData("cmd \u00A0\u2003--% /c $x")]
+    [InlineData("--% /c $x")]
+    public void PowerShell_StopParsingTokenAfterWhitespace(string text)
+    {
+        var tree = ParsesCleanly(text, ShellDialect.PowerShellCore);
+
+        Assert.Empty(tree.GetRoot().DescendantNodes().OfType<PowerShellVariableExpressionSyntax>());
+    }
+
+    [Theory]
+    // Only a word that is exactly `--%` stops parsing; a word that merely contains it is an ordinary argument.
+    [InlineData("cmd a--% $x")]
+    [InlineData("cmd -a--% $x")]
+    [InlineData("cmd --%a $x")]
+    [InlineData("cmd '--%' $x")]
+    [InlineData("cmd \"--%\" $x")]
+    [InlineData("cmd --`% $x")]
+    [InlineData("cmd $y--% $x")]
+    public void PowerShell_WordContainingStopParsingTokenIsAnArgument(string text)
+    {
+        var tree = ParsesCleanly(text, ShellDialect.PowerShellCore);
+
+        Assert.Contains(tree.GetRoot().DescendantNodes().OfType<PowerShellVariableExpressionSyntax>(), variable => variable.ToString() == "$x");
     }
 }

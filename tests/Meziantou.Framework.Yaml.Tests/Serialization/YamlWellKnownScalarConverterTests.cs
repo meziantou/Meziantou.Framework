@@ -396,6 +396,38 @@ public sealed class YamlWellKnownScalarConverterTests
     }
 
     [Theory]
+    [InlineData(false, 0L, "2024-01-02T03:04:05.0000000Z")]
+    [InlineData(true, 0L, "2024-01-02T03:04:05.0000000Z")]
+    [InlineData(false, 1234567L, "2024-01-02T03:04:05.1234567Z")]
+    [InlineData(true, 1234567L, "2024-01-02T03:04:05.1234567Z")]
+    [InlineData(false, 10L, "2024-01-02T03:04:05.0000010Z")]
+    [InlineData(true, 10L, "2024-01-02T03:04:05.0000010Z")]
+    public void DateTimeOffset_ZeroOffset_UsesRoundTripFormatWithZSuffix(bool useSourceGeneration, long fractionTicks, string expected)
+    {
+        var value = new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero).AddTicks(fractionTicks);
+        DateTimeOffset[] values = [value, DateTimeOffset.MinValue, DateTimeOffset.MaxValue];
+        var expectedSequence = "- " + expected + "\n- 0001-01-01T00:00:00.0000000Z\n- 9999-12-31T23:59:59.9999999Z\n";
+
+        AssertRoundTrip(value, expected + "\n", useSourceGeneration);
+        AssertRoundTrip(DateTimeOffset.MinValue, "0001-01-01T00:00:00.0000000Z\n", useSourceGeneration);
+        AssertRoundTrip(DateTimeOffset.MaxValue, "9999-12-31T23:59:59.9999999Z\n", useSourceGeneration);
+
+        var list = values.ToList();
+        Assert.Equal(expectedSequence, Serialize(list, useSourceGeneration), ignoreLineEndingDifferences: true);
+        Assert.Equal(list, Deserialize<List<DateTimeOffset>>(expectedSequence, useSourceGeneration));
+
+        var utf8 = useSourceGeneration
+            ? YamlSerializer.SerializeToUtf8Bytes(list, WellKnownScalarRootYamlContext.Default)
+            : YamlSerializer.SerializeToUtf8Bytes(list);
+        Assert.Equal(expectedSequence, System.Text.Encoding.UTF8.GetString(utf8), ignoreLineEndingDifferences: true);
+
+        var jsonOptions = new YamlSerializerOptions { Schema = YamlSchemaKind.Json };
+        var expectedJsonSequence = "- \"" + expected + "\"\n- \"0001-01-01T00:00:00.0000000Z\"\n- \"9999-12-31T23:59:59.9999999Z\"\n";
+        Assert.Equal(expectedJsonSequence, YamlSerializer.Serialize(list, jsonOptions), ignoreLineEndingDifferences: true);
+        Assert.Equal(expectedJsonSequence, System.Text.Encoding.UTF8.GetString(YamlSerializer.SerializeToUtf8Bytes(list, jsonOptions)), ignoreLineEndingDifferences: true);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void BuiltInScalarRoots_RoundTrip(bool useSourceGeneration)
@@ -583,6 +615,7 @@ internal sealed class ExtendedScalarModel
 [YamlSerializable(typeof(Guid))]
 [YamlSerializable(typeof(DateTime))]
 [YamlSerializable(typeof(DateTimeOffset))]
+[YamlSerializable(typeof(List<DateTimeOffset>))]
 [YamlSerializable(typeof(TimeSpan))]
 [YamlSerializable(typeof(DateOnly))]
 [YamlSerializable(typeof(TimeOnly))]

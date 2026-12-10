@@ -61,7 +61,7 @@ public sealed class RegexSyntaxTree : SyntaxTree
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        return Parse(pattern ?? string.Empty, options, literal: null);
+        return Parse(pattern ?? string.Empty, options, literal: null, numberEveryPattern: false);
     }
 
     /// <summary>
@@ -72,12 +72,17 @@ public sealed class RegexSyntaxTree : SyntaxTree
     /// The dialect is always <see cref="RegexDialect.JavaScript"/>: only that dialect has literals. Text that follows
     /// the flags is reported as <c>REGEX0204</c> and kept as skipped text.
     /// </remarks>
-    public static RegexSyntaxTree ParseJavaScriptLiteral(string literal)
+    public static RegexSyntaxTree ParseJavaScriptLiteral(string literal) => ParseJavaScriptLiteral(literal, numberEveryPattern: false);
+
+    /// <inheritdoc cref="ParseJavaScriptLiteral(string)"/>
+    /// <param name="literal">The literal to parse.</param>
+    /// <param name="numberEveryPattern">Whether to run the numbering pass even when the text has no <c>(</c>.</param>
+    internal static RegexSyntaxTree ParseJavaScriptLiteral(string literal, bool numberEveryPattern)
     {
         var text = literal ?? string.Empty;
         var parsed = JavaScriptLiteral.Split(text);
 
-        return Parse(text, new RegexParseOptions(RegexDialect.JavaScript) { PatternOptions = parsed.Options }, parsed);
+        return Parse(text, new RegexParseOptions(RegexDialect.JavaScript) { PatternOptions = parsed.Options }, parsed, numberEveryPattern);
     }
 
     /// <summary>Returns a tree over this pattern with <paramref name="changes"/> applied.</summary>
@@ -94,7 +99,7 @@ public sealed class RegexSyntaxTree : SyntaxTree
 
     /// <summary>Reparses <paramref name="text"/> the way this tree was parsed, literal delimiters included.</summary>
     /// <remarks>
-    /// A tree built by <see cref="ParseJavaScriptLiteral"/> has to go back through it. Reparsing <c>/a/g</c> as a bare
+    /// A tree built by <see cref="ParseJavaScriptLiteral(string)"/> has to go back through it. Reparsing <c>/a/g</c> as a bare
     /// pattern would read the delimiters as literal slashes and the flags as ordinary characters, so an edit anywhere
     /// in the pattern would quietly destroy the structure around it.
     /// </remarks>
@@ -142,7 +147,15 @@ public sealed class RegexSyntaxTree : SyntaxTree
 
     protected override SyntaxTree WithRootCore(SyntaxNode root) => Reparse(root.ToFullString());
 
-    private static RegexSyntaxTree Parse(string text, RegexParseOptions options, JavaScriptLiteral? literal)
+    /// <summary>Parses <paramref name="text"/> as a bare pattern, or as a literal when <paramref name="literal"/> is set.</summary>
+    /// <param name="text">The text to parse.</param>
+    /// <param name="options">The options to parse with.</param>
+    /// <param name="literal">Where the parts of a JavaScript literal are, or <see langword="null"/> for a bare pattern.</param>
+    /// <param name="numberEveryPattern">
+    /// Whether to run the numbering pass even when the text has no <c>(</c>, which tests use to check that skipping it
+    /// changes nothing.
+    /// </param>
+    internal static RegexSyntaxTree Parse(string text, RegexParseOptions options, JavaScriptLiteral? literal, bool numberEveryPattern)
     {
         // Built once and shared by both passes and the tree, so a diagnostic's location points at the same source
         // text instance the tree exposes.
@@ -150,7 +163,14 @@ public sealed class RegexSyntaxTree : SyntaxTree
 
         // A pattern is numbered before it is parsed, because a backreference may name a group declared after it. The
         // numbering walk is the same parser over the same text, so the two cannot disagree about where the groups are.
-        var captureTable = CreateParser(source, options, literal).CollectCaptureTable();
+        //
+        // The walk is skipped when the text has no "(": for a short pattern without groups it is close to half the cost
+        // of parsing, for nothing. That is exact: every dialect declares a group only with a parenthesis --
+        // a bare "(", the "\(" of a POSIX basic expression, or either inside a JavaScript literal -- so such a walk
+        // notes only the slot of the whole match, and it discards everything else it produces, diagnostics included.
+        var captureTable = numberEveryPattern || text.Contains('(', StringComparison.Ordinal)
+            ? CreateParser(source, options, literal).CollectCaptureTable()
+            : RegexCaptureTable.WithoutGroups;
 
         var parser = CreateParser(source, options, literal);
         var root = parser.ParsePattern(captureTable);

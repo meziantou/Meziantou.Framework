@@ -1712,7 +1712,10 @@ internal sealed class CSharpCompilableFormatter
 
     public static void WriteTypeReference(DeclarationWriter writer, PublicApiTypeReference type, bool includeNullableAnnotations)
     {
-        var typeWriter = writer.CreateWriter();
+        // A text-only writer receives the type reference directly instead of copying it from a child writer. A type reference has no
+        // line break, so the text is the same: the first character written indents the line, and an empty reference writes nothing.
+        var typeWriter = writer.IsTextOnly ? writer : writer.CreateWriter();
+        var start = typeWriter.Position;
         var isReferenceType = false;
         switch (type)
         {
@@ -1780,12 +1783,15 @@ internal sealed class CSharpCompilableFormatter
                 break;
         }
 
-        if (includeNullableAnnotations && isReferenceType && type.NullableAnnotation == PublicApiNullableAnnotation.Annotated && !typeWriter.EndsWith('?'))
+        if (includeNullableAnnotations && isReferenceType && type.NullableAnnotation == PublicApiNullableAnnotation.Annotated && !typeWriter.EndsWith('?', start))
         {
             typeWriter.Punctuation("?");
         }
 
-        writer.Write(typeWriter);
+        if (typeWriter != writer)
+        {
+            writer.Write(typeWriter);
+        }
     }
 
     // Each nesting level is written with its own type arguments (e.g. Outer<int>.Inner<string>)

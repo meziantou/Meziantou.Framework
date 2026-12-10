@@ -117,6 +117,13 @@ public static class PublicApiEmitterFuzzTargets
                     var character = "{}; \nx\"t"[argument % 8];
                     FuzzAssert.Equal(segments.EndsWith(character), text.EndsWith(character), $"EndsWith({FuzzAssert.Format(character.ToString())}) differs");
                     FuzzAssert.Equal(segments.ContainsText(character), text.ContainsText(character), $"ContainsText({FuzzAssert.Format(character.ToString())}) differs");
+
+                    // EndsWith(char, position) only considers what was written after the position
+                    FuzzAssert.Equal(text.GetText().Length, text.Position, "The position of a text-only writer is not its length");
+                    FuzzAssert.Equal(segments.EndsWith(character), segments.EndsWith(character, 0), $"EndsWith({FuzzAssert.Format(character.ToString())}, 0) differs from EndsWith of the writer that keeps the segments");
+                    FuzzAssert.Equal(text.EndsWith(character), text.EndsWith(character, 0), $"EndsWith({FuzzAssert.Format(character.ToString())}, 0) differs from EndsWith of the text-only writer");
+                    FuzzAssert.False(segments.EndsWith(character, segments.Position), "EndsWith is true although nothing was written after the position");
+                    FuzzAssert.False(text.EndsWith(character, text.Position), "EndsWith is true although nothing was written after the position");
                     break;
             }
 

@@ -28,9 +28,9 @@
 
   <ItemGroup>
     <!-- The CMS signed data of the signatures and the RFC 3161 time stamps (Signing) -->
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
     <!-- The 128-bit XXH3 hash of the file identifiers -->
-    <PackageReference Include="System.IO.Hashing" Version="11.0.0" />
+    <PackageReference Include="System.IO.Hashing" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>

@@ -235,13 +235,15 @@ public sealed class BorderShapeTests : IDisposable
     }
 
     [Fact]
-    public void Painting_StrokedCircleIsARing()
+    public void Painting_StrokedCircleIsAStrokedPath()
     {
-        // The background is clipped to the stroked circle (the middle of the border), the stroke is the ring of the border
+        // The background is clipped to the stroked circle (the middle of the border), the border is the stroke of the circle (as
+        // the stroke of an SVG circle), not the ring of a border with radii
         var document = Parse("<div style='width: 100px; height: 100px; border: 10px solid rgb(0, 0, 255); border-radius: 25px; border-shape: circle(); background: rgb(0, 128, 0)'></div>");
         var dump = document.GetDisplayList()!.Dump();
         Assert.Contains("draw-rounded-rect (5, 5, 110x110) radii=55,55,55,55 fill #008000", dump, StringComparison.Ordinal);
-        Assert.Contains("draw-ring (0, 0, 120x120) radii=60,60,60,60 - (10, 10, 100x100) radii=50,50,50,50 fill #0000ff", dump, StringComparison.Ordinal);
+        Assert.Contains("stroke #0000ff width=10", dump, StringComparison.Ordinal);
+        Assert.DoesNotContain("draw-ring", dump, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -299,6 +301,69 @@ public sealed class BorderShapeTests : IDisposable
         Assert.Contains("fill #ff0000", document.GetDisplayList()!.Dump(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("inset", "#002c00")]
+    [InlineData("outset", "#00d400")]
+    public void Painting_InsetOrOutsetOutlineIsOneShadeAlongTheShape(string style, string shade)
+    {
+        // The sides of a shape cannot be told apart: the whole outline has the darker shade (inset) or the lighter one (outset)
+        var document = Parse("<div style='margin: 50px; width: 100px; height: 100px; border-shape: circle(50px at 50px 50px); outline: 10px " + style + " rgb(0, 128, 0)'></div>");
+        var dump = document.GetDisplayList()!.Dump();
+        Assert.Contains("draw-ring (40, 40, 120x120) radii=60,60,60,60 - (50, 50, 100x100) radii=50,50,50,50 fill " + shade, dump, StringComparison.Ordinal);
+        Assert.DoesNotContain(style == "inset" ? "#00d400" : "#002c00", dump, StringComparison.Ordinal);
+
+        // As for the other shapes
+        document = Parse("<div style='margin: 50px; width: 100px; height: 100px; border-shape: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); outline: 10px " + style + " rgb(0, 128, 0)'></div>");
+        dump = document.GetDisplayList()!.Dump();
+        Assert.Contains("fill " + shade, dump, StringComparison.Ordinal);
+        Assert.DoesNotContain(style == "inset" ? "#00d400" : "#002c00", dump, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("groove", "#002c00", "#00d400")]
+    [InlineData("ridge", "#00d400", "#002c00")]
+    public void Painting_GrooveOrRidgeOutlineIsTwoBandsAlongTheShape(string style, string outerShade, string innerShade)
+    {
+        // The outer half and the inner half of the outline, each of one shade all around the shape
+        var document = Parse("<div style='margin: 50px; width: 100px; height: 100px; border-shape: circle(50px at 50px 50px); outline: 10px " + style + " rgb(0, 128, 0)'></div>");
+        var dump = document.GetDisplayList()!.Dump();
+        Assert.Contains("draw-ring (40, 40, 120x120) radii=60,60,60,60 - (45, 45, 110x110) radii=55,55,55,55 fill " + outerShade, dump, StringComparison.Ordinal);
+        Assert.Contains("draw-ring (45, 45, 110x110) radii=55,55,55,55 - (50, 50, 100x100) radii=50,50,50,50 fill " + innerShade, dump, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Painting_DottedOutlineIsADottedStrokeAlongTheShape()
+    {
+        // The dots are evenly spaced along the middle of the outline from the rightmost point of the circle (the path of Blink),
+        // and clipped to the outline: 17 dots along the 339px of the circle of radius 54
+        var document = Parse("<div style='margin: 50px; width: 98px; height: 98px; border-shape: circle(49px at 49px 49px); outline: 10px dotted rgb(0, 128, 0)'></div>");
+        var dump = document.GetDisplayList()!.Dump();
+        Assert.Contains("clip-rounded-rect (40, 40, 118x118) radii=59,59,59,59", dump, StringComparison.Ordinal);
+        Assert.Contains("draw-path M153 99L153 99", dump, StringComparison.Ordinal);
+        Assert.Contains("stroke #008000 width=10 dashes=0,19.931 cap=round", dump, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("dotted", 10, 339.29, 10, new[] { 0, 19.93 })]
+    [InlineData("dotted", 3, 100, 5, new[] { 3.0, 3 })]
+    [InlineData("dashed", 10, 339.29, 10, new[] { 20, 10.82 })]
+    [InlineData("dashed", 2, 100, 2, new[] { 6.0, 4 })]
+    [InlineData("dashed", 10, 50, 10, new[] { 16.67, 8.33 })]
+    public void PathDashes_AreTheDashesOfBlink(string style, double width, double length, double strokeWidth, double[] dashes)
+    {
+        var stroke = BorderPainter.GetPathDashes(style == "dotted" ? BorderStyle.Dotted : BorderStyle.Dashed, width, length);
+        Assert.NotNull(stroke);
+        Assert.Equal(strokeWidth, stroke.Width);
+        Assert.Equal(dashes, stroke.Dashes!.Select(dash => Math.Round(dash, 2, MidpointRounding.AwayFromZero)));
+    }
+
+    [Fact]
+    public void PathDashes_AreNullWhenTwoDashesDoNotFit()
+    {
+        Assert.Null(BorderPainter.GetPathDashes(BorderStyle.Dashed, 10, 40));
+        Assert.NotNull(BorderPainter.GetPathDashes(BorderStyle.Dotted, 10, 15));
+    }
+
     [Fact]
     public void Painting_OverflowIsClippedToTheInnerEdge()
     {
@@ -331,7 +396,11 @@ public sealed class BorderShapeTests : IDisposable
         document = Parse("<div style='margin: 50px; width: 100px; height: 100px; border: 10px solid transparent; border-shape: circle(); background-image: linear-gradient(green, green); background-clip: border-area'></div>");
         var dump = document.GetDisplayList()!.Dump();
         Assert.Contains("save-layer blend=destinationin", dump, StringComparison.Ordinal);
-        Assert.Contains("draw-ring (50, 50, 120x120) radii=60,60,60,60 - (60, 60, 100x100) radii=50,50,50,50 fill #000000", dump, StringComparison.Ordinal);
+        Assert.Contains("stroke #000000 width=10", dump, StringComparison.Ordinal);
+
+        // The stroke of a rectangle with circular corners that is not an ellipse is the ring of a border with radii
+        document = Parse("<div style='margin: 50px; width: 100px; height: 100px; border: 10px solid transparent; border-shape: inset(0 round 20px); background-image: linear-gradient(green, green); background-clip: border-area'></div>");
+        Assert.Contains("draw-ring (50, 50, 120x120) radii=25,25,25,25 - (60, 60, 100x100) radii=15,15,15,15 fill #000000", document.GetDisplayList()!.Dump(), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -339,8 +339,66 @@ internal static class BorderPainter
         return new StrokeStyle(width, Dashes: [dash, bestGap]);
     }
 
+    /// <summary>
+    /// Returns the stroke of the dots or the dashes along a closed path of a length, as Blink strokes a path with a dotted or
+    /// dashed style (<c>StyledStrokeData</c>, used for the outline of a box shaped by <c>border-shape</c>): the length is
+    /// truncated to a whole number of pixels; a dotted line wider than 3 pixels is round dots evenly spaced along the path (as
+    /// many dots as give the gap the closest to the width), a thinner one dashes and gaps of its width; a dashed line has dashes
+    /// twice as long as its width (three times for a width below 3) with the gap closest to its width (twice its width below 3);
+    /// when only two dashes fit, they are scaled to the length. A dashed line of an odd width is 2 pixels wider (it is clipped to
+    /// the outline). Returns null when the path is too short for two dashes: the line is solid.
+    /// </summary>
+    internal static StrokeStyle? GetPathDashes(BorderStyle style, double width, double length)
+    {
+        length = Math.Floor(length);
+        if (!(width > 0) || !double.IsFinite(length))
+            return null;
+
+        var isDashed = style == BorderStyle.Dashed || width <= 3;
+        if (isDashed)
+        {
+            var strokeWidth = Math.Round(width, MidpointRounding.AwayFromZero) % 2 == 1 ? width + 2 : width;
+            var dash = width;
+            var gap = width;
+            if (style == BorderStyle.Dashed)
+            {
+                dash *= width >= 3 ? 2 : 3;
+                gap *= width >= 3 ? 1 : 2;
+            }
+
+            if (length <= dash * 2)
+                return null;
+
+            // A closed path has as many gaps as dashes
+            var twoDashes = (2 * dash) + (2 * gap);
+            if (length <= twoDashes)
+            {
+                var multiplier = length / twoDashes;
+                return new StrokeStyle(strokeWidth, Dashes: [dash * multiplier, gap * multiplier]);
+            }
+
+            return new StrokeStyle(strokeWidth, Dashes: [dash, style == BorderStyle.Dashed ? SelectBestGap(length, dash, gap) : gap]);
+        }
+
+        if (length < width * 2)
+            return new StrokeStyle(width, LineCap.Round, Dashes: [0, width * 2]);
+
+        // (Blink removes an epsilon from the period, so that the last dot is not lost to the rounding errors)
+        return new StrokeStyle(width, LineCap.Round, Dashes: [0, SelectBestGap(length, width, width) + width - 1e-2]);
+
+        // The gap that gives a whole number of dashes along the path, the closest to the nominal gap
+        static double SelectBestGap(double length, double dash, double gap)
+        {
+            var minDashes = Math.Floor(length / (dash + gap));
+            var maxDashes = minDashes + 1;
+            var minGap = (length - (minDashes * dash)) / minDashes;
+            var maxGap = (length - (maxDashes * dash)) / maxDashes;
+            return maxGap <= 0 || Math.Abs(minGap - gap) < Math.Abs(maxGap - gap) ? minGap : maxGap;
+        }
+    }
+
     /// <summary>Returns the length of the outline of a rounded rectangle (the quarters of ellipses of its corners by Ramanujan's approximation).</summary>
-    private static double GetPerimeter(RoundedRect rounded)
+    internal static double GetPerimeter(RoundedRect rounded)
     {
         var rect = rounded.Rect;
         var radii = rounded.Radii;

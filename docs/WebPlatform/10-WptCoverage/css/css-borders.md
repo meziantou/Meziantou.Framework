@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-borders, and why 
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 107 | 107 | 0 | 100% |
 | [Tentative](#tentative-tests) | 38 | 47 | 0 | 81% |
-| [Reftests](#reftests) | 254 | 271 | 0 | 94% |
+| [Reftests](#reftests) | 260 | 271 | 0 | 96% |
 | [Crash tests](#crash-tests) | 7 | 7 | 0 | 100% |
-| **All** | **406** | **432** | **0** | **94%** |
+| **All** | **412** | **432** | **0** | **95%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 12 (5 passed by two browsers or more)
+- **BUG**: 6 (5 passed by two browsers or more)
 - **TEST BUG**: 10 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (2 passed by two browsers or more)
 
@@ -307,7 +307,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`border-shape-absolute-coords-shape.tentative.html`](https://wpt.fyi/results/css/css-borders/border-shape-absolute-coords-shape.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-background-origin-border-box.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-background-origin-border-box.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-circle-extent-keywords.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-extent-keywords.html) | Pass | 1 / 1 | CFS |  |  |
-| [`border-shape/border-shape-clips-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-clips-background.html) | Fail | 0 / 1 | C | BUG | the stroke of the circle is painted as the ring of a border (as the border of a box with `border-radius`), the reference strokes an SVG circle: the curves of the two rings are flattened differently, so their antialiased edges differ (428 pixels, by up to 2; no fuzziness is allowed) |
+| [`border-shape/border-shape-clips-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-clips-background.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-collapsed-shape-clips-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-collapsed-shape-clips-background.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-combined-shadow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-combined-shadow.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-shape/border-shape-double-shape-default.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-double-shape-default.html) | Pass | 1 / 1 | CFS |  |  |
@@ -325,16 +325,16 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`border-shape/border-shape-outline-auto-with-border.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-auto-with-border.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-outline-auto.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-auto.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-outline-dashed.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-dashed.html) | Pass | 1 / 1 | none |  |  |
-| [`border-shape/border-shape-outline-dotted.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-dotted.html) | Fail | 0 / 1 | C | BUG | the dotted outline of a box whose `border-shape` is a circle is painted as the dotted outline of a rounded rectangle (`BorderPainter`, the dots are distributed per side), where the reference expects the dots of Blink's dashed stroke along the circle path (imitated by a `border-radius: 50%` outline rotated by 5.4deg to align the dash phase): the dots are at different angles (2320 pixels differ, 1100 allowed) |
+| [`border-shape/border-shape-outline-dotted.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-dotted.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-outline-double-path.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-path.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-outline-double-shape.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-shape.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-outline-double.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double.html) | Pass | 1 / 1 | C |  |  |
-| [`border-shape/border-shape-outline-groove.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-groove.html) | Fail | 0 / 1 | C | BUG | the outline of a box whose `border-shape` is a circle is painted as the outline of a rounded rectangle (`BorderPainter`), with the two shades of the `groove` style split between the top-left and the bottom-right sides; the reference follows Blink, which paints the shaped outline as two concentric halves of a single shade each all around, the outer half darker and the inner half lighter for `groove` (the shades of Chromium's `Color::Dark()` and `Color::Light()`, rgb(0, 44, 0) and rgb(0, 212, 0) for green); css-ui and css-borders-4 do not define the outline of a shaped box (2337 pixels differ by up to 168, 1300 allowed) |
-| [`border-shape/border-shape-outline-inset.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-inset.html) | Fail | 0 / 1 | C | BUG | the outline of a box whose `border-shape` is a circle is painted as the outline of a rounded rectangle (`BorderPainter`), with the two shades of the `inset` style split between the top-left and the bottom-right sides; the reference follows Blink, which paints the shaped outline with a single shade all around, the darker one for `inset` (the shades of Chromium's `Color::Dark()` and `Color::Light()`, rgb(0, 44, 0) and rgb(0, 212, 0) for green); css-ui and css-borders-4 do not define the outline of a shaped box (1984 pixels differ by up to 168, no fuzziness allowed) |
+| [`border-shape/border-shape-outline-groove.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-groove.html) | Pass | 1 / 1 | C |  |  |
+| [`border-shape/border-shape-outline-inset.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-inset.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-outline-invalidation.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-shape/border-shape-outline-offset.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-offset.html) | Pass | 1 / 1 | C |  |  |
-| [`border-shape/border-shape-outline-outset.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-outset.html) | Fail | 0 / 1 | C | BUG | the outline of a box whose `border-shape` is a circle is painted as the outline of a rounded rectangle (`BorderPainter`), with the two shades of the `outset` style split between the top-left and the bottom-right sides; the reference follows Blink, which paints the shaped outline with a single shade all around, the lighter one for `outset` (the shades of Chromium's `Color::Dark()` and `Color::Light()`, rgb(0, 44, 0) and rgb(0, 212, 0) for green); css-ui and css-borders-4 do not define the outline of a shaped box (1984 pixels differ by up to 168, no fuzziness allowed) |
-| [`border-shape/border-shape-outline-ridge.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-ridge.html) | Fail | 0 / 1 | C | BUG | the outline of a box whose `border-shape` is a circle is painted as the outline of a rounded rectangle (`BorderPainter`), with the two shades of the `ridge` style split between the top-left and the bottom-right sides; the reference follows Blink, which paints the shaped outline as two concentric halves of a single shade each all around, the outer half lighter and the inner half darker for `ridge` (the shades of Chromium's `Color::Dark()` and `Color::Light()`, rgb(0, 44, 0) and rgb(0, 212, 0) for green); css-ui and css-borders-4 do not define the outline of a shaped box (2329 pixels differ by up to 168, 1300 allowed) |
+| [`border-shape/border-shape-outline-outset.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-outset.html) | Pass | 1 / 1 | C |  |  |
+| [`border-shape/border-shape-outline-ridge.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-ridge.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-outline-with-border-double-ellipse.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-with-border-double-ellipse.html) | Pass | 1 / 1 | none |  |  |
 | [`border-shape/border-shape-outline-with-border-ellipse.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-with-border-ellipse.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-outline-with-border.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-with-border.html) | Pass | 1 / 1 | C |  |  |

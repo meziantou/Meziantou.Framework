@@ -49,11 +49,24 @@ internal sealed class PooledList<T> : IDisposable
         Count = 0;
     }
 
+    /// <summary>Makes room for at least <paramref name="capacity"/> items, so that adding them does not grow the array.</summary>
+    public void EnsureCapacity(int capacity)
+    {
+        if (capacity > _items.Length)
+        {
+            Resize(capacity);
+        }
+    }
+
     private void Grow()
     {
         // The callers bound the count far below the largest array
-        var newCapacity = (int)Math.Min(Math.Max(InitialCapacity, (long)_items.Length * 2), Array.MaxLength);
-        var items = ArrayPool<T>.Shared.Rent(newCapacity);
+        Resize((int)Math.Min(Math.Max(InitialCapacity, (long)_items.Length * 2), Array.MaxLength));
+    }
+
+    private void Resize(int capacity)
+    {
+        var items = ArrayPool<T>.Shared.Rent(capacity);
         AsSpan().CopyTo(items);
         Return(_items, Count);
         _items = items;

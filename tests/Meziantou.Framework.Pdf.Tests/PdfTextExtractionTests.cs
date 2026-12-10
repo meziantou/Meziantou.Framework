@@ -60,6 +60,52 @@ public sealed class PdfTextExtractionTests
     }
 
     [Fact]
+    public void PagesOfDifferentSizesAreExtractedAsByThemselves()
+    {
+        // The extraction of a page reserves the glyphs of the largest page extracted before it
+        var document = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        foreach (var lineCount in new[] { 60, 1, 0, 30 })
+        {
+            var builder = document.Pages.Add(PdfSize.A4).CreateContentBuilder();
+            for (var line = 0; line < lineCount; line++)
+            {
+                builder.DrawText($"Line {line} of a page of {lineCount} lines with some words", font, 9, 40, 800 - (line * 11));
+            }
+        }
+
+        using var stream = new MemoryStream();
+        document.Save(stream);
+        var data = stream.ToArray();
+
+        var shared = PdfDocument.Open(data);
+        foreach (var index in new[] { 0, 1, 2, 3, 0, 1 })
+        {
+            var page = PdfDocument.Open(data).Pages[index];
+            Assert.Equal(page.ExtractText(), shared.Pages[index].ExtractText());
+
+            var expected = page.ExtractTextLayout();
+            var actual = shared.Pages[index].ExtractTextLayout();
+            Assert.Equal(expected.Text, actual.Text);
+            Assert.Equal(expected.Lines.Count, actual.Lines.Count);
+            for (var line = 0; line < expected.Lines.Count; line++)
+            {
+                Assert.Equal(expected.Lines[line].Text, actual.Lines[line].Text);
+                Assert.Equal(expected.Lines[line].Bounds, actual.Lines[line].Bounds);
+                Assert.Equal(
+                    expected.Lines[line].Glyphs.Select(glyph => (glyph.Text, glyph.Origin, glyph.End, glyph.Bounds)),
+                    actual.Lines[line].Glyphs.Select(glyph => (glyph.Text, glyph.Origin, glyph.End, glyph.Bounds)));
+            }
+        }
+
+        Assert.StartsWith("Line 0 of a page of 60 lines", shared.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.Equal(60, shared.Pages[0].ExtractTextLayout().Lines.Count);
+        Assert.Equal("Line 0 of a page of 1 lines with some words", shared.Pages[1].ExtractText());
+        Assert.Equal("", shared.Pages[2].ExtractText());
+        Assert.Empty(shared.Pages[2].ExtractTextLayout().Lines);
+    }
+
+    [Fact]
     public void RecursiveFormsStop()
     {
         var file = new HandWrittenPdf()

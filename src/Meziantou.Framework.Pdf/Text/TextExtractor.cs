@@ -122,8 +122,15 @@ internal sealed partial class TextExtractor : IDisposable
 
         // The content streams of a page are one content: an operator and its operands may be in two streams (7.8.2)
         var content = page.ReadContent(skipUndecodable: true);
+
+        // The pages of a document have similar counts of glyphs: the list starts with the room the largest one needed
+        var capacity = _decoders.GlyphCapacityHint;
+        _glyphs.EnsureCapacity(capacity);
+        _bounds?.EnsureCapacity(capacity);
+
         var state = new TextGraphicsState();
         Run(content, page.Resources, ref state, depth: 0);
+        _decoders.RecordGlyphCount(_glyphs.Count);
     }
 
     private void Run(ReadOnlyMemory<byte> content, PdfDictionary? resources, ref TextGraphicsState state, int depth)

@@ -812,8 +812,9 @@ internal sealed partial class PowerShellParser
             }
 
             // After the stop-parsing token the rest of the line is passed through verbatim, so nothing in it is
-            // a variable, a redirection, or an operator.
-            if (word.ToFullString().TrimStart() == "--%")
+            // a variable or a redirection. The comparison ignores the trivia before the word, a comment included, and
+            // the Unicode spaces such as U+00A0, which PowerShell skips but which are part of the word here.
+            if (wordText.TrimStart() == "--%")
             {
                 if (ReadRestOfLineVerbatim() is { } verbatim)
                 {
@@ -860,21 +861,47 @@ internal sealed partial class PowerShellParser
         }
     }
 
-    /// <summary>Reads whatever remains on the line as a single literal word, for the <c>--%</c> stop-parsing token.</summary>
+    /// <summary>
+    /// Reads the text after the <c>--%</c> stop-parsing token as a single literal word. Like PowerShell, the word ends
+    /// at the end of the line, or at a <c>|</c> or a <c>&amp;&amp;</c> outside double quotes: <c>cmd --% $x | more</c>
+    /// is a pipeline of two commands. Anything else, a single <c>&amp;</c>, a <c>;</c>, a single quote, or a comment,
+    /// is part of the word.
+    /// </summary>
     private ShellWordSyntax? ReadRestOfLineVerbatim()
     {
         AccumulateInlineTrivia();
-        if (_lexer.IsAtEnd || SourceText.GetLineBreakLength(_lexer.Text, _lexer.Position) > 0)
+        var text = _lexer.Text;
+        var start = _lexer.Position;
+        var end = start;
+        var inQuotes = false;
+        while (end < text.Length && SourceText.GetLineBreakLength(text, end) == 0)
+        {
+            var current = text[end];
+            if (PowerShellLexer.IsDoubleQuote(current))
+            {
+                inQuotes = !inQuotes;
+            }
+            else if (!inQuotes && (current == '|' || (current == '&' && end + 1 < text.Length && text[end + 1] == '&')))
+            {
+                break;
+            }
+
+            end++;
+        }
+
+        // The whitespace before the operator that ends the word is trivia, as it is before any other operator.
+        while (end > start && text[end - 1] is ' ' or '\t' or '\f' or '\v')
+        {
+            end--;
+        }
+
+        if (end == start)
             return null;
 
         // Take the trivia before advancing: its fallback start is the current position, which would otherwise
         // already be the end of the run and would shift every span that follows.
         var (trivia, fullStart) = TakeTrivia();
-        var start = _lexer.Position;
-        while (!_lexer.IsAtEnd && SourceText.GetLineBreakLength(_lexer.Text, _lexer.Position) == 0)
-        {
-            _lexer.Position++;
-        }
+        _lexer.Position = end;
 
         return new ShellWordSyntax(GreenFactory.List([new ShellLiteralWordPartSyntax(_lexer.CreateToken(SyntaxKind.GenericToken, start, trivia, fullStart))]));
     }

@@ -1260,8 +1260,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   is the numerical reference). Both profiles meet in CIEXYZ relative to D50. A faster kernel must be bit-identical and
   proven so in `VectorizedKernelTests`. `ColorConversionKernels.Convert` converts 64 colors at a time stored by
   component (`IccStage.ApplyBatch`): the stages of matrix-based conversions loop over the colors (the matrix in vectors,
-  each lane with the products and sums of the scalar stage, in the same order, without fused multiply-add), the others
-  apply their scalar stage to each color.
+  each lane with the products and sums of the scalar stage, in the same order, without fused multiply-add), a decoded
+  multilinear CMYK table (4 inputs, 3 outputs) checks its state once per batch and interpolates each color from its
+  components in place (`IccClutStage.InterpolateMultilinear4`, shared with `Apply`), the others apply their scalar stage
+  to each color (`ColorLookupTableBatchesMatchTheColorByColorConversion`).
 - The source of `ConvertColorProfile` may be the CICP color description of an image without profile, or the `cicp`
   tag of an ICC profile of PQ or HLG samples (`IccProfile.Cicp`, whose curves only approximate the functions)
   (`CicpColorSpace`, `IccPipeline.Create(CicpColorSpace, ...)`): a `CicpDecodeStage` (the functions of

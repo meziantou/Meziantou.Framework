@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -53,6 +55,9 @@ internal sealed class IccClutStage : IccStage
     // vertex number selects the upper grid point of input i
     private readonly int[]? _vertexEntryOffsets;
 
+    // For a multilinear table of 4 inputs, the last grid point and the entry stride of each input (InterpolateMultilinear4)
+    private readonly Multilinear4Grid _grid4;
+
     /// <summary>Initializes a new instance of the <see cref="IccClutStage"/> class.</summary>
     /// <param name="data">The table: for each grid point, <paramref name="outputs"/> entries of <paramref name="bytesPerEntry"/> bytes. Its length is validated by the caller.</param>
     /// <param name="gridPoints">The number of grid points of each input (at least two).</param>
@@ -89,6 +94,8 @@ internal sealed class IccClutStage : IccStage
                     }
                 }
             }
+
+            _grid4 = new Multilinear4Grid(_gridPoints, _strides, bytesPerEntry);
         }
     }
 
@@ -104,6 +111,7 @@ internal sealed class IccClutStage : IccStage
         _strides = other._strides;
         _entryCount = other._entryCount;
         _vertexEntryOffsets = other._vertexEntryOffsets;
+        _grid4 = other._grid4;
     }
 
     /// <summary>The largest number of entries that <see cref="Reserve"/> decodes (2 MiB of doubles): a 17x17x17x17 CMYK table to 3 outputs fits.</summary>
@@ -178,14 +186,41 @@ internal sealed class IccClutStage : IccStage
 
     public override void Apply(Span<double> values) => Apply(values, isScalar: false);
 
+    /// <summary>
+    /// Applies the stage to colors stored by component, with the results of <see cref="Apply(Span{double})"/>: a
+    /// multilinear table of 4 inputs and 3 outputs whose entries are decoded (<see cref="Reserve"/>) is checked once for
+    /// the batch, and each color is interpolated from its components in place (<see cref="InterpolateMultilinear4"/>, the
+    /// arithmetic of <see cref="Apply(Span{double})"/>); the other tables apply <see cref="Apply(Span{double})"/> to each color.
+    /// </summary>
+    public override void ApplyBatch(Span<double> components, int count)
+    {
+        if (_outputs == 3 && _vertexEntryOffsets is { } vertexOffsets && Vector128.IsHardwareAccelerated && Volatile.Read(ref _decoded)?.Values is { } entries)
+        {
+            var grid = _grid4;
+            var row0 = GetComponent(components, 0, count);
+            var row1 = GetComponent(components, 1, count);
+            var row2 = GetComponent(components, 2, count);
+            var row3 = GetComponent(components, 3, count);
+            for (var i = 0; i < row0.Length; i++)
+            {
+                // The fourth component is an input only: it is kept, as Apply keeps it
+                (row0[i], row1[i], row2[i]) = InterpolateMultilinear4(in grid, row0[i], row1[i], row2[i], row3[i], entries, vertexOffsets);
+            }
+
+            return;
+        }
+
+        base.ApplyBatch(components, count);
+    }
+
     /// <summary>The reference of <see cref="Apply(Span{double})"/>: each entry is divided when it is read (<see cref="InterpolateScalar"/>).</summary>
     internal void ApplyScalar(Span<double> values) => Apply(values, isScalar: true);
 
     private void Apply(Span<double> values, bool isScalar)
     {
-        if (!isScalar && _outputs == 3 && _vertexEntryOffsets is not null && Vector128.IsHardwareAccelerated && Volatile.Read(ref _decoded)?.Values is { } entries)
+        if (!isScalar && _outputs == 3 && _vertexEntryOffsets is { } vertexEntryOffsets && Vector128.IsHardwareAccelerated && Volatile.Read(ref _decoded)?.Values is { } entries)
         {
-            ApplyMultilinear4(values, entries, _vertexEntryOffsets);
+            (values[0], values[1], values[2]) = InterpolateMultilinear4(in _grid4, values[0], values[1], values[2], values[3], entries, vertexEntryOffsets);
             return;
         }
 
@@ -285,70 +320,84 @@ internal sealed class IccClutStage : IccStage
     /// does not change it, so it is not skipped (a branch that the colors of a photo, often on the faces of the cells,
     /// mispredict).
     /// </summary>
-    private void ApplyMultilinear4(Span<double> values, double[] entries, int[] vertexOffsets)
+    /// <returns>The three outputs.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static (double, double, double) InterpolateMultilinear4(in Multilinear4Grid grid, double x0, double x1, double x2, double x3, double[] entries, int[] vertexOffsets)
     {
-        var gridPoints = _gridPoints;
-        var strides = _strides;
-        var offset = 0;
-        Span<double> fractions = unsafe(stackalloc double[4]);
-        for (var i = 0; i < 4; i++)
-        {
-            var last = gridPoints[i] - 1;
-            var position = IccCurve.Clip(values[i]) * last;
-            var index = Math.Min((int)position, last - 1);
-            fractions[i] = position - index;
-            offset += index * strides[i];
-        }
+        // The cell containing the input and the position inside it. The last grid point belongs to the last cell. The
+        // offset of an entry in bytes is a multiple of the entry size, so the sum of the offsets in entries is its quotient
+        var position0 = IccCurve.Clip(x0) * grid.Last0;
+        var index0 = Math.Min((int)position0, grid.Last0 - 1);
+        var f0 = position0 - index0;
+        var position1 = IccCurve.Clip(x1) * grid.Last1;
+        var index1 = Math.Min((int)position1, grid.Last1 - 1);
+        var f1 = position1 - index1;
+        var position2 = IccCurve.Clip(x2) * grid.Last2;
+        var index2 = Math.Min((int)position2, grid.Last2 - 1);
+        var f2 = position2 - index2;
+        var position3 = IccCurve.Clip(x3) * grid.Last3;
+        var index3 = Math.Min((int)position3, grid.Last3 - 1);
+        var f3 = position3 - index3;
+        var origin = (index0 * grid.Stride0) + (index1 * grid.Stride1) + (index2 * grid.Stride2) + (index3 * grid.Stride3);
 
         // Pairs of vertices (2k, 2k + 1), which differ by the first input only
-        var (f1, f2, f3) = (fractions[1], fractions[2], fractions[3]);
         var (c1, c2, c3) = (1 - f1, 1 - f2, 1 - f3);
-        var first = Vector128.Create(1 - fractions[0], fractions[0]);
+        var first = Vector128.Create(1 - f0, f0);
         var w1Low = first * c1;
         var w1High = first * f1;
         var w2a = w1Low * c2;
         var w2b = w1High * c2;
         var w2c = w1Low * f2;
         var w2d = w1High * f2;
-        Span<double> weights = unsafe(stackalloc double[16]);
-        (w2a * c3).CopyTo(weights);
-        (w2b * c3).CopyTo(weights[2..]);
-        (w2c * c3).CopyTo(weights[4..]);
-        (w2d * c3).CopyTo(weights[6..]);
-        (w2a * f3).CopyTo(weights[8..]);
-        (w2b * f3).CopyTo(weights[10..]);
-        (w2c * f3).CopyTo(weights[12..]);
-        (w2d * f3).CopyTo(weights[14..]);
-
-        var origin = offset / _bytesPerEntry;
         if (Vector256.IsHardwareAccelerated)
         {
             // The fourth lane, the first output of the next entry (or the padding), is not used
             var sums = Vector256<double>.Zero;
-            for (var vertex = 0; vertex < 16; vertex++)
-            {
-                sums += Vector256.Create(weights[vertex]) * Vector256.Create(entries.AsSpan(origin + vertexOffsets[vertex], 4));
-            }
-
-            values[0] = sums.GetElement(0);
-            values[1] = sums.GetElement(1);
-            values[2] = sums.GetElement(2);
-            return;
+            sums = AccumulatePair(sums, w2a * c3, entries, origin, vertexOffsets, 0);
+            sums = AccumulatePair(sums, w2b * c3, entries, origin, vertexOffsets, 2);
+            sums = AccumulatePair(sums, w2c * c3, entries, origin, vertexOffsets, 4);
+            sums = AccumulatePair(sums, w2d * c3, entries, origin, vertexOffsets, 6);
+            sums = AccumulatePair(sums, w2a * f3, entries, origin, vertexOffsets, 8);
+            sums = AccumulatePair(sums, w2b * f3, entries, origin, vertexOffsets, 10);
+            sums = AccumulatePair(sums, w2c * f3, entries, origin, vertexOffsets, 12);
+            sums = AccumulatePair(sums, w2d * f3, entries, origin, vertexOffsets, 14);
+            return (sums.GetElement(0), sums.GetElement(1), sums.GetElement(2));
         }
 
         var pair = Vector128<double>.Zero;
         double sum2 = 0;
-        for (var vertex = 0; vertex < 16; vertex++)
-        {
-            var weight = weights[vertex];
-            var entry = entries.AsSpan(origin + vertexOffsets[vertex], 3);
-            pair += Vector128.Create(weight) * Vector128.Create(entry);
-            sum2 += weight * entry[2];
-        }
+        AccumulatePair(ref pair, ref sum2, w2a * c3, entries, origin, vertexOffsets, 0);
+        AccumulatePair(ref pair, ref sum2, w2b * c3, entries, origin, vertexOffsets, 2);
+        AccumulatePair(ref pair, ref sum2, w2c * c3, entries, origin, vertexOffsets, 4);
+        AccumulatePair(ref pair, ref sum2, w2d * c3, entries, origin, vertexOffsets, 6);
+        AccumulatePair(ref pair, ref sum2, w2a * f3, entries, origin, vertexOffsets, 8);
+        AccumulatePair(ref pair, ref sum2, w2b * f3, entries, origin, vertexOffsets, 10);
+        AccumulatePair(ref pair, ref sum2, w2c * f3, entries, origin, vertexOffsets, 12);
+        AccumulatePair(ref pair, ref sum2, w2d * f3, entries, origin, vertexOffsets, 14);
+        return (pair.GetElement(0), pair.GetElement(1), sum2);
+    }
 
-        values[0] = pair.GetElement(0);
-        values[1] = pair.GetElement(1);
-        values[2] = sum2;
+    /// <summary>Adds the entries of vertices <paramref name="vertex"/> and <paramref name="vertex"/> + 1 times their weights to the sums, in this order.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<double> AccumulatePair(Vector256<double> sums, Vector128<double> weights, double[] entries, int origin, int[] vertexOffsets, int vertex)
+    {
+        sums += Vector256.Create(weights.GetElement(0)) * Vector256.Create(entries.AsSpan(origin + vertexOffsets[vertex], 4));
+        sums += Vector256.Create(weights.GetElement(1)) * Vector256.Create(entries.AsSpan(origin + vertexOffsets[vertex + 1], 4));
+        return sums;
+    }
+
+    /// <summary>Adds the entries of vertices <paramref name="vertex"/> and <paramref name="vertex"/> + 1 times their weights to the sums, in this order: the first two outputs in the lanes of a vector, the third alone.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void AccumulatePair(ref Vector128<double> pair, ref double sum2, Vector128<double> weights, double[] entries, int origin, int[] vertexOffsets, int vertex)
+    {
+        var weight = weights.GetElement(0);
+        var entry = entries.AsSpan(origin + vertexOffsets[vertex], 3);
+        pair += Vector128.Create(weight) * Vector128.Create(entry);
+        sum2 += weight * entry[2];
+        weight = weights.GetElement(1);
+        entry = entries.AsSpan(origin + vertexOffsets[vertex + 1], 3);
+        pair += Vector128.Create(weight) * Vector128.Create(entry);
+        sum2 += weight * entry[2];
     }
 
     /// <summary>
@@ -566,6 +615,33 @@ internal sealed class IccClutStage : IccStage
         }
 
         result[.._outputs].CopyTo(values);
+    }
+
+    /// <summary>The last grid point and the stride, in entries, of each input of a multilinear table of 4 inputs.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct Multilinear4Grid
+    {
+        public Multilinear4Grid(int[] gridPoints, int[] strides, int bytesPerEntry)
+        {
+            (Last0, Last1, Last2, Last3) = (gridPoints[0] - 1, gridPoints[1] - 1, gridPoints[2] - 1, gridPoints[3] - 1);
+            (Stride0, Stride1, Stride2, Stride3) = (strides[0] / bytesPerEntry, strides[1] / bytesPerEntry, strides[2] / bytesPerEntry, strides[3] / bytesPerEntry);
+        }
+
+        public int Last0 { get; }
+
+        public int Last1 { get; }
+
+        public int Last2 { get; }
+
+        public int Last3 { get; }
+
+        public int Stride0 { get; }
+
+        public int Stride1 { get; }
+
+        public int Stride2 { get; }
+
+        public int Stride3 { get; }
     }
 
     /// <summary>The entries of the table divided by 255 or 65535, and their charge.</summary>

@@ -859,6 +859,37 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void SvgImages_AreDrawnInTheColorSpaceOfTheCanvas()
+    {
+        _pages.Resources["/p3.svg"] = ("<svg xmlns='http://www.w3.org/2000/svg' width='2' height='2'><rect width='2' height='2' style='fill: color(display-p3 1 0 0)'/></svg>"u8.ToArray(), "image/svg+xml");
+        var browsingContext = _pages.Load("<canvas id=c width=2 height=2></canvas><img id=a src='/p3.svg'>");
+        var document = browsingContext.Document!;
+        var image = document.GetElementById("a")!;
+
+        // The red of Display P3 is kept on a Display P3 canvas (html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-drawImage.https.html),
+        // and drawing the image again on an sRGB canvas still CSS gamut maps it to sRGB
+        var (_, _, p3) = Create(2, 2, new CanvasRenderingContext2DSettings { ColorSpace = PredefinedColorSpace.DisplayP3 });
+        p3.DrawImage(image, 0, 0);
+        var pixel = GetPixel(p3, 1, 1);
+        Assert.InRange(pixel[0], 254, 255);
+        Assert.InRange(pixel[1], 0, 1);
+        Assert.InRange(pixel[2], 0, 1);
+
+        var srgb = (CanvasRenderingContext2D)((HtmlCanvasElement)document.GetElementById("c")!).GetContext("2d")!;
+        srgb.DrawImage(image, 0, 0);
+        pixel = GetPixel(srgb, 1, 1);
+        Assert.Equal(255, pixel[0]);
+        Assert.InRange(pixel[1], 40, 60);
+
+        // A canvas of half floats keeps the color outside of sRGB
+        var (_, _, half) = Create(2, 2, new CanvasRenderingContext2DSettings { ColorType = CanvasColorType.Float16 });
+        half.DrawImage(image, 0, 0);
+        pixel = half.GetImageData(0, 0, 1, 1, new ImageDataSettings { ColorSpace = PredefinedColorSpace.DisplayP3 }).Data.ToArray();
+        Assert.InRange(pixel[0], 254, 255);
+        Assert.InRange(pixel[1], 0, 1);
+    }
+
+    [Fact]
     public void PutImageData_ConvertsTheColorSpace()
     {
         var (_, _, context) = Create(settings: new CanvasRenderingContext2DSettings { ColorSpace = PredefinedColorSpace.DisplayP3 });

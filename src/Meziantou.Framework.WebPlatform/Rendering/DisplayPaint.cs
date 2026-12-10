@@ -98,6 +98,12 @@ internal readonly record struct DisplayColor(float R, float G, float B, float A)
     [field: ThreadStatic]
     internal static GamutScope? CurrentGamutScope { get; set; }
 
+    /// <summary>
+    /// The gamut the colors painted by the current thread are converted to: the one of the current <see cref="PaintForGamut"/>
+    /// scope (null when the colors outside of sRGB are kept), or sRGB.
+    /// </summary>
+    internal static RenderingColorSpace? PaintedGamut => CurrentGamutScope is { IsDetection: false } scope ? scope.Gamut : RenderingColorSpace.Srgb;
+
     /// <summary>Detects the colors outside of sRGB that are converted by the current thread until the scope is disposed.</summary>
     internal static GamutScope DetectOutOfGamutColors() => new(isDetection: true, gamut: null);
 

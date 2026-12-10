@@ -15,6 +15,29 @@ public sealed class AdfToMarkdownTests
         Assert.Equal(expected, actual);
     }
 
+    private static void AssertNoRawHtml(string markdown) => AssertRawHtml(markdown);
+
+    /// <summary>
+    /// Asserts that CommonMark and GitHub Flavored Markdown read the raw HTML of <paramref name="expectedHtml"/> in the
+    /// Markdown, and nothing else: the HTML blocks and the inline tags, in order.
+    /// </summary>
+    private static void AssertRawHtml(string markdown, params string[] expectedHtml)
+    {
+        foreach (var parseOptions in new[] { MarkdownParseOptions.Default, MarkdownParseOptions.GitHubFlavored, new MarkdownParseOptions { Extensions = MarkdownExtensions.PipeTables }, new MarkdownParseOptions { Extensions = MarkdownExtensions.MarkdigAutolinks } })
+        {
+            var html = MarkdownSyntaxTree.ParseText(markdown, parseOptions).GetRoot().DescendantNodes()
+                .Select(node => node switch
+                {
+                    MarkdownRawHtmlSyntax rawHtml => rawHtml.Html,
+                    MarkdownHtmlBlockSyntax htmlBlock => htmlBlock.Html,
+                    _ => null,
+                })
+                .OfType<string>()
+                .ToArray();
+            Assert.Equal(expectedHtml, html);
+        }
+    }
+
     /// <summary>Wraps top-level nodes in a document, so tests only carry the interesting JSON.</summary>
     private static string Doc(string content) => $$"""{"version":1,"type":"doc","content":[{{content}}]}""";
 
@@ -359,11 +382,54 @@ public sealed class AdfToMarkdownTests
     }
 
     [Fact]
-    public void LinkWithSpaceInHrefIsWrappedInAngleBrackets()
+    public void LinkWithSpaceInHrefIsPercentEncoded()
     {
         AssertMarkdown(
             Doc(Paragraph(Text("Example", """{"type":"link","attrs":{"href":"https://example.com/a b"}}"""))),
-            "[Example](<https://example.com/a b>)");
+            "[Example](https://example.com/a%20b)");
+    }
+
+    [Theory]
+    [InlineData("https://example.com/(a", @"https://example.com/\(a")]
+    [InlineData("https://example.com/(a)", "https://example.com/(a)")]
+    [InlineData(@"C:\a\b", @"C:\\a\\b")]
+    [InlineData("a\u00A0b`c", "a%C2%A0b%60c")]
+    public void LinkHrefIsEscaped(string href, string expected)
+    {
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfText { Text = "x", Marks = [new AdfLinkMark { Href = href }] }] }] };
+        Assert.Equal("[x](" + expected + ")", document.ToMarkdown());
+    }
+
+    [Theory]
+    [InlineData("img src=x onerror=alert(1)", "img%20src=x%20onerror=alert(1)")]
+    [InlineData("img src=x\nonerror=alert(1)", "img%20src=x%0Aonerror=alert(1)")]
+    [InlineData("x><img src=x onerror=alert(1)>", "x%3E%3Cimg%20src=x%20onerror=alert(1)%3E")]
+    public void LinkHrefIsNotReadAsHtmlWhenTheLinkIsNotRead(string href, string expected)
+    {
+        // A blank line ends the paragraph in the middle of the link text: the destination is read as text
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfText { Text = "a\n\nb", Marks = [new AdfLinkMark { Href = href }] }] }] };
+        var markdown = document.ToMarkdown();
+        Assert.Equal("[a\n\nb](" + expected + ")", markdown);
+        AssertNoRawHtml(markdown);
+    }
+
+    [Fact]
+    public void LinkTitleIsWrittenOnOneLineWithoutHtml()
+    {
+        const string Title = "a\n\n<img src=x onerror=alert(1)> `b` [c] | &amp;";
+        var link = new AdfLinkMark { Href = "https://example.com", Title = Title };
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfText { Text = "x", Marks = [link] }] }] };
+        var markdown = document.ToMarkdown();
+        Assert.Equal("""[x](https://example.com "a&#10;&#10;&lt;img src=x onerror=alert(1)&gt; &#96;b&#96; \[c\] \| &amp;amp;")""", markdown);
+        AssertNoRawHtml(markdown);
+        Assert.Equal(Title, MarkdownSyntaxTree.ParseText(markdown).GetRoot().DescendantNodes().OfType<MarkdownLinkSyntax>().Single().Title);
+    }
+
+    [Fact]
+    public void LinkWithTitleAndEmptyHref()
+    {
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfText { Text = "x", Marks = [new AdfLinkMark { Href = "", Title = "t" }] }] }] };
+        Assert.Equal("""[x](<> "t")""", document.ToMarkdown());
     }
 
     [Fact]
@@ -687,6 +753,37 @@ public sealed class AdfToMarkdownTests
             "```csharp\nvar x = 1;\n```");
     }
 
+    [Theory]
+    [InlineData("c#")]
+    [InlineData("objective-c")]
+    [InlineData("c++")]
+    [InlineData("f_sharp.1")]
+    [InlineData("日本語")]
+    public void CodeBlockWithLanguageThatIsAnIdentifier(string language)
+    {
+        var document = new AdfDocument { Content = [new AdfCodeBlock { Language = language, Content = [new AdfText { Text = "code" }] }] };
+        Assert.Equal("```" + language + "\ncode\n```", document.ToMarkdown());
+    }
+
+    [Theory]
+    [InlineData("js\n```\n<img src=x onerror=alert(1)>")]
+    [InlineData("js\r<div>")]
+    [InlineData("js `x`")]
+    [InlineData("a b")]
+    [InlineData("~~~")]
+    [InlineData("<script>")]
+    public void CodeBlockLanguageThatIsNotAnIdentifierIsDropped(string language)
+    {
+        var document = new AdfDocument { Content = [new AdfCodeBlock { Language = language, Content = [new AdfText { Text = "code" }] }] };
+        foreach (var fence in new[] { '`', '~' })
+        {
+            var markdown = document.ToMarkdown(new AdfToMarkdownOptions { CodeBlockFenceCharacter = fence });
+            var expectedFence = new string(fence, 3);
+            Assert.Equal(expectedFence + "\ncode\n" + expectedFence, markdown);
+            AssertNoRawHtml(markdown);
+        }
+    }
+
     [Fact]
     public void CodeBlockWithoutLanguage()
     {
@@ -710,6 +807,78 @@ public sealed class AdfToMarkdownTests
             Doc($$"""{"type":"codeBlock","content":[{{Text("line1\\nline2")}}]}"""),
             "    line1\n    line2",
             new AdfToMarkdownOptions { CodeBlockStyle = AdfCodeBlockStyle.Indented });
+    }
+
+    [Theory]
+    [InlineData(AdfCodeBlockStyle.Fenced, '`')]
+    [InlineData(AdfCodeBlockStyle.Fenced, '~')]
+    [InlineData(AdfCodeBlockStyle.Indented, '`')]
+    public void CodeBlockInAPipeTableCellIsWrittenAsCodeSpans(AdfCodeBlockStyle style, char fenceCharacter)
+    {
+        static AdfCodeBlock CodeBlock() => new() { Language = "html", Content = [new AdfText { Text = "<img src=x onerror=alert(1)>\n  if (a | b)\r\n\n`x`\n" }] };
+        static AdfTableCell Cell(AdfNode content) => new() { Content = [content] };
+        var row = new AdfTableRow
+        {
+            Content =
+            [
+                Cell(CodeBlock()),
+                Cell(new AdfBulletList { Content = [new AdfListItem { Content = [CodeBlock()] }] }),
+                Cell(new AdfParagraph { Content = [new AdfText { Text = "a" }, CodeBlock()] }),
+            ],
+        };
+        var document = new AdfDocument { Content = [new AdfTable { Content = [row] }] };
+
+        var markdown = document.ToMarkdown(new AdfToMarkdownOptions { TableStyle = AdfTableStyle.PipeTable, CodeBlockStyle = style, CodeBlockFenceCharacter = fenceCharacter });
+        const string Code = "`<img src=x onerror=alert(1)>`<br>`  if (a \\| b)`<br>`` `x` ``";
+        Assert.Equal($"|  |  |  |\n| --- | --- | --- |\n| {Code} | - {Code} | a{Code} |", markdown);
+        AssertRawHtml(markdown, "<br>", "<br>", "<br>", "<br>", "<br>", "<br>");
+
+        var cells = MarkdownSyntaxTree.ParseText(markdown, MarkdownParseOptions.GitHubFlavored).GetRoot().DescendantNodes().OfType<MarkdownTableCellSyntax>().Skip(3).ToList();
+        Assert.HasCount(3, cells);
+        foreach (var cell in cells)
+        {
+            Assert.Equal(["<img src=x onerror=alert(1)>", "  if (a | b)", "`x`"], cell.DescendantNodes().OfType<MarkdownCodeSpanSyntax>().Select(codeSpan => codeSpan.Code).ToArray());
+        }
+    }
+
+    [Theory]
+    [InlineData(AdfCodeBlockStyle.Indented, '`')]
+    [InlineData(AdfCodeBlockStyle.Fenced, '~')]
+    public void CodeBlockInAParagraphIsWrittenAsCodeSpans(AdfCodeBlockStyle style, char fenceCharacter)
+    {
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfText { Text = "a " }, new AdfCodeBlock { Content = [new AdfText { Text = "<img src=x onerror=alert(1)>\nb" }] }] }] };
+
+        var markdown = document.ToMarkdown(new AdfToMarkdownOptions { CodeBlockStyle = style, CodeBlockFenceCharacter = fenceCharacter });
+        Assert.Equal("a `<img src=x onerror=alert(1)>`<br>`b`", markdown);
+        AssertRawHtml(markdown, "<br>");
+    }
+
+    [Theory]
+    [InlineData(AdfCodeBlockStyle.Fenced)]
+    [InlineData(AdfCodeBlockStyle.Indented)]
+    public void CodeBlockCarriageReturnIsALineEndingOfTheContainer(AdfCodeBlockStyle style)
+    {
+        static AdfCodeBlock CodeBlock() => new() { Content = [new AdfText { Text = "a\r<img src=x onerror=alert(1)>\r\nb" }] };
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                CodeBlock(),
+                new AdfBlockquote { Content = [CodeBlock()] },
+                new AdfBulletList { Content = [new AdfListItem { Content = [CodeBlock()] }] },
+            ],
+        };
+
+        var markdown = document.ToMarkdown(new AdfToMarkdownOptions { CodeBlockStyle = style });
+        Assert.DoesNotContain('\r', markdown);
+        AssertNoRawHtml(markdown);
+
+        var codeBlocks = MarkdownSyntaxTree.ParseText(markdown).GetRoot().DescendantNodes().OfType<MarkdownCodeBlockSyntax>().ToList();
+        Assert.HasCount(3, codeBlocks);
+        foreach (var codeBlock in codeBlocks)
+        {
+            Assert.Equal("a\n<img src=x onerror=alert(1)>\nb", codeBlock.Code.TrimEnd('\n'));
+        }
     }
 
     [Fact]
@@ -846,6 +1015,47 @@ public sealed class AdfToMarkdownTests
             new AdfToMarkdownOptions { ExpandStyle = AdfExpandStyle.HtmlDetails });
     }
 
+    [Fact]
+    public void ExpandTitleIsHtmlEncodedInHtmlDetails()
+    {
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                new AdfExpand { Title = "</summary><img src=x onerror=alert(1)>\n\n<script>alert(\"&\")</script>", Content = [new AdfParagraph { Content = [new AdfText { Text = "Body" }] }] },
+                new AdfExpand { Title = "a\r\nb 😀 é", Content = [new AdfParagraph { Content = [new AdfText { Text = "Body" }] }] },
+            ],
+        };
+
+        var markdown = document.ToMarkdown(new AdfToMarkdownOptions { ExpandStyle = AdfExpandStyle.HtmlDetails });
+        const string Summary = "<details>\n<summary>&lt;/summary&gt;&lt;img src=x onerror=alert(1)&gt;  &lt;script&gt;alert(&quot;&amp;&quot;)&lt;/script&gt;</summary>";
+        const string Summary2 = "<details>\n<summary>a b 😀 é</summary>";
+        Assert.Equal(Summary + "\n\nBody\n\n</details>\n\n" + Summary2 + "\n\nBody\n\n</details>", markdown);
+        AssertRawHtml(markdown, Summary, "</details>", Summary2, "</details>");
+    }
+
+    [Fact]
+    public void ExpandTitleInHtmlDetailsIsTextInAPipeTableCell()
+    {
+        // The cell is flattened into one line of Markdown: a backtick of the title would start a code span that ends in the
+        // code span of the status, and leave its content outside
+        var expand = new AdfNestedExpand { Title = "a` * _ [b] | \\ ~~c~~", Content = [new AdfParagraph { Content = [new AdfStatus { Text = "`<img src=x onerror=alert(1)>" }] }] };
+        var document = new AdfDocument { Content = [new AdfTable { Content = [new AdfTableRow { Content = [new AdfTableCell { Content = [expand] }] }] }] };
+
+        var markdown = document.ToMarkdown(new AdfToMarkdownOptions { ExpandStyle = AdfExpandStyle.HtmlDetails });
+        Assert.Equal("|  |\n| --- |\n| <details><br><summary>a&#96; &#42; &#95; &#91;b&#93; &#124; &#92; &#126;&#126;c&#126;&#126;</summary><br>`` `<img src=x onerror=alert(1)> ``<br></details> |", markdown);
+        AssertRawHtml(markdown, "<details>", "<br>", "<summary>", "</summary>", "<br>", "<br>", "</details>");
+    }
+
+    [Theory]
+    [InlineData(AdfExpandStyle.Blockquote, "> **a # b \\<img\\>**\n>\n> Body")]
+    [InlineData(AdfExpandStyle.Heading, "### a # b \\<img\\>\n\nBody")]
+    public void ExpandTitleLineEndingIsWrittenAsASpace(AdfExpandStyle style, string expected)
+    {
+        var document = new AdfDocument { Content = [new AdfExpand { Title = "a\n# b <img>", Content = [new AdfParagraph { Content = [new AdfText { Text = "Body" }] }] }] };
+        Assert.Equal(expected, document.ToMarkdown(new AdfToMarkdownOptions { ExpandStyle = style }));
+    }
+
     // --- Tasks and decisions ---
 
     [Fact]
@@ -934,6 +1144,21 @@ public sealed class AdfToMarkdownTests
             ":grinning:");
     }
 
+    [Theory]
+    [InlineData(AdfEmojiRendering.Text, "<img src=x onerror=alert(1)>", null, ":a:")]
+    [InlineData(AdfEmojiRendering.Text, null, "<img src=x onerror=alert(1)>", ":a:")]
+    [InlineData(AdfEmojiRendering.Text, null, null, "<img src=x onerror=alert(1)>")]
+    [InlineData(AdfEmojiRendering.ShortName, "😀", null, "<img src=x onerror=alert(1)>")]
+    [InlineData(AdfEmojiRendering.ShortName, "<img src=x onerror=alert(1)>", null, "")]
+    public void EmojiIsEscaped(AdfEmojiRendering rendering, string? text, string? fallback, string shortName)
+    {
+        var emoji = new AdfEmoji { ShortName = shortName, Text = text, Fallback = fallback };
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [emoji] }] };
+        var markdown = document.ToMarkdown(new AdfToMarkdownOptions { EmojiRendering = rendering });
+        Assert.Equal(@"\<img src=x onerror=alert(1)\>", markdown);
+        AssertNoRawHtml(markdown);
+    }
+
     [Fact]
     public void DateUsesMilliseconds()
     {
@@ -994,6 +1219,165 @@ public sealed class AdfToMarkdownTests
             Doc(Paragraph("""{"type":"status","attrs":{"text":"In progress","color":"blue"}}""")),
             "**[In progress]**",
             new AdfToMarkdownOptions { StatusFormat = "**[{text}]**" });
+    }
+
+    [Theory]
+    [InlineData("a`<img src=x onerror=alert(1)>`b", "``a`<img src=x onerror=alert(1)>`b``")]
+    [InlineData("`<img src=x onerror=alert(1)>", "`` `<img src=x onerror=alert(1)> ``")]
+    [InlineData("a``b`<img>", "```a``b`<img>```")]
+    public void StatusTextWithBackticksStaysInTheCodeSpan(string text, string expected)
+    {
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfText { Text = "x " }, new AdfStatus { Text = text }, new AdfText { Text = " y" }] }] };
+        var markdown = document.ToMarkdown();
+        Assert.Equal("x " + expected + " y", markdown);
+        AssertNoRawHtml(markdown);
+
+        var tree = MarkdownSyntaxTree.ParseText(markdown);
+        Assert.Equal("x " + text + " y", MarkdownPlainTextRenderer.ToPlainText(tree).Trim());
+    }
+
+    [Fact]
+    public void StatusTextAndColorAreEscapedWithCustomFormat()
+    {
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfStatus { Text = "`<img src=x onerror=alert(1)>`", Color = "<b>x</b>\n# y" }] }] };
+        var markdown = document.ToMarkdown(new AdfToMarkdownOptions { StatusFormat = "**{text}** ({color})" });
+        Assert.Equal(@"**\`\<img src=x onerror=alert(1)\>\`** (\<b\>x\</b\> # y)", markdown);
+        AssertNoRawHtml(markdown);
+    }
+
+    [Fact]
+    public void EmptyStatusIsDropped()
+    {
+        var document = new AdfDocument
+        {
+            Content = [new AdfParagraph { Content = [new AdfText { Text = "x " }, new AdfStatus { Text = "" }, new AdfText { Text = " y " }, new AdfText { Text = "<img src=x onerror=alert(1)>`", Marks = [new AdfCodeMark()] }] }],
+        };
+
+        var markdown = document.ToMarkdown();
+        Assert.Equal("x  y `` <img src=x onerror=alert(1)>` ``", markdown);
+        AssertNoRawHtml(markdown);
+    }
+
+    [Theory]
+    [InlineData("see https://example.com/x", @"see https\://example.com/x")]
+    [InlineData("HTTP://example.com/", @"HTTP\://example.com/")]
+    [InlineData("1ftp://example.com/", @"1ftp\://example.com/")]
+    [InlineData("www.example.com/", @"www\.example.com/")]
+    [InlineData("(www.example.com/", @"(www\.example.com/")]
+    [InlineData("mailto:a@example.com", @"mailto\:a@example.com")]
+    [InlineData("tel:+123", @"tel\:+123")]
+    [InlineData("https://example.com/<b>", @"https\://example.com/\<b\>")]
+    [InlineData("whttps://example.com/", @"whttps\://example.com/")]
+    [InlineData("wwwhttps://example.com/", @"wwwhttps\://example.com/")]
+    [InlineData("xftp://example.com/", @"xftp\://example.com/")]
+    [InlineData("httpx://example.com/", "httpx://example.com/")]
+    [InlineData("https:/example.com/", "https:/example.com/")]
+    [InlineData("awww.example.com/", "awww.example.com/")]
+    [InlineData("hotel:+123", "hotel:+123")]
+    public void ExtendedAutolinkInTextIsEscaped(string text, string expected)
+    {
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfText { Text = text }, new AdfText { Text = "a <img src=x onerror=alert(1)>", Marks = [new AdfCodeMark()] }] }] };
+
+        var markdown = document.ToMarkdown();
+        Assert.Equal(expected + "`a <img src=x onerror=alert(1)>`", markdown);
+        AssertNoRawHtml(markdown);
+    }
+
+    [Fact]
+    public void ExtendedAutolinkSplitOverSeveralNodesIsEscaped()
+    {
+        AdfNode Code() => new AdfText { Text = "a <img src=x onerror=alert(1)>", Marks = [new AdfCodeMark()] };
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                new AdfParagraph { Content = [new AdfText { Text = "ht" }, new AdfEmoji { ShortName = ":x:", Text = "tps:" }, new AdfText { Text = "//example.com/" }, Code()] },
+                new AdfParagraph { Content = [new AdfText { Text = "ww" }, new AdfText { Text = "w.example.com/", Marks = [new AdfUnderlineMark()] }, Code()] },
+                new AdfParagraph { Content = [new AdfStatus { Text = "www" }, new AdfText { Text = ".example.com/" }, Code()] },
+            ],
+        };
+
+        var markdown = document.ToMarkdown(new AdfToMarkdownOptions { StatusFormat = "({text}" });
+        Assert.Equal(
+            "https\\://example.com/`a <img src=x onerror=alert(1)>`\n\n" +
+            "www\\.example.com/`a <img src=x onerror=alert(1)>`\n\n" +
+            "(www\\.example.com/`a <img src=x onerror=alert(1)>`",
+            markdown);
+        AssertNoRawHtml(markdown);
+    }
+
+    [Fact]
+    public void ExtendedAutolinkInLinkTextIsNotEscaped()
+    {
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                new AdfParagraph { Content = [new AdfText { Text = "https://example.com/ www.example.com", Marks = [new AdfLinkMark { Href = "https://example.com/" }] }] },
+                new AdfParagraph { Content = [new AdfInlineCard { Url = "https://example.com/", Data = JsonDocument.Parse("""{"name":"https://example.com/"}""").RootElement }] },
+            ],
+        };
+
+        var markdown = document.ToMarkdown();
+        Assert.Equal("[https://example.com/ www.example.com](https://example.com/)\n\n[https://example.com/](https://example.com/)", markdown);
+        AssertNoRawHtml(markdown);
+    }
+
+    [Fact]
+    public void ExtendedAutolinkInALinkThatIsNotReadIsEscaped()
+    {
+        AdfNode Code() => new AdfText { Text = "a <img src=x onerror=alert(1)>", Marks = [new AdfCodeMark()] };
+        var link = new AdfLinkMark { Href = "https://example.com/" };
+        var card = new AdfInlineCard { Url = "https://example.com/", Data = JsonDocument.Parse("""{"name":"card"}""").RootElement, Marks = [link] };
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                // A blank line ends the paragraph, and the link: its destination is text
+                new AdfParagraph { Content = [new AdfText { Text = "a\n\nb", Marks = [link] }, Code()] },
+
+                // There are no links in links: the brackets around the card are text
+                new AdfParagraph { Content = [new AdfText { Text = "a ", Marks = [link] }, card, new AdfText { Text = " https://example.com/x", Marks = [link] }, Code()] },
+
+                // An identifier with spaces is not a destination
+                new AdfParagraph { Content = [new AdfMention { Id = "https://example.com/x y", Text = "@a" }, Code()] },
+            ],
+        };
+
+        var markdown = document.ToMarkdown(new AdfToMarkdownOptions { MentionFormat = "[{text}]({id})" });
+        Assert.Equal(
+            "[a\n\nb](https\\://example.com/)`a <img src=x onerror=alert(1)>`\n\n" +
+            "[a [card](https://example.com/) https\\://example.com/x](https\\://example.com/)`a <img src=x onerror=alert(1)>`\n\n" +
+            "[a](https\\://example.com/x y)`a <img src=x onerror=alert(1)>`",
+            markdown);
+        AssertNoRawHtml(markdown);
+    }
+
+    [Fact]
+    public void PipesOfCodeSpansAreEscapedInAPipeTableCell()
+    {
+        AdfNode Cell(AdfNode inline) => new AdfTableCell { Content = [new AdfParagraph { Content = [inline] }] };
+        var row = new AdfTableRow
+        {
+            Content =
+            [
+                Cell(new AdfStatus { Text = "a|<img src=x onerror=alert(1)>" }),
+                Cell(new AdfText { Text = "b|<img src=x onerror=alert(1)>", Marks = [new AdfCodeMark()] }),
+                Cell(new AdfText { Text = "c|d" }),
+                Cell(new AdfText { Text = "e", Marks = [new AdfLinkMark { Href = "https://example.com/?a|b" }] }),
+            ],
+        };
+        var document = new AdfDocument { Content = [new AdfTable { Content = [row] }] };
+
+        var markdown = document.ToMarkdown();
+        Assert.Equal(
+            "|  |  |  |  |\n| --- | --- | --- | --- |\n| `a\\|<img src=x onerror=alert(1)>` | `b\\|<img src=x onerror=alert(1)>` | c\\|d | [e](https://example.com/?a\\|b) |",
+            markdown);
+        AssertNoRawHtml(markdown);
+
+        var cells = MarkdownSyntaxTree.ParseText(markdown, MarkdownParseOptions.GitHubFlavored).GetRoot().DescendantNodes().OfType<MarkdownTableCellSyntax>().Skip(4).ToList();
+        Assert.Equal(["a|<img src=x onerror=alert(1)>", "b|<img src=x onerror=alert(1)>", "c|d", "e"], cells.Select(cell => cell.GetPlainText()).ToArray());
+        Assert.Equal("https://example.com/?a|b", cells[3].DescendantNodes().OfType<MarkdownLinkSyntax>().Single().Destination);
     }
 
     [Fact]
@@ -1171,6 +1555,31 @@ public sealed class AdfToMarkdownTests
         AssertMarkdown(
             Doc("""{"type":"embedCard","attrs":{"url":"https://example.com","layout":"wide"}}"""),
             "<https://example.com>");
+    }
+
+    [Theory]
+    [InlineData("img src=x onerror=alert(1)", "[img src=x onerror=alert(1)](img%20src=x%20onerror=alert(1))")]
+    [InlineData("https://example.com/><img src=x onerror=alert(1)>", @"[https://example.com/\>\<img src=x onerror=alert(1)\>](https://example.com/%3E%3Cimg%20src=x%20onerror=alert(1)%3E)")]
+    [InlineData("https://example.com/`a", @"[https://example.com/\`a](https://example.com/%60a)")]
+    [InlineData("script>", @"[script\>](script%3E)")]
+    [InlineData("a:b", "[a:b](a:b)")]
+    [InlineData("mailto:a@example.com", "<mailto:a@example.com>")]
+    [InlineData(@"https://example.com/a\b|c", @"<https://example.com/a\b|c>")]
+    public void CardUrlThatIsNotAnAbsoluteUriIsALink(string url, string expected)
+    {
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                new AdfParagraph { Content = [new AdfInlineCard { Url = url }] },
+                new AdfBlockCard { Url = url },
+                new AdfEmbedCard { Url = url },
+            ],
+        };
+
+        var markdown = document.ToMarkdown();
+        Assert.Equal(expected + "\n\n" + expected + "\n\n" + expected, markdown);
+        AssertNoRawHtml(markdown);
     }
 
     [Fact]

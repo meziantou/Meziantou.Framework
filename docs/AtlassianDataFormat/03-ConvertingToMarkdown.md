@@ -93,6 +93,10 @@ An expand is a section with a title that the reader opens. `Blockquote`, the def
 top of a quote. [HtmlDetails](cref:Meziantou.Framework.AtlassianDataFormat.AdfExpandStyle.HtmlDetails) writes a `<details>` element that most Markdown viewers render as a collapsible section,
 and [Heading](cref:Meziantou.Framework.AtlassianDataFormat.AdfExpandStyle.Heading) writes the title as a level 3 heading followed by the content.
 
+The title is one line: its line endings become spaces. In the `<summary>` element of [HtmlDetails](cref:Meziantou.Framework.AtlassianDataFormat.AdfExpandStyle.HtmlDetails), Markdown
+escapes do not apply, so the title is HTML-encoded instead, and the characters that Markdown reads as syntax, such as
+the backticks, are written as character references.
+
 ## Tables
 
 [PipeTable](cref:Meziantou.Framework.AtlassianDataFormat.AdfTableStyle.PipeTable), the default, writes a GitHub table:
@@ -134,7 +138,10 @@ Assert.Equal("| Name | Role |\n| --- | --- |\n| Alex | Developer |", AdfToMarkdo
 - A pipe table needs a header row: when the first row of the table is not one, an empty header row is written so no
   row is lost.
 - A pipe table cell holds one line. A cell with several paragraphs, a list or other blocks is flattened, its blocks
-  separated by `<br>`.
+  separated by `<br>`. A code block there becomes a code span per line, separated by `<br>`: its fence and its
+  indentation would be lost, and its code read as Markdown. Its empty lines and its language are dropped.
+- A pipe ends a cell, even in a code span or a link destination: the pipes of a cell are escaped, and the table removes
+  the backslash before it reads the cell.
 - A pipe table has no spans: a cell that spans several rows or columns takes one cell, and short rows are padded with
   empty cells.
 - `Html` writes an HTML table, which keeps the spans and the blocks of the cells. [Auto](cref:Meziantou.Framework.AtlassianDataFormat.AdfTableStyle.Auto) writes a pipe table when every
@@ -179,8 +186,11 @@ Assert.Equal("[Alex](https://example.atlassian.net/people/557058:1) moved it to 
 
 - In [MentionFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.MentionFormat), `{text}` is the display name of the user, without its leading `@`, and `{id}` the account
   identifier.
-- In [StatusFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.StatusFormat), `{text}` is the text of the lozenge and `{color}` its color. The text is inserted as it is, not
-  escaped, because the default format puts it in a code span. Its line endings become spaces, as in a code span.
+- In [StatusFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.StatusFormat), `{text}` is the text of the lozenge and `{color}` its color. The default format, `` `{text}` ``,
+  writes the text in a code span, delimited by more backticks than the text holds in a row, so a backtick of the text
+  cannot end it. An empty status is written as nothing. In any other format, both values are escaped like the text of
+  the document: put them outside a code span, where the backslashes would show. In both cases, their line endings
+  become spaces.
 - [DateFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.DateFormat) is a `DateTimeOffset` format string, applied with the invariant culture to the date in UTC. When the timestamp is not a number, or is outside the range of `DateTimeOffset`, the
   timestamp is written as it is.
 
@@ -260,8 +270,22 @@ Use [Throw](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownNodeHandling.
   a list item, and after a hard break. The spaces and the tabs that start a line are removed: Markdown ignores them,
   and four of them would start a code block. The text of a code mark is written as it is, inside a code span, where a
   line ending becomes a space.
+- **URLs in the text**, such as `https://example.com`, `www.example.com` or `mailto:`, stay text: the colon or the dot
+  that starts them is escaped (`https\://example.com`, `www\.example.com`). GitHub Flavored Markdown and Markdig link
+  such a URL up to the next whitespace or `<`, through the backtick that starts a code span after it, and the code
+  would be read as Markdown or raw HTML. The text of a link is not escaped: these URLs do not become links there.
 - **Cards** (`inlineCard`, `blockCard`, `embedCard`) become a link, named after the card when the document gives its
-  name, or the bare URL otherwise.
+  name, or an autolink (`<https://example.com>`) otherwise. A URL that is not an absolute URI, such as `example.com`,
+  becomes a link whose text is the URL: between angle brackets, it would be read as raw HTML.
+- **Links** keep their destination and title. The whitespace, the control characters, `<`, `>` and the backticks of
+  the destination are percent-encoded, as browsers encode them, and the line endings, `<`, `>` and the backticks of the
+  title are written as character references.
+- **Code blocks** keep their language when it holds only letters, digits and `-`, `+`, `_`, `.` or `#`, such as
+  `csharp` or `objective-c`. Any other language is dropped: it is written after the opening fence, where a line ending
+  or a backtick would end the code block. A carriage return in the code is written as a line feed, because Markdown
+  reads it as a line ending: the next line gets the indentation of the block and the prefixes of the quotes and lists
+  around it. A code block among inline nodes, such as in a paragraph, is written as code spans, as in a pipe table cell.
+- **Emoji** are escaped like text, whether written as their characters or as their short name.
 - **Extensions** become their text; a `bodiedExtension` becomes its content.
 - **Layouts** are flattened: the columns are written one after the other.
 - **Marks without a Markdown equivalent** (`underline`, `textColor`, `backgroundColor`, `annotation`, `border`,

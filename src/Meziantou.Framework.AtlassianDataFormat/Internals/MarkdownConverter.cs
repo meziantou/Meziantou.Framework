@@ -5,6 +5,9 @@ namespace Meziantou.Framework.AtlassianDataFormat;
 
 internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
 {
+    // Greater than zero while converting blocks written on one line: see ConvertBlocksOnOneLine
+    private int _oneLineDepth;
+
     public string Convert(AdfDocument document) => ConvertBlocks(document.Content).Trim('\n');
 
     // =========================================================================
@@ -42,13 +45,13 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
             AdfDecisionList decisionList => ConvertDecisionList(decisionList),
             AdfMediaGroup mediaGroup => MarkdownHelper.JoinBlocks(mediaGroup.Content.Select(ConvertBlock)),
             AdfMediaSingle mediaSingle => ConvertMediaSingle(mediaSingle),
-            AdfMedia media => MarkdownHelper.EscapeLineStarts(ConvertMedia(media, media.Marks)),
+            AdfMedia media => TextBlock(ConvertMedia(media, media.Marks)),
             AdfCaption caption => ConvertTextBlock(caption.Content),
             AdfLayoutSection layout => ConvertBlocks(layout.Content),
             AdfLayoutColumn column => ConvertBlocks(column.Content),
-            AdfBlockCard card => MarkdownHelper.EscapeLineStarts(ConvertCard(card.Url, card.Data)),
-            AdfEmbedCard card => MarkdownHelper.EscapeLineStarts(ConvertCard(card.Url, data: null)),
-            AdfExtension extension => extension.Text is { Length: > 0 } text ? MarkdownHelper.EscapeLineStarts(MarkdownHelper.Escape(text)) : "",
+            AdfBlockCard card => TextBlock(ConvertCard(card.Url, card.Data)),
+            AdfEmbedCard card => TextBlock(ConvertCard(card.Url, data: null)),
+            AdfExtension extension => extension.Text is { Length: > 0 } text ? TextBlock(MarkdownHelper.Escape(text)) : "",
             AdfBodiedExtension extension => ConvertBlocks(extension.Content),
             AdfUnknownNode unknown => ConvertUnknown(unknown),
 
@@ -62,6 +65,9 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
 
     /// <summary>Converts the inline nodes of a block, such as a paragraph, so that its lines do not start another block.</summary>
     private string ConvertTextBlock(IReadOnlyList<AdfNode> nodes) => MarkdownHelper.EscapeLineStarts(ConvertInlines(nodes));
+
+    /// <summary>Writes inline Markdown that is not converted by <see cref="ConvertInlines"/> as a block.</summary>
+    private static string TextBlock(string markdown) => MarkdownHelper.EscapeLineStarts(MarkdownHelper.EscapeExtendedAutolinks(markdown));
 
     private string ConvertHeading(AdfHeading heading)
     {
@@ -90,7 +96,8 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
             }
         }
 
-        var code = sb.ToString();
+        // Markdown reads a CR as a line ending: the prefixes of the container blocks must be written on its line too
+        var code = sb.Replace("\r\n", "\n").Replace('\r', '\n').ToString();
 
         // The closing fence goes on its own line, so a trailing newline in the content would emit a
         // blank line before it.
@@ -99,11 +106,53 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
             code = code[..^1];
         }
 
+        // On one line, the fences and the indentation would be lost, and the code read as Markdown or raw HTML
+        if (_oneLineDepth > 0)
+            return CodeSpanLines(code);
+
         if (options.CodeBlockStyle is AdfCodeBlockStyle.Indented)
             return MarkdownHelper.PrefixLines(code, "    ", "    ", "");
 
         var fence = MarkdownHelper.CreateFence(code, options.CodeBlockFenceCharacter, minimumLength: 3);
-        return fence + codeBlock.Language + "\n" + code + "\n" + fence;
+        return fence + MarkdownHelper.InfoString(codeBlock.Language) + "\n" + code + "\n" + fence;
+
+        // A code span per line: the line endings become <br> when the result is written on one line. The empty lines are
+        // removed, as in a flattened block.
+        static string CodeSpanLines(string lines)
+        {
+            var result = new StringBuilder();
+            foreach (var line in lines.Split('\n'))
+            {
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+
+                if (result.Length > 0)
+                {
+                    result.Append('\n');
+                }
+
+                result.Append(MarkdownHelper.CodeSpan(line));
+            }
+
+            return result.ToString();
+        }
+    }
+
+    /// <summary>
+    /// Converts blocks written on one line, such as the content of a pipe table cell or a block met among inline nodes:
+    /// their lines are joined with <c>&lt;br&gt;</c>, and a code block is written as code spans.
+    /// </summary>
+    private string ConvertBlocksOnOneLine(IReadOnlyList<AdfNode> nodes)
+    {
+        _oneLineDepth++;
+        try
+        {
+            return MarkdownHelper.Flatten(ConvertBlocks(nodes));
+        }
+        finally
+        {
+            _oneLineDepth--;
+        }
     }
 
     private string ConvertBulletList(AdfBulletList list)
@@ -172,12 +221,15 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
     private string ConvertExpand(string? title, IReadOnlyList<AdfNode> children)
     {
         var content = ConvertBlocks(children);
-        var escapedTitle = title is { Length: > 0 } ? MarkdownHelper.Escape(title) : null;
+
+        // The title is one line: a line ending would let the rest of the title start a block
+        var escapedTitle = title is { Length: > 0 } ? MarkdownHelper.EscapeExtendedAutolinks(MarkdownHelper.Escape(MarkdownHelper.ReplaceLineEndingsWithSpaces(title))) : null;
 
         switch (options.ExpandStyle)
         {
             case AdfExpandStyle.HtmlDetails:
-                var summary = escapedTitle is null ? "<summary></summary>" : $"<summary>{title}</summary>";
+                // The summary is in an HTML block, where Markdown escapes do not apply
+                var summary = title is { Length: > 0 } ? $"<summary>{MarkdownHelper.HtmlText(title)}</summary>" : "<summary></summary>";
 
                 // The blank line after <summary> is required for the body to be parsed as Markdown.
                 return $"<details>\n{summary}\n\n{content}\n\n</details>";
@@ -269,7 +321,7 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
                 case AdfMedia media:
                     // A link on the mediaSingle applies to the media it wraps.
                     var marks = media.Marks.Count > 0 ? media.Marks : mediaSingle.Marks;
-                    blocks.Add(MarkdownHelper.EscapeLineStarts(ConvertMedia(media, marks)));
+                    blocks.Add(TextBlock(ConvertMedia(media, marks)));
                     break;
 
                 case AdfCaption caption:
@@ -328,9 +380,13 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
         if (url is null or { Length: 0 })
             return name is null ? "" : MarkdownHelper.Escape(name);
 
-        return name is { Length: > 0 }
-            ? MarkdownHelper.Link(MarkdownHelper.Escape(name), url, title: null)
-            : "<" + url + ">";
+        if (name is { Length: > 0 })
+            return MarkdownHelper.Link(MarkdownHelper.Escape(name), url, title: null);
+
+        // A URL that is not an absolute URI between angle brackets would be read as raw HTML, such as <img src=x onerror=...>
+        return MarkdownHelper.IsAutolink(url)
+            ? "<" + url + ">"
+            : MarkdownHelper.Link(MarkdownHelper.Escape(url), url, title: null);
     }
 
     private string ConvertUnknown(AdfUnknownNode node)
@@ -390,7 +446,7 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
 
     private string ConvertPipeTable(List<AdfTableRow> rows)
     {
-        var cells = rows.Select(r => r.Content.Select(c => MarkdownHelper.Flatten(ConvertBlocks(c.Content))).ToList()).ToList();
+        var cells = rows.Select(r => r.Content.Select(c => MarkdownHelper.EscapeTableCellPipes(ConvertBlocksOnOneLine(c.Content))).ToList()).ToList();
         var columnCount = cells.Max(r => r.Count);
 
         var sb = new StringBuilder();
@@ -525,8 +581,9 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
         FlushRun();
 
         // Trailing whitespace is meaningless at the end of a block, and two trailing spaces would
-        // be read as a hard break.
-        return result.ToStringTrimEnd();
+        // be read as a hard break. The extended autolinks are escaped once the nodes are joined: their start can be split
+        // over several nodes.
+        return MarkdownHelper.EscapeExtendedAutolinks(result.ToStringTrimEnd());
 
         void FlushText()
         {
@@ -567,17 +624,18 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
                 AdfUnknownNodeHandling.Throw => throw new AdfException($"The node type '{unknown.TypeName}' is not supported"),
                 _ => "",
             },
-            _ => MarkdownHelper.Flatten(ConvertBlock(node)),
+            _ => ConvertBlocksOnOneLine([node]),
         };
     }
 
     private string ConvertEmoji(AdfEmoji emoji)
     {
         var literal = emoji.Text is { Length: > 0 } text ? text : emoji.Fallback;
-        if (options.EmojiRendering is AdfEmojiRendering.ShortName)
-            return emoji.ShortName is { Length: > 0 } ? emoji.ShortName : literal ?? "";
+        var value = options.EmojiRendering is AdfEmojiRendering.ShortName
+            ? (emoji.ShortName is { Length: > 0 } ? emoji.ShortName : literal ?? "")
+            : (literal is { Length: > 0 } ? literal : emoji.ShortName);
 
-        return literal is { Length: > 0 } ? literal : emoji.ShortName;
+        return MarkdownHelper.Escape(value);
     }
 
     private string ConvertMention(AdfMention mention)
@@ -602,12 +660,16 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
 
     private string ConvertStatus(AdfStatus status)
     {
-        // The text is inserted verbatim: the default format wraps it in a code span, where escaping
-        // would show the backslashes. For the same reason, its line endings become spaces, as the parser reads
-        // them in a code span: the escaping of the line starts would add a backslash after them.
+        // The default format puts the text in a code span, where escaping would show the backslashes: its fence is longer
+        // than the runs of backticks of the text, which would otherwise end it and let the rest be read as raw HTML.
+        if (string.Equals(options.StatusFormat, AdfToMarkdownOptions.DefaultStatusFormat, StringComparison.Ordinal))
+            return MarkdownHelper.CodeSpan(status.Text);
+
+        // In another format, the values are text. A status is one line, as in a code span: the escaping of the line
+        // starts would add a backslash after its line endings.
         return options.StatusFormat
-            .Replace("{text}", MarkdownHelper.ReplaceLineEndingsWithSpaces(status.Text), StringComparison.Ordinal)
-            .Replace("{color}", status.Color ?? "", StringComparison.Ordinal);
+            .Replace("{text}", MarkdownHelper.Escape(MarkdownHelper.ReplaceLineEndingsWithSpaces(status.Text)), StringComparison.Ordinal)
+            .Replace("{color}", MarkdownHelper.Escape(MarkdownHelper.ReplaceLineEndingsWithSpaces(status.Color ?? "")), StringComparison.Ordinal);
     }
 
     private string ConvertMediaInline(AdfMediaInline media)

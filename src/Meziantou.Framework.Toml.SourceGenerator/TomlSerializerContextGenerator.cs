@@ -3984,7 +3984,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return expression + " is not null";
         }
 
-        if (type is INamedTypeSymbol { IsGenericType: true } namedType &&
+        if (type is INamedTypeSymbol { IsGenericType: true, Name: "ImmutableArray" } namedType &&
             namedType.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::System.Collections.Immutable.ImmutableArray<T>")
         {
             return "!" + expression + ".IsDefault";
@@ -4064,6 +4064,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         if (type is not INamedTypeSymbol named ||
             !named.IsGenericType ||
+            named.Name != "Nullable" ||
             named.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) != "global::System.Nullable<T>")
         {
             return false;
@@ -6334,7 +6335,10 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return false;
         }
 
-        if (named.IsGenericType)
+        // Computing the display string is expensive: a type whose name is not one of these cannot match any of the types below
+        if (named.IsGenericType &&
+            named.Name is "List" or "HashSet" or "ISet" or "IReadOnlySet" or "ImmutableArray" or "ImmutableList" or "ImmutableHashSet" or
+                "IEnumerable" or "ICollection" or "IReadOnlyCollection" or "IList" or "IReadOnlyList")
         {
             var constructedFrom = named.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             if (constructedFrom == "global::System.Collections.Generic.List<T>")
@@ -6406,7 +6410,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     {
         elementType = null!;
 
-        if (type.TypeKind != TypeKind.Class || type.IsAbstract || !HasPublicParameterlessConstructor(type))
+        if (type.TypeKind != TypeKind.Class || type.IsAbstract)
         {
             return false;
         }
@@ -6415,6 +6419,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         foreach (var interfaceType in type.AllInterfaces)
         {
             if (!interfaceType.IsGenericType ||
+                interfaceType.Name != "ICollection" ||
                 interfaceType.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) != "global::System.Collections.Generic.ICollection<T>")
             {
                 continue;
@@ -6429,7 +6434,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             matchedElementType = currentElementType;
         }
 
-        if (matchedElementType is null)
+        if (matchedElementType is null || !HasPublicParameterlessConstructor(type))
         {
             return false;
         }
@@ -6462,7 +6467,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         foreach (var interfaceType in type.AllInterfaces)
         {
-            if (!interfaceType.IsGenericType)
+            if (!interfaceType.IsGenericType || interfaceType.Name is not ("IDictionary" or "IReadOnlyDictionary"))
             {
                 continue;
             }
@@ -6489,7 +6494,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return false;
         }
 
-        if (!named.IsGenericType)
+        if (!named.IsGenericType || named.Name is not ("Dictionary" or "IDictionary" or "IReadOnlyDictionary"))
         {
             return TryGetConcreteDictionaryKeyValueTypes(named, out keyType, out valueType);
         }
@@ -6513,7 +6518,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     {
         keyType = null!;
         valueType = null!;
-        if (type.TypeKind != TypeKind.Class || type.IsAbstract || !HasPublicParameterlessConstructor(type))
+        if (type.TypeKind != TypeKind.Class || type.IsAbstract)
         {
             return false;
         }
@@ -6521,8 +6526,14 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         foreach (var interfaceType in type.AllInterfaces)
         {
             if (interfaceType.IsGenericType &&
+                interfaceType.Name == "IDictionary" &&
                 interfaceType.ConstructedFrom.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::System.Collections.Generic.IDictionary<TKey, TValue>")
             {
+                if (!HasPublicParameterlessConstructor(type))
+                {
+                    return false;
+                }
+
                 keyType = interfaceType.TypeArguments[0];
                 valueType = interfaceType.TypeArguments[1];
                 return true;
@@ -6756,7 +6767,10 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         {
             foreach (var attr in current.GetAttributes())
             {
-                if (attr.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::" + attributeMetadataName)
+                // The metadata names are not generic, so the display string ends with the name of the attribute class when it matches
+                if (attr.AttributeClass is { } attributeClass &&
+                    attributeMetadataName.EndsWith(attributeClass.Name, StringComparison.Ordinal) &&
+                    IsGlobalName(attributeClass.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), attributeMetadataName))
                 {
                     attribute = attr;
                     return true;
@@ -6766,6 +6780,15 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         attribute = null!;
         return false;
+    }
+
+    // displayString == "global::" + metadataName, without creating the concatenated string
+    private static bool IsGlobalName(string displayString, string metadataName)
+    {
+        const string GlobalPrefix = "global::";
+        return displayString.Length == GlobalPrefix.Length + metadataName.Length &&
+               displayString.StartsWith(GlobalPrefix, StringComparison.Ordinal) &&
+               displayString.EndsWith(metadataName, StringComparison.Ordinal);
     }
 
     private static IEnumerable<ISymbol> EnumerateSelfAndBaseSymbols(ISymbol symbol)
@@ -6797,7 +6820,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         foreach (var iface in named.AllInterfaces)
         {
-            if (iface.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::" + interfaceMetadataName)
+            // The metadata names are not generic, so the display string ends with the name of the interface when it matches
+            if (interfaceMetadataName.EndsWith(iface.Name, StringComparison.Ordinal) &&
+                IsGlobalName(iface.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), interfaceMetadataName))
             {
                 return true;
             }

@@ -10,6 +10,7 @@ public class SerializeBenchmark
     private IReadOnlyList<BenchmarkData.Order> _singleOrder = [];
     private IReadOnlyList<string> _strings = [];
     private IReadOnlyList<BenchmarkData.Measurement> _measurements = [];
+    private IReadOnlyList<BenchmarkData.DateValues> _dates = [];
     private Dictionary<string, int> _dictionary = [];
     private string _multilineText = "";
     private readonly HumanReadableSerializerOptions _showInvisibleCharactersOptions = new() { ShowInvisibleCharactersInValues = true };
@@ -21,6 +22,7 @@ public class SerializeBenchmark
         _singleOrder = BenchmarkData.CreateOrders(1);
         _strings = BenchmarkData.CreateStrings(1000);
         _measurements = BenchmarkData.CreateMeasurements(1000);
+        _dates = BenchmarkData.CreateDates(1000);
         _dictionary = BenchmarkData.CreateDictionary(1000);
         _multilineText = BenchmarkData.CreateMultilineText(1000);
     }
@@ -37,6 +39,9 @@ public class SerializeBenchmark
 
     [Benchmark]
     public string Measurements() => HumanReadable.HumanReadableSerializer.Serialize(_measurements);
+
+    [Benchmark]
+    public string Dates() => HumanReadable.HumanReadableSerializer.Serialize(_dates);
 
     [Benchmark]
     public string Dictionary() => HumanReadable.HumanReadableSerializer.Serialize(_dictionary);

@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Language.InternalSyntax;
 using Meziantou.Framework.Language.Toml.Internals;
 using GreenToken = Meziantou.Framework.Language.InternalSyntax.SyntaxToken;
@@ -12,7 +14,19 @@ namespace Meziantou.Framework.Language.Toml.Syntax.InternalSyntax;
 /// </remarks>
 internal sealed class Lexer(SourceText source, TomlVersion version)
 {
+    // The characters of a string that end it, change its value, or are reported: its quote, a backslash in a basic
+    // string, and the control characters, among which the line breaks, except a line feed in a multi-line string. The
+    // surrogates are looked for separately, so that the search stays on ASCII.
+    private static readonly SearchValues<char> BasicStringSpecialChars = CreateStringSpecialChars('"', isMultiLine: false);
+    private static readonly SearchValues<char> MultiLineBasicStringSpecialChars = CreateStringSpecialChars('"', isMultiLine: true);
+    private static readonly SearchValues<char> LiteralStringSpecialChars = CreateStringSpecialChars('\'', isMultiLine: false);
+    private static readonly SearchValues<char> MultiLineLiteralStringSpecialChars = CreateStringSpecialChars('\'', isMultiLine: true);
+
     private readonly string _text = source.Text;
+
+    // Reused by every token: the trivia is copied into a node before the next run is read.
+    private readonly List<GreenNode?> _trivia = [];
+    private StringBuilder? _stringBuilder;
     private List<SyntaxDiagnosticInfo>? _tokenDiagnostics;
     private int _tokenBodyStart;
 
@@ -221,68 +235,24 @@ internal sealed class Lexer(SourceText source, TomlVersion version)
     private SyntaxKind ScanBasicString(out string text, out object? value, out string? valueText)
     {
         var start = Position;
-        var builder = new StringBuilder();
         var isMultiLine = LookAhead == '"' && CharAt(Position + 2) == '"';
-        var terminated = false;
         if (isMultiLine)
         {
             Position += 3;
             SkipNewLine();
-            while (!IsAtEnd)
-            {
-                var current = Current;
-                if (current == '"' && LookAhead == '"' && CharAt(Position + 2) == '"')
-                {
-                    terminated = true;
-                    ScanMultiLineClosingDelimiter('"', builder);
-                    break;
-                }
-
-                if (current == '\\')
-                {
-                    if (TrySkipLineEndingBackslash())
-                        continue;
-
-                    ScanEscapeSequence(builder, isMultiLine: true);
-                    continue;
-                }
-
-                ScanStringCharacter(builder, isMultiLine: true);
-            }
         }
         else
         {
             Position++;
-            while (!IsAtEnd)
-            {
-                var current = Current;
-                if (current == '"')
-                {
-                    Position++;
-                    terminated = true;
-                    break;
-                }
-
-                if (current is '\r' or '\n')
-                    break;
-
-                if (current == '\\')
-                {
-                    ScanEscapeSequence(builder, isMultiLine: false);
-                    continue;
-                }
-
-                ScanStringCharacter(builder, isMultiLine: false);
-            }
         }
 
+        valueText = ScanStringValue('"', isMultiLine, isMultiLine ? MultiLineBasicStringSpecialChars : BasicStringSpecialChars, out var terminated);
         if (!terminated)
         {
             AddDiagnostic(start, Position - start, TomlDiagnosticDescriptors.UnterminatedString);
         }
 
         text = _text[start..Position];
-        valueText = builder.ToString();
         value = valueText;
 
         return isMultiLine ? SyntaxKind.MultiLineBasicStringToken : SyntaxKind.BasicStringToken;
@@ -292,56 +262,134 @@ internal sealed class Lexer(SourceText source, TomlVersion version)
     private SyntaxKind ScanLiteralString(out string text, out object? value, out string? valueText)
     {
         var start = Position;
-        var builder = new StringBuilder();
         var isMultiLine = LookAhead == '\'' && CharAt(Position + 2) == '\'';
-        var terminated = false;
         if (isMultiLine)
         {
             Position += 3;
             SkipNewLine();
-            while (!IsAtEnd)
-            {
-                if (Current == '\'' && LookAhead == '\'' && CharAt(Position + 2) == '\'')
-                {
-                    terminated = true;
-                    ScanMultiLineClosingDelimiter('\'', builder);
-                    break;
-                }
-
-                ScanStringCharacter(builder, isMultiLine: true);
-            }
         }
         else
         {
             Position++;
-            while (!IsAtEnd)
-            {
-                var current = Current;
-                if (current == '\'')
-                {
-                    Position++;
-                    terminated = true;
-                    break;
-                }
-
-                if (current is '\r' or '\n')
-                    break;
-
-                ScanStringCharacter(builder, isMultiLine: false);
-            }
         }
 
+        valueText = ScanStringValue('\'', isMultiLine, isMultiLine ? MultiLineLiteralStringSpecialChars : LiteralStringSpecialChars, out var terminated);
         if (!terminated)
         {
             AddDiagnostic(start, Position - start, TomlDiagnosticDescriptors.UnterminatedString);
         }
 
         text = _text[start..Position];
-        valueText = builder.ToString();
         value = valueText;
 
         return isMultiLine ? SyntaxKind.MultiLineLiteralStringToken : SyntaxKind.LiteralStringToken;
     }
+
+    /// <summary>Reads the content of a string up to its closing delimiter, which it consumes, and returns its value.</summary>
+    /// <remarks>
+    /// Most strings are their value as written: the value is then the text between the delimiters. The characters that
+    /// may change the value, or that must be reported, are found with <paramref name="specialChars"/> and the
+    /// surrogates; the runs between them are copied as they are into a builder only once the value differs from the text.
+    /// </remarks>
+    private string ScanStringValue(char quote, bool isMultiLine, SearchValues<char> specialChars, out bool terminated)
+    {
+        // The value is the text from runStart to Position, followed by the content of the builder once there is one
+        StringBuilder? builder = null;
+        var runStart = Position;
+        terminated = false;
+        while (true)
+        {
+            var remaining = _text.AsSpan(Position);
+            var index = remaining.IndexOfAny(specialChars);
+            var surrogate = (index < 0 ? remaining : remaining[..index]).IndexOfAnyInRange('\uD800', '\uDFFF');
+            if (surrogate >= 0)
+            {
+                index = surrogate;
+            }
+
+            if (index < 0)
+            {
+                Position = _text.Length;
+                break;
+            }
+
+            Position += index;
+            var current = Current;
+            if (current == quote)
+            {
+                if (!isMultiLine)
+                {
+                    var result = GetStringValue(builder, runStart);
+                    Position++;
+                    terminated = true;
+                    return result;
+                }
+
+                if (LookAhead == quote && CharAt(Position + 2) == quote)
+                {
+                    // The content may end with up to two quotes, so the delimiter is the last three of a run of up to five.
+                    // A sixth quote is not part of the string.
+                    var count = 3;
+                    while (count < 5 && CharAt(Position + count) == quote)
+                    {
+                        count++;
+                    }
+
+                    Position += count - 3;
+                    var result = GetStringValue(builder, runStart);
+                    Position += 3;
+                    terminated = true;
+                    return result;
+                }
+
+                Position++;
+                continue;
+            }
+
+            if (!isMultiLine && current is '\r' or '\n')
+                break;
+
+            if (current == '\\' && quote == '"')
+            {
+                builder = AppendRun(builder, runStart);
+                if (!isMultiLine || !TrySkipLineEndingBackslash())
+                {
+                    ScanEscapeSequence(builder, isMultiLine);
+                }
+
+                runStart = Position;
+                continue;
+            }
+
+            // Line breaks in a multi-line string are read as a line feed whatever the text uses.
+            if (isMultiLine && current == '\r' && LookAhead == '\n')
+            {
+                builder = AppendRun(builder, runStart).Append('\n');
+                Position += 2;
+                runStart = Position;
+                continue;
+            }
+
+            ScanVerbatimCharacter();
+        }
+
+        return GetStringValue(builder, runStart);
+    }
+
+    /// <summary>Copies the run of text from <paramref name="runStart"/> to the current position into the builder, creating it when needed.</summary>
+    private StringBuilder AppendRun(StringBuilder? builder, int runStart)
+    {
+        if (builder is null)
+        {
+            builder = _stringBuilder ??= new StringBuilder();
+            builder.Clear();
+        }
+
+        return builder.Append(_text.AsSpan(runStart, Position - runStart));
+    }
+
+    private string GetStringValue(StringBuilder? builder, int runStart)
+        => builder is null ? _text.Substring(runStart, Position - runStart) : AppendRun(builder, runStart).ToString();
 
     /// <summary>Skips the line break that may follow the opening delimiter of a multi-line string, which is not part of its value.</summary>
     private void SkipNewLine()
@@ -354,23 +402,6 @@ internal sealed class Lexer(SourceText source, TomlVersion version)
         {
             Position += 2;
         }
-    }
-
-    /// <summary>Reads the closing delimiter of a multi-line string, and the one or two quotes that may come just before it.</summary>
-    /// <remarks>
-    /// <c>""""a""""</c> is <c>"a"</c>: the content may end with up to two quotes, so the delimiter is the last three
-    /// of a run of up to five. A sixth quote is not part of the string.
-    /// </remarks>
-    private void ScanMultiLineClosingDelimiter(char quote, StringBuilder builder)
-    {
-        var count = 3;
-        while (count < 5 && CharAt(Position + count) == quote)
-        {
-            count++;
-        }
-
-        builder.Append(quote, count - 3);
-        Position += count;
     }
 
     /// <summary>Reads one character of a string, reporting the ones a string cannot contain unescaped.</summary>
@@ -392,9 +423,18 @@ internal sealed class Lexer(SourceText source, TomlVersion version)
             return;
         }
 
+        var start = Position;
+        ScanVerbatimCharacter();
+        builder.Append(_text.AsSpan(start, Position - start));
+    }
+
+    /// <summary>Reads one character of a string that is part of its value as written, reporting it when a string cannot contain it unescaped.</summary>
+    /// <remarks>A surrogate pair is read as one character.</remarks>
+    private void ScanVerbatimCharacter()
+    {
+        var current = Current;
         if (char.IsHighSurrogate(current) && char.IsLowSurrogate(LookAhead))
         {
-            builder.Append(current).Append(LookAhead);
             Position += 2;
             return;
         }
@@ -404,7 +444,6 @@ internal sealed class Lexer(SourceText source, TomlVersion version)
             AddDiagnostic(Position, 1, current == '\r' ? TomlDiagnosticDescriptors.BareCarriageReturn : TomlDiagnosticDescriptors.InvalidCharacter, ToCodePoint(current));
         }
 
-        builder.Append(current);
         Position++;
     }
 
@@ -540,7 +579,8 @@ internal sealed class Lexer(SourceText source, TomlVersion version)
 
     private GreenNode? LexTrivia(bool isTrailing)
     {
-        List<GreenNode?>? trivia = null;
+        var trivia = _trivia;
+        trivia.Clear();
         while (!IsAtEnd)
         {
             var start = Position;
@@ -551,7 +591,7 @@ internal sealed class Lexer(SourceText source, TomlVersion version)
                     Position++;
                 }
 
-                Add(ref trivia, SyntaxKind.WhitespaceTrivia, start);
+                Add(trivia, SyntaxKind.WhitespaceTrivia, start);
                 continue;
             }
 
@@ -559,7 +599,7 @@ internal sealed class Lexer(SourceText source, TomlVersion version)
             if (Position == 0 && Current == '\uFEFF')
             {
                 Position++;
-                Add(ref trivia, SyntaxKind.WhitespaceTrivia, start);
+                Add(trivia, SyntaxKind.WhitespaceTrivia, start);
                 continue;
             }
 
@@ -572,7 +612,7 @@ internal sealed class Lexer(SourceText source, TomlVersion version)
                     Position++;
                 }
 
-                Add(ref trivia, SyntaxKind.WhitespaceTrivia, start, new SyntaxDiagnosticInfo(0, Position - start, TomlDiagnosticDescriptors.InvalidWhitespace, [ToCodePoint(_text[start])]));
+                Add(trivia, SyntaxKind.WhitespaceTrivia, start, new SyntaxDiagnosticInfo(0, Position - start, TomlDiagnosticDescriptors.InvalidWhitespace, [ToCodePoint(_text[start])]));
                 continue;
             }
 
@@ -583,12 +623,12 @@ internal sealed class Lexer(SourceText source, TomlVersion version)
                     // A carriage return on its own is not a line break in TOML, but it ends a line for everyone reading
                     // the file, so it is kept as one and reported.
                     Position++;
-                    Add(ref trivia, SyntaxKind.EndOfLineTrivia, start, new SyntaxDiagnosticInfo(0, 1, TomlDiagnosticDescriptors.BareCarriageReturn, []));
+                    Add(trivia, SyntaxKind.EndOfLineTrivia, start, new SyntaxDiagnosticInfo(0, 1, TomlDiagnosticDescriptors.BareCarriageReturn, []));
                 }
                 else
                 {
                     Position += Current == '\r' ? 2 : 1;
-                    Add(ref trivia, SyntaxKind.EndOfLineTrivia, start);
+                    Add(trivia, SyntaxKind.EndOfLineTrivia, start);
                 }
 
                 // The line is over, so whatever comes next belongs to the next token.
@@ -618,25 +658,26 @@ internal sealed class Lexer(SourceText source, TomlVersion version)
                     Position++;
                 }
 
-                Add(ref trivia, SyntaxKind.CommentTrivia, start, diagnostics?.ToArray() ?? []);
+                Add(trivia, SyntaxKind.CommentTrivia, start, diagnostics?.ToArray() ?? []);
                 continue;
             }
 
             break;
         }
 
-        return trivia is null ? null : SyntaxFactory.List(trivia.ToArray());
+        // The list copies the items, so the buffer can be reused for the next run of trivia.
+        return trivia.Count == 0 ? null : SyntaxFactory.List(CollectionsMarshal.AsSpan(trivia));
     }
 
-    private void Add(ref List<GreenNode?>? trivia, SyntaxKind kind, int start, params SyntaxDiagnosticInfo[] diagnostics)
+    private void Add(List<GreenNode?> trivia, SyntaxKind kind, int start, params SyntaxDiagnosticInfo[] diagnostics)
     {
-        GreenNode item = SyntaxFactory.Trivia(kind, _text[start..Position]);
+        GreenNode item = SyntaxFactory.Trivia(kind, _text.AsSpan(start, Position - start));
         if (diagnostics.Length > 0)
         {
             item = item.WithAdditionalDiagnostics(diagnostics);
         }
 
-        (trivia ??= []).Add(item);
+        trivia.Add(item);
     }
 
     private void AddDiagnostic(int start, int width, DiagnosticDescriptor descriptor, params object?[]? arguments)
@@ -668,6 +709,25 @@ internal sealed class Lexer(SourceText source, TomlVersion version)
 
     /// <summary>Gets whether a character is a control character, other than tab, that TOML does not allow in text.</summary>
     private static bool IsControlCharacter(char value) => value is (< ' ' and not '\t') or '\u007F';
+
+    private static SearchValues<char> CreateStringSpecialChars(char quote, bool isMultiLine)
+    {
+        var chars = new List<char> { quote };
+        if (quote == '"')
+        {
+            chars.Add('\\');
+        }
+
+        for (var value = '\0'; value <= '\u007F'; value++)
+        {
+            if (IsControlCharacter(value) && !(isMultiLine && value == '\n'))
+            {
+                chars.Add(value);
+            }
+        }
+
+        return SearchValues.Create(CollectionsMarshal.AsSpan(chars));
+    }
 
     private static string ToCodePoint(char value) => ((int)value).ToString("X4", CultureInfo.InvariantCulture);
 }

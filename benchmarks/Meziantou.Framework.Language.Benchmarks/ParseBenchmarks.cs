@@ -2,6 +2,7 @@ using BenchmarkDotNet.Attributes;
 using Meziantou.Framework.Language.Css;
 using Meziantou.Framework.Language.Ini;
 using Meziantou.Framework.Language.Json;
+using Meziantou.Framework.Language.Toml;
 using Meziantou.Framework.Language.Xml;
 
 namespace Meziantou.Framework.Language.Benchmarks;
@@ -17,6 +18,7 @@ public class ParseBenchmarks
     private readonly string _css = BenchmarkCorpus.CreateCss();
     private readonly string _ini = BenchmarkCorpus.CreateIni();
     private readonly string _xml = BenchmarkCorpus.CreateXml();
+    private readonly string _toml = BenchmarkCorpus.CreateTomlLockFile();
 
     [GlobalSetup]
     public void Setup()
@@ -25,7 +27,8 @@ public class ParseBenchmarks
         if (!JsonSyntaxTree.ParseText(_json).GetDiagnostics().IsEmpty ||
             !CssSyntaxTree.ParseText(_css).GetDiagnostics().IsEmpty ||
             !IniSyntaxTree.ParseText(_ini).GetDiagnostics().IsEmpty ||
-            !XmlSyntaxTree.ParseText(_xml).GetDiagnostics().IsEmpty)
+            !XmlSyntaxTree.ParseText(_xml).GetDiagnostics().IsEmpty ||
+            !TomlSyntaxTree.ParseText(_toml).GetDiagnostics().IsEmpty)
         {
             throw new InvalidOperationException("A document of the corpus has diagnostics");
         }
@@ -42,4 +45,7 @@ public class ParseBenchmarks
 
     [Benchmark]
     public int Xml() => XmlSyntaxTree.ParseText(_xml).GetRoot().FullSpan.Length;
+
+    [Benchmark]
+    public int Toml() => TomlSyntaxTree.ParseText(_toml).GetRoot().FullSpan.Length;
 }

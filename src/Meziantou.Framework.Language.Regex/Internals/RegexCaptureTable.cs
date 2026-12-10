@@ -23,6 +23,15 @@ internal sealed class RegexCaptureTable
 {
     public static RegexCaptureTable Empty { get; } = new([], [], new Dictionary<string, int>(StringComparer.Ordinal), []);
 
+    /// <summary>
+    /// The table the numbering pass builds for a pattern that declares no group: only the slot of the whole match.
+    /// </summary>
+    /// <remarks>
+    /// Shared because a table never changes once built: its collections are private and only read. It differs from
+    /// <see cref="Empty"/>, which does not contain group 0.
+    /// </remarks>
+    public static RegexCaptureTable WithoutGroups { get; } = CreateWithoutGroups();
+
     private readonly Dictionary<int, int> _positions;
     private readonly Dictionary<string, int> _numbersByName;
     private readonly Dictionary<int, string> _namesByNumber;
@@ -51,6 +60,15 @@ internal sealed class RegexCaptureTable
 
     /// <summary>The position of the <c>(</c> that declares a group.</summary>
     public int GetPosition(int number) => _positions.TryGetValue(number, out var position) ? position : 0;
+
+    /// <summary>Builds the table the same way <c>RegexParser.CollectCaptureTable</c> does before it reads any group.</summary>
+    private static RegexCaptureTable CreateWithoutGroups()
+    {
+        var builder = new Builder();
+        builder.NoteSlot(0, 0);
+
+        return builder.Build();
+    }
 
     /// <summary>Collects capture slots and names, then assigns numbers to the names.</summary>
     internal sealed class Builder

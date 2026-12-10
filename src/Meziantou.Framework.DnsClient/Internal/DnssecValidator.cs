@@ -106,13 +106,16 @@ internal sealed class DnssecValidator
             if (chain.SynthesizedCnames.Contains(rrset, ReferenceEqualityComparer.Instance))
                 continue;
 
-            outcomes.Add(await ValidateRrsetAsync(rrset.Records, rrset.Signatures, cancellationToken).ConfigureAwait(false));
+            var verifiedSignatures = new List<DnsRrsigRecord>();
+            outcomes.Add(await ValidateRrsetAsync(rrset.Records, rrset.Signatures, verifiedSignatures, cancellationToken).ConfigureAwait(false));
 
             // RFC 4035 5.3.4: an RRset synthesized from a wildcard needs a denial proving the queried name has no
-            // exact match, otherwise a captured wildcard signature can be replayed for a name with real data.
-            if (IsWildcardExpansion(rrset))
+            // exact match, otherwise a captured wildcard signature can be replayed for a name with real data. Only the
+            // signatures that verified tell how the RRset was signed: a response can add RRSIGs that do not verify.
+            var wildcardLabels = GetWildcardLabels(rrset.Name, verifiedSignatures);
+            if (wildcardLabels.Length > 0)
             {
-                outcomes.Add(await ValidateWildcardDenialAsync(response, rrset, cancellationToken).ConfigureAwait(false));
+                outcomes.Add(await ValidateWildcardDenialAsync(response, rrset, wildcardLabels, cancellationToken).ConfigureAwait(false));
             }
         }
 
@@ -127,7 +130,8 @@ internal sealed class DnssecValidator
         return ToResult(CombineAll(outcomes));
     }
 
-    private async Task<ValidationOutcome> ValidateRrsetAsync(IReadOnlyList<DnsRecord> rrset, IReadOnlyList<DnsRrsigRecord> signatures, CancellationToken cancellationToken)
+    /// <param name="verifiedSignatures">When not <see langword="null"/>, receives the signatures that verified the RRset.</param>
+    private async Task<ValidationOutcome> ValidateRrsetAsync(IReadOnlyList<DnsRecord> rrset, IReadOnlyList<DnsRrsigRecord> signatures, List<DnsRrsigRecord>? verifiedSignatures, CancellationToken cancellationToken)
     {
         if (rrset.Count is 0)
             return ValidationOutcome.Indeterminate(new DnssecValidationIssue(DnssecValidationIssueCode.MissingRecord, "The RRset is empty."));
@@ -147,11 +151,12 @@ internal sealed class DnssecValidator
         var outcomes = new List<ValidationOutcome>(signatures.Count);
         foreach (var signature in signatures)
         {
-            // Check the signer/owner relationship *before* any network I/O. The signer name is attacker-controlled, so
+            // Check the fields of the signature *before* any network I/O. The signer name is attacker-controlled, so
             // fetching keys for it first would let one response fan out into a walk to the root per bogus signature.
-            if (!DnssecCanonicalizer.IsAncestorOrEqual(signature.SignerName, record.Name))
+            var fieldIssue = GetSignatureFieldIssue(record, signature);
+            if (fieldIssue is not null)
             {
-                outcomes.Add(ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidData, "The RRSIG signer name is not an ancestor of the RRset owner name.", record.Name, record.RecordType)));
+                outcomes.Add(ValidationOutcome.Bogus(fieldIssue));
                 continue;
             }
 
@@ -162,7 +167,13 @@ internal sealed class DnssecValidator
                 continue;
             }
 
-            outcomes.Add(VerifyRrsetWithKeys(rrset, [signature], keys.Keys));
+            var outcome = VerifyRrsetWithKeys(rrset, [signature], keys.Keys);
+            if (outcome.Status is DnssecValidationStatus.Secure)
+            {
+                verifiedSignatures?.Add(signature);
+            }
+
+            outcomes.Add(outcome);
         }
 
         return CombineAny(outcomes);
@@ -345,7 +356,7 @@ internal sealed class DnssecValidator
                 continue;
 
             var validation = knownKeys is null
-                ? await ValidateRrsetAsync(rrset.Records, rrset.Signatures, cancellationToken).ConfigureAwait(false)
+                ? await ValidateRrsetAsync(rrset.Records, rrset.Signatures, verifiedSignatures: null, cancellationToken).ConfigureAwait(false)
                 : VerifyRrsetWithKeys(rrset.Records, rrset.Signatures, knownKeys);
             outcomes.Add(validation);
             if (validation.Status is not DnssecValidationStatus.Secure)
@@ -394,7 +405,8 @@ internal sealed class DnssecValidator
     /// Determines whether a wildcard-expanded answer is accompanied by a proof that the queried name has no exact match
     /// and no closer match than the wildcard that signed it (RFC 4035 section 5.3.4, RFC 5155 section 8.8).
     /// </summary>
-    private async Task<ValidationOutcome> ValidateWildcardDenialAsync(DnsResponseMessage response, DnsRecordRrset answer, CancellationToken cancellationToken)
+    /// <param name="wildcardLabels">The Labels fields of the wildcard signatures that verified the answer.</param>
+    private async Task<ValidationOutcome> ValidateWildcardDenialAsync(DnsResponseMessage response, DnsRecordRrset answer, IReadOnlyList<byte> wildcardLabels, CancellationToken cancellationToken)
     {
         var questionName = answer.Name;
         var questionType = answer.Type;
@@ -415,7 +427,7 @@ internal sealed class DnssecValidator
             if (!SignsForQuestion(rrset.Signatures, questionName))
                 continue;
 
-            var validation = await ValidateRrsetAsync(rrset.Records, rrset.Signatures, cancellationToken).ConfigureAwait(false);
+            var validation = await ValidateRrsetAsync(rrset.Records, rrset.Signatures, verifiedSignatures: null, cancellationToken).ConfigureAwait(false);
             outcomes.Add(validation);
             if (validation.Status is not DnssecValidationStatus.Secure)
                 continue;
@@ -449,7 +461,7 @@ internal sealed class DnssecValidator
         // The Labels field of the RRSIG gives the closest encloser of the wildcard that answered. The proof must show that
         // no name exists between it and the queried name: otherwise the signature of a wildcard higher in the tree could
         // be replayed for a name below an existing parent, which the wildcard does not answer.
-        foreach (var labels in answer.Signatures.Select(signature => signature.Labels).Distinct())
+        foreach (var labels in wildcardLabels)
         {
             var closestEncloser = GetAncestorWithLabels(questionName, labels);
             if (!ProvesWildcardClosestEncloser(questionName, closestEncloser, nsecRecords, nsec3Records))
@@ -515,14 +527,33 @@ internal sealed class DnssecValidator
         return CombineAny(outcomes);
     }
 
+    /// <summary>Checks the fields of an RRSIG that do not depend on the keys of its signer (RFC 4035 section 5.3.1).</summary>
+    private static DnssecValidationIssue? GetSignatureFieldIssue(DnsRecord record, DnsRrsigRecord signature)
+    {
+        if (!DnssecCanonicalizer.IsAncestorOrEqual(signature.SignerName, record.Name))
+            return new DnssecValidationIssue(DnssecValidationIssueCode.InvalidData, "The RRSIG signer name is not an ancestor of the RRset owner name.", record.Name, record.RecordType);
+
+        // The signed data uses the owner name as is when the Labels field is not lower than its label count, so without
+        // this check such an RRSIG would verify as the signature of the owner name.
+        if (signature.Labels > DnssecCanonicalizer.CountLabels(record.Name))
+            return new DnssecValidationIssue(DnssecValidationIssueCode.InvalidData, "The RRSIG Labels field is greater than the number of labels of the RRset owner name.", record.Name, record.RecordType);
+
+        // RFC 4592 section 4.7: an NSEC record synthesized from a wildcard never proves a negative answer. Otherwise the
+        // NSEC record of a wildcard, with its RRSIG, could be published under any name below the parent of the wildcard,
+        // to deny the types the wildcard does not have, or to prove an unsigned delegation there.
+        if (record.RecordType is DnsQueryType.NSEC or DnsQueryType.NSEC3 && signature.Labels < DnssecCanonicalizer.CountRrsigLabels(record.Name))
+            return new DnssecValidationIssue(DnssecValidationIssueCode.InvalidData, "The RRSIG of the NSEC or NSEC3 record is the signature of a wildcard: these records are never synthesized from a wildcard.", record.Name, record.RecordType);
+
+        return null;
+    }
+
     private ValidationOutcome VerifySignature(IReadOnlyList<DnsRecord> rrset, DnsRrsigRecord signature, IReadOnlyList<DnsDnskeyRecord> keys)
     {
         var record = rrset[0];
         var now = unchecked((uint)_timeProvider.GetUtcNow().ToUnixTimeSeconds());
-        if (!DnssecCanonicalizer.IsAncestorOrEqual(signature.SignerName, record.Name))
-        {
-            return ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidData, "The RRSIG signer name is not an ancestor of the RRset owner name.", record.Name, record.RecordType));
-        }
+        var fieldIssue = GetSignatureFieldIssue(record, signature);
+        if (fieldIssue is not null)
+            return ValidationOutcome.Bogus(fieldIssue);
 
         // RFC 4034 3.1.5: the 32-bit timestamps use RFC 1982 serial arithmetic, so they must be compared as signed
         // differences rather than as absolute values. A plain comparison breaks when the field wraps in 2106.
@@ -1006,13 +1037,18 @@ internal sealed class DnssecValidator
     }
 
     /// <summary>
-    /// Determines whether an RRset was synthesized from a wildcard, i.e. every RRSIG covers fewer labels than the
-    /// owner name has. RFC 4034 3.1.3 also forbids a label count greater than the owner's.
+    /// Returns the distinct Labels fields of the signatures that verified an RRset as synthesized from a wildcard: the
+    /// ones that cover fewer labels than the owner name has (RFC 4035 section 5.3.4). Empty when no wildcard signature
+    /// verified the RRset.
     /// </summary>
-    private static bool IsWildcardExpansion(DnsRecordRrset rrset)
+    private static byte[] GetWildcardLabels(string ownerName, IReadOnlyList<DnsRrsigRecord> verifiedSignatures)
     {
-        var ownerLabels = DnssecCanonicalizer.CountLabels(rrset.Name);
-        return rrset.Signatures.Count > 0 && rrset.Signatures.All(signature => signature.Labels < ownerLabels);
+        var ownerLabels = DnssecCanonicalizer.CountLabels(ownerName);
+        return verifiedSignatures
+            .Select(signature => signature.Labels)
+            .Where(labels => labels < ownerLabels)
+            .Distinct()
+            .ToArray();
     }
 
     private static IEnumerable<DnsRecordRrset> GroupRrsets(IReadOnlyList<DnsRecord> records)

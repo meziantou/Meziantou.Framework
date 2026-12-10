@@ -83,6 +83,21 @@ internal static class DnssecCanonicalizer
         return count;
     }
 
+    /// <summary>
+    /// Counts the labels of an owner name as the Labels field of an RRSIG does: a leading <c>*</c> label does not count
+    /// (RFC 4034 section 3.1.3).
+    /// </summary>
+    public static int CountRrsigLabels(string name)
+    {
+        var normalized = NormalizeName(name);
+        var labels = DnsName.EnumerateLabels(normalized);
+
+        // The presentation forms of a label that is the single octet 0x2A
+        var isWildcard = labels.MoveNext() && labels.Current is "*" or @"\*" or @"\042";
+        var count = CountLabels(normalized);
+        return isWildcard ? count - 1 : count;
+    }
+
     /// <summary>Returns the length of the wire form of a presentation-format name, root label included.</summary>
     public static int GetWireLength(string name)
     {

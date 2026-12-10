@@ -817,7 +817,8 @@ of its parent document until the new document is loaded; a reload or a traversal
   `document.referrer` of the new document.
   A reload, and a traversal that fetches a document again, send the referrer of the request that first fetched the
   document, with its referrer policy (the request referrer of the document state), not the URL of the document: a
-  reloaded document keeps its `document.referrer`.
+  reloaded document keeps its `document.referrer`. A declarative refresh (`<meta http-equiv=refresh>` or the `Refresh`
+  header) to the URL of the document also reloads it, but sends the URL of the document as the referrer, as the browsers do.
 - The method returns a `DocumentResource`: the response, with the decoded text or the bytes of the document, its
   `StatusCode` (200 by default) and its `Headers`. The MIME type is the `Content-Type` header (`text/html` when there is
   none). The bytes are decoded as specified: byte order mark, `charset` parameter, then, for HTML, `<meta charset>`, the

@@ -121,10 +121,11 @@ public partial class Document
             if (!_refreshCanceled && BrowsingContext is { } navigable && ReferenceEquals(navigable.Document, this) && (!isMeta || (ActiveSandboxingFlags & SandboxingFlags.AutomaticFeatures) == SandboxingFlags.None))
             {
                 // All the browsers reload the document when the URL of the refresh is the URL of the document (the navigation
-                // type of its navigate event is "reload"); the specification navigates with "replace"
+                // type of its navigate event is "reload"); the specification navigates with "replace". Their request sends the URL
+                // of the document as the referrer, as a navigation, not the referrer of the request that fetched the document
                 if (Dom.BrowsingContext.UrlEquals(urlRecord, UrlRecord, excludeFragments: false))
                 {
-                    navigable.ReloadNavigable();
+                    navigable.ReloadNavigable(keepReferrer: false);
                 }
                 else
                 {

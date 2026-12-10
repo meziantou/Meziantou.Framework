@@ -299,7 +299,8 @@ the `_blank` links). `BrowsingContextOptions.BrowsingContextCreated` is invoked 
   accessing window): the `ReportingObserver`s of the accessing window receive its report as a `coop-access-violation`
   report.
 - The `Cross-Origin-Embedder-Policy` header (`require-corp`, `credentialless`) is enforced for the cross-origin no-cors
-  subresources (`fetch()`, images, scripts, style sheets...) with the `Cross-Origin-Resource-Policy` check, and for the
+  subresources (`fetch()`, images, scripts, style sheets...) with the `Cross-Origin-Resource-Policy` check (a `same-site`
+  response delivered over `https:` is blocked for an origin that is not `https:`, even when the hosts are same site), and for the
   documents of the iframes, which must have an embedder policy themselves (except in a `credentialless` iframe). A
   `credentialless` policy omits the cookies of the cross-origin no-cors requests. The documents of the local schemes
   (`about:blank`, `about:srcdoc`, `blob:`, `data:`) inherit the policy of their creator. A top-level document whose opener

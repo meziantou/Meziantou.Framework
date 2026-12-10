@@ -48,18 +48,18 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,607 | 30,392 | 78 | 94% |
+| [Stable](#stable-tests) | 28,609 | 30,392 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,822 | 3,153 | 173 | 61% |
 | [Reftests](#reftests) | 29,147 | 29,987 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,189 | 2,201 | 2 | 99.5% |
-| **All** | **61,765** | **65,733** | **323** | **94%** |
+| **All** | **61,767** | **65,733** | **323** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 114
-- **TEST BUG**: 1,167
+- **TEST BUG**: 1,165
 - **NOT IMPLEMENTED**: 2,506
 - **REQUIRES**: 158
   - `media`: 14
@@ -217,7 +217,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`eyedropper`](eyedropper.md) | 0 | 1 | 0 | 0% |
 | [`fedcm`](fedcm.md) | 59 | 68 | 0 | 87% |
 | [`fenced-frame`](fenced-frame.md) | 3 | 9 | 0 | 33% |
-| [`fetch`](fetch.md) | 380 | 410 | 1 | 93% |
+| [`fetch`](fetch.md) | 382 | 410 | 1 | 93% |
 | [`file-system-access`](file-system-access.md) | 1 | 5 | 0 | 20% |
 | [`FileAPI`](FileAPI.md) | 72 | 73 | 0 | 99% |
 | [`focus`](focus.md) | 31 | 39 | 0 | 79% |
@@ -414,7 +414,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 329 | 332 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 13 | 0 | 92% |
-| **Total (342 sections)** | **28,607** | **30,392** | **78** | **94%** |
+| **Total (342 sections)** | **28,609** | **30,392** | **78** | **94%** |
 
 ## Tentative tests
 

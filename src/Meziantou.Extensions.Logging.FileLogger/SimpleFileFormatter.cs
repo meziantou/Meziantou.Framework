@@ -28,7 +28,17 @@ public sealed class SimpleFileFormatter : FileFormatter
 
         if (options.TimestampFormat is not null)
         {
-            WriteSegment(textWriter, timestamp.ToString(options.TimestampFormat, CultureInfo.InvariantCulture));
+            Span<char> timestampBuffer = stackalloc char[64];
+            if (timestamp.TryFormat(timestampBuffer, out var written, options.TimestampFormat, CultureInfo.InvariantCulture))
+            {
+                textWriter.Write('[');
+                textWriter.Write(timestampBuffer[..written]);
+                textWriter.Write("] ");
+            }
+            else
+            {
+                WriteSegment(textWriter, timestamp.ToString(options.TimestampFormat, CultureInfo.InvariantCulture));
+            }
         }
 
         if (options.IncludeLogLevel)

@@ -549,6 +549,49 @@ public sealed class FileLoggerProviderTests
     }
 
     [Fact]
+    public void JsonFormatterWritesConsecutiveEntriesOnTheSameThread()
+    {
+        var timestamp = new DateTimeOffset(2024, 1, 2, 3, 4, 5, 678, TimeSpan.Zero);
+        var options = new FileLoggerOptions { IncludeEventId = true };
+        KeyValuePair<string, object?>[] state = [new("Id", 42), new("Name", "a\"b")];
+
+        // The first entry fills the buffer that is cached for the thread, the next ones reuse it
+        string[] messages = ["first", new('x', 3000), "third", "first"];
+        var outputs = messages.Select(message =>
+        {
+            var logEntry = new LogEntry<KeyValuePair<string, object?>[]>(LogLevel.Warning, "Test.Category", new EventId(7, "Event"), state, exception: null, (_, _) => message);
+            using var textWriter = new StringWriter(CultureInfo.InvariantCulture);
+            JsonFileFormatter.Instance.Write(in logEntry, timestamp, options, scopeProvider: null, textWriter);
+            return textWriter.ToString();
+        }).ToArray();
+
+        for (var i = 0; i < messages.Length; i++)
+        {
+            Assert.Equal("{\"Timestamp\":\"2024-01-02 03:04:05.678\",\"LogLevel\":\"WARN\",\"Category\":\"Test.Category\",\"EventId\":7,\"EventName\":\"Event\",\"Message\":\"" + messages[i] + "\",\"State\":{\"Id\":42,\"Name\":\"a\\u0022b\"}}", outputs[i]);
+        }
+    }
+
+    [Fact]
+    public void FormattersWriteTimestampsLongerThanTheStackBuffer()
+    {
+        var timestamp = new DateTimeOffset(2024, 1, 2, 3, 4, 5, 678, TimeSpan.FromHours(2));
+        var options = new FileLoggerOptions { TimestampFormat = "yyyy-MM-dd'T'HH:mm:ss.fffffffzzz' is a timestamp that is written in a format longer than 64 characters'" };
+        var expected = timestamp.ToString(options.TimestampFormat, CultureInfo.InvariantCulture);
+        Assert.HasCountGreaterThan(64, expected);
+
+        var logEntry = new LogEntry<string>(LogLevel.Information, "Test", default, "Hello", exception: null, (state, _) => state);
+
+        using var simpleWriter = new StringWriter(CultureInfo.InvariantCulture);
+        SimpleFileFormatter.Instance.Write(in logEntry, timestamp, options, scopeProvider: null, simpleWriter);
+        Assert.Equal("[" + expected + "] [INFO] [Test] Hello", simpleWriter.ToString());
+
+        using var jsonWriter = new StringWriter(CultureInfo.InvariantCulture);
+        JsonFileFormatter.Instance.Write(in logEntry, timestamp, options, scopeProvider: null, jsonWriter);
+        using var document = JsonDocument.Parse(jsonWriter.ToString());
+        Assert.Equal(expected, document.RootElement.GetProperty("Timestamp").GetString());
+    }
+
+    [Fact]
     public async Task CustomFormatter()
     {
         using var tempDirectory = TemporaryDirectory.Create();

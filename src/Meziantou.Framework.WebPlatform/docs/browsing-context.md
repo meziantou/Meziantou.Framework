@@ -1133,7 +1133,8 @@ a browser. The name is `self`, `same-origin-ancestor`, `same-origin-descendant`,
 `attribution` gives the container (`iframe`, `frame`, `object` or `embed`, its `id`, `name` and `src` or `data`) of a
 same-origin or cross-origin descendant culprit browsing context (also for the `self` entries of a window whose parent document
 has the same origin), as the algorithm of the draft does (its table leaves the container of a cross-origin descendant empty),
-or `window`. The durations are whole milliseconds. Not done: the rendering updates
+or `window`. The container of a descendant nested in a cross-origin document is not exposed: the attribution gives the
+first container on the path to the culprit that is an element of a document of the origin of the observer. The durations are whole milliseconds. Not done: the rendering updates
 and the work of the user agent outside of the tasks are not reported; a synchronous `XMLHttpRequest` lasts as long as the
 `DocumentLoader` takes.
 

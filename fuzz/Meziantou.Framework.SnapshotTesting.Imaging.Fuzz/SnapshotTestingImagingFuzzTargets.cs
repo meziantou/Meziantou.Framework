@@ -50,6 +50,11 @@ public static class SnapshotTestingImagingFuzzTargets
         DecodedSnapshot expected;
         try
         {
+            // The size is read from the headers first: decoding a large image would spend the time of the input before the
+            // comparison runs
+            if (CountPixels(bytes) > MaxPixels)
+                return;
+
             expected = DecodedSnapshot.Load(bytes);
         }
         catch (Exception ex) when (ex is ImageException or NotSupportedException)
@@ -69,6 +74,28 @@ public static class SnapshotTestingImagingFuzzTargets
             Check<Rgba32>(expected, actual, mask);
             Check<Rgba64>(expected, actual, mask);
         }
+    }
+
+    /// <summary>Gets the number of pixels of every frame without decoding them, the way <see cref="DecodedSnapshot.Load(byte[])"/> splits the file.</summary>
+    /// <exception cref="ImageException">The headers cannot be read.</exception>
+    /// <exception cref="NotSupportedException">The library cannot read the file.</exception>
+    private static long CountPixels(byte[] bytes)
+    {
+        var format = Image.DetectFormat(bytes.AsSpan(0, Math.Min(bytes.Length, Image.FormatDetectionPrefixLength)));
+        if (format is ImageFormat.Tiff or ImageFormat.Ico or ImageFormat.Cur)
+        {
+            using var collection = ImageCollection.Load(bytes);
+            var pixels = 0L;
+            foreach (var entry in collection.Entries)
+            {
+                pixels += (long)entry.Size.Width * entry.Size.Height;
+            }
+
+            return pixels;
+        }
+
+        var info = Image.Identify(bytes);
+        return (long)info.Width * info.Height * Math.Max(1, info.FrameCount ?? 1);
     }
 
     private static void Check<TPixel>(DecodedSnapshot expected, DecodedSnapshot actual, byte mask)
@@ -99,10 +126,21 @@ public static class SnapshotTestingImagingFuzzTargets
     private static int ReferenceIndexOfDifferentFrame<TPixel>(DecodedSnapshot expected, DecodedSnapshot actual)
         where TPixel : unmanaged, IEquatable<TPixel>
     {
-        var expectedImages = expected.Images.Select(image => image.CloneAs<TPixel>(ConversionOptions)).ToList();
-        var actualImages = actual.Images.Select(image => image.CloneAs<TPixel>(ConversionOptions)).ToList();
+        var expectedImages = new List<Image<TPixel>>();
+        var actualImages = new List<Image<TPixel>>();
         try
         {
+            // A conversion that throws leaves the images converted before it in the lists, which the finally block disposes
+            foreach (var image in expected.Images)
+            {
+                expectedImages.Add(image.CloneAs<TPixel>(ConversionOptions));
+            }
+
+            foreach (var image in actual.Images)
+            {
+                actualImages.Add(image.CloneAs<TPixel>(ConversionOptions));
+            }
+
             var expectedFrames = GetFrames(expectedImages);
             var actualFrames = GetFrames(actualImages);
             for (var i = 0; i < expectedFrames.Count; i++)

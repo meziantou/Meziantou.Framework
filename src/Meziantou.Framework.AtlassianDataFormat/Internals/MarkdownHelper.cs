@@ -6,6 +6,9 @@ namespace Meziantou.Framework.AtlassianDataFormat;
 
 internal static class MarkdownHelper
 {
+    // The parentheses that cmark reads nested in a link destination
+    private const int MaximumLinkDestinationParentheses = 32;
+
     /// <summary>The characters that <see cref="Escape"/> escapes or replaces, in some contexts at least.</summary>
     private static readonly SearchValues<char> EscapedCharacters = SearchValues.Create("\\*`[]<>|&\r_~-");
 
@@ -384,14 +387,16 @@ internal static class MarkdownHelper
 
     /// <summary>
     /// Appends a link destination. The whitespace, the control characters, <c>&lt;</c>, <c>&gt;</c> and the backticks are
-    /// percent-encoded, as a renderer encodes them in the URL it writes, and the backslashes and the unbalanced parentheses
-    /// are escaped. Angle brackets around the destination would not be enough: when the link is not read, for instance
-    /// because its text holds a blank line, the destination is read as text, where <c>&lt;img src=x onerror=...&gt;</c>
-    /// would be raw HTML, and a backtick could start a code span that ends in the middle of another one.
+    /// percent-encoded, as a renderer encodes them in the URL it writes, and the backslashes are escaped. The parentheses
+    /// are escaped when they are unbalanced or nested more than 32 times, which ends the destination in cmark and in
+    /// Meziantou.Framework.Markdown. Angle brackets around the destination would not be enough: when the link is not read,
+    /// for instance because its text holds a blank line, the destination is read as text, where
+    /// <c>&lt;img src=x onerror=...&gt;</c> would be raw HTML, and a backtick could start a code span that ends in the
+    /// middle of another one.
     /// </summary>
     private static void AppendLinkDestination(StringBuilder sb, string url)
     {
-        var escapeParentheses = !HasBalancedParentheses(url);
+        var escapeParentheses = !CanKeepParentheses(url);
         Span<byte> utf8 = stackalloc byte[4];
         foreach (var c in url)
         {
@@ -415,14 +420,15 @@ internal static class MarkdownHelper
             sb.Append(c);
         }
 
-        static bool HasBalancedParentheses(string url)
+        static bool CanKeepParentheses(string url)
         {
             var depth = 0;
             foreach (var c in url)
             {
                 if (c is '(')
                 {
-                    depth++;
+                    if (++depth > MaximumLinkDestinationParentheses)
+                        return false;
                 }
                 else if (c is ')' && --depth < 0)
                 {
@@ -951,7 +957,7 @@ internal static class MarkdownHelper
                 else if (c is '(')
                 {
                     depth++;
-                    if (depth > 32)
+                    if (depth > MaximumLinkDestinationParentheses)
                         return -1;
                 }
                 else if (c is ')')

@@ -574,7 +574,7 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
             else
             {
                 FlushText();
-                run.Append(content);
+                AppendSeparated(ref run, content);
             }
         }
 
@@ -601,7 +601,20 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
                 return;
 
             FlushText();
-            result.Append(ApplyMarks(run.ToStringAndClear(), runMarks));
+            AppendSeparated(ref result, ApplyMarks(run.ToStringAndClear(), runMarks));
+        }
+
+        // Two code spans written one after the other, such as two statuses, would join their backticks into a longer run,
+        // which ends neither of them: the first one would end at a backtick in the second one, whose content would be read
+        // as Markdown or raw HTML. A space keeps them apart. Only a code span starts with a backtick that is not escaped.
+        static void AppendSeparated(ref StringAccumulator target, string value)
+        {
+            if (value is ['`', ..] && target.EndsWith('`'))
+            {
+                target.Append(" ");
+            }
+
+            target.Append(value);
         }
     }
 

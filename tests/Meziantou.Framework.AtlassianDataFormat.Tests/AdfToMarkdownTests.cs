@@ -425,6 +425,20 @@ public sealed class AdfToMarkdownTests
         Assert.Equal(Title, MarkdownSyntaxTree.ParseText(markdown).GetRoot().DescendantNodes().OfType<MarkdownLinkSyntax>().Single().Title);
     }
 
+    [Theory]
+    [InlineData(32, false)]
+    [InlineData(33, true)]
+    public void LinkHrefParenthesesNestedMoreThan32TimesAreEscaped(int depth, bool escaped)
+    {
+        // cmark ends a destination at the 33rd nested parenthesis: the link would not be read
+        var href = "https://example.com/" + new string('(', depth) + "x" + new string(')', depth);
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfText { Text = "a", Marks = [new AdfLinkMark { Href = href }] }] }] };
+        var markdown = document.ToMarkdown();
+        var destination = escaped ? href.Replace("(", @"\(", StringComparison.Ordinal).Replace(")", @"\)", StringComparison.Ordinal) : href;
+        Assert.Equal("[a](" + destination + ")", markdown);
+        Assert.Equal(href, MarkdownSyntaxTree.ParseText(markdown).GetRoot().DescendantNodes().OfType<MarkdownLinkSyntax>().Single().Destination);
+    }
+
     [Fact]
     public void LinkWithTitleAndEmptyHref()
     {
@@ -1256,6 +1270,34 @@ public sealed class AdfToMarkdownTests
         var markdown = document.ToMarkdown();
         Assert.Equal("x  y `` <img src=x onerror=alert(1)>` ``", markdown);
         AssertNoRawHtml(markdown);
+    }
+
+    [Fact]
+    public void AdjacentCodeSpansAreSeparated()
+    {
+        // Joined, the backticks that end the first code span and start the second one would be a run that ends neither
+        const string Code = "`<img src=x onerror=alert(1)>";
+        static AdfNode Status(string text) => new AdfStatus { Text = text };
+        static AdfNode CodeText(string text) => new AdfText { Text = text, Marks = [new AdfCodeMark()] };
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                new AdfParagraph { Content = [Status("a"), Status(Code)] },
+                new AdfParagraph { Content = [CodeText("a"), Status(Code)] },
+                new AdfParagraph { Content = [Status("a"), CodeText(Code)] },
+                new AdfParagraph { Content = [Status("a"), new AdfCodeBlock { Content = [new AdfText { Text = Code }] }] },
+                new AdfParagraph { Content = [Status(Code), Status("a")] },
+            ],
+        };
+
+        var markdown = document.ToMarkdown();
+        Assert.Equal(
+            string.Join("\n\n", Enumerable.Repeat("`a` `` `<img src=x onerror=alert(1)> ``", 4)) + "\n\n`` `<img src=x onerror=alert(1)> `` `a`",
+            markdown);
+        AssertNoRawHtml(markdown);
+        var codeSpans = MarkdownSyntaxTree.ParseText(markdown, MarkdownParseOptions.GitHubFlavored).GetRoot().DescendantNodes().OfType<MarkdownCodeSpanSyntax>().Select(span => span.Code);
+        Assert.Equal(["a", Code, "a", Code, "a", Code, "a", Code, Code, "a"], codeSpans);
     }
 
     [Theory]

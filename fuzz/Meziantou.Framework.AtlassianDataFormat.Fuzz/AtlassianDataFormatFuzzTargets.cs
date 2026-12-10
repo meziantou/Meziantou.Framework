@@ -380,7 +380,12 @@ public static partial class AtlassianDataFormatFuzzTargets
             CodeBlock(),
         ];
 
-        AdfNode[] isolated = [.. attributeInlines.SelectMany(inline => WithTable(new AdfParagraph { Content = [new AdfText { Text = "a " }, inline, new AdfText { Text = " c" }] })), .. GetBlocks([new AdfText { Text = "x" }]).SelectMany(WithTable)];
+        // Code spans one after the other, before or after another one: their backticks must not join into one run
+        AdfNode[] codeSpans = [new AdfStatus { Text = text }, new AdfText { Text = text, Marks = [new AdfCodeMark()] }, CodeBlock()];
+        AdfNode[] neighbors = [new AdfStatus { Text = "a" }, new AdfText { Text = "a", Marks = [new AdfCodeMark()] }];
+        var adjacent = codeSpans.SelectMany(node => neighbors.SelectMany(neighbor => new[] { new AdfParagraph { Content = [neighbor, node] }, new AdfParagraph { Content = [node, neighbor] } }));
+
+        AdfNode[] isolated = [.. attributeInlines.SelectMany(inline => WithTable(new AdfParagraph { Content = [new AdfText { Text = "a " }, inline, new AdfText { Text = " c" }] })), .. adjacent.SelectMany(WithTable), .. GetBlocks([new AdfText { Text = "x" }]).SelectMany(WithTable)];
         AdfNode[] combined = [.. GetBlocks([new AdfText { Text = "a " }, .. attributeInlines, new AdfText { Text = " c" }])];
         foreach (var blocks in new[] { isolated, combined })
         {
@@ -515,7 +520,7 @@ public static partial class AtlassianDataFormatFuzzTargets
             "a\r<img src=x onerror=alert(1)>\r\nb", "see https://example.com/x a <img src=x onerror=alert(1)>", "www.example.com/ <img src=x onerror=alert(1)>",
             "mailto:a@example.com <img src=x onerror=alert(1)>", "HTTP://example.com/\\<img src=x onerror=alert(1)>", "/https:/ <img src=x onerror=alert(1)>",
             "ww <img src=x onerror=alert(1)>", "https://example.com/x y <img src=x onerror=alert(1)>", "<img src=x onerror=alert(1)> www.example.com",
-            "<img src=x onerror=alert(1)> https://example.com", "<img src=x onerror=alert(1)> whttps://example.com",
+            "<img src=x onerror=alert(1)> https://example.com", "<img src=x onerror=alert(1)> whttps://example.com", "`<img src=x onerror=alert(1)>",
         ];
 
         // The option bytes (see ReadOptions): the default options; the HTML expands and panels, pipe tables, a tilde fence,

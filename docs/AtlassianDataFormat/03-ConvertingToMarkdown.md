@@ -188,9 +188,10 @@ Assert.Equal("[Alex](https://example.atlassian.net/people/557058:1) moved it to 
   identifier.
 - In [StatusFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.StatusFormat), `{text}` is the text of the lozenge and `{color}` its color. The default format, `` `{text}` ``,
   writes the text in a code span, delimited by more backticks than the text holds in a row, so a backtick of the text
-  cannot end it. An empty status is written as nothing. In any other format, both values are escaped like the text of
-  the document: put them outside a code span, where the backslashes would show. In both cases, their line endings
-  become spaces.
+  cannot end it. An empty status is written as nothing, and a space separates two code spans that follow each other,
+  such as two statuses: their backticks would join into one run, which ends neither. In any other format, both values
+  are escaped like the text of the document: put them outside a code span, where the backslashes would show. In both
+  cases, their line endings become spaces.
 - [DateFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.DateFormat) is a `DateTimeOffset` format string, applied with the invariant culture to the date in UTC. When the timestamp is not a number, or is outside the range of `DateTimeOffset`, the
   timestamp is written as it is.
 
@@ -279,7 +280,8 @@ Use [Throw](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownNodeHandling.
   becomes a link whose text is the URL: between angle brackets, it would be read as raw HTML.
 - **Links** keep their destination and title. The whitespace, the control characters, `<`, `>` and the backticks of
   the destination are percent-encoded, as browsers encode them, and the line endings, `<`, `>` and the backticks of the
-  title are written as character references.
+  title are written as character references. The parentheses of the destination are escaped when they are unbalanced or
+  nested more than 32 times, where CommonMark parsers such as cmark stop reading it.
 - **Code blocks** keep their language when it holds only letters, digits and `-`, `+`, `_`, `.` or `#`, such as
   `csharp` or `objective-c`. Any other language is dropped: it is written after the opening fence, where a line ending
   or a backtick would end the code block. A carriage return in the code is written as a line feed, because Markdown

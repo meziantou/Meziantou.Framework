@@ -15,6 +15,9 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
     private const string InterceptionCandidatesTrackingName = "InterceptionCandidates";
 
     private static readonly string GeneratorVersion = GetGeneratorVersion();
+    private static readonly string[] DataAnnotationsNamespace = ["System", "ComponentModel", "DataAnnotations"];
+    private static readonly string[] ComponentModelNamespace = ["System", "ComponentModel"];
+    private static readonly string[] SerializationNamespace = ["System", "Runtime", "Serialization"];
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -325,7 +328,7 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
             if (!FastEnumAnalyzerCommon.IsSupportedEnumType(enumType))
                 continue;
 
-            var members = GetMembers(enumType, ctx.SemanticModel.Compilation);
+            var members = GetMembers(enumType);
             if (members.Length == 0)
                 continue;
 
@@ -384,7 +387,7 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
         return hash;
     }
 
-    private static ImmutableArray<EnumMemberToProcess> GetMembers(INamedTypeSymbol enumType, Compilation compilation)
+    private static ImmutableArray<EnumMemberToProcess> GetMembers(INamedTypeSymbol enumType)
     {
         var members = ImmutableArray.CreateBuilder<EnumMemberToProcess>();
         foreach (var member in enumType.GetMembers())
@@ -392,7 +395,7 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
             if (member is not IFieldSymbol field || field.ConstantValue is null)
                 continue;
 
-            members.Add(new EnumMemberToProcess(field.Name, EscapeIdentifier(field.Name), ConvertToUInt64(field.ConstantValue), GetMetadataName(field, compilation)));
+            members.Add(new EnumMemberToProcess(field.Name, EscapeIdentifier(field.Name), ConvertToUInt64(field.ConstantValue), GetMetadataName(field)));
         }
 
         // Enum.GetNames/GetValues order by the underlying value, keeping declaration order for aliases.
@@ -456,16 +459,17 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
         return result;
     }
 
-    private static string? GetMetadataName(IFieldSymbol field, Compilation compilation)
+    /// <remarks>
+    /// The attributes are matched by their full name, not by the symbols the compilation resolves: <c>DisplayNameAttribute</c>
+    /// cannot be applied to fields, so libraries declare their own copy, often internal, and a referenced library may use
+    /// such a copy on its enums. Comparing the name parts of the symbol does not allocate, unlike <c>ToDisplayString</c>.
+    /// </remarks>
+    private static string? GetMetadataName(IFieldSymbol field)
     {
         var attributes = field.GetAttributes();
-        if (attributes.IsEmpty)
-            return null;
-
-        var knownTypes = KnownTypes.Get(compilation);
         foreach (var attribute in attributes)
         {
-            if (!KnownTypes.IsType(attribute.AttributeClass, knownTypes.DisplayAttribute))
+            if (!IsAttribute(attribute.AttributeClass, "DisplayAttribute", DataAnnotationsNamespace))
                 continue;
 
             foreach (var namedArgument in attribute.NamedArguments)
@@ -477,7 +481,7 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
 
         foreach (var attribute in attributes)
         {
-            if (!KnownTypes.IsType(attribute.AttributeClass, knownTypes.DisplayNameAttribute))
+            if (!IsAttribute(attribute.AttributeClass, "DisplayNameAttribute", ComponentModelNamespace))
                 continue;
 
             if (attribute.ConstructorArguments is [{ Value: string value }] && !string.IsNullOrEmpty(value))
@@ -486,7 +490,7 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
 
         foreach (var attribute in attributes)
         {
-            if (!KnownTypes.IsType(attribute.AttributeClass, knownTypes.EnumMemberAttribute))
+            if (!IsAttribute(attribute.AttributeClass, "EnumMemberAttribute", SerializationNamespace))
                 continue;
 
             foreach (var namedArgument in attribute.NamedArguments)
@@ -497,6 +501,13 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
         }
 
         return null;
+    }
+
+    private static bool IsAttribute(INamedTypeSymbol? type, string name, string[] namespaceParts)
+    {
+        return type is { Arity: 0, ContainingType: null } &&
+               string.Equals(type.Name, name, StringComparison.Ordinal) &&
+               type.ContainingNamespace.MatchesNamespace(namespaceParts);
     }
 
     private static bool IsSignedIntegralType(SpecialType specialType)

@@ -6,6 +6,9 @@ namespace Meziantou.Framework.AtlassianDataFormat;
 
 internal static class MarkdownHelper
 {
+    // The parentheses that cmark reads nested in a link destination
+    private const int MaximumLinkDestinationParentheses = 32;
+
     /// <summary>The characters that <see cref="Escape"/> escapes or replaces, in some contexts at least.</summary>
     private static readonly SearchValues<char> EscapedCharacters = SearchValues.Create("\\*`[]<>|&\r_~-");
 
@@ -291,11 +294,14 @@ internal static class MarkdownHelper
         return text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
     }
 
-    /// <summary>Wraps text in a code span, using a backtick fence long enough for the content.</summary>
+    /// <summary>
+    /// Wraps text in a code span, using a backtick fence long enough for the content. An empty text is written as nothing:
+    /// two backticks are not a code span, and they would pair with the fence of a code span that follows.
+    /// </summary>
     public static string CodeSpan(string text)
     {
         if (text.Length == 0)
-            return "``";
+            return "";
 
         // The parser reads a line ending of a code span as a space, and the line it would start could start a block
         text = ReplaceLineEndingsWithSpaces(text);
@@ -353,28 +359,656 @@ internal static class MarkdownHelper
         return sb.ToString();
     }
 
-    /// <summary>Formats a link destination, wrapping it in angle brackets when it needs them.</summary>
-    public static string LinkDestination(string url)
-    {
-        foreach (var c in url)
-        {
-            if (char.IsWhiteSpace(c) || c is '(' or ')' or '<' or '>')
-                return "<" + url.Replace("<", "%3C", StringComparison.Ordinal).Replace(">", "%3E", StringComparison.Ordinal) + ">";
-        }
-
-        return url;
-    }
-
     /// <summary>Formats an inline link, including its optional title.</summary>
     public static string Link(string text, string url, string? title)
     {
-        var destination = LinkDestination(url);
-        if (title is not { Length: > 0 })
-            return $"[{text}]({destination})";
+        var sb = new StringBuilder(text.Length + url.Length + 4);
+        sb.Append('[').Append(text).Append("](");
+        if (url.Length == 0 && title is { Length: > 0 })
+        {
+            // A title alone would be read as the destination
+            sb.Append("<>");
+        }
+        else
+        {
+            AppendLinkDestination(sb, url);
+        }
 
-        var escapedTitle = title
-            .Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("\"", "\\\"", StringComparison.Ordinal);
-        return $"[{text}]({destination} \"{escapedTitle}\")";
+        if (title is { Length: > 0 })
+        {
+            sb.Append(" \"");
+            AppendLinkTitle(sb, title);
+            sb.Append('"');
+        }
+
+        sb.Append(')');
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Appends a link destination. The whitespace, the control characters, <c>&lt;</c>, <c>&gt;</c> and the backticks are
+    /// percent-encoded, as a renderer encodes them in the URL it writes, and the backslashes are escaped. The parentheses
+    /// are escaped when they are unbalanced or nested more than 32 times, which ends the destination in cmark and in
+    /// Meziantou.Framework.Markdown. Angle brackets around the destination would not be enough: when the link is not read,
+    /// for instance because its text holds a blank line, the destination is read as text, where
+    /// <c>&lt;img src=x onerror=...&gt;</c> would be raw HTML, and a backtick could start a code span that ends in the
+    /// middle of another one.
+    /// </summary>
+    private static void AppendLinkDestination(StringBuilder sb, string url)
+    {
+        var escapeParentheses = !CanKeepParentheses(url);
+        Span<byte> utf8 = stackalloc byte[4];
+        foreach (var c in url)
+        {
+            // The whitespace characters are not surrogates: each one is a rune
+            if (c is < ' ' or '\u007F' or '<' or '>' or '`' || char.IsWhiteSpace(c))
+            {
+                var length = new Rune(c).EncodeToUtf8(utf8);
+                foreach (var b in utf8[..length])
+                {
+                    sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"%{b:X2}");
+                }
+
+                continue;
+            }
+
+            if (c is '\\' || (escapeParentheses && c is '(' or ')'))
+            {
+                sb.Append('\\');
+            }
+
+            sb.Append(c);
+        }
+
+        static bool CanKeepParentheses(string url)
+        {
+            var depth = 0;
+            foreach (var c in url)
+            {
+                if (c is '(')
+                {
+                    if (++depth > MaximumLinkDestinationParentheses)
+                        return false;
+                }
+                else if (c is ')' && --depth < 0)
+                {
+                    return false;
+                }
+            }
+
+            return depth == 0;
+        }
+    }
+
+    /// <summary>
+    /// Appends a link title, written between double quotes. The quotes and the backslashes would end the title, and the line
+    /// endings are written as character references: a blank line would end the paragraph, and with it the link. The
+    /// characters that start raw HTML or a code span when the link is not read, and the brackets and the pipes, are
+    /// escaped too.
+    /// </summary>
+    private static void AppendLinkTitle(StringBuilder sb, string title)
+    {
+        for (var i = 0; i < title.Length; i++)
+        {
+            var c = title[i];
+            switch (c)
+            {
+                case '\r':
+                    sb.Append("&#13;");
+                    break;
+
+                case '\n':
+                    sb.Append("&#10;");
+                    break;
+
+                // A backslash escape does not keep them from starting raw HTML or a code span when the link is not read
+                case '<':
+                    sb.Append("&lt;");
+                    break;
+
+                case '>':
+                    sb.Append("&gt;");
+                    break;
+
+                case '`':
+                    sb.Append("&#96;");
+                    break;
+
+                case '\\' or '"' or '[' or ']' or '|':
+                    sb.Append('\\').Append(c);
+                    break;
+
+                case '&' when IsCharacterReferenceStart(title.AsSpan(i + 1)):
+                    sb.Append("&amp;");
+                    break;
+
+                default:
+                    sb.Append(c);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="url"/> can be written as an autolink (<c>&lt;https://example.com&gt;</c>): an absolute
+    /// URI, a scheme followed by a colon, without whitespace, control characters, <c>&lt;</c> or <c>&gt;</c>. Anything else
+    /// between angle brackets, such as <c>img src=x onerror=...</c>, would be read as raw HTML. The backticks are rejected
+    /// as well: the autolink is not read inside a code span, and they could end one.
+    /// </summary>
+    public static bool IsAutolink(string url)
+    {
+        var colon = url.IndexOf(':', StringComparison.Ordinal);
+        if (colon is < 2 or > 32 || !char.IsAsciiLetter(url[0]))
+            return false;
+
+        foreach (var c in url.AsSpan(1, colon - 1))
+        {
+            if (!char.IsAsciiLetterOrDigit(c) && c is not ('+' or '.' or '-'))
+                return false;
+        }
+
+        foreach (var c in url.AsSpan(colon + 1))
+        {
+            if (char.IsControl(c) || char.IsWhiteSpace(c) || c is '<' or '>' or '`')
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Returns the info string of a fenced code block for <paramref name="language"/>, or an empty string. The value is
+    /// written after the opening fence, so a line ending or a fence character would end the code block and let the rest
+    /// of the value be read as Markdown or raw HTML. Letters and digits are accepted, including non-ASCII ones, and
+    /// anything outside the accepted set drops the language.
+    /// </summary>
+    public static string InfoString(string? language)
+    {
+        if (language is null)
+            return "";
+
+        foreach (var c in language)
+        {
+            if (!char.IsLetterOrDigit(c) && c is not ('-' or '+' or '_' or '.' or '#'))
+                return "";
+        }
+
+        return language;
+    }
+
+    /// <summary>
+    /// Escapes a text that is written in an HTML block, where Markdown escapes do not apply. Its line endings become spaces:
+    /// a blank line would end the HTML block, and the rest of the text would be read as Markdown. The characters that
+    /// Markdown reads as syntax are written as character references too, which both HTML and Markdown read as text: in a
+    /// pipe table cell, the block is flattened into one line of Markdown, where a backtick of the text could start a code
+    /// span that ends in the middle of another one.
+    /// </summary>
+    public static string HtmlText(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        foreach (var c in ReplaceLineEndingsWithSpaces(text))
+        {
+            switch (c)
+            {
+                case '<':
+                    sb.Append("&lt;");
+                    break;
+
+                case '>':
+                    sb.Append("&gt;");
+                    break;
+
+                case '&':
+                    sb.Append("&amp;");
+                    break;
+
+                case '"':
+                    sb.Append("&quot;");
+                    break;
+
+                case '\\' or '`' or '*' or '_' or '[' or ']' or '|' or '~':
+                    sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"&#{(int)c};");
+                    break;
+
+                default:
+                    sb.Append(c);
+                    break;
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Escapes the pipes of the Markdown of a pipe table cell that a backslash does not already escape, such as those of a
+    /// code span or a link destination: the table reads a pipe as the end of the cell, even in a code span, and the rest of
+    /// the cell as another cell, where the content of the code span would be read as Markdown or raw HTML. The table
+    /// removes the backslash before it reads the content of the cell.
+    /// </summary>
+    public static string EscapeTableCellPipes(string cell)
+    {
+        if (!cell.Contains('|', StringComparison.Ordinal))
+            return cell;
+
+        var sb = new StringBuilder(cell.Length + 8);
+        for (var i = 0; i < cell.Length; i++)
+        {
+            if (cell[i] is '|' && (i == 0 || cell[i - 1] is not '\\'))
+            {
+                sb.Append('\\');
+            }
+
+            sb.Append(cell[i]);
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Escapes the starts of the extended autolinks that GitHub Flavored Markdown and Markdig read in the text of inline
+    /// Markdown: the colon of <c>http://</c>, <c>https://</c>, <c>ftp://</c>, <c>mailto:</c> and <c>tel:</c>, and the dot of
+    /// <c>www.</c>. Such a link runs to the next whitespace or <c>&lt;</c>, through the backtick that opens a code span, and
+    /// in cmark-gfm through the backslash of an escaped <c>&lt;</c>: the rest of the code span, or the <c>&lt;</c>, would be
+    /// read as Markdown or raw HTML.
+    /// </summary>
+    /// <remarks>
+    /// The Markdown is read as these parsers read it, for the constructs the converter writes. These links do not start in
+    /// code spans, autolinks and HTML tags, link destinations and titles, and link texts, which are left as they are. The
+    /// brackets and the destination of a link that is not read are text, such as a link whose text holds a blank line, or
+    /// that is in the text of another link. When the Markdown is not one of these constructs, it is read as text.
+    /// </remarks>
+    public static string EscapeExtendedAutolinks(string markdown)
+    {
+        if (!markdown.Contains(':', StringComparison.Ordinal) && !markdown.Contains("www.", StringComparison.Ordinal))
+            return markdown;
+
+        StringBuilder? result = null;
+        var copied = 0;
+
+        // The brackets that are open, and how many of them can still be a link or an image: these links do not start in them
+        var brackets = new List<(bool Image, bool Active)>();
+        var activeBrackets = 0;
+        var i = 0;
+        while (i < markdown.Length)
+        {
+            var c = markdown[i];
+            switch (c)
+            {
+                case '\\':
+                    i += i + 1 < markdown.Length && (IsAsciiPunctuation(markdown[i + 1]) || markdown[i + 1] is '\n') ? 2 : 1;
+                    break;
+
+                case '`':
+                    i = SkipCodeSpan(markdown, i);
+                    break;
+
+                case '<':
+                    i += Math.Max(1, GetAutolinkOrHtmlTagLength(markdown, i));
+                    break;
+
+                case '[':
+                case '!' when i + 1 < markdown.Length && markdown[i + 1] is '[':
+                    brackets.Add((Image: c is '!', Active: true));
+                    activeBrackets++;
+                    i += c is '!' ? 2 : 1;
+                    break;
+
+                case ']':
+                    i++;
+                    if (brackets.Count == 0)
+                        break;
+
+                    var opener = brackets[^1];
+                    brackets.RemoveAt(brackets.Count - 1);
+                    if (!opener.Active)
+                        break;
+
+                    activeBrackets--;
+                    var linkEnd = i < markdown.Length && markdown[i] is '(' ? GetInlineLinkEnd(markdown, i) : -1;
+                    if (linkEnd < 0)
+                        break;
+
+                    // There are no links in links: the brackets around a link are text
+                    if (!opener.Image)
+                    {
+                        for (var j = brackets.Count - 1; j >= 0 && (brackets[j].Image || brackets[j].Active); j--)
+                        {
+                            if (!brackets[j].Image)
+                            {
+                                brackets[j] = (Image: false, Active: false);
+                                activeBrackets--;
+                            }
+                        }
+                    }
+
+                    i = linkEnd;
+                    break;
+
+                // A blank line ends the paragraph, and the brackets that are open
+                case '\n':
+                    i++;
+                    if (IsBlankLine(markdown, i))
+                    {
+                        brackets.Clear();
+                        activeBrackets = 0;
+                    }
+
+                    break;
+
+                case ':' when activeBrackets == 0 && IsExtendedAutolinkColon(markdown, i):
+                case '.' when activeBrackets == 0 && IsExtendedAutolinkDot(markdown, i):
+                    result ??= new StringBuilder(markdown.Length + 8);
+                    result.Append(markdown, copied, i - copied).Append('\\');
+                    copied = i;
+                    i++;
+                    break;
+
+                default:
+                    i++;
+                    break;
+            }
+        }
+
+        if (result is null)
+            return markdown;
+
+        result.Append(markdown, copied, markdown.Length - copied);
+        return result.ToString();
+    }
+
+    // The colon after http, https or ftp, whatever their case, and before //. cmark-gfm reads all the letters before the
+    // colon as the scheme; the letters only need to end with it here, for the parsers that read only the last ones, such
+    // as whttps://, where a w that does not start www. was read as a text of its own. Markdig also links mailto: and tel:.
+    private static bool IsExtendedAutolinkColon(string markdown, int index)
+    {
+        var start = index;
+        while (start > 0 && char.IsAsciiLetter(markdown[start - 1]))
+        {
+            start--;
+        }
+
+        var letters = markdown.AsSpan(start, index - start);
+        if (letters is "mailto" or "tel")
+            return true;
+
+        return markdown.AsSpan(index + 1).StartsWith("//", StringComparison.Ordinal)
+            && (letters.EndsWith("http", StringComparison.OrdinalIgnoreCase) || letters.EndsWith("https", StringComparison.OrdinalIgnoreCase) || letters.EndsWith("ftp", StringComparison.OrdinalIgnoreCase));
+    }
+
+    // The dot of www., at the start or after a character that is not a letter or a digit: the parsers link it after
+    // whitespace or one of *, _, ~ and (
+    private static bool IsExtendedAutolinkDot(string markdown, int index)
+        => index >= 3 && markdown.AsSpan(index - 3, 3) is "www" && (index == 3 || !char.IsAsciiLetterOrDigit(markdown[index - 4]));
+
+    private static bool IsAsciiPunctuation(char c) => c is (>= '!' and <= '/') or (>= ':' and <= '@') or (>= '[' and <= '`') or (>= '{' and <= '~');
+
+    // Whether the line that starts at index is blank, which ends the paragraph
+    private static bool IsBlankLine(string markdown, int index)
+    {
+        while (index < markdown.Length && markdown[index] is ' ' or '\t')
+        {
+            index++;
+        }
+
+        return index < markdown.Length && markdown[index] is '\n';
+    }
+
+    // The index after the code span that starts at index, or after its backticks when they open none: the closing backticks
+    // are a run of as many backticks, in the same paragraph
+    private static int SkipCodeSpan(string markdown, int index)
+    {
+        var length = CountBackticks(markdown, index);
+        var i = index + length;
+        while (i < markdown.Length)
+        {
+            if (markdown[i] is '`')
+            {
+                var run = CountBackticks(markdown, i);
+                if (run == length)
+                    return i + run;
+
+                i += run;
+            }
+            else if (markdown[i] is '\n' && IsBlankLine(markdown, i + 1))
+            {
+                break;
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        return index + length;
+
+        static int CountBackticks(string markdown, int index)
+        {
+            var end = index;
+            while (end < markdown.Length && markdown[end] is '`')
+            {
+                end++;
+            }
+
+            return end - index;
+        }
+    }
+
+    // The length of the autolink or the HTML open or closing tag that starts at index, or 0
+    private static int GetAutolinkOrHtmlTagLength(string markdown, int index)
+    {
+        // A scheme of 2 to 32 characters, a colon, and no space, ASCII control character, < or >
+        var i = index + 1;
+        while (i < markdown.Length && (char.IsAsciiLetterOrDigit(markdown[i]) || markdown[i] is '+' or '.' or '-'))
+        {
+            i++;
+        }
+
+        if (i - index - 1 is >= 2 and <= 32 && char.IsAsciiLetter(markdown[index + 1]) && i < markdown.Length && markdown[i] is ':')
+        {
+            for (i++; i < markdown.Length && markdown[i] is > ' ' and not ('<' or '>' or '\x7F'); i++)
+            {
+            }
+
+            if (i < markdown.Length && markdown[i] is '>')
+                return i + 1 - index;
+        }
+
+        return GetHtmlTagLength(markdown, index);
+    }
+
+    // The length of the HTML open or closing tag that starts at index, or 0. Its whitespace can hold a line ending, not a
+    // blank line.
+    private static int GetHtmlTagLength(string markdown, int index)
+    {
+        var i = index + 1;
+        var closing = i < markdown.Length && markdown[i] is '/';
+        if (closing)
+        {
+            i++;
+        }
+
+        if (i >= markdown.Length || !char.IsAsciiLetter(markdown[i]))
+            return 0;
+
+        while (i < markdown.Length && (char.IsAsciiLetterOrDigit(markdown[i]) || markdown[i] is '-'))
+        {
+            i++;
+        }
+
+        if (closing)
+        {
+            SkipWhitespace(markdown, ref i);
+            return i < markdown.Length && markdown[i] is '>' ? i + 1 - index : 0;
+        }
+
+        while (true)
+        {
+            var hasWhitespace = SkipWhitespace(markdown, ref i);
+            if (i >= markdown.Length)
+                return 0;
+
+            if (markdown[i] is '>')
+                return i + 1 - index;
+
+            if (markdown[i] is '/')
+                return i + 1 < markdown.Length && markdown[i + 1] is '>' ? i + 2 - index : 0;
+
+            // An attribute, after whitespace: a name, and an optional value
+            if (!hasWhitespace || !(char.IsAsciiLetter(markdown[i]) || markdown[i] is '_' or ':'))
+                return 0;
+
+            while (i < markdown.Length && (char.IsAsciiLetterOrDigit(markdown[i]) || markdown[i] is '_' or '.' or ':' or '-'))
+            {
+                i++;
+            }
+
+            var afterName = i;
+            SkipWhitespace(markdown, ref i);
+            if (i >= markdown.Length || markdown[i] is not '=')
+            {
+                i = afterName;
+                continue;
+            }
+
+            i++;
+            SkipWhitespace(markdown, ref i);
+            if (i >= markdown.Length)
+                return 0;
+
+            if (markdown[i] is '"' or '\'')
+            {
+                var length = markdown.AsSpan(i + 1).IndexOf(markdown[i]);
+                if (length < 0 || ContainsBlankLine(markdown, i + 1, i + 1 + length))
+                    return 0;
+
+                i += length + 2;
+            }
+            else
+            {
+                var start = i;
+                while (i < markdown.Length && markdown[i] is not (' ' or '\t' or '\n' or '"' or '\'' or '=' or '<' or '>' or '`'))
+                {
+                    i++;
+                }
+
+                if (i == start)
+                    return 0;
+            }
+        }
+
+        static bool SkipWhitespace(string markdown, ref int i)
+        {
+            var start = i;
+            var lineEndings = 0;
+            while (i < markdown.Length && markdown[i] is ' ' or '\t' or '\n' && (markdown[i] is not '\n' || lineEndings++ == 0))
+            {
+                i++;
+            }
+
+            return i > start;
+        }
+
+        static bool ContainsBlankLine(string markdown, int start, int end)
+        {
+            for (var i = start; i < end; i++)
+            {
+                if (markdown[i] is '\n' && IsBlankLine(markdown, i + 1))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    // The index after the destination and the title of an inline link, from the parenthesis that opens them, or -1 when
+    // they are not a destination and a title. Only the forms the converter writes are read: the others are text.
+    private static int GetInlineLinkEnd(string markdown, int index)
+    {
+        var i = index + 1;
+        if (i < markdown.Length && markdown[i] is '<')
+        {
+            for (i++; i < markdown.Length && markdown[i] is not '>'; i++)
+            {
+                if (markdown[i] is '<' or '\n')
+                    return -1;
+
+                if (markdown[i] is '\\' && i + 1 < markdown.Length && IsAsciiPunctuation(markdown[i + 1]))
+                {
+                    i++;
+                }
+            }
+
+            if (i >= markdown.Length)
+                return -1;
+
+            i++;
+        }
+        else
+        {
+            // The parentheses are balanced, and nested 32 times at most, as in cmark
+            var depth = 0;
+            for (; i < markdown.Length; i++)
+            {
+                var c = markdown[i];
+                if (c is '\\' && i + 1 < markdown.Length && IsAsciiPunctuation(markdown[i + 1]))
+                {
+                    i++;
+                }
+                else if (c is '(')
+                {
+                    depth++;
+                    if (depth > MaximumLinkDestinationParentheses)
+                        return -1;
+                }
+                else if (c is ')')
+                {
+                    if (depth == 0)
+                        break;
+
+                    depth--;
+                }
+                else if (c is <= ' ' or '\x7F')
+                {
+                    break;
+                }
+            }
+
+            if (depth != 0)
+                return -1;
+        }
+
+        // A title between double quotes, on one line
+        if (i < markdown.Length && markdown[i] is ' ')
+        {
+            while (i < markdown.Length && markdown[i] is ' ')
+            {
+                i++;
+            }
+
+            if (i < markdown.Length && markdown[i] is '"')
+            {
+                for (i++; i < markdown.Length && markdown[i] is not '"'; i++)
+                {
+                    if (markdown[i] is '\n')
+                        return -1;
+
+                    if (markdown[i] is '\\' && i + 1 < markdown.Length && IsAsciiPunctuation(markdown[i + 1]))
+                    {
+                        i++;
+                    }
+                }
+
+                if (i >= markdown.Length)
+                    return -1;
+
+                i++;
+                while (i < markdown.Length && markdown[i] is ' ')
+                {
+                    i++;
+                }
+            }
+        }
+
+        return i < markdown.Length && markdown[i] is ')' ? i + 1 : -1;
     }
 }

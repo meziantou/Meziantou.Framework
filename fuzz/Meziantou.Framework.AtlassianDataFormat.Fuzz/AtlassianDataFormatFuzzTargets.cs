@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Markdown;
 
@@ -10,9 +11,9 @@ namespace Meziantou.Framework.AtlassianDataFormat.Fuzz;
 /// An invalid document must only throw <see cref="AdfException"/>. The overloads of the parser must agree, the JSON a
 /// document is written to must parse to the same document, and the Markdown of a document must not depend on whether
 /// it was read from its JSON or from the JSON it was written to, nor on how its text is split into text nodes. The Markdown
-/// of a text must read back as the same text.
+/// of a text must read back as the same text, and the text of an attribute must not be read as raw HTML.
 /// </summary>
-public static class AtlassianDataFormatFuzzTargets
+public static partial class AtlassianDataFormatFuzzTargets
 {
     private static readonly string[] Tokens =
     [
@@ -33,10 +34,31 @@ public static class AtlassianDataFormatFuzzTargets
         "(", ")", "_", "*", "|", "!", "\"",
     ];
 
+    private static readonly string[] AttributeTokens =
+    [
+        "<", ">", "</", "/>", "<img src=x onerror=alert(1)>", "<script>", "</summary>", "<details>", "<div>", "<!--", "-->", "<?", "<!X", "<![CDATA[",
+        "`", "``", "```", "~~~", "\\", "|", "\r\n", "\n", "\r", "\n\n", "\t", " ", "\u00A0", "(", ")", "[", "]", "](", "\"", "'", "&", "&lt;", "&#96;",
+        "&amp;", "https:", "javascript:", "mailto:", "a:", "*", "_", "#", "- ", "1. ", ">", "    ", "https://", "HTTP://", "ftp://", "://", "//", "www.",
+        "tel:", "example.com/",
+    ];
+
+    /// <summary>
+    /// CommonMark, GitHub Flavored Markdown, whose extended autolinks read a URL of the text through the backtick that
+    /// starts a code span, the pipe tables of Markdig, and the autolinks of Markdig.
+    /// </summary>
+    private static readonly MarkdownParseOptions[] ParseOptions =
+    [
+        MarkdownParseOptions.Default,
+        MarkdownParseOptions.GitHubFlavored,
+        new() { Extensions = MarkdownExtensions.PipeTables },
+        new() { Extensions = MarkdownExtensions.MarkdigAutolinks },
+    ];
+
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("adf-document", Document) { Seeds = GetSeeds, Dictionary = Tokens },
         new("adf-text", Text) { Seeds = GetTextSeeds, Dictionary = TextTokens },
+        new("adf-attributes", Attributes) { Seeds = GetAttributeSeeds, Dictionary = AttributeTokens },
     ];
 
     /// <summary>Parses a document (after 4 option bytes, the options of the Markdown), writes it, parses it again, and converts it to Markdown.</summary>
@@ -315,6 +337,113 @@ public static class AtlassianDataFormatFuzzTargets
             .ToArray();
     }
 
+    /// <summary>
+    /// Writes a text (after 5 option bytes, the options of the Markdown) in the attributes that the Markdown holds, such as
+    /// the text and the color of a status, the language of a code block, the URL of a card, the text of an emoji, the
+    /// title of an expand, and the destination and the title of a link, and in the code of code blocks, in blocks, lists,
+    /// quotes and tables, and among inline nodes. The Markdown is read back with CommonMark parsers (see
+    /// <see cref="ParseOptions"/>): no character of the text may be read as raw HTML. The only raw HTML is the tags the
+    /// converter writes itself. Each node is written alone in a paragraph and in a table, so that the Markdown of another
+    /// one, such as the backticks of a code span, does not hide what it writes, and then all together.
+    /// </summary>
+    private static void Attributes(ReadOnlySpan<byte> data)
+    {
+        var options = ReadOptions(ref data);
+        if ((FuzzInput.ReadByte(ref data) & 0x01) != 0)
+        {
+            options.StatusFormat = "**{text}** ({color})";
+        }
+
+        var text = FuzzText.Decode(data);
+        options.MediaUrlResolver = media => media.Type is AdfMediaType.External ? null : text;
+
+        AdfNode[] attributeInlines =
+        [
+            new AdfStatus { Text = text, Color = text },
+            new AdfEmoji { ShortName = text, Text = text },
+            new AdfEmoji { ShortName = text, Fallback = text },
+            new AdfEmoji { ShortName = text },
+            new AdfMention { Id = text, Text = text },
+            new AdfDate { Timestamp = text },
+            new AdfInlineCard { Url = text },
+            new AdfInlineExtension { ExtensionKey = "key", ExtensionType = "type", Text = text },
+            new AdfMediaInline { Type = AdfMediaType.File, Id = "id", Alt = text },
+            new AdfText { Text = "b", Marks = [new AdfLinkMark { Href = text, Title = text }] },
+            new AdfText { Text = text, Marks = [new AdfLinkMark { Href = text, Title = text }, new AdfStrongMark()] },
+
+            // Text, then a code span: an extended autolink of the text would read into the code span
+            new AdfText { Text = text },
+            new AdfText { Text = text, Marks = [new AdfCodeMark()] },
+            new AdfText { Text = text, Marks = [new AdfSubSupMark { Type = AdfSubSupType.Subscript }] },
+
+            // A block among inline nodes is written on one line
+            CodeBlock(),
+        ];
+
+        // Code spans one after the other, before or after another one: their backticks must not join into one run
+        AdfNode[] codeSpans = [new AdfStatus { Text = text }, new AdfText { Text = text, Marks = [new AdfCodeMark()] }, CodeBlock()];
+        AdfNode[] neighbors = [new AdfStatus { Text = "a" }, new AdfText { Text = "a", Marks = [new AdfCodeMark()] }];
+        var adjacent = codeSpans.SelectMany(node => neighbors.SelectMany(neighbor => new[] { new AdfParagraph { Content = [neighbor, node] }, new AdfParagraph { Content = [node, neighbor] } }));
+
+        AdfNode[] isolated = [.. attributeInlines.SelectMany(inline => WithTable(new AdfParagraph { Content = [new AdfText { Text = "a " }, inline, new AdfText { Text = " c" }] })), .. adjacent.SelectMany(WithTable), .. GetBlocks([new AdfText { Text = "x" }]).SelectMany(WithTable)];
+        AdfNode[] combined = [.. GetBlocks([new AdfText { Text = "a " }, .. attributeInlines, new AdfText { Text = " c" }])];
+        foreach (var blocks in new[] { isolated, combined })
+        {
+            var markdown = new AdfDocument { Content = blocks }.ToMarkdown(options);
+            foreach (var parseOptions in ParseOptions)
+            {
+                foreach (var node in MarkdownSyntaxTree.ParseText(markdown, parseOptions).GetRoot().DescendantNodes())
+                {
+                    var html = node switch
+                    {
+                        MarkdownRawHtmlSyntax rawHtml => rawHtml.Html,
+                        MarkdownHtmlBlockSyntax htmlBlock => htmlBlock.Html,
+                        _ => null,
+                    };
+
+                    if (html is not null)
+                    {
+                        FuzzAssert.False(ConverterTags().Replace(html, "").Contains('<', StringComparison.Ordinal), $"The text of an attribute or of a code block is read as raw HTML.\nHTML: {FuzzText.Escape(html)}\nMarkdown: {FuzzText.Escape(markdown)}");
+                    }
+                }
+            }
+        }
+
+        // The block, then the block alone in a table: the cells of a pipe table are flattened into one line
+        static AdfNode[] WithTable(AdfNode block) => [block, new AdfTable { Content = [new AdfTableRow { Content = [new AdfTableCell { Content = [block] }] }] }];
+
+        AdfCodeBlock CodeBlock() => new() { Language = text, Content = [new AdfText { Text = text }] };
+
+        IEnumerable<AdfNode> GetBlocks(AdfNode[] inlines) =>
+        [
+            new AdfParagraph { Content = inlines },
+            new AdfHeading { Level = 2, Content = inlines },
+            CodeBlock(),
+            new AdfBlockquote { Content = [CodeBlock()] },
+            new AdfBlockCard { Url = text },
+            new AdfEmbedCard { Url = text },
+            new AdfExtension { ExtensionKey = "key", ExtensionType = "type", Text = text },
+            new AdfMediaSingle { Content = [new AdfMedia { Type = AdfMediaType.External, Url = text, Alt = text }, new AdfCaption { Content = inlines }] },
+            new AdfMediaGroup { Content = [new AdfMedia { Type = AdfMediaType.File, Id = "id", Alt = text }] },
+            new AdfExpand { Title = text, Content = [new AdfParagraph { Content = inlines }] },
+            new AdfPanel { PanelType = AdfPanelType.Info, Content = [new AdfParagraph { Content = inlines }] },
+            new AdfBulletList { Content = [new AdfListItem { Content = [new AdfParagraph { Content = inlines }, new AdfNestedExpand { Title = text, Content = [new AdfParagraph { Content = inlines }] }, CodeBlock()] }] },
+            new AdfTaskList { Content = [new AdfTaskItem { State = AdfTaskState.ToDo, Content = inlines }] },
+            new AdfTable
+            {
+                Content =
+                [
+                    new AdfTableRow { Content = [new AdfTableHeader { Content = [new AdfParagraph { Content = inlines }] }, new AdfTableHeader { Content = [CodeBlock()] }] },
+                    new AdfTableRow { Content = [new AdfTableCell { Content = [new AdfParagraph { Content = inlines }] }, new AdfTableCell { Content = [new AdfNestedExpand { Title = text, Content = [new AdfParagraph { Content = inlines }] }, new AdfBlockCard { Url = text }] }] },
+                ],
+            },
+        ];
+    }
+
+    /// <summary>The tags the converter writes: subscript and superscript, the line breaks of a pipe table cell, and the elements of the HTML styles.</summary>
+    [GeneratedRegex("""</?(?:sub|sup|br|details|summary|div|table|tr|td|th)(?: (?:colspan|rowspan)="[0-9]+"| data-panel-type="[a-z]+")*>""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex ConverterTags();
+
     private static JsonNode? TryParseNode(string json)
     {
         // JsonNode rejects what JsonDocument accepts, such as duplicate property names
@@ -374,6 +503,43 @@ public static class AtlassianDataFormatFuzzTargets
         for (var i = 0; i < texts.Length; i++)
         {
             yield return FuzzSeed.FromText("text-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), [(byte)(i * 37)], texts[i]);
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetAttributeSeeds()
+    {
+        // The attributes of the unit tests of the escaping
+        string[] texts =
+        [
+            "In progress", "a`<img src=x onerror=alert(1)>`b", "`<img src=x onerror=alert(1)>", "a``b`<img>", "<b>x</b>\n# y",
+            "a|<img src=x onerror=alert(1)>", "c#", "js\n```\n<img src=x onerror=alert(1)>", "js\r<div>", "js `x`", "~~~", "<script>",
+            "img src=x onerror=alert(1)", "img src=x\nonerror=alert(1)", "x><img src=x onerror=alert(1)>", "https://example.com/><img src=x onerror=alert(1)>",
+            "https://example.com/`a", "script>", "a:b", "mailto:a@example.com", "https://example.com/a\\b|c", "https://example.com/(a", "C:\\a\\b",
+            "a\u00A0b`c", "</summary><img src=x onerror=alert(1)>\n\n<script>alert(\"&\")</script>", "a\r\nb 😀 é", "a\n# b <img>",
+            "a\n\n<img src=x onerror=alert(1)> `b` [c] | &amp;", ":grinning:", "<img src=x onerror=alert(1)>\n  if (a | b)\r\n\n`x`\n",
+            "a\r<img src=x onerror=alert(1)>\r\nb", "see https://example.com/x a <img src=x onerror=alert(1)>", "www.example.com/ <img src=x onerror=alert(1)>",
+            "mailto:a@example.com <img src=x onerror=alert(1)>", "HTTP://example.com/\\<img src=x onerror=alert(1)>", "/https:/ <img src=x onerror=alert(1)>",
+            "ww <img src=x onerror=alert(1)>", "https://example.com/x y <img src=x onerror=alert(1)>", "<img src=x onerror=alert(1)> www.example.com",
+            "<img src=x onerror=alert(1)> https://example.com", "<img src=x onerror=alert(1)> whttps://example.com", "`<img src=x onerror=alert(1)>",
+        ];
+
+        // The option bytes (see ReadOptions): the default options; the HTML expands and panels, pipe tables, a tilde fence,
+        // short names of emoji, links for media and mentions, and a status format that escapes the text; the HTML expands
+        // and tables, indented code blocks and underscores; indented code blocks in pipe tables
+        (string Name, byte[] Prefix)[] optionSets =
+        [
+            ("defaults", [0x00, 0x00, 0x00, 0x00, 0x00]),
+            ("html", [0x41, 0x60, 0x55, 0x40, 0x01]),
+            ("html-table", [0x14, 0x28, 0x04, 0x80, 0x00]),
+            ("indented", [0x10, 0x00, 0x00, 0x00, 0x00]),
+        ];
+
+        for (var i = 0; i < texts.Length; i++)
+        {
+            foreach (var (name, prefix) in optionSets)
+            {
+                yield return FuzzSeed.FromText(FormattableString.Invariant($"attribute-{i}-{name}"), prefix, texts[i]);
+            }
         }
     }
 

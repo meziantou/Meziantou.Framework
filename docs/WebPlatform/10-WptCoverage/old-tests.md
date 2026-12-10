@@ -19,25 +19,25 @@ description: "The results of the web-platform-tests of old-tests, and why the te
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
-- **OUT OF SCOPE**: 3
+- **TEST BUG**: 1 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (3 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`submission/Microsoft/foreigncontent/foreign_content_014.html`](https://wpt.fyi/results/old-tests/submission/Microsoft/foreigncontent/foreign_content_014.html) | Pass | 1 / 1 |  |  |
-| [`submission/Microsoft/foreigncontent/foreign_content_015.html`](https://wpt.fyi/results/old-tests/submission/Microsoft/foreigncontent/foreign_content_015.html) | Fail | 0 / 1 | TEST BUG | the test expects the SVG element names to be camelCased outside of an `svg` element (`<AlTglYph>` in a `div` to be `altGlyph`): the HTML parser only adjusts the SVG tag names in foreign content (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inforeign) |
-| [`submission/Microsoft/history/history_000.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/history/history_000.htm) | Pass | 25 / 25 |  |  |
-| [`submission/Microsoft/selection/RemoveElementContainingSelection.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/RemoveElementContainingSelection.htm) | Pass | 1 / 1 |  |  |
-| [`submission/Microsoft/selection/collapseToEnd.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/collapseToEnd.htm) | Pass | 1 / 1 |  |  |
-| [`submission/Microsoft/selection/collapseToStart.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/collapseToStart.htm) | Pass | 1 / 1 |  |  |
-| [`submission/Microsoft/selection/deleteFromDocument.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/deleteFromDocument.htm) | Pass | 1 / 1 |  |  |
-| [`submission/Microsoft/selection/getRangeAt.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/getRangeAt.htm) | Pass | 1 / 1 |  |  |
-| [`submission/Microsoft/selection/insertNodeIntoSelection.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/insertNodeIntoSelection.htm) | Pass | 1 / 1 |  |  |
-| [`submission/Microsoft/selection/removeAllRanges.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/removeAllRanges.htm) | Pass | 1 / 1 |  |  |
-| [`submission/Microsoft/selection/removeRange.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/removeRange.htm) | Pass | 1 / 1 |  |  |
-| [`submission/Microsoft/selection/select.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/select.htm) | Fail | 0 / 1 | OUT OF SCOPE | legacy test (old-tests, not maintained): it expects `select()` and `setSelectionRange()` on a focused text field to collapse the selection of the document around the field (anchor and focus at its parent) and `getSelection().toString()` to return the selected text of the field, which no specification defines |
-| [`submission/Microsoft/selection/selectAllChildren.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/selectAllChildren.htm) | Pass | 1 / 1 |  |  |
-| [`submission/Microsoft/selection/selectionStartEnd.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/selectionStartEnd.htm) | Fail | 0 / 1 | OUT OF SCOPE | legacy test (old-tests, not maintained): it expects `select()` and `setSelectionRange()` on a focused text field to collapse the selection of the document around the field (anchor and focus at its parent) and `getSelection().toString()` to return the selected text of the field, which no specification defines |
-| [`submission/Microsoft/selection/setSelectionRange.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/setSelectionRange.htm) | Fail | 0 / 1 | OUT OF SCOPE | legacy test (old-tests, not maintained): it expects `select()` and `setSelectionRange()` on a focused text field to collapse the selection of the document around the field (anchor and focus at its parent) and `getSelection().toString()` to return the selected text of the field, which no specification defines |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`submission/Microsoft/foreigncontent/foreign_content_014.html`](https://wpt.fyi/results/old-tests/submission/Microsoft/foreigncontent/foreign_content_014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`submission/Microsoft/foreigncontent/foreign_content_015.html`](https://wpt.fyi/results/old-tests/submission/Microsoft/foreigncontent/foreign_content_015.html) | Fail | 0 / 1 | none | TEST BUG | the test expects the SVG element names to be camelCased outside of an `svg` element (`<AlTglYph>` in a `div` to be `altGlyph`): the HTML parser only adjusts the SVG tag names in foreign content (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inforeign) |
+| [`submission/Microsoft/history/history_000.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/history/history_000.htm) | Pass | 25 / 25 | CF |  |  |
+| [`submission/Microsoft/selection/RemoveElementContainingSelection.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/RemoveElementContainingSelection.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`submission/Microsoft/selection/collapseToEnd.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/collapseToEnd.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`submission/Microsoft/selection/collapseToStart.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/collapseToStart.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`submission/Microsoft/selection/deleteFromDocument.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/deleteFromDocument.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`submission/Microsoft/selection/getRangeAt.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/getRangeAt.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`submission/Microsoft/selection/insertNodeIntoSelection.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/insertNodeIntoSelection.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`submission/Microsoft/selection/removeAllRanges.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/removeAllRanges.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`submission/Microsoft/selection/removeRange.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/removeRange.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`submission/Microsoft/selection/select.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/select.htm) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | legacy test (old-tests): it expects `select()` to focus the text field, as every browser does (HTML does not say so yet: https://github.com/whatwg/html/issues/6179), so that the selection of the document becomes a caret before the field (anchor and focus at its parent, https://github.com/w3c/selection-api/issues/83) and `getSelection().toString()` returns the selected text of the field (https://w3c.github.io/selection-api/#dom-selection-stringifier); `select()` of the library does not focus the field, so the selection of the document stays empty |
+| [`submission/Microsoft/selection/selectAllChildren.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/selectAllChildren.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`submission/Microsoft/selection/selectionStartEnd.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/selectionStartEnd.htm) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | legacy test (old-tests): it expects `select()` to focus the text field, as every browser does (HTML does not say so yet: https://github.com/whatwg/html/issues/6179), so that the selection of the document becomes a caret before the field (anchor and focus at its parent, https://github.com/w3c/selection-api/issues/83) and `getSelection().toString()` returns the selected text of the field (https://w3c.github.io/selection-api/#dom-selection-stringifier); `select()` of the library does not focus the field, so the selection of the document stays empty |
+| [`submission/Microsoft/selection/setSelectionRange.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/setSelectionRange.htm) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | legacy test (old-tests): it expects `select()` to focus the text field, as every browser does (HTML does not say so yet: https://github.com/whatwg/html/issues/6179), so that the selection of the document becomes a caret before the field (anchor and focus at its parent, https://github.com/w3c/selection-api/issues/83) and `getSelection().toString()` returns the selected text of the field (https://w3c.github.io/selection-api/#dom-selection-stringifier); `select()` of the library does not focus the field, so the selection of the document stays empty |

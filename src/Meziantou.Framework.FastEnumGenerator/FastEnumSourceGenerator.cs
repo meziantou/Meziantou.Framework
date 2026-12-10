@@ -15,6 +15,9 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
     private const string InterceptionCandidatesTrackingName = "InterceptionCandidates";
 
     private static readonly string GeneratorVersion = GetGeneratorVersion();
+    private static readonly string[] DataAnnotationsNamespace = ["System", "ComponentModel", "DataAnnotations"];
+    private static readonly string[] ComponentModelNamespace = ["System", "ComponentModel"];
+    private static readonly string[] SerializationNamespace = ["System", "Runtime", "Serialization"];
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -456,11 +459,17 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
         return result;
     }
 
+    /// <remarks>
+    /// The attributes are matched by their full name, not by the symbols the compilation resolves: <c>DisplayNameAttribute</c>
+    /// cannot be applied to fields, so libraries declare their own copy, often internal, and a referenced library may use
+    /// such a copy on its enums. Comparing the name parts of the symbol does not allocate, unlike <c>ToDisplayString</c>.
+    /// </remarks>
     private static string? GetMetadataName(IFieldSymbol field)
     {
-        foreach (var attribute in field.GetAttributes())
+        var attributes = field.GetAttributes();
+        foreach (var attribute in attributes)
         {
-            if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "System.ComponentModel.DataAnnotations.DisplayAttribute", StringComparison.Ordinal))
+            if (!IsAttribute(attribute.AttributeClass, "DisplayAttribute", DataAnnotationsNamespace))
                 continue;
 
             foreach (var namedArgument in attribute.NamedArguments)
@@ -470,18 +479,18 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
             }
         }
 
-        foreach (var attribute in field.GetAttributes())
+        foreach (var attribute in attributes)
         {
-            if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "System.ComponentModel.DisplayNameAttribute", StringComparison.Ordinal))
+            if (!IsAttribute(attribute.AttributeClass, "DisplayNameAttribute", ComponentModelNamespace))
                 continue;
 
             if (attribute.ConstructorArguments is [{ Value: string value }] && !string.IsNullOrEmpty(value))
                 return value;
         }
 
-        foreach (var attribute in field.GetAttributes())
+        foreach (var attribute in attributes)
         {
-            if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), "System.Runtime.Serialization.EnumMemberAttribute", StringComparison.Ordinal))
+            if (!IsAttribute(attribute.AttributeClass, "EnumMemberAttribute", SerializationNamespace))
                 continue;
 
             foreach (var namedArgument in attribute.NamedArguments)
@@ -492,6 +501,13 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
         }
 
         return null;
+    }
+
+    private static bool IsAttribute(INamedTypeSymbol? type, string name, string[] namespaceParts)
+    {
+        return type is { Arity: 0, ContainingType: null } &&
+               string.Equals(type.Name, name, StringComparison.Ordinal) &&
+               type.ContainingNamespace.MatchesNamespace(namespaceParts);
     }
 
     private static bool IsSignedIntegralType(SpecialType specialType)

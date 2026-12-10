@@ -687,6 +687,20 @@ which test262 covers in `tests/Meziantou.Framework.JavaScriptEngine.Test262`), `
 `--check` fails, and warns about the keys that match no test that does not pass.
 `WPT_REPORT` gives the failure messages needed to write a reason.
 
+The **Passed by** column of the coverage pages gives the browsers that pass each test, whether the library passes it or
+not (`C` Chrome, `F` Firefox, `S` Safari), and the **Failure reasons** sections count, per kind, the tests that two browsers
+or more pass. A `TEST BUG` that a browser passes contradicts the definition of the kind: check the specification again,
+and use another kind (e.g. `BUG` or `NOT IMPLEMENTED`) or explain in the description why the browsers pass it (e.g. a
+behavior that the specification changed). The results come from `wpt-browsers.json`, which `SpecUpdate wpt-browsers`
+writes from the first aligned runs of [wpt.fyi](https://wpt.fyi) (the experimental versions of the three browsers, at the
+same revision) after the pinned revision, for the tests of the coverage pages; `wpt-coverage` warns about the
+tests that have no result in it:
+
+```bash
+dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecUpdate -- wpt-browsers
+dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecUpdate -- wpt-coverage
+```
+
 ## JavaScript engine
 
 The expectations are the results of Meziantou.Framework.JavaScriptEngine (`Runner/WptEngine.cs`, `JavaScriptWptEngine`),

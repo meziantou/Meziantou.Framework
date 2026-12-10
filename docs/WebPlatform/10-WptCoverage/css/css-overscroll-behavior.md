@@ -17,17 +17,17 @@ description: "The results of the web-platform-tests of css/css-overscroll-behavi
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`inheritance.html`](https://wpt.fyi/results/css/css-overscroll-behavior/inheritance.html) | Pass | 8 / 8 |  |  |
-| [`overscroll-behavior-keyboard-scroll-child-frame.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-keyboard-scroll-child-frame.html) | Pass | 1 / 1 |  |  |
-| [`overscroll-behavior-keyboard-scroll.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-keyboard-scroll.html) | Pass | 6 / 6 |  |  |
-| [`overscroll-behavior-logical.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-logical.html) | Pass | 3 / 3 |  |  |
-| [`overscroll-behavior-root.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-root.html) | Pass | 1 / 1 |  |  |
-| [`overscroll-behavior-single-axis-keyboard.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-single-axis-keyboard.html) | Pass | 2 / 2 |  |  |
-| [`overscroll-behavior-single-axis.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-single-axis.html) | Pass | 3 / 3 |  |  |
-| [`overscroll-behavior-without-overflow.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-without-overflow.html) | Pass | 8 / 8 |  |  |
-| [`overscroll-behavior.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior.html) | Pass | 6 / 6 |  |  |
-| [`parsing/overscroll-behavior-computed.html`](https://wpt.fyi/results/css/css-overscroll-behavior/parsing/overscroll-behavior-computed.html) | Pass | 28 / 28 |  |  |
-| [`parsing/overscroll-behavior-invalid.html`](https://wpt.fyi/results/css/css-overscroll-behavior/parsing/overscroll-behavior-invalid.html) | Pass | 15 / 15 |  |  |
-| [`parsing/overscroll-behavior-valid.html`](https://wpt.fyi/results/css/css-overscroll-behavior/parsing/overscroll-behavior-valid.html) | Pass | 28 / 28 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`inheritance.html`](https://wpt.fyi/results/css/css-overscroll-behavior/inheritance.html) | Pass | 8 / 8 | CFS |  |  |
+| [`overscroll-behavior-keyboard-scroll-child-frame.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-keyboard-scroll-child-frame.html) | Pass | 1 / 1 | C |  |  |
+| [`overscroll-behavior-keyboard-scroll.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-keyboard-scroll.html) | Pass | 6 / 6 | C |  |  |
+| [`overscroll-behavior-logical.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-logical.html) | Pass | 3 / 3 | CFS |  |  |
+| [`overscroll-behavior-root.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`overscroll-behavior-single-axis-keyboard.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-single-axis-keyboard.html) | Pass | 2 / 2 | CS |  |  |
+| [`overscroll-behavior-single-axis.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-single-axis.html) | Pass | 3 / 3 | C |  |  |
+| [`overscroll-behavior-without-overflow.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-without-overflow.html) | Pass | 8 / 8 | F |  |  |
+| [`overscroll-behavior.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior.html) | Pass | 6 / 6 | CF |  |  |
+| [`parsing/overscroll-behavior-computed.html`](https://wpt.fyi/results/css/css-overscroll-behavior/parsing/overscroll-behavior-computed.html) | Pass | 28 / 28 | CF |  |  |
+| [`parsing/overscroll-behavior-invalid.html`](https://wpt.fyi/results/css/css-overscroll-behavior/parsing/overscroll-behavior-invalid.html) | Pass | 15 / 15 | CFS |  |  |
+| [`parsing/overscroll-behavior-valid.html`](https://wpt.fyi/results/css/css-overscroll-behavior/parsing/overscroll-behavior-valid.html) | Pass | 28 / 28 | CF |  |  |

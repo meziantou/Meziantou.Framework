@@ -129,6 +129,18 @@ internal sealed class RegExpProgram
     }
 
     /// <summary>
+    /// Compiles a pattern without the shortcuts of the matchers (see <see cref="RegExpCodeGenerator.Generate"/>): a slower
+    /// program that must give the same results, the reference of the differential tests.
+    /// </summary>
+    internal static RegExpProgram? CompileUnoptimized(string pattern, RegExpFlags flags, out string? error)
+    {
+        if (!RegExpParser.TryParse(pattern, flags, out var parsed, out error))
+            return null;
+
+        return RegExpCodeGenerator.Generate(parsed!, flags, pattern, optimize: false);
+    }
+
+    /// <summary>
     /// Finds the first match at or after <paramref name="lastIndex"/> (only at <paramref name="lastIndex"/> when
     /// <paramref name="sticky"/>), as RegExpBuiltinExec does.
     /// </summary>

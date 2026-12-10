@@ -17,12 +17,12 @@ description: "The results of the web-platform-tests of keyboard-lock, and why th
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`idlharness.https.window.js`](https://wpt.fyi/results/keyboard-lock/idlharness.https.window.js) | Pass | 28 / 28 |  |  |
-| [`navigator-keyboard-lock-blocked-from-cross-origin-iframe.https.html`](https://wpt.fyi/results/keyboard-lock/navigator-keyboard-lock-blocked-from-cross-origin-iframe.https.html) | Pass | 1 / 1 |  |  |
-| [`navigator-keyboard-lock-blocked-from-iframe.https.html`](https://wpt.fyi/results/keyboard-lock/navigator-keyboard-lock-blocked-from-iframe.https.html) | Pass | 1 / 1 |  |  |
-| [`navigator-keyboard-lock-two-parallel-requests.https.html`](https://wpt.fyi/results/keyboard-lock/navigator-keyboard-lock-two-parallel-requests.https.html) | Pass | 1 / 1 |  |  |
-| [`navigator-keyboard-lock-two-sequential-requests.https.html`](https://wpt.fyi/results/keyboard-lock/navigator-keyboard-lock-two-sequential-requests.https.html) | Pass | 1 / 1 |  |  |
-| [`navigator-keyboard-lock.https.html`](https://wpt.fyi/results/keyboard-lock/navigator-keyboard-lock.https.html) | Pass | 5 / 5 |  |  |
-| [`navigator-keyboard-unlock.https.html`](https://wpt.fyi/results/keyboard-lock/navigator-keyboard-unlock.https.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`idlharness.https.window.js`](https://wpt.fyi/results/keyboard-lock/idlharness.https.window.js) | Pass | 28 / 28 | none |  |  |
+| [`navigator-keyboard-lock-blocked-from-cross-origin-iframe.https.html`](https://wpt.fyi/results/keyboard-lock/navigator-keyboard-lock-blocked-from-cross-origin-iframe.https.html) | Pass | 1 / 1 | C |  |  |
+| [`navigator-keyboard-lock-blocked-from-iframe.https.html`](https://wpt.fyi/results/keyboard-lock/navigator-keyboard-lock-blocked-from-iframe.https.html) | Pass | 1 / 1 | C |  |  |
+| [`navigator-keyboard-lock-two-parallel-requests.https.html`](https://wpt.fyi/results/keyboard-lock/navigator-keyboard-lock-two-parallel-requests.https.html) | Pass | 1 / 1 | C |  |  |
+| [`navigator-keyboard-lock-two-sequential-requests.https.html`](https://wpt.fyi/results/keyboard-lock/navigator-keyboard-lock-two-sequential-requests.https.html) | Pass | 1 / 1 | C |  |  |
+| [`navigator-keyboard-lock.https.html`](https://wpt.fyi/results/keyboard-lock/navigator-keyboard-lock.https.html) | Pass | 5 / 5 | C |  |  |
+| [`navigator-keyboard-unlock.https.html`](https://wpt.fyi/results/keyboard-lock/navigator-keyboard-unlock.https.html) | Pass | 1 / 1 | C |  |  |

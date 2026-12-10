@@ -12,7 +12,8 @@ internal sealed class ContextModel
         ImmutableArray<SerializableTypeModel> serializableTypes,
         ImmutableArray<YamlSerializerContextGenerator.DerivedTypeMappingModel> derivedTypeMappings,
         SourceGenerationOptionsModel sourceGenerationOptions,
-        bool isValid)
+        bool isValid,
+        KnownTypes knownTypes)
     {
         ContextSymbol = contextSymbol;
         NamespaceName = namespaceName;
@@ -21,6 +22,7 @@ internal sealed class ContextModel
         DerivedTypeMappings = derivedTypeMappings;
         SourceGenerationOptions = sourceGenerationOptions;
         IsValid = isValid;
+        KnownTypes = knownTypes;
     }
 
     public INamedTypeSymbol ContextSymbol { get; }
@@ -30,4 +32,5 @@ internal sealed class ContextModel
     public ImmutableArray<YamlSerializerContextGenerator.DerivedTypeMappingModel> DerivedTypeMappings { get; }
     public SourceGenerationOptionsModel SourceGenerationOptions { get; }
     public bool IsValid { get; }
+    public KnownTypes KnownTypes { get; }
 }

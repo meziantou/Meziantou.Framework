@@ -17,10 +17,10 @@ description: "The results of the web-platform-tests of css/css-size-adjust, and 
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`animations/text-size-adjust-interpolation.html`](https://wpt.fyi/results/css/css-size-adjust/animations/text-size-adjust-interpolation.html) | Pass | 196 / 196 |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/css-size-adjust/inheritance.html) | Pass | 2 / 2 |  |  |
-| [`parsing/text-size-adjust-computed.html`](https://wpt.fyi/results/css/css-size-adjust/parsing/text-size-adjust-computed.html) | Pass | 6 / 6 |  |  |
-| [`parsing/text-size-adjust-invalid.html`](https://wpt.fyi/results/css/css-size-adjust/parsing/text-size-adjust-invalid.html) | Pass | 4 / 4 |  |  |
-| [`parsing/text-size-adjust-valid.html`](https://wpt.fyi/results/css/css-size-adjust/parsing/text-size-adjust-valid.html) | Pass | 7 / 7 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`animations/text-size-adjust-interpolation.html`](https://wpt.fyi/results/css/css-size-adjust/animations/text-size-adjust-interpolation.html) | Pass | 196 / 196 | C |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-size-adjust/inheritance.html) | Pass | 2 / 2 | C |  |  |
+| [`parsing/text-size-adjust-computed.html`](https://wpt.fyi/results/css/css-size-adjust/parsing/text-size-adjust-computed.html) | Pass | 6 / 6 | C |  |  |
+| [`parsing/text-size-adjust-invalid.html`](https://wpt.fyi/results/css/css-size-adjust/parsing/text-size-adjust-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/text-size-adjust-valid.html`](https://wpt.fyi/results/css/css-size-adjust/parsing/text-size-adjust-valid.html) | Pass | 7 / 7 | C |  |  |

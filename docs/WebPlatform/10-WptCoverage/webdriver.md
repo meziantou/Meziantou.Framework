@@ -19,10 +19,10 @@ description: "The results of the web-platform-tests of webdriver, and why the te
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 1
+- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`tests/classic/idlharness.window.js`](https://wpt.fyi/results/webdriver/tests/classic/idlharness.window.js) | Fail | 12 / 14 | NOT IMPLEMENTED | `navigator.webdriver` (the `NavigatorAutomationInformation` interface of WebDriver) |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`tests/classic/idlharness.window.js`](https://wpt.fyi/results/webdriver/tests/classic/idlharness.window.js) | Fail | 12 / 14 | CFS | NOT IMPLEMENTED | `navigator.webdriver` (the `NavigatorAutomationInformation` interface of WebDriver) |

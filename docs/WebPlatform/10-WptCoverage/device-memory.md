@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of device-memory, and why th
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`device-memory.https.any.js`](https://wpt.fyi/results/device-memory/device-memory.https.any.js) | Pass | 2 / 2 |  |  |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/device-memory/idlharness.https.any.js) | Pass | 38 / 38 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`device-memory.https.any.js`](https://wpt.fyi/results/device-memory/device-memory.https.any.js) | Pass | 2 / 2 | C |  |  |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/device-memory/idlharness.https.any.js) | Pass | 38 / 38 | C |  |  |

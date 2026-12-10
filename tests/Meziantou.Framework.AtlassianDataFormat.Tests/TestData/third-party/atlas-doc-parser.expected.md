@@ -541,7 +541,7 @@ This is a **bolded text**, do you see that? This is a *italic text*, do you see 
 | **col 1**<br>second line | **col 2**<br>second line |
 | --- | --- |
 | > abc<br>><br>> - 1<br>> - 2<br>another line | > ℹ️ efg<br>><br>> 1. alice<br>> 2. bob<br>another line |
-| ```<br>def add_two(a, b):<br>return a + b<br>``` |  |
+| `def add_two(a, b):`<br>`    return a + b` |  |
 
 <!--@ node_task_list.json @-->
 - [x] item **1**

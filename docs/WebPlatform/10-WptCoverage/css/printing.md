@@ -19,53 +19,53 @@ description: "The results of the web-platform-tests of css/printing, and why the
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 1
-- **TEST RUNNER**: 1
+- **TEST BUG**: 1 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
+- **TEST RUNNER**: 1 (1 passed by two browsers or more)
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`animated-image-print-image-orientation-none.html`](https://wpt.fyi/results/css/printing/animated-image-print-image-orientation-none.html) | Pass | 1 / 1 |  |  |
-| [`animated-image-print.html`](https://wpt.fyi/results/css/printing/animated-image-print.html) | Pass | 1 / 1 |  |  |
-| [`animations-print.html`](https://wpt.fyi/results/css/printing/animations-print.html) | Pass | 1 / 1 |  |  |
-| [`animations-shadow-print.html`](https://wpt.fyi/results/css/printing/animations-shadow-print.html) | Pass | 1 / 1 |  |  |
-| [`background-image-print.html`](https://wpt.fyi/results/css/printing/background-image-print.html) | Pass | 1 / 1 |  |  |
-| [`conic-gradient-skia-crash-print.html`](https://wpt.fyi/results/css/printing/conic-gradient-skia-crash-print.html) | Pass | 1 / 1 |  |  |
-| [`destination-backslash-crash-print.html`](https://wpt.fyi/results/css/printing/destination-backslash-crash-print.html) | Pass | 1 / 1 |  |  |
-| [`emoji-print.html`](https://wpt.fyi/results/css/printing/emoji-print.html) | Fail | 0 / 1 | TEST RUNNER | the runner has no emoji font: the bundled fonts and the fonts of the runner have no glyph for the emoji, so the page is as blank as the mismatch reference |
-| [`existing-transition-in-media-print.tentative.html`](https://wpt.fyi/results/css/printing/existing-transition-in-media-print.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the transitions of the screen while printing (tentative): the print styles neither start nor update the transitions, so the running transition of the screen (to the color of `.print`) is not applied: the text keeps the red of the screen before the change, where the test expects the transition to be ended in the printed page |
-| [`filter-on-image-001-print.html`](https://wpt.fyi/results/css/printing/filter-on-image-001-print.html) | Pass | 1 / 1 |  |  |
-| [`filter-on-image-002-print.html`](https://wpt.fyi/results/css/printing/filter-on-image-002-print.html) | Pass | 1 / 1 |  |  |
-| [`fixed-container-query-removal-crash-print.html`](https://wpt.fyi/results/css/printing/fixed-container-query-removal-crash-print.html) | Pass | 1 / 1 |  |  |
-| [`fixed-generated-content-reconstruct-crash-print.html`](https://wpt.fyi/results/css/printing/fixed-generated-content-reconstruct-crash-print.html) | Pass | 1 / 1 |  |  |
-| [`fixed-generated-content-whitespace-crash-print.html`](https://wpt.fyi/results/css/printing/fixed-generated-content-whitespace-crash-print.html) | Pass | 1 / 1 |  |  |
-| [`fixed-pos-object-pdf-crash-print.html`](https://wpt.fyi/results/css/printing/fixed-pos-object-pdf-crash-print.html) | Pass | 1 / 1 |  |  |
-| [`fragmented-inline-block-001-print.html`](https://wpt.fyi/results/css/printing/fragmented-inline-block-001-print.html) | Pass | 1 / 1 |  |  |
-| [`fragmented-inline-block-002-print.html`](https://wpt.fyi/results/css/printing/fragmented-inline-block-002-print.html) | Pass | 1 / 1 |  |  |
-| [`huge-font-crash-print.html`](https://wpt.fyi/results/css/printing/huge-font-crash-print.html) | Pass | 1 / 1 |  |  |
-| [`input-file-print.html`](https://wpt.fyi/results/css/printing/input-file-print.html) | Pass | 1 / 1 |  |  |
-| [`input-password-print.html`](https://wpt.fyi/results/css/printing/input-password-print.html) | Pass | 1 / 1 |  |  |
-| [`input-shadow-type-switch-crash-print.html`](https://wpt.fyi/results/css/printing/input-shadow-type-switch-crash-print.html) | Pass | 1 / 1 |  |  |
-| [`mask-and-opacity-offset-print.html`](https://wpt.fyi/results/css/printing/mask-and-opacity-offset-print.html) | Pass | 1 / 1 |  |  |
-| [`mask-image-print.html`](https://wpt.fyi/results/css/printing/mask-image-print.html) | Pass | 1 / 1 |  |  |
-| [`negative-overflow-print.html`](https://wpt.fyi/results/css/printing/negative-overflow-print.html) | Pass | 1 / 1 |  |  |
-| [`no-resize-event-print.html`](https://wpt.fyi/results/css/printing/no-resize-event-print.html) | Pass | 1 / 1 |  |  |
-| [`number-input-link-crash-print.html`](https://wpt.fyi/results/css/printing/number-input-link-crash-print.html) | Pass | 1 / 1 |  |  |
-| [`page-overflow-crash-print.html`](https://wpt.fyi/results/css/printing/page-overflow-crash-print.html) | Fail | 0 / 1 | TEST BUG | a crash test of Gecko (bug 1697291) turned into a mismatch print reftest that asserts that something is printed; but `* { offset-path: path(M 1 7 H 1 V -1 H -1 L 1 0) }` applies a motion path to each of `html`, `body` and `details` (https://drafts.fxtf.org/motion-1/#offset-path-property): each one is moved so that its anchor (its center, or its top-left corner for `#a` with `offset-anchor: 0px 0px`) is at (1px, 7px) of its containing block and rotated by the direction of the path (`offset-rotate: auto`, -90deg after the zero-length first segment). Composed through the three elements, the content of `details` lands below the page area (about 280px to 340px down a page area 192px tall; with a rotation of 0deg it would land far above and to the left), so the page is blank, as the mismatch reference: only a user agent that does not apply the motion path to these elements prints the content |
-| [`paused-animations-print.html`](https://wpt.fyi/results/css/printing/paused-animations-print.html) | Pass | 1 / 1 |  |  |
-| [`pseudo-animations-print.html`](https://wpt.fyi/results/css/printing/pseudo-animations-print.html) | Pass | 1 / 1 |  |  |
-| [`repeated-generated-content-whitespace-crash-print.html`](https://wpt.fyi/results/css/printing/repeated-generated-content-whitespace-crash-print.html) | Pass | 1 / 1 |  |  |
-| [`select-combobox-print.html`](https://wpt.fyi/results/css/printing/select-combobox-print.html) | Pass | 1 / 1 |  |  |
-| [`table-container-query-crash-print.html`](https://wpt.fyi/results/css/printing/table-container-query-crash-print.html) | Pass | 1 / 1 |  |  |
-| [`table-in-flex-overflow-print.html`](https://wpt.fyi/results/css/printing/table-in-flex-overflow-print.html) | Pass | 1 / 1 |  |  |
-| [`table-overflow-quirks-frameset-crash-print.html`](https://wpt.fyi/results/css/printing/table-overflow-quirks-frameset-crash-print.html) | Pass | 1 / 1 |  |  |
-| [`table-row-group-container-query-crash-print.html`](https://wpt.fyi/results/css/printing/table-row-group-container-query-crash-print.html) | Pass | 1 / 1 |  |  |
-| [`table-row-group-float-crash-print.html`](https://wpt.fyi/results/css/printing/table-row-group-float-crash-print.html) | Pass | 1 / 1 |  |  |
-| [`text-shadow-blur-print.html`](https://wpt.fyi/results/css/printing/text-shadow-blur-print.html) | Pass | 1 / 1 |  |  |
-| [`transition-in-media-print.tentative.html`](https://wpt.fyi/results/css/printing/transition-in-media-print.tentative.html) | Pass | 1 / 1 |  |  |
-| [`translucent-content-offset-print.html`](https://wpt.fyi/results/css/printing/translucent-content-offset-print.html) | Pass | 1 / 1 |  |  |
-| [`zero-size-001-print.tentative.html`](https://wpt.fyi/results/css/printing/zero-size-001-print.tentative.html) | Pass | 1 / 1 |  |  |
-| [`zero-size-002-print.tentative.html`](https://wpt.fyi/results/css/printing/zero-size-002-print.tentative.html) | Pass | 1 / 1 |  |  |
-| [`zero-size-003-print.tentative.html`](https://wpt.fyi/results/css/printing/zero-size-003-print.tentative.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`animated-image-print-image-orientation-none.html`](https://wpt.fyi/results/css/printing/animated-image-print-image-orientation-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`animated-image-print.html`](https://wpt.fyi/results/css/printing/animated-image-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`animations-print.html`](https://wpt.fyi/results/css/printing/animations-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`animations-shadow-print.html`](https://wpt.fyi/results/css/printing/animations-shadow-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`background-image-print.html`](https://wpt.fyi/results/css/printing/background-image-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`conic-gradient-skia-crash-print.html`](https://wpt.fyi/results/css/printing/conic-gradient-skia-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`destination-backslash-crash-print.html`](https://wpt.fyi/results/css/printing/destination-backslash-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`emoji-print.html`](https://wpt.fyi/results/css/printing/emoji-print.html) | Fail | 0 / 1 | CFS? | TEST RUNNER | the runner has no emoji font: the bundled fonts and the fonts of the runner have no glyph for the emoji, so the page is as blank as the mismatch reference |
+| [`existing-transition-in-media-print.tentative.html`](https://wpt.fyi/results/css/printing/existing-transition-in-media-print.tentative.html) | Fail | 0 / 1 | CFS? | NOT IMPLEMENTED | the transitions of the screen while printing (tentative): the print styles neither start nor update the transitions, so the running transition of the screen (to the color of `.print`) is not applied: the text keeps the red of the screen before the change, where the test expects the transition to be ended in the printed page |
+| [`filter-on-image-001-print.html`](https://wpt.fyi/results/css/printing/filter-on-image-001-print.html) | Pass | 1 / 1 | S? |  |  |
+| [`filter-on-image-002-print.html`](https://wpt.fyi/results/css/printing/filter-on-image-002-print.html) | Pass | 1 / 1 | FS? |  |  |
+| [`fixed-container-query-removal-crash-print.html`](https://wpt.fyi/results/css/printing/fixed-container-query-removal-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`fixed-generated-content-reconstruct-crash-print.html`](https://wpt.fyi/results/css/printing/fixed-generated-content-reconstruct-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`fixed-generated-content-whitespace-crash-print.html`](https://wpt.fyi/results/css/printing/fixed-generated-content-whitespace-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`fixed-pos-object-pdf-crash-print.html`](https://wpt.fyi/results/css/printing/fixed-pos-object-pdf-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`fragmented-inline-block-001-print.html`](https://wpt.fyi/results/css/printing/fragmented-inline-block-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`fragmented-inline-block-002-print.html`](https://wpt.fyi/results/css/printing/fragmented-inline-block-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`huge-font-crash-print.html`](https://wpt.fyi/results/css/printing/huge-font-crash-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`input-file-print.html`](https://wpt.fyi/results/css/printing/input-file-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`input-password-print.html`](https://wpt.fyi/results/css/printing/input-password-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`input-shadow-type-switch-crash-print.html`](https://wpt.fyi/results/css/printing/input-shadow-type-switch-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`mask-and-opacity-offset-print.html`](https://wpt.fyi/results/css/printing/mask-and-opacity-offset-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`mask-image-print.html`](https://wpt.fyi/results/css/printing/mask-image-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`negative-overflow-print.html`](https://wpt.fyi/results/css/printing/negative-overflow-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`no-resize-event-print.html`](https://wpt.fyi/results/css/printing/no-resize-event-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`number-input-link-crash-print.html`](https://wpt.fyi/results/css/printing/number-input-link-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`page-overflow-crash-print.html`](https://wpt.fyi/results/css/printing/page-overflow-crash-print.html) | Fail | 0 / 1 | CFS? | TEST BUG | a crash test of Gecko (bug 1697291) turned into a mismatch print reftest that asserts that something is printed; but `* { offset-path: path(M 1 7 H 1 V -1 H -1 L 1 0) }` applies a motion path to each of `html`, `body` and `details` (https://drafts.fxtf.org/motion-1/#offset-path-property): each one is moved so that its anchor (its center, or its top-left corner for `#a` with `offset-anchor: 0px 0px`) is at (1px, 7px) of its containing block and rotated by the direction of the path (`offset-rotate: auto`, -90deg after the zero-length first segment). Composed through the three elements, the content of `details` lands below the page area (about 280px to 340px down a page area 192px tall; with a rotation of 0deg it would land far above and to the left), so the page is blank, as the mismatch reference: only a user agent that does not apply the motion path to these elements prints the content |
+| [`paused-animations-print.html`](https://wpt.fyi/results/css/printing/paused-animations-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`pseudo-animations-print.html`](https://wpt.fyi/results/css/printing/pseudo-animations-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`repeated-generated-content-whitespace-crash-print.html`](https://wpt.fyi/results/css/printing/repeated-generated-content-whitespace-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`select-combobox-print.html`](https://wpt.fyi/results/css/printing/select-combobox-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`table-container-query-crash-print.html`](https://wpt.fyi/results/css/printing/table-container-query-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`table-in-flex-overflow-print.html`](https://wpt.fyi/results/css/printing/table-in-flex-overflow-print.html) | Pass | 1 / 1 | CS? |  |  |
+| [`table-overflow-quirks-frameset-crash-print.html`](https://wpt.fyi/results/css/printing/table-overflow-quirks-frameset-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`table-row-group-container-query-crash-print.html`](https://wpt.fyi/results/css/printing/table-row-group-container-query-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`table-row-group-float-crash-print.html`](https://wpt.fyi/results/css/printing/table-row-group-float-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`text-shadow-blur-print.html`](https://wpt.fyi/results/css/printing/text-shadow-blur-print.html) | Pass | 1 / 1 | FS? |  |  |
+| [`transition-in-media-print.tentative.html`](https://wpt.fyi/results/css/printing/transition-in-media-print.tentative.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`translucent-content-offset-print.html`](https://wpt.fyi/results/css/printing/translucent-content-offset-print.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`zero-size-001-print.tentative.html`](https://wpt.fyi/results/css/printing/zero-size-001-print.tentative.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`zero-size-002-print.tentative.html`](https://wpt.fyi/results/css/printing/zero-size-002-print.tentative.html) | Pass | 1 / 1 | CFS? |  |  |
+| [`zero-size-003-print.tentative.html`](https://wpt.fyi/results/css/printing/zero-size-003-print.tentative.html) | Pass | 1 / 1 | CFS? |  |  |

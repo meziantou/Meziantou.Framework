@@ -19,71 +19,71 @@ description: "The results of the web-platform-tests of webauthn, and why the tes
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 3
-- **NOT IMPLEMENTED**: 5
+- **TEST BUG**: 3 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 5 (1 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`conditional-mediation.https.html`](https://wpt.fyi/results/webauthn/conditional-mediation.https.html) | Pass | 2 / 2 |  |  |
-| [`createcredential-abort.https.html`](https://wpt.fyi/results/webauthn/createcredential-abort.https.html) | Pass | 6 / 6 |  |  |
-| [`createcredential-attachment.https.html`](https://wpt.fyi/results/webauthn/createcredential-attachment.https.html) | Pass | 4 / 4 |  |  |
-| [`createcredential-badargs-authnrselection.https.html`](https://wpt.fyi/results/webauthn/createcredential-badargs-authnrselection.https.html) | Pass | 6 / 6 |  |  |
-| [`createcredential-badargs-challenge.https.html`](https://wpt.fyi/results/webauthn/createcredential-badargs-challenge.https.html) | Pass | 6 / 6 |  |  |
-| [`createcredential-badargs-rp.https.html`](https://wpt.fyi/results/webauthn/createcredential-badargs-rp.https.html) | Pass | 12 / 12 |  |  |
-| [`createcredential-badargs-sharedarraybuffer.https.html`](https://wpt.fyi/results/webauthn/createcredential-badargs-sharedarraybuffer.https.html) | Pass | 6 / 6 |  |  |
-| [`createcredential-badargs-user.https.html`](https://wpt.fyi/results/webauthn/createcredential-badargs-user.https.html) | Pass | 17 / 17 |  |  |
-| [`createcredential-clientdata.https.html`](https://wpt.fyi/results/webauthn/createcredential-clientdata.https.html) | Pass | 2 / 2 |  |  |
-| [`createcredential-cross-origin-iframe.https.sub.html`](https://wpt.fyi/results/webauthn/createcredential-cross-origin-iframe.https.sub.html) | Pass | 5 / 5 |  |  |
-| [`createcredential-excludecredentials.https.html`](https://wpt.fyi/results/webauthn/createcredential-excludecredentials.https.html) | Pass | 7 / 7 |  |  |
-| [`createcredential-extensions.https.html`](https://wpt.fyi/results/webauthn/createcredential-extensions.https.html) | Fail | 4 / 7 | TEST BUG | the `appid` subtests expect `create()` to reject an `appid` extension input with a `NotSupportedError`, as Chromium does; `appid` is an authentication extension, and [[Create]] skips the extensions that are not registration extensions (https://w3c.github.io/webauthn/#CreateCred-process-extensions), so the credential is created |
-| [`createcredential-getpublickey.https.html`](https://wpt.fyi/results/webauthn/createcredential-getpublickey.https.html) | Pass | 2 / 2 |  |  |
-| [`createcredential-hints.https.html`](https://wpt.fyi/results/webauthn/createcredential-hints.https.html) | Pass | 8 / 8 |  |  |
-| [`createcredential-large-blob-not-supported.https.html`](https://wpt.fyi/results/webauthn/createcredential-large-blob-not-supported.https.html) | Pass | 6 / 6 |  |  |
-| [`createcredential-large-blob-supported.https.html`](https://wpt.fyi/results/webauthn/createcredential-large-blob-supported.https.html) | Pass | 4 / 4 |  |  |
-| [`createcredential-minpinlength.https.html`](https://wpt.fyi/results/webauthn/createcredential-minpinlength.https.html) | Error | 0 / 0 | NOT IMPLEMENTED | the `minPinLength` extension of CTAP 2.1, which WebAuthn Level 3 does not define: the virtual authenticators do not support it, so `test_driver.add_virtual_authenticator()` fails with an `unsupported operation` error |
-| [`createcredential-nested-frame.https.html`](https://wpt.fyi/results/webauthn/createcredential-nested-frame.https.html) | Fail | 2 / 5 | TEST BUG | the three subtests that create the credential with a script of the frame pass an empty `user.id`, which [[Create]] rejects with a TypeError (the user handle has 1 to 64 bytes, https://w3c.github.io/webauthn/#sctn-createCredential step 5) |
-| [`createcredential-passing.https.html`](https://wpt.fyi/results/webauthn/createcredential-passing.https.html) | Pass | 50 / 50 |  |  |
-| [`createcredential-prf.https.html`](https://wpt.fyi/results/webauthn/createcredential-prf.https.html) | Pass | 4 / 4 |  |  |
-| [`createcredential-pubkeycredparams.https.html`](https://wpt.fyi/results/webauthn/createcredential-pubkeycredparams.https.html) | Pass | 10 / 10 |  |  |
-| [`createcredential-resident-key.https.html`](https://wpt.fyi/results/webauthn/createcredential-resident-key.https.html) | Pass | 15 / 15 |  |  |
-| [`createcredential-timeout.https.html`](https://wpt.fyi/results/webauthn/createcredential-timeout.https.html) | Pass | 1 / 1 |  |  |
-| [`credblob-not-supported.https.html`](https://wpt.fyi/results/webauthn/credblob-not-supported.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `credBlob` and `getCredBlob` extensions of CTAP 2.1, which WebAuthn Level 3 does not define (they are not members of `AuthenticationExtensionsClientInputs`): the virtual authenticators do not support `credBlob`, so `test_driver.add_virtual_authenticator()` fails with an `unsupported operation` error, and the client outputs have no `credBlob` |
-| [`credblob-supported.https.html`](https://wpt.fyi/results/webauthn/credblob-supported.https.html) | Fail | 0 / 2 | NOT IMPLEMENTED | the `credBlob` and `getCredBlob` extensions of CTAP 2.1, which WebAuthn Level 3 does not define (they are not members of `AuthenticationExtensionsClientInputs`): the virtual authenticators do not support `credBlob`, so `test_driver.add_virtual_authenticator()` fails with an `unsupported operation` error, and the client outputs have no `credBlob` |
-| [`getclientcapabilities.https.html`](https://wpt.fyi/results/webauthn/getclientcapabilities.https.html) | Pass | 2 / 2 |  |  |
-| [`getcredential-abort.https.html`](https://wpt.fyi/results/webauthn/getcredential-abort.https.html) | Pass | 6 / 6 |  |  |
-| [`getcredential-allowcredentials.https.html`](https://wpt.fyi/results/webauthn/getcredential-allowcredentials.https.html) | Pass | 6 / 6 |  |  |
-| [`getcredential-attachment.https.html`](https://wpt.fyi/results/webauthn/getcredential-attachment.https.html) | Pass | 4 / 4 |  |  |
-| [`getcredential-badargs-rpid.https.html`](https://wpt.fyi/results/webauthn/getcredential-badargs-rpid.https.html) | Pass | 7 / 7 |  |  |
-| [`getcredential-badargs-sharedarraybuffer.https.html`](https://wpt.fyi/results/webauthn/getcredential-badargs-sharedarraybuffer.https.html) | Pass | 4 / 4 |  |  |
-| [`getcredential-badargs-userverification.https.html`](https://wpt.fyi/results/webauthn/getcredential-badargs-userverification.https.html) | Pass | 2 / 2 |  |  |
-| [`getcredential-extensions.https.html`](https://wpt.fyi/results/webauthn/getcredential-extensions.https.html) | Fail | 9 / 10 | TEST BUG | `credProps` is a registration extension, which [[DiscoverFromExternalSource]] skips (https://w3c.github.io/webauthn/#sctn-discover-from-external-source, step 7) instead of rejecting with a `NotSupportedError` as Chromium does |
-| [`getcredential-hints.https.html`](https://wpt.fyi/results/webauthn/getcredential-hints.https.html) | Pass | 8 / 8 |  |  |
-| [`getcredential-large-blob-not-supported.https.html`](https://wpt.fyi/results/webauthn/getcredential-large-blob-not-supported.https.html) | Pass | 5 / 5 |  |  |
-| [`getcredential-large-blob-supported.https.html`](https://wpt.fyi/results/webauthn/getcredential-large-blob-supported.https.html) | Pass | 3 / 3 |  |  |
-| [`getcredential-nested-frame.https.html`](https://wpt.fyi/results/webauthn/getcredential-nested-frame.https.html) | Pass | 6 / 6 |  |  |
-| [`getcredential-passing.https.html`](https://wpt.fyi/results/webauthn/getcredential-passing.https.html) | Pass | 15 / 15 |  |  |
-| [`getcredential-prf.https.html`](https://wpt.fyi/results/webauthn/getcredential-prf.https.html) | Pass | 10 / 10 |  |  |
-| [`getcredential-rk-passing.https.html`](https://wpt.fyi/results/webauthn/getcredential-rk-passing.https.html) | Pass | 3 / 3 |  |  |
-| [`getcredential-timeout.https.html`](https://wpt.fyi/results/webauthn/getcredential-timeout.https.html) | Pass | 1 / 1 |  |  |
-| [`getcredential-ui-mode-immediate.https.html`](https://wpt.fyi/results/webauthn/getcredential-ui-mode-immediate.https.html) | Fail | 0 / 6 | NOT IMPLEMENTED | the `immediate` UI mode of `navigator.credentials.get()` (a proposal of Credential Management that WebAuthn Level 3 does not define for `PublicKeyCredential`): the request is rejected with a TypeError, as for an interface that does not support it |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/webauthn/idlharness.https.window.js) | Pass | 114 / 114 |  |  |
-| [`isuserverifyingplatformauthenticatoravailable.https.html`](https://wpt.fyi/results/webauthn/isuserverifyingplatformauthenticatoravailable.https.html) | Pass | 3 / 3 |  |  |
-| [`public-key-credential-creation-options-from-json.https.window.js`](https://wpt.fyi/results/webauthn/public-key-credential-creation-options-from-json.https.window.js) | Pass | 4 / 4 |  |  |
-| [`public-key-credential-request-options-from-json.https.window.js`](https://wpt.fyi/results/webauthn/public-key-credential-request-options-from-json.https.window.js) | Pass | 2 / 2 |  |  |
-| [`public-key-credential-to-json.https.window.js`](https://wpt.fyi/results/webauthn/public-key-credential-to-json.https.window.js) | Pass | 1 / 1 |  |  |
-| [`securecontext.http.html`](https://wpt.fyi/results/webauthn/securecontext.http.html) | Pass | 1 / 1 |  |  |
-| [`securecontext.https.html`](https://wpt.fyi/results/webauthn/securecontext.https.html) | Pass | 1 / 1 |  |  |
-| [`signal-all-accepted-credentials.https.html`](https://wpt.fyi/results/webauthn/signal-all-accepted-credentials.https.html) | Pass | 8 / 8 |  |  |
-| [`signal-current-user-details.https.html`](https://wpt.fyi/results/webauthn/signal-current-user-details.https.html) | Pass | 4 / 4 |  |  |
-| [`signal-unknown-credential.https.html`](https://wpt.fyi/results/webauthn/signal-unknown-credential.https.html) | Pass | 4 / 4 |  |  |
-| [`storecredential.https.html`](https://wpt.fyi/results/webauthn/storecredential.https.html) | Pass | 1 / 1 |  |  |
-| [`webauthn-testdriver-basic.https.html`](https://wpt.fyi/results/webauthn/webauthn-testdriver-basic.https.html) | Pass | 4 / 4 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`conditional-mediation.https.html`](https://wpt.fyi/results/webauthn/conditional-mediation.https.html) | Pass | 2 / 2 | C |  |  |
+| [`createcredential-abort.https.html`](https://wpt.fyi/results/webauthn/createcredential-abort.https.html) | Pass | 6 / 6 | CFS |  |  |
+| [`createcredential-attachment.https.html`](https://wpt.fyi/results/webauthn/createcredential-attachment.https.html) | Pass | 4 / 4 | CF |  |  |
+| [`createcredential-badargs-authnrselection.https.html`](https://wpt.fyi/results/webauthn/createcredential-badargs-authnrselection.https.html) | Pass | 6 / 6 | CFS |  |  |
+| [`createcredential-badargs-challenge.https.html`](https://wpt.fyi/results/webauthn/createcredential-badargs-challenge.https.html) | Pass | 6 / 6 | CFS |  |  |
+| [`createcredential-badargs-rp.https.html`](https://wpt.fyi/results/webauthn/createcredential-badargs-rp.https.html) | Pass | 12 / 12 | CF |  |  |
+| [`createcredential-badargs-sharedarraybuffer.https.html`](https://wpt.fyi/results/webauthn/createcredential-badargs-sharedarraybuffer.https.html) | Pass | 6 / 6 | CFS |  |  |
+| [`createcredential-badargs-user.https.html`](https://wpt.fyi/results/webauthn/createcredential-badargs-user.https.html) | Pass | 17 / 17 | CFS |  |  |
+| [`createcredential-clientdata.https.html`](https://wpt.fyi/results/webauthn/createcredential-clientdata.https.html) | Pass | 2 / 2 | CF |  |  |
+| [`createcredential-cross-origin-iframe.https.sub.html`](https://wpt.fyi/results/webauthn/createcredential-cross-origin-iframe.https.sub.html) | Pass | 5 / 5 | CF |  |  |
+| [`createcredential-excludecredentials.https.html`](https://wpt.fyi/results/webauthn/createcredential-excludecredentials.https.html) | Pass | 7 / 7 | CF |  |  |
+| [`createcredential-extensions.https.html`](https://wpt.fyi/results/webauthn/createcredential-extensions.https.html) | Fail | 4 / 7 | C | TEST BUG | the `appid` subtests expect `create()` to reject an `appid` extension input with a `NotSupportedError`, as Chromium and Gecko do; `appid` is an authentication extension, and [[Create]] skips the extensions that are not registration extensions (https://w3c.github.io/webauthn/#sctn-createCredential: "If extensionId is not supported by this client platform or is not a registration extension, then continue"), so the credential is created, as in Safari. Chrome passes the file because Firefox fails the `prf` subtest |
+| [`createcredential-getpublickey.https.html`](https://wpt.fyi/results/webauthn/createcredential-getpublickey.https.html) | Pass | 2 / 2 | CFS |  |  |
+| [`createcredential-hints.https.html`](https://wpt.fyi/results/webauthn/createcredential-hints.https.html) | Pass | 8 / 8 | CFS |  |  |
+| [`createcredential-large-blob-not-supported.https.html`](https://wpt.fyi/results/webauthn/createcredential-large-blob-not-supported.https.html) | Pass | 6 / 6 | C |  |  |
+| [`createcredential-large-blob-supported.https.html`](https://wpt.fyi/results/webauthn/createcredential-large-blob-supported.https.html) | Pass | 4 / 4 | C |  |  |
+| [`createcredential-minpinlength.https.html`](https://wpt.fyi/results/webauthn/createcredential-minpinlength.https.html) | Error | 0 / 0 | CF | NOT IMPLEMENTED | the `minPinLength` extension of CTAP 2.1, which WebAuthn Level 3 does not define: the virtual authenticators do not support it, so `test_driver.add_virtual_authenticator()` fails with an `unsupported operation` error |
+| [`createcredential-nested-frame.https.html`](https://wpt.fyi/results/webauthn/createcredential-nested-frame.https.html) | Fail | 2 / 5 | C | TEST BUG | the three subtests that create the credential with a script of the frame pass an empty `user.id`, which [[Create]] rejects with a TypeError (the user handle has 1 to 64 bytes, https://w3c.github.io/webauthn/#sctn-createCredential: "If the length of pkOptions.user.id is not between 1 and 64 bytes (inclusive) then throw a TypeError"). Chrome and Firefox pass because they do not check the length of `user.id`; Safari fails with a NotAllowedError (the document is not focused) |
+| [`createcredential-passing.https.html`](https://wpt.fyi/results/webauthn/createcredential-passing.https.html) | Pass | 50 / 50 | CF |  |  |
+| [`createcredential-prf.https.html`](https://wpt.fyi/results/webauthn/createcredential-prf.https.html) | Pass | 4 / 4 | C |  |  |
+| [`createcredential-pubkeycredparams.https.html`](https://wpt.fyi/results/webauthn/createcredential-pubkeycredparams.https.html) | Pass | 10 / 10 | CF |  |  |
+| [`createcredential-resident-key.https.html`](https://wpt.fyi/results/webauthn/createcredential-resident-key.https.html) | Pass | 15 / 15 | C |  |  |
+| [`createcredential-timeout.https.html`](https://wpt.fyi/results/webauthn/createcredential-timeout.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`credblob-not-supported.https.html`](https://wpt.fyi/results/webauthn/credblob-not-supported.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the `credBlob` and `getCredBlob` extensions of CTAP 2.1, which WebAuthn Level 3 does not define (they are not members of `AuthenticationExtensionsClientInputs`): the virtual authenticators do not support `credBlob`, so `test_driver.add_virtual_authenticator()` fails with an `unsupported operation` error, and the client outputs have no `credBlob` |
+| [`credblob-supported.https.html`](https://wpt.fyi/results/webauthn/credblob-supported.https.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the `credBlob` and `getCredBlob` extensions of CTAP 2.1, which WebAuthn Level 3 does not define (they are not members of `AuthenticationExtensionsClientInputs`): the virtual authenticators do not support `credBlob`, so `test_driver.add_virtual_authenticator()` fails with an `unsupported operation` error, and the client outputs have no `credBlob` |
+| [`getclientcapabilities.https.html`](https://wpt.fyi/results/webauthn/getclientcapabilities.https.html) | Pass | 2 / 2 | CF |  |  |
+| [`getcredential-abort.https.html`](https://wpt.fyi/results/webauthn/getcredential-abort.https.html) | Pass | 6 / 6 | CF |  |  |
+| [`getcredential-allowcredentials.https.html`](https://wpt.fyi/results/webauthn/getcredential-allowcredentials.https.html) | Pass | 6 / 6 | CF |  |  |
+| [`getcredential-attachment.https.html`](https://wpt.fyi/results/webauthn/getcredential-attachment.https.html) | Pass | 4 / 4 | CF |  |  |
+| [`getcredential-badargs-rpid.https.html`](https://wpt.fyi/results/webauthn/getcredential-badargs-rpid.https.html) | Pass | 7 / 7 | CF |  |  |
+| [`getcredential-badargs-sharedarraybuffer.https.html`](https://wpt.fyi/results/webauthn/getcredential-badargs-sharedarraybuffer.https.html) | Pass | 4 / 4 | CFS |  |  |
+| [`getcredential-badargs-userverification.https.html`](https://wpt.fyi/results/webauthn/getcredential-badargs-userverification.https.html) | Pass | 2 / 2 | CF |  |  |
+| [`getcredential-extensions.https.html`](https://wpt.fyi/results/webauthn/getcredential-extensions.https.html) | Fail | 9 / 10 | C | TEST BUG | `credProps` is a registration extension, which [[DiscoverFromExternalSource]] skips (https://w3c.github.io/webauthn/#sctn-discover-from-external-source: "If extensionId is not supported by this client platform or is not an authentication extension, then continue") instead of rejecting with a `NotSupportedError` as Chromium and Gecko do; Safari does not reject either. Chrome passes the file because Firefox fails the payment extension subtest |
+| [`getcredential-hints.https.html`](https://wpt.fyi/results/webauthn/getcredential-hints.https.html) | Pass | 8 / 8 | CFS |  |  |
+| [`getcredential-large-blob-not-supported.https.html`](https://wpt.fyi/results/webauthn/getcredential-large-blob-not-supported.https.html) | Pass | 5 / 5 | C |  |  |
+| [`getcredential-large-blob-supported.https.html`](https://wpt.fyi/results/webauthn/getcredential-large-blob-supported.https.html) | Pass | 3 / 3 | C |  |  |
+| [`getcredential-nested-frame.https.html`](https://wpt.fyi/results/webauthn/getcredential-nested-frame.https.html) | Pass | 6 / 6 | C |  |  |
+| [`getcredential-passing.https.html`](https://wpt.fyi/results/webauthn/getcredential-passing.https.html) | Pass | 15 / 15 | CFS |  |  |
+| [`getcredential-prf.https.html`](https://wpt.fyi/results/webauthn/getcredential-prf.https.html) | Pass | 10 / 10 | CF |  |  |
+| [`getcredential-rk-passing.https.html`](https://wpt.fyi/results/webauthn/getcredential-rk-passing.https.html) | Pass | 3 / 3 | CFS |  |  |
+| [`getcredential-timeout.https.html`](https://wpt.fyi/results/webauthn/getcredential-timeout.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`getcredential-ui-mode-immediate.https.html`](https://wpt.fyi/results/webauthn/getcredential-ui-mode-immediate.https.html) | Fail | 0 / 6 | C | NOT IMPLEMENTED | the `immediate` UI mode of `navigator.credentials.get()` (a proposal of Credential Management that WebAuthn Level 3 does not define for `PublicKeyCredential`): the request is rejected with a TypeError, as for an interface that does not support it |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/webauthn/idlharness.https.window.js) | Pass | 114 / 114 | C |  |  |
+| [`isuserverifyingplatformauthenticatoravailable.https.html`](https://wpt.fyi/results/webauthn/isuserverifyingplatformauthenticatoravailable.https.html) | Pass | 3 / 3 | C |  |  |
+| [`public-key-credential-creation-options-from-json.https.window.js`](https://wpt.fyi/results/webauthn/public-key-credential-creation-options-from-json.https.window.js) | Pass | 4 / 4 | CFS |  |  |
+| [`public-key-credential-request-options-from-json.https.window.js`](https://wpt.fyi/results/webauthn/public-key-credential-request-options-from-json.https.window.js) | Pass | 2 / 2 | CFS |  |  |
+| [`public-key-credential-to-json.https.window.js`](https://wpt.fyi/results/webauthn/public-key-credential-to-json.https.window.js) | Pass | 1 / 1 | CF |  |  |
+| [`securecontext.http.html`](https://wpt.fyi/results/webauthn/securecontext.http.html) | Pass | 1 / 1 | CFS |  |  |
+| [`securecontext.https.html`](https://wpt.fyi/results/webauthn/securecontext.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`signal-all-accepted-credentials.https.html`](https://wpt.fyi/results/webauthn/signal-all-accepted-credentials.https.html) | Pass | 8 / 8 | C |  |  |
+| [`signal-current-user-details.https.html`](https://wpt.fyi/results/webauthn/signal-current-user-details.https.html) | Pass | 4 / 4 | C |  |  |
+| [`signal-unknown-credential.https.html`](https://wpt.fyi/results/webauthn/signal-unknown-credential.https.html) | Pass | 4 / 4 | C |  |  |
+| [`storecredential.https.html`](https://wpt.fyi/results/webauthn/storecredential.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`webauthn-testdriver-basic.https.html`](https://wpt.fyi/results/webauthn/webauthn-testdriver-basic.https.html) | Pass | 4 / 4 | CF |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`remote-client-data-json-permission.tentative.https.html`](https://wpt.fyi/results/webauthn/remote-client-data-json-permission.tentative.https.html) | Pass | 1 / 1 |  |  |
-| [`remote-desktop-client-override.tentative.https.html`](https://wpt.fyi/results/webauthn/remote-desktop-client-override.tentative.https.html) | Fail | 0 / 2 | NOT IMPLEMENTED | the `remoteDesktopClientOverride` extension input of a Chromium proposal (WebAuthn Level 3 defines the `remoteClientDataJSON` extension instead): it is not a member of `AuthenticationExtensionsClientInputs`, so it is ignored and the ceremonies succeed |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`remote-client-data-json-permission.tentative.https.html`](https://wpt.fyi/results/webauthn/remote-client-data-json-permission.tentative.https.html) | Pass | 1 / 1 | none |  |  |
+| [`remote-desktop-client-override.tentative.https.html`](https://wpt.fyi/results/webauthn/remote-desktop-client-override.tentative.https.html) | Fail | 0 / 2 | none | NOT IMPLEMENTED | the `remoteDesktopClientOverride` extension input of a Chromium proposal (WebAuthn Level 3 defines the `remoteClientDataJSON` extension instead): it is not a member of `AuthenticationExtensionsClientInputs`, so it is ignored and the ceremonies succeed |

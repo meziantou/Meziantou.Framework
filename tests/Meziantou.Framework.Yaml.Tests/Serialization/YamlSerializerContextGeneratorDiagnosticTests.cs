@@ -497,6 +497,96 @@ public class YamlSerializerContextGeneratorDiagnosticTests
         Assert.Contains("ExternalTransitiveChild", result.GeneratedSource);
     }
 
+    // On older frameworks, an assembly declares its own copy of the types the compiler recognizes by name. The generator
+    // matches them by name too, rather than with the type the compilation resolves.
+    [Fact]
+    public void Generator_SetsRequiredMembersAttributeDeclaredByAnotherAssembly_IsRecognized()
+    {
+        const string LibrarySource = """
+            namespace System.Diagnostics.CodeAnalysis
+            {
+                [AttributeUsage(AttributeTargets.Constructor, AllowMultiple = false, Inherited = false)]
+                internal sealed class SetsRequiredMembersAttribute : Attribute
+                {
+                }
+            }
+
+            namespace Library
+            {
+                public sealed class Model
+                {
+                    [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
+                    public Model()
+                    {
+                        Name = "default";
+                    }
+
+                    public required string Name { get; set; }
+                }
+            }
+            """;
+        const string Source = """
+            using Meziantou.Framework.Yaml.Serialization;
+
+            [YamlSerializable(typeof(Library.Model))]
+            internal partial class TestContext : YamlSerializerContext
+            {
+            }
+            """;
+
+        var result = RunGenerator(Source, CreateLibraryReference("SetsRequiredMembersPolyfillLibrary", LibrarySource));
+
+        Assert.Contains("var instance = new global::Library.Model();", result.GeneratedSource, StringComparison.Ordinal);
+        Assert.Contains("instance.Name = ", result.GeneratedSource, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generator_IsExternalInitDeclaredByAnotherAssembly_IsRecognized()
+    {
+        const string LibrarySource = """
+            namespace System.Runtime.CompilerServices
+            {
+                internal static class IsExternalInit
+                {
+                }
+            }
+
+            namespace Library
+            {
+                public sealed class Model
+                {
+                    public string Name { get; init; } = "";
+                }
+            }
+            """;
+        const string Source = """
+            using Meziantou.Framework.Yaml.Serialization;
+
+            [YamlSerializable(typeof(Library.Model))]
+            internal partial class TestContext : YamlSerializerContext
+            {
+            }
+            """;
+
+        var result = RunGenerator(Source, CreateLibraryReference("IsExternalInitPolyfillLibrary", LibrarySource));
+
+        Assert.Contains("__unsafeAccessor0_set_Name(instance, ", result.GeneratedSource, StringComparison.Ordinal);
+        Assert.DoesNotContain("instance.Name = ", result.GeneratedSource, StringComparison.Ordinal);
+    }
+
+    private static PortableExecutableReference CreateLibraryReference(string name, [StringSyntax("c#-test")] string source)
+    {
+        var library = CSharpCompilation.Create(
+            assemblyName: "Meziantou.Framework.Yaml.Tests." + name,
+            syntaxTrees: [CSharpSyntaxTree.ParseText(source, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview))],
+            references: GetMetadataReferences(),
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        using var image = new MemoryStream();
+        var emitResult = library.Emit(image);
+        Assert.True(emitResult.Success, string.Join(Environment.NewLine, emitResult.Diagnostics));
+        return MetadataReference.CreateFromImage(image.ToArray());
+    }
+
     [Fact]
     public void MFY002_IsSuppressed_WhenMemberTypeIsUntypedObject()
     {

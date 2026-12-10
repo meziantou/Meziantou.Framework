@@ -19,13 +19,13 @@ description: "The results of the web-platform-tests of webrtc-identity, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 4
+- **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`RTCPeerConnection-constructor.html`](https://wpt.fyi/results/webrtc-identity/RTCPeerConnection-constructor.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebRTC Identity (`setIdentityProvider()`, `RTCIdentityAssertion`, `peerIdentity`) |
-| [`RTCPeerConnection-getIdentityAssertion.sub.https.html`](https://wpt.fyi/results/webrtc-identity/RTCPeerConnection-getIdentityAssertion.sub.https.html) | Fail | 0 / 12 | NOT IMPLEMENTED | WebRTC Identity (`setIdentityProvider()`, `RTCIdentityAssertion`, `peerIdentity`) |
-| [`RTCPeerConnection-peerIdentity.https.html`](https://wpt.fyi/results/webrtc-identity/RTCPeerConnection-peerIdentity.https.html) | Fail | 0 / 6 | NOT IMPLEMENTED | WebRTC Identity (`setIdentityProvider()`, `RTCIdentityAssertion`, `peerIdentity`) |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/webrtc-identity/idlharness.https.window.js) | Fail | 21 / 49 | NOT IMPLEMENTED | WebRTC Identity (`setIdentityProvider()`, `RTCIdentityAssertion`, `peerIdentity`) |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`RTCPeerConnection-constructor.html`](https://wpt.fyi/results/webrtc-identity/RTCPeerConnection-constructor.html) | Fail | 0 / 1 | F | NOT IMPLEMENTED | WebRTC Identity (`setIdentityProvider()`, `RTCIdentityAssertion`, `peerIdentity`) |
+| [`RTCPeerConnection-getIdentityAssertion.sub.https.html`](https://wpt.fyi/results/webrtc-identity/RTCPeerConnection-getIdentityAssertion.sub.https.html) | Fail | 0 / 12 | none | NOT IMPLEMENTED | WebRTC Identity (`setIdentityProvider()`, `RTCIdentityAssertion`, `peerIdentity`) |
+| [`RTCPeerConnection-peerIdentity.https.html`](https://wpt.fyi/results/webrtc-identity/RTCPeerConnection-peerIdentity.https.html) | Fail | 0 / 6 | none | NOT IMPLEMENTED | WebRTC Identity (`setIdentityProvider()`, `RTCIdentityAssertion`, `peerIdentity`) |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/webrtc-identity/idlharness.https.window.js) | Fail | 21 / 49 | none | NOT IMPLEMENTED | WebRTC Identity (`setIdentityProvider()`, `RTCIdentityAssertion`, `peerIdentity`) |

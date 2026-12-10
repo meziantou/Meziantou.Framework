@@ -17,72 +17,72 @@ description: "The results of the web-platform-tests of eventsource, and why the 
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`dedicated-worker/eventsource-close.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-close.htm) | Pass | 1 / 1 |  |  |
-| [`dedicated-worker/eventsource-close2.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-close2.htm) | Pass | 1 / 1 |  |  |
-| [`dedicated-worker/eventsource-constructor-no-new.any.js`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-constructor-no-new.any.js) | Pass | 2 / 2 |  |  |
-| [`dedicated-worker/eventsource-constructor-non-same-origin.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-constructor-non-same-origin.htm) | Pass | 4 / 4 |  |  |
-| [`dedicated-worker/eventsource-eventtarget.worker.js`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-eventtarget.worker.js) | Pass | 1 / 1 |  |  |
-| [`dedicated-worker/eventsource-onmessage.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-onmessage.htm) | Pass | 1 / 1 |  |  |
-| [`dedicated-worker/eventsource-onopen.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-onopen.htm) | Pass | 1 / 1 |  |  |
-| [`dedicated-worker/eventsource-prototype.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-prototype.htm) | Pass | 1 / 1 |  |  |
-| [`dedicated-worker/eventsource-url.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-url.htm) | Pass | 1 / 1 |  |  |
-| [`event-data.any.js`](https://wpt.fyi/results/eventsource/event-data.any.js) | Pass | 2 / 2 |  |  |
-| [`eventsource-close.window.js`](https://wpt.fyi/results/eventsource/eventsource-close.window.js) | Pass | 2 / 2 |  |  |
-| [`eventsource-constructor-document-domain.window.js`](https://wpt.fyi/results/eventsource/eventsource-constructor-document-domain.window.js) | Pass | 1 / 1 |  |  |
-| [`eventsource-constructor-empty-url.any.js`](https://wpt.fyi/results/eventsource/eventsource-constructor-empty-url.any.js) | Pass | 3 / 3 |  |  |
-| [`eventsource-constructor-non-same-origin.window.js`](https://wpt.fyi/results/eventsource/eventsource-constructor-non-same-origin.window.js) | Pass | 4 / 4 |  |  |
-| [`eventsource-constructor-stringify.window.js`](https://wpt.fyi/results/eventsource/eventsource-constructor-stringify.window.js) | Pass | 4 / 4 |  |  |
-| [`eventsource-constructor-url-bogus.any.js`](https://wpt.fyi/results/eventsource/eventsource-constructor-url-bogus.any.js) | Pass | 6 / 6 |  |  |
-| [`eventsource-constructor-url-multi-window.htm`](https://wpt.fyi/results/eventsource/eventsource-constructor-url-multi-window.htm) | Pass | 1 / 1 |  |  |
-| [`eventsource-cross-origin-redirect-origin.any.js`](https://wpt.fyi/results/eventsource/eventsource-cross-origin-redirect-origin.any.js) | Pass | 2 / 2 |  |  |
-| [`eventsource-cross-origin.window.js`](https://wpt.fyi/results/eventsource/eventsource-cross-origin.window.js) | Pass | 6 / 6 |  |  |
-| [`eventsource-eventtarget.any.js`](https://wpt.fyi/results/eventsource/eventsource-eventtarget.any.js) | Pass | 2 / 2 |  |  |
-| [`eventsource-onmessage-realm.htm`](https://wpt.fyi/results/eventsource/eventsource-onmessage-realm.htm) | Pass | 1 / 1 |  |  |
-| [`eventsource-onmessage-trusted.any.js`](https://wpt.fyi/results/eventsource/eventsource-onmessage-trusted.any.js) | Pass | 2 / 2 |  |  |
-| [`eventsource-onmessage.any.js`](https://wpt.fyi/results/eventsource/eventsource-onmessage.any.js) | Pass | 2 / 2 |  |  |
-| [`eventsource-onopen.any.js`](https://wpt.fyi/results/eventsource/eventsource-onopen.any.js) | Pass | 2 / 2 |  |  |
-| [`eventsource-prototype.any.js`](https://wpt.fyi/results/eventsource/eventsource-prototype.any.js) | Pass | 2 / 2 |  |  |
-| [`eventsource-reconnect.window.js`](https://wpt.fyi/results/eventsource/eventsource-reconnect.window.js) | Pass | 2 / 2 |  |  |
-| [`eventsource-request-cancellation.window.js`](https://wpt.fyi/results/eventsource/eventsource-request-cancellation.window.js) | Pass | 1 / 1 |  |  |
-| [`eventsource-url.any.js`](https://wpt.fyi/results/eventsource/eventsource-url.any.js) | Pass | 2 / 2 |  |  |
-| [`format-bom-2.any.js`](https://wpt.fyi/results/eventsource/format-bom-2.any.js) | Pass | 2 / 2 |  |  |
-| [`format-bom-split.any.js`](https://wpt.fyi/results/eventsource/format-bom-split.any.js) | Pass | 2 / 2 |  |  |
-| [`format-bom-utf-16.any.js`](https://wpt.fyi/results/eventsource/format-bom-utf-16.any.js) | Pass | 4 / 4 |  |  |
-| [`format-bom.any.js`](https://wpt.fyi/results/eventsource/format-bom.any.js) | Pass | 2 / 2 |  |  |
-| [`format-comments.any.js`](https://wpt.fyi/results/eventsource/format-comments.any.js) | Pass | 2 / 2 |  |  |
-| [`format-data-before-final-empty-line.any.js`](https://wpt.fyi/results/eventsource/format-data-before-final-empty-line.any.js) | Pass | 2 / 2 |  |  |
-| [`format-field-data.any.js`](https://wpt.fyi/results/eventsource/format-field-data.any.js) | Pass | 2 / 2 |  |  |
-| [`format-field-event-empty.any.js`](https://wpt.fyi/results/eventsource/format-field-event-empty.any.js) | Pass | 2 / 2 |  |  |
-| [`format-field-event.any.js`](https://wpt.fyi/results/eventsource/format-field-event.any.js) | Pass | 2 / 2 |  |  |
-| [`format-field-id-2.any.js`](https://wpt.fyi/results/eventsource/format-field-id-2.any.js) | Pass | 2 / 2 |  |  |
-| [`format-field-id-3.window.js`](https://wpt.fyi/results/eventsource/format-field-id-3.window.js) | Pass | 3 / 3 |  |  |
-| [`format-field-id-null.window.js`](https://wpt.fyi/results/eventsource/format-field-id-null.window.js) | Pass | 5 / 5 |  |  |
-| [`format-field-id-redirect.any.js`](https://wpt.fyi/results/eventsource/format-field-id-redirect.any.js) | Pass | 2 / 2 |  |  |
-| [`format-field-id.any.js`](https://wpt.fyi/results/eventsource/format-field-id.any.js) | Pass | 2 / 2 |  |  |
-| [`format-field-parsing.any.js`](https://wpt.fyi/results/eventsource/format-field-parsing.any.js) | Pass | 2 / 2 |  |  |
-| [`format-field-retry-bogus-2.any.js`](https://wpt.fyi/results/eventsource/format-field-retry-bogus-2.any.js) | Pass | 2 / 2 |  |  |
-| [`format-field-retry-bogus.any.js`](https://wpt.fyi/results/eventsource/format-field-retry-bogus.any.js) | Pass | 2 / 2 |  |  |
-| [`format-field-retry-empty.any.js`](https://wpt.fyi/results/eventsource/format-field-retry-empty.any.js) | Pass | 2 / 2 |  |  |
-| [`format-field-retry.any.js`](https://wpt.fyi/results/eventsource/format-field-retry.any.js) | Pass | 2 / 2 |  |  |
-| [`format-field-unknown.any.js`](https://wpt.fyi/results/eventsource/format-field-unknown.any.js) | Pass | 2 / 2 |  |  |
-| [`format-leading-space.any.js`](https://wpt.fyi/results/eventsource/format-leading-space.any.js) | Pass | 2 / 2 |  |  |
-| [`format-mime-bogus.any.js`](https://wpt.fyi/results/eventsource/format-mime-bogus.any.js) | Pass | 2 / 2 |  |  |
-| [`format-mime-trailing-semicolon.any.js`](https://wpt.fyi/results/eventsource/format-mime-trailing-semicolon.any.js) | Pass | 2 / 2 |  |  |
-| [`format-mime-valid-bogus.any.js`](https://wpt.fyi/results/eventsource/format-mime-valid-bogus.any.js) | Pass | 2 / 2 |  |  |
-| [`format-newlines.any.js`](https://wpt.fyi/results/eventsource/format-newlines.any.js) | Pass | 2 / 2 |  |  |
-| [`format-null-character.any.js`](https://wpt.fyi/results/eventsource/format-null-character.any.js) | Pass | 2 / 2 |  |  |
-| [`format-utf-8.any.js`](https://wpt.fyi/results/eventsource/format-utf-8.any.js) | Pass | 2 / 2 |  |  |
-| [`request-accept.any.js`](https://wpt.fyi/results/eventsource/request-accept.any.js) | Pass | 2 / 2 |  |  |
-| [`request-cache-control.any.js`](https://wpt.fyi/results/eventsource/request-cache-control.any.js) | Pass | 8 / 8 |  |  |
-| [`request-credentials.window.js`](https://wpt.fyi/results/eventsource/request-credentials.window.js) | Pass | 3 / 3 |  |  |
-| [`request-redirect.window.js`](https://wpt.fyi/results/eventsource/request-redirect.window.js) | Pass | 4 / 4 |  |  |
-| [`request-status-error.window.js`](https://wpt.fyi/results/eventsource/request-status-error.window.js) | Pass | 7 / 7 |  |  |
-| [`shared-worker/eventsource-close.htm`](https://wpt.fyi/results/eventsource/shared-worker/eventsource-close.htm) | Pass | 1 / 1 |  |  |
-| [`shared-worker/eventsource-constructor-non-same-origin.htm`](https://wpt.fyi/results/eventsource/shared-worker/eventsource-constructor-non-same-origin.htm) | Pass | 4 / 4 |  |  |
-| [`shared-worker/eventsource-eventtarget.htm`](https://wpt.fyi/results/eventsource/shared-worker/eventsource-eventtarget.htm) | Pass | 1 / 1 |  |  |
-| [`shared-worker/eventsource-onmessage.htm`](https://wpt.fyi/results/eventsource/shared-worker/eventsource-onmessage.htm) | Pass | 1 / 1 |  |  |
-| [`shared-worker/eventsource-onopen.htm`](https://wpt.fyi/results/eventsource/shared-worker/eventsource-onopen.htm) | Pass | 1 / 1 |  |  |
-| [`shared-worker/eventsource-prototype.htm`](https://wpt.fyi/results/eventsource/shared-worker/eventsource-prototype.htm) | Pass | 1 / 1 |  |  |
-| [`shared-worker/eventsource-url.htm`](https://wpt.fyi/results/eventsource/shared-worker/eventsource-url.htm) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`dedicated-worker/eventsource-close.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-close.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`dedicated-worker/eventsource-close2.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-close2.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`dedicated-worker/eventsource-constructor-no-new.any.js`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-constructor-no-new.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`dedicated-worker/eventsource-constructor-non-same-origin.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-constructor-non-same-origin.htm) | Pass | 4 / 4 | CFS |  |  |
+| [`dedicated-worker/eventsource-eventtarget.worker.js`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-eventtarget.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`dedicated-worker/eventsource-onmessage.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-onmessage.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`dedicated-worker/eventsource-onopen.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-onopen.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`dedicated-worker/eventsource-prototype.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-prototype.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`dedicated-worker/eventsource-url.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-url.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`event-data.any.js`](https://wpt.fyi/results/eventsource/event-data.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`eventsource-close.window.js`](https://wpt.fyi/results/eventsource/eventsource-close.window.js) | Pass | 2 / 2 | CFS |  |  |
+| [`eventsource-constructor-document-domain.window.js`](https://wpt.fyi/results/eventsource/eventsource-constructor-document-domain.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`eventsource-constructor-empty-url.any.js`](https://wpt.fyi/results/eventsource/eventsource-constructor-empty-url.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`eventsource-constructor-non-same-origin.window.js`](https://wpt.fyi/results/eventsource/eventsource-constructor-non-same-origin.window.js) | Pass | 4 / 4 | CFS |  |  |
+| [`eventsource-constructor-stringify.window.js`](https://wpt.fyi/results/eventsource/eventsource-constructor-stringify.window.js) | Pass | 4 / 4 | CFS |  |  |
+| [`eventsource-constructor-url-bogus.any.js`](https://wpt.fyi/results/eventsource/eventsource-constructor-url-bogus.any.js) | Pass | 6 / 6 | FS |  |  |
+| [`eventsource-constructor-url-multi-window.htm`](https://wpt.fyi/results/eventsource/eventsource-constructor-url-multi-window.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`eventsource-cross-origin-redirect-origin.any.js`](https://wpt.fyi/results/eventsource/eventsource-cross-origin-redirect-origin.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`eventsource-cross-origin.window.js`](https://wpt.fyi/results/eventsource/eventsource-cross-origin.window.js) | Pass | 6 / 6 | CFS |  |  |
+| [`eventsource-eventtarget.any.js`](https://wpt.fyi/results/eventsource/eventsource-eventtarget.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`eventsource-onmessage-realm.htm`](https://wpt.fyi/results/eventsource/eventsource-onmessage-realm.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`eventsource-onmessage-trusted.any.js`](https://wpt.fyi/results/eventsource/eventsource-onmessage-trusted.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`eventsource-onmessage.any.js`](https://wpt.fyi/results/eventsource/eventsource-onmessage.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`eventsource-onopen.any.js`](https://wpt.fyi/results/eventsource/eventsource-onopen.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`eventsource-prototype.any.js`](https://wpt.fyi/results/eventsource/eventsource-prototype.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`eventsource-reconnect.window.js`](https://wpt.fyi/results/eventsource/eventsource-reconnect.window.js) | Pass | 2 / 2 | CFS |  |  |
+| [`eventsource-request-cancellation.window.js`](https://wpt.fyi/results/eventsource/eventsource-request-cancellation.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`eventsource-url.any.js`](https://wpt.fyi/results/eventsource/eventsource-url.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-bom-2.any.js`](https://wpt.fyi/results/eventsource/format-bom-2.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-bom-split.any.js`](https://wpt.fyi/results/eventsource/format-bom-split.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-bom-utf-16.any.js`](https://wpt.fyi/results/eventsource/format-bom-utf-16.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`format-bom.any.js`](https://wpt.fyi/results/eventsource/format-bom.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-comments.any.js`](https://wpt.fyi/results/eventsource/format-comments.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-data-before-final-empty-line.any.js`](https://wpt.fyi/results/eventsource/format-data-before-final-empty-line.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-field-data.any.js`](https://wpt.fyi/results/eventsource/format-field-data.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-field-event-empty.any.js`](https://wpt.fyi/results/eventsource/format-field-event-empty.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-field-event.any.js`](https://wpt.fyi/results/eventsource/format-field-event.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-field-id-2.any.js`](https://wpt.fyi/results/eventsource/format-field-id-2.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-field-id-3.window.js`](https://wpt.fyi/results/eventsource/format-field-id-3.window.js) | Pass | 3 / 3 | CFS |  |  |
+| [`format-field-id-null.window.js`](https://wpt.fyi/results/eventsource/format-field-id-null.window.js) | Pass | 5 / 5 | CFS |  |  |
+| [`format-field-id-redirect.any.js`](https://wpt.fyi/results/eventsource/format-field-id-redirect.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-field-id.any.js`](https://wpt.fyi/results/eventsource/format-field-id.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-field-parsing.any.js`](https://wpt.fyi/results/eventsource/format-field-parsing.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-field-retry-bogus-2.any.js`](https://wpt.fyi/results/eventsource/format-field-retry-bogus-2.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-field-retry-bogus.any.js`](https://wpt.fyi/results/eventsource/format-field-retry-bogus.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-field-retry-empty.any.js`](https://wpt.fyi/results/eventsource/format-field-retry-empty.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-field-retry.any.js`](https://wpt.fyi/results/eventsource/format-field-retry.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-field-unknown.any.js`](https://wpt.fyi/results/eventsource/format-field-unknown.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-leading-space.any.js`](https://wpt.fyi/results/eventsource/format-leading-space.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-mime-bogus.any.js`](https://wpt.fyi/results/eventsource/format-mime-bogus.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-mime-trailing-semicolon.any.js`](https://wpt.fyi/results/eventsource/format-mime-trailing-semicolon.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-mime-valid-bogus.any.js`](https://wpt.fyi/results/eventsource/format-mime-valid-bogus.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-newlines.any.js`](https://wpt.fyi/results/eventsource/format-newlines.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-null-character.any.js`](https://wpt.fyi/results/eventsource/format-null-character.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`format-utf-8.any.js`](https://wpt.fyi/results/eventsource/format-utf-8.any.js) | Pass | 2 / 2 | FS |  |  |
+| [`request-accept.any.js`](https://wpt.fyi/results/eventsource/request-accept.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`request-cache-control.any.js`](https://wpt.fyi/results/eventsource/request-cache-control.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`request-credentials.window.js`](https://wpt.fyi/results/eventsource/request-credentials.window.js) | Pass | 3 / 3 | CFS |  |  |
+| [`request-redirect.window.js`](https://wpt.fyi/results/eventsource/request-redirect.window.js) | Pass | 4 / 4 | CFS |  |  |
+| [`request-status-error.window.js`](https://wpt.fyi/results/eventsource/request-status-error.window.js) | Pass | 7 / 7 | CFS |  |  |
+| [`shared-worker/eventsource-close.htm`](https://wpt.fyi/results/eventsource/shared-worker/eventsource-close.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`shared-worker/eventsource-constructor-non-same-origin.htm`](https://wpt.fyi/results/eventsource/shared-worker/eventsource-constructor-non-same-origin.htm) | Pass | 4 / 4 | CFS |  |  |
+| [`shared-worker/eventsource-eventtarget.htm`](https://wpt.fyi/results/eventsource/shared-worker/eventsource-eventtarget.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`shared-worker/eventsource-onmessage.htm`](https://wpt.fyi/results/eventsource/shared-worker/eventsource-onmessage.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`shared-worker/eventsource-onopen.htm`](https://wpt.fyi/results/eventsource/shared-worker/eventsource-onopen.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`shared-worker/eventsource-prototype.htm`](https://wpt.fyi/results/eventsource/shared-worker/eventsource-prototype.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`shared-worker/eventsource-url.htm`](https://wpt.fyi/results/eventsource/shared-worker/eventsource-url.htm) | Pass | 1 / 1 | CFS |  |  |

@@ -17,49 +17,49 @@ description: "The results of the web-platform-tests of scheduler, and why the te
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`post-task-abort-reason.any.js`](https://wpt.fyi/results/scheduler/post-task-abort-reason.any.js) | Pass | 12 / 12 |  |  |
-| [`post-task-delay.any.js`](https://wpt.fyi/results/scheduler/post-task-delay.any.js) | Pass | 3 / 3 |  |  |
-| [`post-task-multiple-scheduler-order.window.js`](https://wpt.fyi/results/scheduler/post-task-multiple-scheduler-order.window.js) | Pass | 2 / 2 |  |  |
-| [`post-task-result-success.any.js`](https://wpt.fyi/results/scheduler/post-task-result-success.any.js) | Pass | 3 / 3 |  |  |
-| [`post-task-result-throws.any.js`](https://wpt.fyi/results/scheduler/post-task-result-throws.any.js) | Pass | 3 / 3 |  |  |
-| [`post-task-run-order.any.js`](https://wpt.fyi/results/scheduler/post-task-run-order.any.js) | Pass | 3 / 3 |  |  |
-| [`post-task-then-detach.html`](https://wpt.fyi/results/scheduler/post-task-then-detach.html) | Pass | 1 / 1 |  |  |
-| [`post-task-with-abort-signal-in-handler.any.js`](https://wpt.fyi/results/scheduler/post-task-with-abort-signal-in-handler.any.js) | Pass | 6 / 6 |  |  |
-| [`post-task-with-abort-signal.any.js`](https://wpt.fyi/results/scheduler/post-task-with-abort-signal.any.js) | Pass | 3 / 3 |  |  |
-| [`post-task-with-aborted-signal.any.js`](https://wpt.fyi/results/scheduler/post-task-with-aborted-signal.any.js) | Pass | 3 / 3 |  |  |
-| [`post-task-with-signal-and-priority.any.js`](https://wpt.fyi/results/scheduler/post-task-with-signal-and-priority.any.js) | Pass | 3 / 3 |  |  |
-| [`post-task-with-signal-from-detached-iframe.html`](https://wpt.fyi/results/scheduler/post-task-with-signal-from-detached-iframe.html) | Pass | 1 / 1 |  |  |
-| [`post-task-without-signals.any.js`](https://wpt.fyi/results/scheduler/post-task-without-signals.any.js) | Pass | 3 / 3 |  |  |
-| [`scheduler-replaceable.any.js`](https://wpt.fyi/results/scheduler/scheduler-replaceable.any.js) | Pass | 3 / 3 |  |  |
-| [`task-controller-abort-completed-tasks.any.js`](https://wpt.fyi/results/scheduler/task-controller-abort-completed-tasks.any.js) | Pass | 3 / 3 |  |  |
-| [`task-controller-abort-signal-and-priority.any.js`](https://wpt.fyi/results/scheduler/task-controller-abort-signal-and-priority.any.js) | Pass | 3 / 3 |  |  |
-| [`task-controller-abort1.any.js`](https://wpt.fyi/results/scheduler/task-controller-abort1.any.js) | Pass | 3 / 3 |  |  |
-| [`task-controller-abort2.any.js`](https://wpt.fyi/results/scheduler/task-controller-abort2.any.js) | Pass | 3 / 3 |  |  |
-| [`task-controller-setPriority-delayed-task.any.js`](https://wpt.fyi/results/scheduler/task-controller-setPriority-delayed-task.any.js) | Pass | 3 / 3 |  |  |
-| [`task-controller-setPriority-recursive.any.js`](https://wpt.fyi/results/scheduler/task-controller-setPriority-recursive.any.js) | Pass | 3 / 3 |  |  |
-| [`task-controller-setPriority-repeated.any.js`](https://wpt.fyi/results/scheduler/task-controller-setPriority-repeated.any.js) | Pass | 6 / 6 |  |  |
-| [`task-controller-setPriority1.any.js`](https://wpt.fyi/results/scheduler/task-controller-setPriority1.any.js) | Pass | 3 / 3 |  |  |
-| [`task-controller-setPriority2.any.js`](https://wpt.fyi/results/scheduler/task-controller-setPriority2.any.js) | Pass | 3 / 3 |  |  |
-| [`task-signal-onprioritychange.any.js`](https://wpt.fyi/results/scheduler/task-signal-onprioritychange.any.js) | Pass | 3 / 3 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`post-task-abort-reason.any.js`](https://wpt.fyi/results/scheduler/post-task-abort-reason.any.js) | Pass | 12 / 12 | CF |  |  |
+| [`post-task-delay.any.js`](https://wpt.fyi/results/scheduler/post-task-delay.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`post-task-multiple-scheduler-order.window.js`](https://wpt.fyi/results/scheduler/post-task-multiple-scheduler-order.window.js) | Pass | 2 / 2 | CF |  |  |
+| [`post-task-result-success.any.js`](https://wpt.fyi/results/scheduler/post-task-result-success.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`post-task-result-throws.any.js`](https://wpt.fyi/results/scheduler/post-task-result-throws.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`post-task-run-order.any.js`](https://wpt.fyi/results/scheduler/post-task-run-order.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`post-task-then-detach.html`](https://wpt.fyi/results/scheduler/post-task-then-detach.html) | Pass | 1 / 1 | CF |  |  |
+| [`post-task-with-abort-signal-in-handler.any.js`](https://wpt.fyi/results/scheduler/post-task-with-abort-signal-in-handler.any.js) | Pass | 6 / 6 | CF |  |  |
+| [`post-task-with-abort-signal.any.js`](https://wpt.fyi/results/scheduler/post-task-with-abort-signal.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`post-task-with-aborted-signal.any.js`](https://wpt.fyi/results/scheduler/post-task-with-aborted-signal.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`post-task-with-signal-and-priority.any.js`](https://wpt.fyi/results/scheduler/post-task-with-signal-and-priority.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`post-task-with-signal-from-detached-iframe.html`](https://wpt.fyi/results/scheduler/post-task-with-signal-from-detached-iframe.html) | Pass | 1 / 1 | CF |  |  |
+| [`post-task-without-signals.any.js`](https://wpt.fyi/results/scheduler/post-task-without-signals.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`scheduler-replaceable.any.js`](https://wpt.fyi/results/scheduler/scheduler-replaceable.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`task-controller-abort-completed-tasks.any.js`](https://wpt.fyi/results/scheduler/task-controller-abort-completed-tasks.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`task-controller-abort-signal-and-priority.any.js`](https://wpt.fyi/results/scheduler/task-controller-abort-signal-and-priority.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`task-controller-abort1.any.js`](https://wpt.fyi/results/scheduler/task-controller-abort1.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`task-controller-abort2.any.js`](https://wpt.fyi/results/scheduler/task-controller-abort2.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`task-controller-setPriority-delayed-task.any.js`](https://wpt.fyi/results/scheduler/task-controller-setPriority-delayed-task.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`task-controller-setPriority-recursive.any.js`](https://wpt.fyi/results/scheduler/task-controller-setPriority-recursive.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`task-controller-setPriority-repeated.any.js`](https://wpt.fyi/results/scheduler/task-controller-setPriority-repeated.any.js) | Pass | 6 / 6 | CF |  |  |
+| [`task-controller-setPriority1.any.js`](https://wpt.fyi/results/scheduler/task-controller-setPriority1.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`task-controller-setPriority2.any.js`](https://wpt.fyi/results/scheduler/task-controller-setPriority2.any.js) | Pass | 3 / 3 | CF |  |  |
+| [`task-signal-onprioritychange.any.js`](https://wpt.fyi/results/scheduler/task-signal-onprioritychange.any.js) | Pass | 3 / 3 | CF |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`task-signal-any-abort.tentative.any.js`](https://wpt.fyi/results/scheduler/task-signal-any-abort.tentative.any.js) | Pass | 81 / 81 |  |  |
-| [`task-signal-any-post-task-run-order.tentative.any.js`](https://wpt.fyi/results/scheduler/task-signal-any-post-task-run-order.tentative.any.js) | Pass | 9 / 9 |  |  |
-| [`task-signal-any-priority.tentative.any.js`](https://wpt.fyi/results/scheduler/task-signal-any-priority.tentative.any.js) | Pass | 33 / 33 |  |  |
-| [`tentative/yield/yield-abort.any.js`](https://wpt.fyi/results/scheduler/tentative/yield/yield-abort.any.js) | Pass | 6 / 6 |  |  |
-| [`tentative/yield/yield-cross-origin-propagation.html`](https://wpt.fyi/results/scheduler/tentative/yield/yield-cross-origin-propagation.html) | Pass | 1 / 1 |  |  |
-| [`tentative/yield/yield-inherit-abort-across-settled-promises.any.js`](https://wpt.fyi/results/scheduler/tentative/yield/yield-inherit-abort-across-settled-promises.any.js) | Pass | 16 / 16 |  |  |
-| [`tentative/yield/yield-inherit-across-promises.any.js`](https://wpt.fyi/results/scheduler/tentative/yield/yield-inherit-across-promises.any.js) | Pass | 16 / 16 |  |  |
-| [`tentative/yield/yield-inherit-across-settled-promises.any.js`](https://wpt.fyi/results/scheduler/tentative/yield/yield-inherit-across-settled-promises.any.js) | Pass | 18 / 18 |  |  |
-| [`tentative/yield/yield-priority-idle-callbacks.html`](https://wpt.fyi/results/scheduler/tentative/yield/yield-priority-idle-callbacks.html) | Pass | 1 / 1 |  |  |
-| [`tentative/yield/yield-priority-posttask.any.js`](https://wpt.fyi/results/scheduler/tentative/yield/yield-priority-posttask.any.js) | Pass | 6 / 6 |  |  |
-| [`tentative/yield/yield-priority-timers.any.js`](https://wpt.fyi/results/scheduler/tentative/yield/yield-priority-timers.any.js) | Pass | 2 / 2 |  |  |
-| [`tentative/yield/yield-same-origin-propagation.html`](https://wpt.fyi/results/scheduler/tentative/yield/yield-same-origin-propagation.html) | Pass | 1 / 1 |  |  |
-| [`tentative/yield/yield-scheduling-state-cleared.any.js`](https://wpt.fyi/results/scheduler/tentative/yield/yield-scheduling-state-cleared.any.js) | Pass | 2 / 2 |  |  |
-| [`tentative/yield/yield-scripted-subframe-propagation.html`](https://wpt.fyi/results/scheduler/tentative/yield/yield-scripted-subframe-propagation.html) | Pass | 1 / 1 |  |  |
-| [`tentative/yield/yield-then-detach.html`](https://wpt.fyi/results/scheduler/tentative/yield/yield-then-detach.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`task-signal-any-abort.tentative.any.js`](https://wpt.fyi/results/scheduler/task-signal-any-abort.tentative.any.js) | Pass | 81 / 81 | CF |  |  |
+| [`task-signal-any-post-task-run-order.tentative.any.js`](https://wpt.fyi/results/scheduler/task-signal-any-post-task-run-order.tentative.any.js) | Pass | 9 / 9 | CF |  |  |
+| [`task-signal-any-priority.tentative.any.js`](https://wpt.fyi/results/scheduler/task-signal-any-priority.tentative.any.js) | Pass | 33 / 33 | CF |  |  |
+| [`tentative/yield/yield-abort.any.js`](https://wpt.fyi/results/scheduler/tentative/yield/yield-abort.any.js) | Pass | 6 / 6 | CF |  |  |
+| [`tentative/yield/yield-cross-origin-propagation.html`](https://wpt.fyi/results/scheduler/tentative/yield/yield-cross-origin-propagation.html) | Pass | 1 / 1 | CF |  |  |
+| [`tentative/yield/yield-inherit-abort-across-settled-promises.any.js`](https://wpt.fyi/results/scheduler/tentative/yield/yield-inherit-abort-across-settled-promises.any.js) | Pass | 16 / 16 | CF |  |  |
+| [`tentative/yield/yield-inherit-across-promises.any.js`](https://wpt.fyi/results/scheduler/tentative/yield/yield-inherit-across-promises.any.js) | Pass | 16 / 16 | C |  |  |
+| [`tentative/yield/yield-inherit-across-settled-promises.any.js`](https://wpt.fyi/results/scheduler/tentative/yield/yield-inherit-across-settled-promises.any.js) | Pass | 18 / 18 | CF |  |  |
+| [`tentative/yield/yield-priority-idle-callbacks.html`](https://wpt.fyi/results/scheduler/tentative/yield/yield-priority-idle-callbacks.html) | Pass | 1 / 1 | CF |  |  |
+| [`tentative/yield/yield-priority-posttask.any.js`](https://wpt.fyi/results/scheduler/tentative/yield/yield-priority-posttask.any.js) | Pass | 6 / 6 | CF |  |  |
+| [`tentative/yield/yield-priority-timers.any.js`](https://wpt.fyi/results/scheduler/tentative/yield/yield-priority-timers.any.js) | Pass | 2 / 2 | CF |  |  |
+| [`tentative/yield/yield-same-origin-propagation.html`](https://wpt.fyi/results/scheduler/tentative/yield/yield-same-origin-propagation.html) | Pass | 1 / 1 | CF |  |  |
+| [`tentative/yield/yield-scheduling-state-cleared.any.js`](https://wpt.fyi/results/scheduler/tentative/yield/yield-scheduling-state-cleared.any.js) | Pass | 2 / 2 | CF |  |  |
+| [`tentative/yield/yield-scripted-subframe-propagation.html`](https://wpt.fyi/results/scheduler/tentative/yield/yield-scripted-subframe-propagation.html) | Pass | 1 / 1 | CF |  |  |
+| [`tentative/yield/yield-then-detach.html`](https://wpt.fyi/results/scheduler/tentative/yield/yield-then-detach.html) | Pass | 1 / 1 | CF |  |  |

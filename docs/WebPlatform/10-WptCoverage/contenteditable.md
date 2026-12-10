@@ -17,21 +17,21 @@ description: "The results of the web-platform-tests of contenteditable, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`anchor-active-contenteditable.html`](https://wpt.fyi/results/contenteditable/anchor-active-contenteditable.html) | Pass | 1 / 1 |  |  |
-| [`anchor-contenteditable-navigate.html`](https://wpt.fyi/results/contenteditable/anchor-contenteditable-navigate.html) | Pass | 1 / 1 |  |  |
-| [`designmode-iscontenteditable.html`](https://wpt.fyi/results/contenteditable/designmode-iscontenteditable.html) | Pass | 4 / 4 |  |  |
-| [`plaintext-only.html`](https://wpt.fyi/results/contenteditable/plaintext-only.html) | Pass | 2 / 2 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`anchor-active-contenteditable.html`](https://wpt.fyi/results/contenteditable/anchor-active-contenteditable.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-contenteditable-navigate.html`](https://wpt.fyi/results/contenteditable/anchor-contenteditable-navigate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`designmode-iscontenteditable.html`](https://wpt.fyi/results/contenteditable/designmode-iscontenteditable.html) | Pass | 4 / 4 | FS |  |  |
+| [`plaintext-only.html`](https://wpt.fyi/results/contenteditable/plaintext-only.html) | Pass | 2 / 2 | CFS |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`synthetic-height.html`](https://wpt.fyi/results/contenteditable/synthetic-height.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`synthetic-height.html`](https://wpt.fyi/results/contenteditable/synthetic-height.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`select-text-change-crash.html`](https://wpt.fyi/results/contenteditable/select-text-change-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`select-text-change-crash.html`](https://wpt.fyi/results/contenteditable/select-text-change-crash.html) | Pass | 1 / 1 | CFS |  |  |

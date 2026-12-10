@@ -456,7 +456,9 @@ operations (see [Paint worklet images](#paint-worklet-images)).
   its value) and `reset()` replace the bitmap and reset the drawing state and the origin-clean flag.
 - **Drawing model** (https://html.spec.whatwg.org/multipage/canvas.html#drawing-model): an operation is a group of the display
   list: the clip region (the paths of `clip()`, in the coordinates of the canvas), the shadow (a layer filtered by a
-  shadow-only drop shadow, in the coordinates of the canvas: its offset and its blur are not transformed), the shape in a
+  shadow-only drop shadow, in the coordinates of the canvas: its offset and its blur are not transformed; the image of
+  `drawImage()` (or the layer of `endLayer()`) and its shadow are one layer filtered by a drop shadow with `source-over` and no filter, as Chromium draws them: the
+  image over its shadow is rounded to premultiplied 8-bit components, then composited once), the shape in a
   layer composited with `globalCompositeOperation` (the operators that are not `source-over` composite the whole clip
   region) and filtered by `filter` (the CSS filter functions, and the SVG filter elements of the document of the canvas element
   referenced by `url()`, applied in the coordinates of the bitmap: an `OffscreenCanvas` ignores them; the drawings of a canvas

@@ -1863,10 +1863,10 @@
     "reftest": "PASS"
   },
   "html/canvas/element/layers/2d.layer.opaque-canvas.ctx-filter.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/element/layers/2d.layer.opaque-canvas.layer-filter.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/element/layers/2d.layer.reset.filtered_layer.tentative.html": {
     "reftest": "PASS"
@@ -8917,16 +8917,16 @@
     "reftest": "PASS"
   },
   "html/canvas/offscreen/layers/2d.layer.opaque-canvas.ctx-filter.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/offscreen/layers/2d.layer.opaque-canvas.ctx-filter.w.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/offscreen/layers/2d.layer.opaque-canvas.layer-filter.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/offscreen/layers/2d.layer.opaque-canvas.layer-filter.tentative.w.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/offscreen/layers/2d.layer.reset.filtered_layer.tentative.html": {
     "reftest": "PASS"

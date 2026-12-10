@@ -89,6 +89,15 @@ public abstract partial class CanvasRenderingContext2DBase
         // applies in the coordinates of the transformation matrix of the layer (unlike the filter of the state).
         var alpha = _state.GlobalAlpha;
         var transform = _state.Transform;
+
+        // With source-over and no filter, the layer over its shadow is one image, as the shadow of drawImage() (Chromium draws
+        // the layer with a drop shadow filter): the drawings of the layer are added once
+        if (ShadowsAreDrawn && _state.BlendMode == BlendMode.Normal && _state.Filter is "none")
+        {
+            DrawShape(builder => AddLayer(builder, content), mergeShadow: true);
+            return;
+        }
+
         // With a shadow, the drawings of the layer must not be added twice to the parent (once for the shadow, once for the
         // layer): a shadow at each nested layer would double the size of the display list at each level. The shadow is drawn
         // from an image of the layer instead, as the browsers draw the texture of the layer.

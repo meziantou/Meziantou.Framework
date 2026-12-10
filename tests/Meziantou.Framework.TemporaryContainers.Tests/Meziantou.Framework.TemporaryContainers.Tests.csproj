@@ -16,6 +16,8 @@
   <ItemGroup>
     <PackageReference Include="MongoDB.Driver" Version="3.14.1" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <!-- Microsoft.Data.SqlClient depends on a version vulnerable to GHSA-jhxf-6qff-p2jg -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageReference Include="StackExchange.Redis" Version="3.5.0" />
     <PackageReference Include="Npgsql" Version="11.0.0" />
   </ItemGroup>

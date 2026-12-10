@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <!-- Microsoft.Data.SqlClient depends on a version vulnerable to GHSA-jhxf-6qff-p2jg -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageReference Include="Microsoft.SqlServer.Management.SqlParser" Version="181.0.0" />
     <PackageReference Include="System.Data.Odbc" Version="11.0.1" />
     <ProjectReference Include="../../src/Meziantou.Framework.TdsServer/Meziantou.Framework.TdsServer.csproj" />

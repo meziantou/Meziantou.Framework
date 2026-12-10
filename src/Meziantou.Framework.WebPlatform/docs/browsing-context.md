@@ -3318,8 +3318,9 @@ choose them ("the user agent should allow the user to..."): they are the ones of
 - **Native picker and closed drop-down box with native appearance**: the arrow keys, Home and End pick the previous, the
   next, the first or the last option that is not disabled.
 - **List box with base appearance**: its options are boxes. A press on an option, and Enter or the space key on the
-  focused option, toggle the option of a multiple selection, and select the option of a single selection or unselect it
-  when it is selected. The arrow keys, Home, End and the type-ahead focus the other options without selecting them; the
+  focused option, toggle the option of a multiple selection. Enter and the space key select the option of a single
+  selection or unselect it when it is selected; a press selects it, and unselects it only with the Control or Meta key (as
+  in the list boxes of the browsers, a press on the selected option keeps it selected). The arrow keys, Home, End and the type-ahead focus the other options without selecting them; the
   options are a single stop of the sequential focus navigation (the first selected option that can be focused, else the
   first one).
 - **List box with native appearance**: its rows are the boxes of its options (see

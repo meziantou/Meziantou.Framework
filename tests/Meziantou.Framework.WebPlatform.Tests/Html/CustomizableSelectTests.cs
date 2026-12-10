@@ -397,12 +397,23 @@ public sealed class CustomizableSelectTests : IDisposable
         Press(document, " ");
         Assert.Equal(2u, select.SelectedOptions.Length);
 
-        // The selected option of a single selection can be unselected
+        // A press on the selected option of a single selection keeps it selected; with the Control key, it unselects it
         var single = (HtmlSelectElement)document.GetElementById("single")!;
         var first = single.QuerySelector(".one")!;
         Click(first);
         Assert.Equal(0, single.SelectedIndex);
         Click(first);
+        Assert.Equal(0, single.SelectedIndex);
+        var keyboard = document.BrowsingContext!.Input.Keyboard;
+        keyboard.Down("Control");
+        Click(first);
+        keyboard.Up("Control");
+        Assert.Equal(-1, single.SelectedIndex);
+
+        // The space key unselects the focused option when it is selected
+        Click(first);
+        Assert.Equal(0, single.SelectedIndex);
+        Press(document, " ");
         Assert.Equal(-1, single.SelectedIndex);
     }
 

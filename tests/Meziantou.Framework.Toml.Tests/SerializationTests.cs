@@ -7,6 +7,8 @@ using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
 
+#pragma warning disable MA0048 // File name must match type name
+
 public class SerializationTests
 {
     [Fact]
@@ -452,13 +454,28 @@ public class SerializationTests
         Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(ModelHelper.ToJson(table), ModelHelper.ToJson(TomlSerializer.Deserialize<TomlTable>(toml))));
     }
 
+    // The writer indents the keys and the headers itself, so the indentation read from the source is not written again
+    [Theory]
+    [InlineData("title = \"x\"\n\n# a\n[a]\nk = 1\n\n  [a.b]\n    # c\n  x = 1\n", "title = \"x\"\n\n# a\n[a]\nk = 1\n\n  [a.b]\n    # c\n  x = 1\n")]
+    [InlineData("    [a]\n  k = 1\n[a.b]\nx = 1\n", "[a]\nk = 1\n  [a.b]\n  x = 1\n")]
+    [InlineData("\n  [a.b]\n  x = 1\n", "\n  [a.b]\n  x = 1\n")]
+    public void Serialize_WriteIndentedWithMetadataStore_DoesNotIndentTwice(string toml, string expected)
+    {
+        var options = new TomlSerializerOptions { WriteIndented = true, MetadataStore = new TomlMetadataStore() };
+
+        var output = TomlSerializer.Serialize(TomlSerializer.Deserialize<TomlTable>(toml, options), options);
+
+        Assert.Equal(expected, output);
+        Assert.Equal(expected, TomlSerializer.Serialize(TomlSerializer.Deserialize<TomlTable>(output, options), options));
+    }
+
     [Fact]
     public void Serialize_WriteIndentedIsFalseByDefault()
     {
         var table = new TomlTable { ["a"] = new TomlTable { ["b"] = new TomlTable { ["x"] = 1L } } };
 
         Assert.False(TomlSerializerOptions.Default.WriteIndented);
-        Assert.Equal("[a]\n[a.b]\nx = 1\n", TomlSerializer.Serialize(table));
+        Assert.Equal("[a.b]\nx = 1\n", TomlSerializer.Serialize(table));
     }
 
     [Fact]
@@ -473,6 +490,251 @@ public class SerializationTests
         var roundtrip = TomlSerializer.Deserialize<TomlTable>(toml)!;
         Assert.Empty((TomlArray)roundtrip["items"]!);
         Assert.Empty((TomlArray)((TomlTable)roundtrip["t"]!)["nested"]!);
+    }
+
+    [Fact]
+    public void Serialize_TableWithoutKeyValues_IsDefinedByTheHeadersOfItsSubTables()
+    {
+        var table = new TomlTable
+        {
+            ["providers"] = new TomlTable
+            {
+                ["neuralwatt"] = new TomlTable
+                {
+                    ["model_request"] = new TomlTable
+                    {
+                        ["kimi-k3.1-pro"] = new TomlTable { ["extra_body"] = new TomlTable { ["thinking"] = true } },
+                    },
+                },
+            },
+        };
+
+        var toml = TomlSerializer.Serialize(table);
+
+        Assert.Equal("[providers.neuralwatt.model_request.\"kimi-k3.1-pro\".extra_body]\nthinking = true\n", toml);
+        Assert.Equal(toml, table.ToTomlString());
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(ModelHelper.ToJson(table), ModelHelper.ToJson(TomlSerializer.Deserialize<TomlTable>(toml))));
+    }
+
+    [Fact]
+    public void Serialize_TableWithKeyValues_KeepsItsHeader()
+    {
+        var table = new TomlTable
+        {
+            ["providers"] = new TomlTable
+            {
+                ["neuralwatt"] = new TomlTable
+                {
+                    ["api_key"] = "secret",
+                    ["model_request"] = new TomlTable { ["m"] = new TomlTable { ["thinking"] = true } },
+                },
+            },
+        };
+
+        var toml = TomlSerializer.Serialize(table);
+
+        Assert.Equal("[providers.neuralwatt]\napi_key = \"secret\"\n[providers.neuralwatt.model_request.m]\nthinking = true\n", toml);
+        Assert.Equal(toml, table.ToTomlString());
+    }
+
+    [Fact]
+    public void Serialize_SiblingSubTables_OmitTheHeaderOfTheirParent()
+    {
+        var table = new TomlTable { ["a"] = new TomlTable { ["b"] = new TomlTable { ["x"] = 1L }, ["c"] = new TomlTable { ["y"] = 2L } } };
+
+        var toml = TomlSerializer.Serialize(table);
+
+        Assert.Equal("[a.b]\nx = 1\n[a.c]\ny = 2\n", toml);
+        Assert.Equal(toml, table.ToTomlString());
+    }
+
+    [Fact]
+    public void Serialize_EmptyTables_KeepTheirHeader()
+    {
+        var table = new TomlTable
+        {
+            ["leaf"] = new TomlTable(),
+            ["a"] = new TomlTable { ["b"] = new TomlTable { ["c"] = new TomlTable() } },
+        };
+
+        var toml = TomlSerializer.Serialize(table);
+
+        Assert.Equal("[leaf]\n[a.b.c]\n", toml);
+        Assert.Equal(toml, table.ToTomlString());
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(ModelHelper.ToJson(table), ModelHelper.ToJson(TomlSerializer.Deserialize<TomlTable>(toml))));
+    }
+
+    // An empty array of tables is written as `items = []`, a key/value of the table, so the table keeps its header
+    [Fact]
+    public void Serialize_TableWithAnEmptyArrayOfTables_KeepsItsHeader()
+    {
+        var table = new TomlTable
+        {
+            ["a"] = new TomlTable { ["items"] = new TomlTableArray() },
+            ["s"] = new TomlTable { ["items"] = new TomlTableArray(), ["b"] = new TomlTable { ["x"] = 1L } },
+        };
+
+        var toml = TomlSerializer.Serialize(table);
+
+        Assert.Equal("[a]\nitems = []\n[s]\nitems = []\n[s.b]\nx = 1\n", toml);
+        Assert.Equal(toml, table.ToTomlString());
+    }
+
+    [Fact]
+    public void Serialize_TableWithOnlyAnArrayOfTables_OmitsItsHeader()
+    {
+        var table = new TomlTable
+        {
+            ["a"] = new TomlTable
+            {
+                ["b"] = new TomlTable { ["items"] = new TomlTableArray { new TomlTable { ["name"] = "first" }, new TomlTable { ["name"] = "second" } } },
+            },
+        };
+
+        var toml = TomlSerializer.Serialize(table);
+
+        Assert.Equal("[[a.b.items]]\nname = \"first\"\n\n[[a.b.items]]\nname = \"second\"\n", toml);
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(ModelHelper.ToJson(table), ModelHelper.ToJson(TomlSerializer.Deserialize<TomlTable>(toml))));
+        Assert.Equal("[[a.b.items]]\nname = \"first\"\n[[a.b.items]]\nname = \"second\"\n", table.ToTomlString());
+    }
+
+    [Fact]
+    public void Serialize_ArrayOfTablesElementHeaders_AreAlwaysWritten()
+    {
+        var table = new TomlTable
+        {
+            ["items"] = new TomlTableArray
+            {
+                new TomlTable { ["meta"] = new TomlTable { ["author"] = new TomlTable { ["name"] = "Alice" } } },
+                new TomlTable(),
+                new TomlTable { ["sub"] = new TomlTableArray { new TomlTable { ["k"] = 1L } } },
+            },
+        };
+
+        var toml = TomlSerializer.Serialize(table);
+
+        Assert.Equal("[[items]]\n[items.meta.author]\nname = \"Alice\"\n\n[[items]]\n\n[[items]]\n[[items.sub]]\nk = 1\n", toml);
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(ModelHelper.ToJson(table), ModelHelper.ToJson(TomlSerializer.Deserialize<TomlTable>(toml))));
+        Assert.Equal("[[items]]\n[items.meta.author]\nname = \"Alice\"\n[[items]]\n[[items]]\n[[items.sub]]\nk = 1\n", table.ToTomlString());
+    }
+
+    [Fact]
+    public void Serialize_TableWithInlineValues_KeepsItsHeader()
+    {
+        var table = new TomlTable
+        {
+            ["a"] = new TomlTable
+            {
+                ["b"] = new TomlTable
+                {
+                    ["inline"] = new TomlTable(inline: true) { ["x"] = 1L },
+                    ["empty_inline"] = new TomlTable(inline: true),
+                    ["child"] = new TomlTable { ["y"] = 2L },
+                },
+            },
+        };
+
+        var toml = TomlSerializer.Serialize(table);
+
+        Assert.Equal("[a.b]\ninline = {x = 1}\nempty_inline = {}\n[a.b.child]\ny = 2\n", toml);
+        Assert.Equal(toml, table.ToTomlString());
+    }
+
+    [Fact]
+    public void Serialize_InlineTablePolicyWhenSmall_KeepsTheHeaderOfTheParentOfAnInlinedTable()
+    {
+        var table = new TomlTable
+        {
+            ["a"] = new TomlTable
+            {
+                ["small"] = new TomlTable { ["x"] = 1L },
+                ["items"] = new TomlTableArray { new TomlTable { ["name"] = "one" } },
+            },
+        };
+
+        var toml = TomlSerializer.Serialize(table, new TomlSerializerOptions { InlineTablePolicy = TomlInlineTablePolicy.WhenSmall });
+
+        Assert.Equal("[a]\nsmall = {x = 1}\n[[a.items]]\nname = \"one\"\n", toml);
+    }
+
+    [Fact]
+    public void Serialize_InlineArrayOfTables_KeepsTheHeaderOnlyWhenWrittenInline()
+    {
+        var options = new TomlSerializerOptions { TableArrayStyle = TomlTableArrayStyle.InlineArrayOfTables };
+        var inline = new TomlTable
+        {
+            ["a"] = new TomlTable { ["items"] = new TomlTableArray { new TomlTable { ["name"] = "one" } } },
+            ["b"] = new TomlTable { ["empty_items"] = new TomlTableArray() },
+        };
+        var fallback = new TomlTable
+        {
+            ["a"] = new TomlTable
+            {
+                ["items"] = new TomlTableArray { new TomlTable { ["nested"] = new TomlTableArray { new TomlTable { ["k"] = 1L } } } },
+            },
+        };
+
+        Assert.Equal("[a]\nitems = [{name = \"one\"}]\n[b]\nempty_items = []\n", TomlSerializer.Serialize(inline, options));
+        Assert.Equal("[[a.items]]\nnested = [{k = 1}]\n", TomlSerializer.Serialize(fallback, options));
+    }
+
+    [Fact]
+    public void Serialize_ExpandedDottedKeysAndQuotedKeys_OmitTheHeadersOfTheirParents()
+    {
+        var expanded = TomlSerializer.Serialize(new Dictionary<string, object> { ["a.b.c.d"] = 42L }, new TomlSerializerOptions { DottedKeyHandling = TomlDottedKeyHandling.Expand });
+        var table = new TomlTable
+        {
+            ["a.b"] = new TomlTable { [""] = new TomlTable { ["with space"] = new TomlTable { ["leaf"] = new TomlTable { ["v"] = "ok" } } } },
+        };
+
+        var quoted = TomlSerializer.Serialize(table);
+
+        Assert.Equal("[a.b.c]\nd = 42\n", expanded);
+        Assert.Equal("[\"a.b\".\"\".\"with space\".leaf]\nv = \"ok\"\n", quoted);
+        Assert.Equal(quoted, table.ToTomlString());
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(ModelHelper.ToJson(table), ModelHelper.ToJson(TomlSerializer.Deserialize<TomlTable>(quoted))));
+    }
+
+    [Fact]
+    public void Serialize_Poco_OmitsTheHeadersOfImplicitSuperTables()
+    {
+        var config = new SuperTableRootConfig
+        {
+            Providers =
+            {
+                ["neuralwatt"] = new SuperTableProviderConfig
+                {
+                    ModelRequest =
+                    {
+                        ["kimi-k3.1-pro"] = new SuperTableModelRequestConfig { ExtraBody = new Dictionary<string, object> { ["thinking"] = true } },
+                    },
+                },
+            },
+        };
+        const string Expected = "[providers.neuralwatt.model_request.\"kimi-k3.1-pro\".extra_body]\nthinking = true\n";
+
+        var reflection = TomlSerializer.Serialize(config, new TomlSerializerOptions { PropertyNamingPolicy = TomlNamingPolicy.SnakeCaseLower });
+        var generated = TomlSerializer.Serialize(config, SuperTableHeaderContext.Default.SuperTableRootConfig);
+
+        Assert.Equal(Expected, reflection);
+        Assert.Equal(Expected, generated);
+        Assert.Equal(true, TomlSerializer.Deserialize(generated, SuperTableHeaderContext.Default.SuperTableRootConfig)!.Providers["neuralwatt"].ModelRequest["kimi-k3.1-pro"].ExtraBody!["thinking"]);
+    }
+
+    // The indentation follows the depth of the table, whether the headers of its parents are written or not
+    [Fact]
+    public void Serialize_WriteIndented_IndentsATableByItsDepthWhenItsParentHasNoHeader()
+    {
+        var table = new TomlTable
+        {
+            ["title"] = "x",
+            ["a"] = new TomlTable { ["b"] = new TomlTable { ["x"] = 1L, ["c"] = new TomlTable { ["d"] = new TomlTable { ["y"] = 2L } } } },
+        };
+
+        var toml = TomlSerializer.Serialize(table, new TomlSerializerOptions { WriteIndented = true });
+
+        Assert.Equal("title = \"x\"\n  [a.b]\n  x = 1\n      [a.b.c.d]\n      y = 2\n", toml);
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(ModelHelper.ToJson(table), ModelHelper.ToJson(TomlSerializer.Deserialize<TomlTable>(toml))));
     }
 
     [Fact]
@@ -643,4 +905,25 @@ public class SerializationTests
         Assert.Equal("x", ((TomlTableArray)table["items"]!)[0]["Name"]);
         Assert.Contains("Name = \"n\"", TomlSerializer.Serialize<object>(new GroupItem { Name = "n" }), StringComparison.Ordinal);
     }
+}
+
+[TomlSourceGenerationOptions(PropertyNamingPolicy = TomlKnownNamingPolicy.SnakeCaseLower)]
+[TomlSerializable(typeof(SuperTableRootConfig))]
+internal sealed partial class SuperTableHeaderContext : TomlSerializerContext;
+
+public sealed class SuperTableRootConfig
+{
+    public Dictionary<string, SuperTableProviderConfig> Providers { get; set; } = [];
+}
+
+public sealed class SuperTableProviderConfig
+{
+    public string? ApiKey { get; set; }
+
+    public Dictionary<string, SuperTableModelRequestConfig> ModelRequest { get; set; } = [];
+}
+
+public sealed class SuperTableModelRequestConfig
+{
+    public Dictionary<string, object>? ExtraBody { get; set; }
 }

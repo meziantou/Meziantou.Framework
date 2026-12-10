@@ -112,34 +112,44 @@ internal static class TomlModelTextWriter
 
             // The header of a table and its entries are indented once per table they are nested in, like [a], then [a.b]
             _indent = _indentSize == 0 || path.Count <= 1 ? 0 : _indentSize * (path.Count - 1);
+            var hasKeyValues = true;
             if (headerKind != HeaderKind.None)
             {
-                WriteHeader(path, headerKind, headerMetadata);
+                if (ShouldWriteHeader(table, path[^1], headerKind, depth, headerMetadata))
+                {
+                    WriteHeader(path, headerKind, headerMetadata);
+                }
+                else
+                {
+                    // The headers of the sub-tables define the table, like [a.b] defines a. The blank lines before its header are kept.
+                    WriteNewLineTrivia(headerMetadata, path[^1]);
+                    hasKeyValues = false;
+                }
             }
 
-            // 1) scalar/array/inline-table key-values
-            foreach (var pair in table)
+            // 1) scalar/array/inline-table key-values. A table whose header is not written has none.
+            if (hasKeyValues)
             {
-                var propertyMetadata = GetPropertyMetadata(table.PropertiesMetadata, pair.Key);
-                var tableArrayStyle = propertyMetadata?.TableArrayStyle ?? _options.TableArrayStyle;
-                if (pair.Value is TomlTableArray tableArray)
+                foreach (var pair in table)
                 {
-                    // TOML has no header for an empty array of tables, so it is written as an empty array
-                    if (tableArray.Count == 0 || (tableArrayStyle == TomlTableArrayStyle.InlineArrayOfTables &&
-                        IsInlineableTableArray(tableArray, depth + 1)))
+                    var propertyMetadata = GetPropertyMetadata(table.PropertiesMetadata, pair.Key);
+                    if (pair.Value is TomlTableArray tableArray)
                     {
-                        WriteTableArrayInline(pair.Key, tableArray, table.PropertiesMetadata, depth);
+                        if (IsWrittenAsKeyValue(tableArray, propertyMetadata, depth + 1))
+                        {
+                            WriteTableArrayInline(pair.Key, tableArray, table.PropertiesMetadata, depth);
+                        }
+
+                        continue;
                     }
 
-                    continue;
-                }
+                    if (pair.Value is TomlTable subTable && !ShouldInlineTable(subTable, depth + 1, propertyMetadata))
+                    {
+                        continue;
+                    }
 
-                if (pair.Value is TomlTable subTable && !ShouldInlineTable(subTable, depth + 1, propertyMetadata))
-                {
-                    continue;
+                    WriteKeyValuePair(table, pair.Key, pair.Value, depth);
                 }
-
-                WriteKeyValuePair(table, pair.Key, pair.Value, depth);
             }
 
             // 2) named tables
@@ -163,9 +173,7 @@ internal static class TomlModelTextWriter
                 }
 
                 var propertyMetadata = GetPropertyMetadata(table.PropertiesMetadata, pair.Key);
-                var tableArrayStyle = propertyMetadata?.TableArrayStyle ?? _options.TableArrayStyle;
-                if (tableArrayStyle == TomlTableArrayStyle.InlineArrayOfTables &&
-                    IsInlineableTableArray(tableArray, depth + 1))
+                if (IsWrittenAsKeyValue(tableArray, propertyMetadata, depth + 1))
                 {
                     continue;
                 }
@@ -188,6 +196,85 @@ internal static class TomlModelTextWriter
 
                 // The key holds the comments of the first header only
                 WriteTableBody(tableArray[index], path, HeaderKind.TableArrayElement, depth + 1, index == 0 ? headerMetadata : null);
+            }
+        }
+
+        // A [table] header is not written when the table has no key/value of its own and the header of a sub-table or of an
+        // array of tables defines it, like [a.b] defines a. The header of an element of an array of tables, of an empty table,
+        // and a header with comments are always written.
+        private bool ShouldWriteHeader(TomlTable table, string key, HeaderKind headerKind, int depth, TomlPropertiesMetadata? headerMetadata)
+        {
+            if (headerKind != HeaderKind.Table || HasComment(headerMetadata, key))
+            {
+                return true;
+            }
+
+            var hasChildHeader = false;
+            foreach (var pair in table)
+            {
+                var propertyMetadata = GetPropertyMetadata(table.PropertiesMetadata, pair.Key);
+                switch (pair.Value)
+                {
+                    case TomlTableArray tableArray when IsWrittenAsKeyValue(tableArray, propertyMetadata, depth + 1):
+                        return true;
+                    case TomlTableArray:
+                        hasChildHeader = true;
+                        break;
+                    case TomlTable subTable when !ShouldInlineTable(subTable, depth + 1, propertyMetadata):
+                        hasChildHeader = true;
+                        break;
+                    default:
+                        return true;
+                }
+            }
+
+            return !hasChildHeader;
+        }
+
+        // TOML has no header for an empty array of tables, so it is written as an empty array, like an inline array of tables
+        private bool IsWrittenAsKeyValue(TomlTableArray tableArray, TomlPropertyMetadata? propertyMetadata, int depth)
+        {
+            return tableArray.Count == 0 ||
+                ((propertyMetadata?.TableArrayStyle ?? _options.TableArrayStyle) == TomlTableArrayStyle.InlineArrayOfTables && IsInlineableTableArray(tableArray, depth));
+        }
+
+        private static bool HasComment(TomlPropertiesMetadata? metadata, string key)
+        {
+            if (GetPropertyMetadata(metadata, key) is not { } propertyMetadata)
+            {
+                return false;
+            }
+
+            return ContainsComment(propertyMetadata.LeadingTrivia) || ContainsComment(propertyMetadata.TrailingTrivia) || ContainsComment(propertyMetadata.TrailingTriviaAfterEndOfLine);
+
+            static bool ContainsComment(List<TomlTriviaMetadata>? trivia) => trivia is not null && trivia.Exists(static item => item.Kind == TomlTriviaKind.Comment);
+        }
+
+        // The line endings of the trivia of a header that is not written: it has no comments, so they are its blank lines
+        private void WriteNewLineTrivia(TomlPropertiesMetadata? metadata, string key)
+        {
+            if (GetPropertyMetadata(metadata, key) is not { } propertyMetadata)
+            {
+                return;
+            }
+
+            WriteNewLines(propertyMetadata.LeadingTrivia);
+            WriteNewLines(propertyMetadata.TrailingTriviaAfterEndOfLine);
+
+            void WriteNewLines(List<TomlTriviaMetadata>? trivia)
+            {
+                if (trivia is null)
+                {
+                    return;
+                }
+
+                foreach (var item in trivia)
+                {
+                    if (item.Kind == TomlTriviaKind.NewLine && item.Text is not null)
+                    {
+                        WriteTrivia(item);
+                    }
+                }
             }
         }
 
@@ -589,9 +676,19 @@ internal static class TomlModelTextWriter
                 return;
             }
 
-            var endsWithComment = false;
-            foreach (var trivia in propertyMetadata.LeadingTrivia)
+            // With WriteIndented, the writer indents the key or the header itself: the spaces before it in the source are not written,
+            // or each round trip would indent it again
+            var leadingTrivia = propertyMetadata.LeadingTrivia;
+            var count = leadingTrivia.Count;
+            if (_indentSize > 0 && count > 0 && leadingTrivia[count - 1].Kind == TomlTriviaKind.Whitespaces)
             {
+                count--;
+            }
+
+            var endsWithComment = false;
+            for (var i = 0; i < count; i++)
+            {
+                var trivia = leadingTrivia[i];
                 if (trivia.Text is not null)
                 {
                     WriteTrivia(trivia);

@@ -309,6 +309,23 @@ public sealed class NewApiUntypedModelTests
         Assert.Equal("child = {x = 1}\n", document.ToTomlString());
     }
 
+    // Like TomlSerializer, a table that has only sub-tables gets no header: theirs define it
+    [Theory]
+    [InlineData("[a]\n[a.b]\nx = 1\n", "[a.b]\nx = 1\n")]
+    [InlineData("[a]\n[a.b]\n[a.b.c]\nx = 1\n[a.b.d]\ny = 2\n", "[a.b.c]\nx = 1\n[a.b.d]\ny = 2\n")]
+    [InlineData("[a]\n[[a.items]]\nx = 1\n", "[[a.items]]\nx = 1\n")]
+    [InlineData("[a]\n[a.b]\n", "[a.b]\n")]
+    [InlineData("[a]\nitems = []\n[a.b]\nx = 1\n", "[a]\nitems = []\n[a.b]\nx = 1\n")]
+    [InlineData("[a]\nc = {}\n[a.b]\nx = 1\n", "[a]\nc = {}\n[a.b]\nx = 1\n")]
+    [InlineData("[[items]]\n[items.meta]\n[items.meta.author]\nname = 'Alice'\n", "[[items]]\n[items.meta.author]\nname = \"Alice\"\n")]
+    public void ToTomlString_OmitsTheHeadersOfImplicitSuperTables(string toml, string expected)
+    {
+        var table = TomlTable.Parse(toml);
+
+        Assert.Equal(expected, table.ToTomlString());
+        Assert.True(TomlNode.DeepEquals(table, TomlTable.Parse(table.ToTomlString())));
+    }
+
     [Theory]
     [InlineData("a", "$.a")]
     [InlineData("", "$[\"\"]")]

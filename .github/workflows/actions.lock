@@ -18,11 +18,11 @@ workflows:
     '.github/workflows/codeql.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-dotnet@v6.1.0'
-        - 'github/codeql-action@v4.39.5'
+        - 'github/codeql-action@v4.39.6'
     '.github/workflows/copilot-setup-steps.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-dotnet@v6.1.0'
-        - 'actions/setup-node@v7.1.0'
+        - 'actions/setup-node@v7.2.0'
     '.github/workflows/documentation.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/deploy-pages@v5.0.1'
@@ -119,9 +119,9 @@ dependencies:
         commit: 'sha1-0f4a354dd5547a28c70b7853dbd95d5b67886e73'
         owner_id: 44036562
         repo_id: 192625306
-    'actions/setup-node@v7.1.0':
-        ref: 'v7.1.0'
-        commit: 'sha1-949feb2413d6458794dcd2491c4babbbce0c15c1'
+    'actions/setup-node@v7.2.0':
+        ref: 'v7.2.0'
+        commit: 'sha1-8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
         owner_id: 44036562
         repo_id: 189476904
     'actions/stale@v11.0.0':
@@ -146,9 +146,9 @@ dependencies:
         repo_id: 496012378
         uses:
             - 'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
-    'github/codeql-action@v4.39.5':
-        ref: 'v4.39.5'
-        commit: 'sha1-915412ff23e8b7659517e607487dbeae018f2934'
+    'github/codeql-action@v4.39.6':
+        ref: 'v4.39.6'
+        commit: 'sha1-819595899d1cfe1cc8699600736abce75d59edb3'
         owner_id: 9919
         repo_id: 259445878
     'nuget/login@v1.2.0':

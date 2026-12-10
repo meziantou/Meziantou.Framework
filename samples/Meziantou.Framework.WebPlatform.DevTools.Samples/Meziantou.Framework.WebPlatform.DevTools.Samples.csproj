@@ -7,7 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Microsoft.Playwright" Version="1.65.1" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.65.2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.DevTools\Meziantou.Framework.WebPlatform.DevTools.csproj" />

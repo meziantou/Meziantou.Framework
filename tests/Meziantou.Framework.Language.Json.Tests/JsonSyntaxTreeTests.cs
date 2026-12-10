@@ -1249,6 +1249,10 @@ public sealed class JsonSyntaxTreeTests
     [InlineData("\"\\u12", "JSON0002@0:5 JSON0003@1:4")]
     [InlineData("\"\\uZZZZ\"", "JSON0003@1:2")]
     [InlineData("\"a\\\n", "JSON0002@0:3")]
+    [InlineData("  \"\\x\"", "JSON0003@3:2")]
+    [InlineData("[1,\n  \"\\x\"]", "JSON0003@7:2")]
+    [InlineData("[1,\n /* c */ \"a\u0001\u001Fb\"]", "JSON0011@15:1 JSON0011@16:1")]
+    [InlineData("{\n  \"a\":\n  // c\n  \"\\u12\"}", "JSON0003@19:4")]
     [InlineData("[1\f]", "JSON0013@2:1")]
     [InlineData("[1\v]", "JSON0013@2:1")]
     [InlineData("[1,\u00A02]", "JSON0013@3:1")]
@@ -1284,6 +1288,17 @@ public sealed class JsonSyntaxTreeTests
 
         Assert.Equal(expected, string.Join(' ', tree.GetDiagnostics().Select(diagnostic => $"{diagnostic.Id}@{diagnostic.Location.SourceSpan.Start}:{diagnostic.Location.SourceSpan.Length}")));
         Assert.Equal(text, tree.GetRoot().ToFullString());
+    }
+
+    [Fact]
+    public void ParseText_MissingColon_ReportsTheExpectedCharacter()
+    {
+        var tree = JsonSyntaxTree.ParseText("""{"a" 1}""");
+
+        var diagnostic = Assert.Single(tree.GetDiagnostics());
+        Assert.Equal("JSON0006", diagnostic.Id);
+        Assert.Equal("Expected ':'.", diagnostic.Message);
+        Assert.Equal(new TextSpan(5, 1), diagnostic.Location.SourceSpan);
     }
 
     [Fact]

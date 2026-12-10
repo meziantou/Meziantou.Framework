@@ -1200,6 +1200,105 @@ public sealed class DnsMessageEncoderTests
     }
 
     [Fact]
+    public void WriteCompressibleDomainName_SameNameWithAnotherCase_IsCompressed()
+    {
+        var bytes = WriteCompressibleNames("www.example.com", "WWW.Example.COM");
+
+        Assert.Equal("03777777076578616D706C6503636F6D00C000", Convert.ToHexString(bytes));
+    }
+
+    [Fact]
+    public void WriteCompressibleDomainName_SuffixBehindPointers_IsCompressed()
+    {
+        // "www.example.com" ends with a pointer to "example.com", and "mail.www.example.com" with a pointer to "www.example.com":
+        // the last names point to names that end with a chain of pointers
+        var bytes = WriteCompressibleNames("example.com", "www.example.com", "mail.www.example.com", "a.MAIL.www.Example.com", "WWW.example.com", "b.mail.WWW.example.COM");
+
+        Assert.Equal("076578616D706C6503636F6D00" + "03777777C000" + "046D61696CC00D" + "0161C013" + "C00D" + "0162C013", Convert.ToHexString(bytes));
+    }
+
+    [Fact]
+    public void WriteCompressibleDomainName_NameAfterMaxPointerOffset_IsNotAPointerTarget()
+    {
+        var writer = new DnsWireWriter();
+        try
+        {
+            writer.WriteCompressibleDomainName("example.com");
+            writer.WriteBytes(new byte[0x4000 - writer.Position]);
+            writer.WriteCompressibleDomainName("www.example.com");
+            writer.WriteCompressibleDomainName("www.example.com");
+            writer.WriteCompressibleDomainName("EXAMPLE.com");
+
+            Assert.Equal("076578616D706C6503636F6D00", Convert.ToHexString(writer.ToArray().AsSpan(0, 13)));
+            Assert.Equal("03777777C000" + "03777777C000" + "C000", Convert.ToHexString(writer.ToArray().AsSpan(0x4000)));
+        }
+        finally
+        {
+            writer.Dispose();
+        }
+    }
+
+    [Fact]
+    public void WriteCompressibleDomainName_ManyDistinctSuffixes_AreAllCompressed()
+    {
+        var writer = new DnsWireWriter();
+        try
+        {
+            var offsets = new int[100];
+            for (var i = 0; i < offsets.Length; i++)
+            {
+                offsets[i] = writer.Position;
+                writer.WriteCompressibleDomainName($"name{i}.sub{i % 7}.example.com");
+            }
+
+            for (var i = offsets.Length - 1; i >= 0; i--)
+            {
+                var position = writer.Position;
+                writer.WriteCompressibleDomainName($"NAME{i}.Sub{i % 7}.example.com");
+                Assert.Equal(position + 2, writer.Position);
+                Assert.Equal((ushort)(0xC000 | offsets[i]), BinaryPrimitives.ReadUInt16BigEndian(writer.ToArray().AsSpan(position)));
+            }
+        }
+        finally
+        {
+            writer.Dispose();
+        }
+    }
+
+    [Theory]
+    [InlineData("example.com", "example.co", "076578616D706C6503636F6D00" + "076578616D706C6502636F00")]
+    [InlineData("example.co", "example.com", "076578616D706C6502636F00" + "076578616D706C6503636F6D00")]
+    [InlineData("example.com", "example.comm", "076578616D706C6503636F6D00" + "076578616D706C6504636F6D6D00")]
+    [InlineData("a.b.c", "a.b", "01610162016300" + "0161016200")]
+    [InlineData("a.b", "a.b.c", "0161016200" + "01610162016300")]
+    [InlineData("a.b.c", "b.c", "01610162016300" + "C002")]
+    [InlineData("a.b.c", "x.a.b", "01610162016300" + "01780161016200")]
+    public void WriteCompressibleDomainName_NearMatch_IsNotCompressed(string first, string second, string expected)
+    {
+        Assert.Equal(expected, Convert.ToHexString(WriteCompressibleNames(first, second)));
+    }
+
+    [Fact]
+    public void WriteCompressibleDomainName_SuffixWithTrailingDot_OnlyMatchesSuffixWithTrailingDot()
+    {
+        // A name ending with two dots keeps one once the trailing dot is removed: its suffixes end with a dot, and only
+        // match the suffixes of names that end with two dots, although both are written with the same labels.
+        var bytes = WriteCompressibleNames("a.b..", "x.b..", "y.b", "a.b", "a.B..");
+
+        Assert.Equal("0161016200" + "0178C002" + "0179016200" + "0161C00B" + "C000", Convert.ToHexString(bytes));
+    }
+
+    [Theory]
+    [InlineData("s.example.com", "ſ.example.com")]
+    [InlineData("k.example.com", "K.example.com")]
+    [InlineData("i.example.com", "ı.example.com")]
+    [InlineData("I.example.com", "İ.example.com")]
+    public void WriteCompressibleDomainName_NonAsciiLookalike_IsNotCompressed(string first, string second)
+    {
+        Assert.Throws<DnsProtocolException>(() => WriteCompressibleNames(first, second));
+    }
+
+    [Fact]
     public void Decode_DomainNameOf255Bytes_IsDecoded()
     {
         // 3 labels of 63 bytes, 1 label of 61 bytes and the root label: 255 bytes, the longest name allowed
@@ -1251,6 +1350,24 @@ public sealed class DnsMessageEncoderTests
         message.Add((byte)previous);
         message.AddRange([0xFF, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
         return [.. message];
+    }
+
+    private static byte[] WriteCompressibleNames(params string[] names)
+    {
+        var writer = new DnsWireWriter();
+        try
+        {
+            foreach (var name in names)
+            {
+                writer.WriteCompressibleDomainName(name);
+            }
+
+            return writer.ToArray();
+        }
+        finally
+        {
+            writer.Dispose();
+        }
     }
 
     private static DnsMessage CreateSimpleQuery(string name, DnsQueryType type)

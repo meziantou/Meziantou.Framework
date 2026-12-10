@@ -1,4 +1,7 @@
 // A port of the BCJ2 decoder of the LZMA SDK (Bcj2Dec.c of 7-Zip 9.20) by Igor Pavlov, which is in the public domain.
+using System.Buffers.Binary;
+using System.Numerics;
+using System.Runtime.Intrinsics;
 using Meziantou.Framework.Compression.Internals.IO;
 using Meziantou.Framework.Compression.Internals.Lzma;
 
@@ -63,94 +66,221 @@ internal sealed class Bcj2DecoderStream : ReadOnlyStreamBase
     public override int Read(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        var main = _main;
+        var outputLength = _outputLength;
         var written = 0;
         while (written < buffer.Length && !_finished)
         {
-            if (_outputLength >= 0 && _outputPosition == _outputLength)
+            if (outputLength >= 0 && _outputPosition == outputLength)
             {
                 _finished = true;
                 break;
             }
 
+            // The bytes of a converted address that did not fit in the previous read
             if (_pendingCount > 0)
             {
-                buffer[written++] = _pending[_pendingIndex++];
-                _pendingCount--;
-                _outputPosition++;
+                var pendingCount = Math.Min(_pendingCount, buffer.Length - written);
+                if (outputLength >= 0)
+                {
+                    pendingCount = (int)Math.Min(pendingCount, outputLength - _outputPosition);
+                }
+
+                _pending.AsSpan(_pendingIndex, pendingCount).CopyTo(buffer[written..]);
+                _pendingIndex += pendingCount;
+                _pendingCount -= pendingCount;
+                written += pendingCount;
+                _outputPosition += pendingCount;
                 continue;
             }
 
+            // An instruction that ended the previous read
             if (_needBit)
             {
                 _needBit = false;
-                if (DecodeBit(_probIndex) == 0)
-                {
-                    _previousByte = _jumpByte;
-                    continue;
-                }
-
-                var source = _jumpByte == 0xE8 ? _call : _jump;
-                var address = _address;
-                source.ReadExactly(address);
-                var dest = (((uint)address[0] << 24) | ((uint)address[1] << 16) | ((uint)address[2] << 8) | address[3]) - (uint)(_outputPosition + 4);
-                _pending[0] = (byte)dest;
-                _pending[1] = (byte)(dest >> 8);
-                _pending[2] = (byte)(dest >> 16);
-                _pending[3] = (byte)(dest >> 24);
-                _pendingIndex = 0;
-                _pendingCount = 4;
-                _previousByte = (byte)(dest >> 24);
+                DecodeInstruction(_jumpByte, _probIndex, buffer, ref written);
                 continue;
             }
 
-            if (_main.Available == 0 && !_main.Fill(1))
+            if (main.Available == 0 && !main.Fill(1))
             {
-                if (_outputLength >= 0)
+                if (outputLength >= 0)
                     throw new InvalidDataException("The BCJ2 data is corrupt: the main stream is too short.");
 
                 _finished = true;
                 break;
             }
 
-            // Copy the bytes of the main stream up to the next E8, E9 or Jcc instruction
-            var input = _main.Buffer;
-            var position = _main.Position;
-            var limit = Math.Min(_main.End - position, buffer.Length - written);
-            if (_outputLength >= 0)
+            // Copy the buffered bytes of the main stream, and decode the E8, E9 and Jcc instructions they contain
+            var input = main.Buffer;
+            while (true)
             {
-                limit = (int)Math.Min(limit, _outputLength - _outputPosition);
-            }
-
-            var previous = _previousByte;
-            var count = 0;
-            while (count < limit)
-            {
-                var b = input[position + count];
-                buffer[written + count] = b;
-                count++;
-                if ((b & 0xFE) == 0xE8 || (previous == 0x0F && (b & 0xF0) == 0x80))
+                var position = main.Position;
+                var limit = Math.Min(main.End - position, buffer.Length - written);
+                if (outputLength >= 0)
                 {
-                    _needBit = true;
-                    _jumpByte = b;
-                    _probIndex = b == 0xE8 ? previous : b == 0xE9 ? 256 : 257;
+                    limit = (int)Math.Min(limit, outputLength - _outputPosition);
+                }
+
+                if (limit <= 0)
+                    break;
+
+                var chunk = input.AsSpan(position, limit);
+                var previous = _previousByte;
+                var index = IsJcc(previous, chunk[0]) ? 0 : IndexOfInstruction(chunk);
+                if (index < 0)
+                {
+                    chunk.CopyTo(buffer[written..]);
+                    _previousByte = chunk[^1];
+                    main.Position = position + limit;
+                    written += limit;
+                    _outputPosition += limit;
                     break;
                 }
 
-                previous = b;
-            }
+                var count = index + 1;
+                chunk[..count].CopyTo(buffer[written..]);
+                if (index > 0)
+                {
+                    previous = chunk[index - 1];
+                }
 
-            _previousByte = previous;
-            _main.Position = position + count;
-            written += count;
-            _outputPosition += count;
-            if (_needBit && _outputLength >= 0 && _outputPosition == _outputLength)
-            {
-                _needBit = false;
+                _previousByte = previous;
+                main.Position = position + count;
+                written += count;
+                _outputPosition += count;
+
+                // No bit is coded for an instruction on the last byte of the output
+                if (outputLength >= 0 && _outputPosition == outputLength)
+                    break;
+
+                var b = chunk[index];
+                var probIndex = b == 0xE8 ? previous : b == 0xE9 ? 256 : 257;
+                if (written == buffer.Length)
+                {
+                    // Decode the instruction in the next read, so the data of this read is returned before any error
+                    _needBit = true;
+                    _jumpByte = b;
+                    _probIndex = probIndex;
+                    break;
+                }
+
+                if (!DecodeInstruction(b, probIndex, buffer, ref written))
+                    break;
             }
         }
 
         return written;
     }
+
+    /// <summary>
+    /// Decodes whether the E8, E9 or Jcc instruction <paramref name="b"/> was converted, and writes the relative address of a
+    /// converted instruction to <paramref name="buffer"/>, or to the pending bytes when it does not fit.
+    /// </summary>
+    /// <returns><see langword="false"/> when the address does not fit in <paramref name="buffer"/>.</returns>
+    private bool DecodeInstruction(byte b, int probIndex, Span<byte> buffer, ref int written)
+    {
+        if (DecodeBit(probIndex) == 0)
+        {
+            _previousByte = b;
+            return true;
+        }
+
+        var source = b == 0xE8 ? _call : _jump;
+        uint address;
+        if (source.Available >= 4)
+        {
+            address = BinaryPrimitives.ReadUInt32BigEndian(source.Buffer.AsSpan(source.Position));
+            source.Position += 4;
+        }
+        else
+        {
+            var addressBytes = _address;
+            source.ReadExactly(addressBytes);
+            address = BinaryPrimitives.ReadUInt32BigEndian(addressBytes);
+        }
+
+        var dest = address - (uint)(_outputPosition + 4);
+        _previousByte = (byte)(dest >> 24);
+        var room = buffer.Length - written;
+        if (_outputLength >= 0)
+        {
+            room = (int)Math.Min(room, _outputLength - _outputPosition);
+        }
+
+        if (room >= 4)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(buffer[written..], dest);
+            written += 4;
+            _outputPosition += 4;
+            return true;
+        }
+
+        BinaryPrimitives.WriteUInt32LittleEndian(_pending, dest);
+        _pendingIndex = 0;
+        _pendingCount = 4;
+        return false;
+    }
+
+    /// <summary>
+    /// Returns the index of the first E8 or E9 byte of <paramref name="data"/>, or of the second byte of its first Jcc
+    /// instruction (0F 80 to 0F 8F), or -1 when there is none. A Jcc whose 0F byte is before <paramref name="data"/> is ignored.
+    /// </summary>
+    private static int IndexOfInstruction(ReadOnlySpan<byte> data)
+    {
+        if (IsCallOrJump(data[0]))
+            return 0;
+
+        // Compare each byte and the byte before it, a vector at a time. The last vector overlaps the previous one: the bytes
+        // it scans again have no match.
+        if (Vector256.IsHardwareAccelerated && data.Length > Vector256<byte>.Count)
+        {
+            var last = data.Length - Vector256<byte>.Count;
+            for (var i = 1; ; i += Vector256<byte>.Count)
+            {
+                i = Math.Min(i, last);
+                var current = Vector256.Create(data.Slice(i, Vector256<byte>.Count));
+                var previous = Vector256.Create(data.Slice(i - 1, Vector256<byte>.Count));
+                var matches = Vector256.Equals(current & Vector256.Create((byte)0xFE), Vector256.Create((byte)0xE8))
+                    | (Vector256.Equals(previous, Vector256.Create((byte)0x0F)) & Vector256.Equals(current & Vector256.Create((byte)0xF0), Vector256.Create((byte)0x80)));
+                if (matches != Vector256<byte>.Zero)
+                    return i + BitOperations.TrailingZeroCount(matches.ExtractMostSignificantBits());
+
+                if (i == last)
+                    return -1;
+            }
+        }
+
+        if (Vector128.IsHardwareAccelerated && data.Length > Vector128<byte>.Count)
+        {
+            var last = data.Length - Vector128<byte>.Count;
+            for (var i = 1; ; i += Vector128<byte>.Count)
+            {
+                i = Math.Min(i, last);
+                var current = Vector128.Create(data.Slice(i, Vector128<byte>.Count));
+                var previous = Vector128.Create(data.Slice(i - 1, Vector128<byte>.Count));
+                var matches = Vector128.Equals(current & Vector128.Create((byte)0xFE), Vector128.Create((byte)0xE8))
+                    | (Vector128.Equals(previous, Vector128.Create((byte)0x0F)) & Vector128.Equals(current & Vector128.Create((byte)0xF0), Vector128.Create((byte)0x80)));
+                if (matches != Vector128<byte>.Zero)
+                    return i + BitOperations.TrailingZeroCount(matches.ExtractMostSignificantBits());
+
+                if (i == last)
+                    return -1;
+            }
+        }
+
+        for (var i = 1; i < data.Length; i++)
+        {
+            if (IsCallOrJump(data[i]) || IsJcc(data[i - 1], data[i]))
+                return i;
+        }
+
+        return -1;
+    }
+
+    private static bool IsCallOrJump(byte b) => (b & 0xFE) == 0xE8;
+
+    private static bool IsJcc(byte previous, byte b) => previous == 0x0F && (b & 0xF0) == 0x80;
 
     private uint DecodeBit(int index)
     {

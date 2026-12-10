@@ -23,6 +23,8 @@ public class InvalidationBenchmarks
     private readonly AnimationBenchmarkScenario _animation = new(InvalidationDocumentKind.Animation);
     private readonly AnimationBenchmarkScenario _transitions = new(InvalidationDocumentKind.Transitions);
     private Element _transitionsCard = null!;
+    private readonly PageLayoutBenchmarkScenario _gridPage = new(InvalidationDocumentKind.GridPage);
+    private readonly PageLayoutBenchmarkScenario _flexPage = new(InvalidationDocumentKind.FlexPage);
     private Window _window = null!;
     private bool _dataAttribute;
     private bool _attributeToggle;
@@ -42,6 +44,8 @@ public class InvalidationBenchmarks
         _ = _transitions.RunFrame();
         _transitionsCard = _transitions.Document.GetElementById("card250")!;
         _window = _document.DefaultView!;
+        _gridPage.Setup();
+        _flexPage.Setup();
     }
 
     [GlobalCleanup]
@@ -50,6 +54,8 @@ public class InvalidationBenchmarks
         _context?.Dispose();
         _animation.Dispose();
         _transitions.Dispose();
+        _gridPage.Dispose();
+        _flexPage.Dispose();
     }
 
     /// <summary>Toggles a class of one card, then updates the layout.</summary>
@@ -59,6 +65,21 @@ public class InvalidationBenchmarks
         _card.ClassList.Toggle("highlight");
         return _document.GetLayoutEngine().EnsureLayout();
     }
+
+    /// <summary>
+    /// Toggles a class of one card of a document whose page is laid out by a grid (the body is a grid container with a header,
+    /// a main column and a sidebar), then updates the layout: the grid lays out its items more than once per pass (to size its
+    /// rows, then in their grid areas).
+    /// </summary>
+    [Benchmark]
+    public object? ClassChangeGridPage() => _gridPage.ToggleClass();
+
+    /// <summary>
+    /// Toggles a class of one card of a document whose page is laid out by a flex container (the body is a row flex container
+    /// with a main column and a sidebar), then updates the layout: the flex layout lays out its items more than once per pass.
+    /// </summary>
+    [Benchmark]
+    public object? ClassChangeFlexPage() => _flexPage.ToggleClass();
 
     /// <summary>
     /// Changes a data attribute of one card, which no selector depends on, then reads a computed style of the card: the style
@@ -182,6 +203,31 @@ internal sealed class AnimationBenchmarkScenario(InvalidationDocumentKind kind) 
     public void Dispose() => _context?.Dispose();
 }
 
+/// <summary>The document of <see cref="InvalidationBenchmarks"/> whose page is laid out by a grid or a flex container.</summary>
+internal sealed class PageLayoutBenchmarkScenario(InvalidationDocumentKind kind) : IDisposable
+{
+    private BrowsingContext? _context;
+    private Document _document = null!;
+    private Element _card = null!;
+
+    public void Setup()
+    {
+        _context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = new ManualTimeProvider() });
+        _document = _context.Navigate("https://example.com/", _ => InvalidationDocument.Create(kind));
+        _card = _document.GetElementById("card250")!;
+        _ = _document.GetLayoutEngine().EnsureLayout();
+    }
+
+    /// <summary>Toggles a class of one card, then updates the layout.</summary>
+    public object? ToggleClass()
+    {
+        _card.ClassList.Toggle("highlight");
+        return _document.GetLayoutEngine().EnsureLayout();
+    }
+
+    public void Dispose() => _context?.Dispose();
+}
+
 /// <summary>A clock advanced by the benchmarks (the event loop runs its timers and its rendering steps with it).</summary>
 internal sealed class ManualTimeProvider : TimeProvider
 {
@@ -207,6 +253,12 @@ internal enum InvalidationDocumentKind
 
     /// <summary>The cards have transitions, and a rule styles every element and its ::before and ::after pseudo-elements (as Bootstrap does).</summary>
     Transitions,
+
+    /// <summary>The body is a grid container: a header, a main column (the cards and the table) and a sidebar.</summary>
+    GridPage,
+
+    /// <summary>The body is a row flex container: a growing main column (the heading, the cards and the table) and a sidebar.</summary>
+    FlexPage,
 }
 
 /// <summary>The documents of <see cref="InvalidationBenchmarks"/>.</summary>
@@ -218,6 +270,15 @@ internal static class InvalidationDocument
         .card.highlight { box-shadow: 0 0 0 4px #cc0 }
         .card.selected { background: #def }
         .card.selected h2 { text-decoration: underline }
+        """;
+
+    private const string GridPageStyleSheet = """
+        body { display: grid; grid-template-columns: 1fr 200px; grid-template-areas: "header header" "main aside"; gap: 8px }
+        h1 { grid-area: header } main { grid-area: main } aside { grid-area: aside }
+        """;
+
+    private const string FlexPageStyleSheet = """
+        body { display: flex; gap: 8px } main { flex: 1; min-width: 0 } aside { flex: 0 0 200px }
         """;
 
     private const string StyleSheet = """
@@ -252,8 +313,22 @@ internal static class InvalidationDocument
     public static string Create(InvalidationDocumentKind kind)
     {
         var html = new StringBuilder(600_000);
-        html.Append("<!DOCTYPE html><html><head><title>Invalidation</title><style>").Append(StyleSheet).Append(kind is InvalidationDocumentKind.Transitions ? TransitionsStyleSheet : "")
-            .Append("</style></head><body><h1>Cards</h1><div class=grid>");
+        var pageStyleSheet = kind switch
+        {
+            InvalidationDocumentKind.Transitions => TransitionsStyleSheet,
+            InvalidationDocumentKind.GridPage => GridPageStyleSheet,
+            InvalidationDocumentKind.FlexPage => FlexPageStyleSheet,
+            _ => "",
+        };
+        var isPage = kind is InvalidationDocumentKind.GridPage or InvalidationDocumentKind.FlexPage;
+        html.Append("<!DOCTYPE html><html><head><title>Invalidation</title><style>").Append(StyleSheet).Append(pageStyleSheet).Append("</style></head><body>")
+            .Append(kind switch
+            {
+                InvalidationDocumentKind.GridPage => "<h1>Cards</h1><main>",
+                InvalidationDocumentKind.FlexPage => "<main><h1>Cards</h1>",
+                _ => "<h1>Cards</h1>",
+            })
+            .Append("<div class=grid>");
         for (var i = 0; i < 500; i++)
         {
             html.Append(kind is InvalidationDocumentKind.Animation && i == 250 ? "<div class=\"card animated\" id=card" : "<div class=card id=card").Append(i).Append('>')
@@ -270,7 +345,13 @@ internal static class InvalidationDocument
             html.Append("<tr><td>Row ").Append(i).Append("<td>Value ").Append(i).Append("<td class=number>").Append(i * 3).Append("<td class=number>").Append(i * 7).Append("</tr>");
         }
 
-        html.Append("</tbody></table></body></html>");
+        html.Append("</tbody></table>");
+        if (isPage)
+        {
+            html.Append("</main><aside><h2>Sidebar</h2><p>Some text of the sidebar</p><ul><li>First link<li>Second link</ul></aside>");
+        }
+
+        html.Append("</body></html>");
         return html.ToString();
     }
 
@@ -308,6 +389,8 @@ internal static class InvalidationProfile
             "frame" => benchmarks.AnimationFrame,
             "transition-frame" => benchmarks.ClassChangeTransitionFrame,
             "transition-reversal" => benchmarks.TransitionReversalFrame,
+            "class-grid-page" => benchmarks.ClassChangeGridPage,
+            "class-flex-page" => benchmarks.ClassChangeFlexPage,
             _ => throw new ArgumentOutOfRangeException(nameof(scenario)),
         };
 

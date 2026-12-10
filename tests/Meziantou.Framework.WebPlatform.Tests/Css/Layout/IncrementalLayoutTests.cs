@@ -301,6 +301,86 @@ public sealed class IncrementalLayoutTests : IDisposable
         AssertLayoutReused(document, () => Find(document, "#a").ClassList.Add("w"));
     }
 
+    /// <summary>
+    /// Applies a change with the verification of the incremental layout (see <see cref="AssertIncremental"/>), and checks that the
+    /// fragment of an element that did not change is the fragment of the previous layout: the layout of its parent in the pass
+    /// returned it again after a layout of the parent that was discarded (e.g. a grid item measured, then laid out in its area).
+    /// </summary>
+    private static void AssertLayoutReusedInPass(Document document, string unchanged, Action change)
+    {
+        var previous = LayoutEngine.VerifyIncrementalLayout;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            var engine = document.GetLayoutEngine();
+            engine.EnsureLayout();
+            var fragment = Assert.Single(engine.GetFragments(Find(document, unchanged)));
+            AssertIncremental(document, change, checkPatchedTree: () => Assert.Same(fragment, Assert.Single(engine.GetFragments(Find(document, unchanged)))));
+        }
+        finally
+        {
+            LayoutEngine.VerifyIncrementalLayout = previous;
+        }
+    }
+
+    [Fact]
+    public void Layout_GridPage_ReusesTheContentsOfTheItemsMeasuredInThePass()
+    {
+        // The grid measures the contributions of its items to the rows, then lays them out in their grid areas (stretched: the
+        // percentages of the children of an item resolve then, so the sections are laid out again, but not their contents)
+        var document = Parse("""
+            <style>body { display: grid; grid-template-columns: 1fr 100px; grid-template-areas: "h h" "m a"; gap: 8px } h1 { grid-area: h } main { grid-area: m } aside { grid-area: a }
+            p { margin: 10px 0 } .big { font-size: 30px; margin: 20px 0 } .w { width: 50% }</style>
+            <h1>title</h1><main><section><p id=a>a a a</p><p id=p>b</p><div><p id=c>c</p></div><ul><li>x<li>y</ul></section></main><aside><section><p id=s>s</p></section></aside>
+            """);
+        AssertLayoutReusedInPass(document, "#a", () => Find(document, "#p").ClassList.Add("big"));
+        AssertLayoutReusedInPass(document, "#c", () => Find(document, "#s").ClassList.Add("big"));
+        AssertLayoutReusedInPass(document, "#s", () => Find(document, "#p").ClassList.Remove("big"));
+        AssertLayoutReusedInPass(document, "#a", () => Find(document, "#c").ClassList.Add("w"));
+    }
+
+    [Fact]
+    public void Layout_FlexPage_ReusesTheContentsOfTheItemsMeasuredInThePass()
+    {
+        // The flex layout lays out its items for their hypothetical cross size, then stretched in their line (the percentages of
+        // the children of an item resolve then, so the sections are laid out again, but not their contents)
+        var document = Parse("""
+            <style>body { display: flex; gap: 8px } main { flex: 1; min-width: 0 } aside { flex: 0 0 100px }
+            p { margin: 10px 0 } .big { font-size: 30px; margin: 20px 0 } .w { width: 50% }</style>
+            <main><section><h1>title</h1><p id=a>a a a</p><p id=p>b</p><div><p id=c>c</p></div><ul><li>x<li>y</ul></section></main><aside><section><p id=s>s</p></section></aside>
+            """);
+        AssertLayoutReusedInPass(document, "#a", () => Find(document, "#p").ClassList.Add("big"));
+        AssertLayoutReusedInPass(document, "#c", () => Find(document, "#s").ClassList.Add("big"));
+        AssertLayoutReusedInPass(document, "#s", () => Find(document, "#p").ClassList.Remove("big"));
+        AssertLayoutReusedInPass(document, "#a", () => Find(document, "#c").ClassList.Add("w"));
+    }
+
+    [Fact]
+    public void Layout_GridPageWithSizeContainer_IsTheLayoutOfTheWholeDocument()
+    {
+        // The size container is laid out in several sizes in a pass (its contribution to the rows, its grid area): its contents are
+        // built again when its queries change, and the fragments of its previous layouts are not used again
+        var document = Parse("""
+            <style>body { display: grid; grid-template-columns: 1fr 100px; gap: 8px } #c { container-type: inline-size } .narrow { width: 200px }
+            @container (width < 300px) { #q { display: none } #r { font-size: 30px } } .big { font-size: 30px }</style>
+            <main><p id=p>p</p><div id=c><p id=q>q</p><p id=r>r</p></div><p id=t>t</p></main><aside><p id=s>s</p></aside>
+            """);
+        var previous = LayoutEngine.VerifyIncrementalLayout;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            AssertIncremental(document, () => Find(document, "#c").ClassList.Add("narrow"));
+            AssertLayoutReused(document, () => Find(document, "#t").ClassList.Add("big"));
+            AssertIncremental(document, () => Find(document, "#c").ClassList.Remove("narrow"));
+            AssertLayoutReused(document, () => Find(document, "#s").ClassList.Add("big"));
+            AssertIncremental(document, () => Find(document, "#r").ClassList.Add("big"));
+        }
+        finally
+        {
+            LayoutEngine.VerifyIncrementalLayout = previous;
+        }
+    }
+
     [Fact]
     public void Layout_PositionedBoxes()
     {

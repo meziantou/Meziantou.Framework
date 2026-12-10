@@ -467,10 +467,20 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   by the printing, nor in a document with anchor-positioned boxes (the anchor queries find the fragments laid out by the
   pass: the pass that lays out the first one is computed again without the cache), scroll navigation controls,
   `contain-intrinsic-size: auto` boxes or an active view transition (`LayoutEngine.CanUseLayoutCache`).
-- **Fragments used again.** A fragment is returned at most once per pass. The parents set the offsets of their child
-  fragments and change some of their properties (the used margins of the flex and grid items and of the absolutely
-  positioned boxes, `IsHiddenForPaint`, the alignment of the contents of a table cell, the sticky offsets): the state of a
-  fragment when it was laid out is restored when it is used again (`BoxFragment.PrepareForReuse`).
+- **Fragments used again.** The parents set the offsets of their child fragments and change some of their properties (the
+  used margins of the flex and grid items and of the absolutely positioned boxes, `IsHiddenForPaint`, the alignment of the
+  contents of a table cell, the sticky offsets): the state of a fragment when it was laid out is restored when it is used
+  again (`BoxFragment.PrepareForReuse`).
+- **Same pass.** A box laid out twice in a pass in the same constraint space (the contents of a grid item measured for the
+  rows, then laid out in its grid area; of a flex item laid out for its hypothetical cross size, then stretched) gets the
+  same fragment only when the layouts that used it were discarded: a fragment has one parent, and the last layout that uses
+  it sets its offset. The callers that drop a fragment say so (`LayoutContext.BeginLayoutUse`, `DiscardLayoutUse`): the
+  measures (`MeasureIntrinsicBlockSize`, `MeasureContribution`, the intrinsic size contributions) once they read its size,
+  and the grid and flex layouts when they lay out an item again. Each fragment records the layout that returned it last in
+  the pass (`BoxFragment.LayoutUse`), and `LayoutContext.IsOnlyUsedByDiscardedLayouts` checks it and the ancestors returned
+  in the pass since then (an ancestor returned again by the cache is the parent of its children again). A pass that builds
+  boxes again (`BoxTree.ContentsVersion`: the contents of a size container styled with its size, the cues of a video)
+  returns no fragment twice: a container laid out in several sizes builds its contents again for each one.
 - **Verification.** With `WEBPLATFORM_VERIFY_INCREMENTAL_LAYOUT=1`, each pass that used results of the previous passes is
   computed again without them (`LayoutContext.UsesLayoutCache` false) and an `InvalidOperationException` is thrown when the
   fragment trees differ (`LayoutResultCache.DescribeDifference`: the kinds, boxes, offsets and sizes of the fragments, the

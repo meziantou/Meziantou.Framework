@@ -39,10 +39,24 @@ internal sealed class BoxTree
     /// Builds again the children of the principal box of a size container whose descendants were styled again with its size
     /// (see <see cref="BoxTreeBuilder.RebuildContents"/>).
     /// </summary>
-    public void RebuildContents(ContainerBox box) => BoxTreeBuilder.RebuildContents(this, box);
+    public void RebuildContents(ContainerBox box)
+    {
+        ContentsVersion++;
+        BoxTreeBuilder.RebuildContents(this, box);
+    }
 
     /// <summary>Builds again the boxes of the cues rendered over a video element, the children of its replaced box (see <see cref="BoxTreeBuilder.RebuildCueBoxes"/>).</summary>
-    public void RebuildCueBoxes(ContainerBox videoBox, IReadOnlyList<WebVtt.WebVttDisplayItem> items) => BoxTreeBuilder.RebuildCueBoxes(this, videoBox, items);
+    public void RebuildCueBoxes(ContainerBox videoBox, IReadOnlyList<WebVtt.WebVttDisplayItem> items)
+    {
+        ContentsVersion++;
+        BoxTreeBuilder.RebuildCueBoxes(this, videoBox, items);
+    }
+
+    /// <summary>
+    /// The number of times the layout built boxes of the tree again (see <see cref="RebuildContents"/> and <see cref="RebuildCueBoxes"/>):
+    /// the layout result cache does not return a fragment again in a pass that built boxes again (see <see cref="LayoutContext.BoxTreeContentsVersion"/>).
+    /// </summary>
+    internal int ContentsVersion { get; private set; }
 
     /// <summary>The depth of nesting of the quotes at the start of the contents of a size container.</summary>
     internal int GetContainerQuoteDepth(ContainerBox box) => _containerQuoteDepths is not null && _containerQuoteDepths.TryGetValue(box, out var depth) ? depth : 0;

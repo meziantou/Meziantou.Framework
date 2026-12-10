@@ -35,9 +35,15 @@ internal sealed partial class GridLayoutAlgorithm
         if (item.Fragment is { } cached && item.Space == space)
             return cached;
 
+        // The previous layout of the item is discarded: only the last one is placed (its fragments can be returned again by the
+        // layout result cache, e.g. the contents of the item measured with an indefinite block size, laid out in its grid area)
+        _context.DiscardLayoutUse(item.LayoutUse);
+        var use = _context.BeginLayoutUse(out var previous);
         var fragment = _context.LayoutBox(item.Box, space);
+        _context.EndLayoutUse(previous);
         item.Fragment = fragment;
         item.Space = space;
+        item.LayoutUse = use;
         return fragment;
     }
 

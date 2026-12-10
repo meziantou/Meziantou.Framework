@@ -577,9 +577,15 @@ internal sealed partial class FlexLayoutAlgorithm
         if (item.Fragment is { } cached && item.Space == space)
             return cached;
 
+        // The previous layout of the item is discarded: only the last one is placed (its fragments can be returned again by the
+        // layout result cache, e.g. the contents of the item laid out for its hypothetical cross size, laid out again stretched)
+        _context.DiscardLayoutUse(item.LayoutUse);
+        var use = _context.BeginLayoutUse(out var previous);
         var fragment = _context.LayoutBox(item.Box, space);
+        _context.EndLayoutUse(previous);
         item.Fragment = fragment;
         item.Space = space;
+        item.LayoutUse = use;
         return fragment;
     }
 
@@ -2204,6 +2210,9 @@ internal sealed partial class FlexLayoutAlgorithm
         public BoxFragment? Fragment { get; set; }
 
         public ConstraintSpace Space { get; set; }
+
+        /// <summary>The layout of <see cref="Fragment"/> (see <see cref="LayoutContext.BeginLayoutUse"/>): it is discarded when the item is laid out again.</summary>
+        public int LayoutUse { get; set; }
 
         /// <summary>Clamps a border-box main size by the min and max main sizes (the minimum wins) and the paddings and borders.</summary>
         public double ClampMainSize(double size) => Math.Max(MinMainSize, Math.Min(size, MaxMainSize));

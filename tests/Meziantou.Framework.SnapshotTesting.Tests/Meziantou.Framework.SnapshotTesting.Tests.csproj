@@ -12,5 +12,7 @@
     <ProjectReference Include="../../src/Meziantou.Framework.SnapshotTesting/Meziantou.Framework.SnapshotTesting.csproj" />
     <ProjectReference Include="../../src/Meziantou.Framework.TemporaryDirectory/Meziantou.Framework.TemporaryDirectory.csproj" />
     <Compile Include="../../common/TargetFrameworkHelper.cs" Link="TargetFrameworkHelper.cs" />
+    <Compile Include="../../src/Meziantou.Framework/RestrictedStream.cs" Link="Utils/RestrictedStream.cs" />
+    <Compile Include="../../src/Meziantou.Framework/RestrictedStreamOptions.cs" Link="Utils/RestrictedStreamOptions.cs" />
   </ItemGroup>
 </Project>

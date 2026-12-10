@@ -39,7 +39,7 @@ public sealed class ZipAndStreamInteropTests
         Assert.Equal(TestFiles.GetTree(source), TestFiles.GetTree(randomAccess));
 
         var forward = folder.GetPath("forward");
-        using (var reader = ArchiveReader.Create(new ForwardOnlyStream(File.ReadAllBytes(archive)), options))
+        using (var reader = ArchiveReader.Create(CreateForwardOnlyStream(File.ReadAllBytes(archive)), options))
         {
             reader.ExtractToDirectory(forward);
         }
@@ -104,18 +104,13 @@ public sealed class ZipAndStreamInteropTests
     }
 
     /// <summary>A non-seekable stream over bytes.</summary>
-    private sealed class ForwardOnlyStream(byte[] data) : MemoryStream(data, writable: false)
+    private static RestrictedStream CreateForwardOnlyStream(byte[] data)
     {
-        public override bool CanSeek => false;
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public override long Position
+        return new RestrictedStream(new MemoryStream(data, writable: false), new RestrictedStreamOptions
         {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override long Length => throw new NotSupportedException();
+            AllowReading = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+        });
     }
 }

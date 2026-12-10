@@ -1331,7 +1331,7 @@ public sealed class Mp3Id3v2Tests
                 var countOffset = expectedFound ? expectedOffset : start;
                 var expectedCounted = ReferenceTryCountFrames(expectedStream, countOffset, audioEnd, firstFrame, out var expectedCount);
 
-                foreach (var stream in new Stream[] { new MemoryStream(file), new ShortReadStream(file, maxBytesPerRead) })
+                foreach (var stream in new Stream[] { new MemoryStream(file), CreateShortReadStream(file, maxBytesPerRead) })
                 {
                     using (stream)
                     {
@@ -1348,7 +1348,7 @@ public sealed class Mp3Id3v2Tests
 
     private static void AssertFrameScan(byte[] file, long audioStart, long audioEnd, long expectedFrameOffset, long expectedCount, int windowSize = 64 * 1024)
     {
-        foreach (var stream in new Stream[] { new MemoryStream(file), new ShortReadStream(file, 3) })
+        foreach (var stream in new Stream[] { new MemoryStream(file), CreateShortReadStream(file, 3) })
         {
             using (stream)
             {
@@ -1476,46 +1476,15 @@ public sealed class Mp3Id3v2Tests
     }
 
     /// <summary>A seekable stream that returns at most a few bytes per read.</summary>
-    private sealed class ShortReadStream(byte[] buffer, int maxBytesPerRead) : Stream
+    private static RestrictedStream CreateShortReadStream(byte[] buffer, int maxBytesPerRead)
     {
-        private readonly MemoryStream _inner = new(buffer, writable: false);
-
-        public override bool CanRead => true;
-
-        public override bool CanSeek => true;
-
-        public override bool CanWrite => false;
-
-        public override long Length => _inner.Length;
-
-        public override long Position
+        return new RestrictedStream(new MemoryStream(buffer, writable: false), new RestrictedStreamOptions
         {
-            get => _inner.Position;
-            set => _inner.Position = value;
-        }
-
-        public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, Math.Min(count, maxBytesPerRead));
-
-        public override int Read(Span<byte> buffer) => _inner.Read(buffer[..Math.Min(buffer.Length, maxBytesPerRead)]);
-
-        public override long Seek(long offset, SeekOrigin origin) => _inner.Seek(offset, origin);
-
-        public override void Flush()
-        {
-        }
-
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                _inner.Dispose();
-            }
-
-            base.Dispose(disposing);
-        }
+            AllowReading = true,
+            AllowSeeking = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+            MaxReadLength = maxBytesPerRead,
+        });
     }
 }

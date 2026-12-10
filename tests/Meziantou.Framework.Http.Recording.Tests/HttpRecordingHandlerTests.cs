@@ -795,7 +795,7 @@ public sealed class HttpRecordingHandlerTests
         using var handler = CreateHandler(innerHandler, store, options);
         using var client = CreateClient(handler);
 
-        using var content = new StreamContent(new NonSeekableStream("payload-bytes"u8.ToArray()));
+        using var content = new StreamContent(CreateNonSeekableStream("payload-bytes"u8.ToArray()));
         using var response = await client.PostAsync("/api/upload", content);
 
         await handler.SaveAsync();
@@ -1291,31 +1291,14 @@ public sealed class HttpRecordingHandlerTests
         }
     }
 
-    private sealed class NonSeekableStream(byte[] data) : Stream
+    private static RestrictedStream CreateNonSeekableStream(byte[] data)
     {
-        private readonly MemoryStream _inner = new(data);
-
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-
-        public override void Flush() { }
-        public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-        protected override void Dispose(bool disposing)
+        return new RestrictedStream(new MemoryStream(data), new RestrictedStreamOptions
         {
-            if (disposing)
-            {
-                _inner.Dispose();
-            }
-
-            base.Dispose(disposing);
-        }
+            AllowReading = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+        });
     }
 
     private sealed class DisposeTrackingContent : HttpContent

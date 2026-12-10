@@ -221,7 +221,7 @@ public sealed class PixelTypeTests
     {
         Assert.Throws<ArgumentNullException>(() => Image.Load((Stream)null!));
         Assert.Throws<ArgumentException>(() => Image.Load(string.Empty));
-        Assert.Throws<ArgumentException>(() => Image.Load(new WriteOnlyStream()));
+        Assert.Throws<ArgumentException>(() => Image.Load(CreateWriteOnlyStream()));
         Assert.Throws<ArgumentOutOfRangeException>(() => new Image<Rgba32>(0, 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new Image<Rgba32>(1, -1));
         Assert.Throws<ArgumentException>(() => Image.CreateWriter<Rgba32>(new ThrowingStream(), new ImageWriterOptions(1, 1)));
@@ -308,8 +308,14 @@ public sealed class PixelTypeTests
         }
     }
 
-    private sealed class WriteOnlyStream : MemoryStream
+    private static RestrictedStream CreateWriteOnlyStream()
     {
-        public override bool CanRead => false;
+        return new RestrictedStream(new MemoryStream(), new RestrictedStreamOptions
+        {
+            AllowWriting = true,
+            AllowSeeking = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+        });
     }
 }

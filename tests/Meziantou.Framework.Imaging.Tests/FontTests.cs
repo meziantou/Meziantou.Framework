@@ -1274,12 +1274,12 @@ public sealed class FontTests
             Assert.Equal(ImageResourceLimitKind.EncodedBytes, Assert.Throws<ImageResourceLimitException>(() => Font.Load(stream, Options(new ImageResourceLimits { MaxEncodedBytes = data.Length - 1 }))).Kind);
         }
 
-        using (var stream = new NonSeekableStream(data))
+        using (var stream = CreateNonSeekableStream(data))
         {
             Assert.Equal(13, Font.Load(stream, Options(new ImageResourceLimits { MaxEncodedBytes = data.Length })).GlyphCount);
         }
 
-        using (var stream = new NonSeekableStream(data))
+        using (var stream = CreateNonSeekableStream(data))
         {
             Assert.Equal(ImageResourceLimitKind.EncodedBytes, Assert.Throws<ImageResourceLimitException>(() => Font.Load(stream, Options(new ImageResourceLimits { MaxEncodedBytes = data.Length - 1 }))).Kind);
         }
@@ -1290,7 +1290,7 @@ public sealed class FontTests
         Assert.Equal(ImageResourceLimitKind.FontBytes, exception.Kind);
         Assert.Equal(data.Length - 1, exception.Limit);
         Assert.Equal(data.Length, exception.Requested);
-        using (var stream = new NonSeekableStream(data))
+        using (var stream = CreateNonSeekableStream(data))
         {
             Assert.Equal(ImageResourceLimitKind.FontBytes, Assert.Throws<ImageResourceLimitException>(() => Font.Load(stream, Options(new ImageResourceLimits { MaxFontBytes = data.Length - 1 }))).Kind);
         }
@@ -1324,7 +1324,7 @@ public sealed class FontTests
             Assert.Single(await FontCollection.LoadAsync(stream, cancellationToken: TestContext.Current.CancellationToken));
             Assert.True(stream.CanRead);
 
-            using var forwardOnly = new NonSeekableStream(data);
+            using var forwardOnly = CreateNonSeekableStream(data);
             Assert.Equal("Meziantou Boxes", (await Font.LoadAsync(forwardOnly, cancellationToken: TestContext.Current.CancellationToken)).FamilyName);
 
             // The span is copied: changing it afterwards does not change the font.
@@ -2969,22 +2969,22 @@ public sealed class FontTests
             Assert.Equal(FontResourceLimitKind.EncodedBytes, Assert.Throws<FontResourceLimitException>(() => AfmFontMetrics.Load(stream, smaller)).Kind);
         }
 
-        using (var stream = new NonSeekableStream(data))
+        using (var stream = CreateNonSeekableStream(data))
         {
             Assert.Equal("Sample", AfmFontMetrics.Load(stream, exact).FontName);
         }
 
-        using (var stream = new NonSeekableStream(data))
+        using (var stream = CreateNonSeekableStream(data))
         {
             Assert.Equal(FontResourceLimitKind.EncodedBytes, Assert.Throws<FontResourceLimitException>(() => AfmFontMetrics.Load(stream, smaller)).Kind);
         }
 
-        using (var stream = new NonSeekableStream(data))
+        using (var stream = CreateNonSeekableStream(data))
         {
             Assert.Equal("Sample", (await AfmFontMetrics.LoadAsync(stream, exact, TestContext.Current.CancellationToken)).FontName);
         }
 
-        using (var stream = new NonSeekableStream(data))
+        using (var stream = CreateNonSeekableStream(data))
         {
             Assert.Equal(FontResourceLimitKind.EncodedBytes, (await Assert.Throws<FontResourceLimitException>(async () => { await AfmFontMetrics.LoadAsync(stream, smaller, TestContext.Current.CancellationToken); })).Kind);
         }
@@ -4952,47 +4952,16 @@ public sealed class FontTests
         throw new ArgumentException("The font has no name table", nameof(font));
     }
 
-    private sealed class NonSeekableStream(byte[] data) : Stream
+    // Short reads, as a network stream does.
+    private static RestrictedStream CreateNonSeekableStream(byte[] data)
     {
-        private readonly MemoryStream _inner = new(data);
-
-        public override bool CanRead => true;
-
-        public override bool CanSeek => false;
-
-        public override bool CanWrite => false;
-
-        public override long Length => throw new NotSupportedException();
-
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-
-        public override void Flush()
+        return new RestrictedStream(new MemoryStream(data), new RestrictedStreamOptions
         {
-        }
-
-        // Short reads, as a network stream does.
-        public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, Math.Min(count, 100));
-
-        public override int Read(Span<byte> buffer) => _inner.Read(buffer[..Math.Min(buffer.Length, 100)]);
-
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-            => _inner.ReadAsync(buffer[..Math.Min(buffer.Length, 100)], cancellationToken);
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                _inner.Dispose();
-            }
-
-            base.Dispose(disposing);
-        }
+            AllowReading = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+            MaxReadLength = 100,
+        });
     }
 
     [Fact]

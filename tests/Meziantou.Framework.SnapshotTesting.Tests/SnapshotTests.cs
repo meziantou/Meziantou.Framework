@@ -1312,7 +1312,7 @@ public sealed partial class SnapshotTests
     {
         var snapshotType = SnapshotType.Png;
         var expectedBytes = "stream-binary-data"u8.ToArray();
-        using var stream = new NonSeekableStream(expectedBytes);
+        using var stream = CreateNonSeekableStream(expectedBytes);
 
         var data = new SnapshotSettings().Serializers.Serialize(snapshotType, stream);
 
@@ -1809,7 +1809,7 @@ public sealed partial class SnapshotTests
     public void ReadToEnd_ReturnsTheStreamContent_WhateverTheExpectedLength(long expectedLength, int actualLength)
     {
         var content = CreatePatternContent(actualLength);
-        using var stream = new ShortReadStream(content);
+        using var stream = CreateShortReadStream(content);
 
         Assert.Equal(content, SnapshotUpdateStrategy.ReadToEnd(stream, expectedLength));
     }
@@ -1867,11 +1867,16 @@ public sealed partial class SnapshotTests
     }
 
     // A stream that returns fewer bytes than requested, as a file that is being written can
-    private sealed class ShortReadStream(byte[] content) : MemoryStream(content, writable: false)
+    private static RestrictedStream CreateShortReadStream(byte[] content)
     {
-        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, 3));
-
-        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, 3)]);
+        return new RestrictedStream(new MemoryStream(content, writable: false), new RestrictedStreamOptions
+        {
+            AllowReading = true,
+            AllowSeeking = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+            MaxReadLength = 3,
+        });
     }
 
     [Fact]
@@ -2622,9 +2627,14 @@ public sealed partial class SnapshotTests
         }
     }
 
-    private sealed class NonSeekableStream(byte[] data) : MemoryStream(data)
+    private static RestrictedStream CreateNonSeekableStream(byte[] data)
     {
-        public override bool CanSeek => false;
+        return new RestrictedStream(new MemoryStream(data), new RestrictedStreamOptions
+        {
+            AllowReading = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+        });
     }
 
     /// <summary>A non-seekable stream that only supports asynchronous reads, like some network streams.</summary>

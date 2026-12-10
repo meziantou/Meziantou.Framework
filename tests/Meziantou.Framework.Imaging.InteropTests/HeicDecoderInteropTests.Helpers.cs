@@ -335,42 +335,14 @@ public sealed partial class HeicDecoderInteropTests
     internal static void WriteOutput(string message) => TestContext.Current.TestOutputHelper?.WriteLine(message);
 
     /// <summary>A read-only stream that cannot seek and returns its content in small pieces.</summary>
-    internal sealed class ForwardOnlyStream(byte[] data) : Stream
+    internal static RestrictedStream CreateForwardOnlyStream(byte[] data)
     {
-        private int _position;
-
-        public override bool CanRead => true;
-
-        public override bool CanSeek => false;
-
-        public override bool CanWrite => false;
-
-        public override long Length => throw new NotSupportedException();
-
-        public override long Position
+        return new RestrictedStream(new MemoryStream(data, writable: false), new RestrictedStreamOptions
         {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
-
-        public override int Read(Span<byte> buffer)
-        {
-            var count = Math.Min(Math.Min(buffer.Length, 997), data.Length - _position);
-            data.AsSpan(_position, count).CopyTo(buffer);
-            _position += count;
-            return count;
-        }
-
-        public override void Flush()
-        {
-        }
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            AllowReading = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+            MaxReadLength = 997,
+        });
     }
 }

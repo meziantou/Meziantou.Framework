@@ -1464,8 +1464,9 @@ public sealed class DocumentationExampleTests : IDisposable
 
         var chartWebP = GetPath("chart.webp");
         var gradientWebP = GetPath("gradient.webp");
-        using var response = new NonSeekableMemoryStream();
-        Examples.SaveWebPWithOptions(chart, chartWebP, gradientPath, gradientWebP, apngPath, response);
+        using var response = new MemoryStream();
+        using var nonSeekableResponse = CreateNonSeekableStream(response);
+        Examples.SaveWebPWithOptions(chart, chartWebP, gradientPath, gradientWebP, apngPath, nonSeekableResponse);
 
         using (var image = Image.Load<Rgb24>(chartWebP))
         {
@@ -1486,10 +1487,16 @@ public sealed class DocumentationExampleTests : IDisposable
         Assert.Equal(2, animation.Frames.Count);
     }
 
-    /// <summary>A memory stream that reports it cannot seek, like an HTTP response.</summary>
-    private sealed class NonSeekableMemoryStream : MemoryStream
+    /// <summary>A stream that reports it cannot seek, like an HTTP response.</summary>
+    private static RestrictedStream CreateNonSeekableStream(Stream inner)
     {
-        public override bool CanSeek => false;
+        return new RestrictedStream(inner, new RestrictedStreamOptions
+        {
+            AllowReading = true,
+            AllowWriting = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+        });
     }
 
     [Fact]

@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Meziantou.Framework.MediaTags/Meziantou.Framework.MediaTags.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework/Meziantou.Framework.csproj" />
   </ItemGroup>
 
   <ItemGroup>

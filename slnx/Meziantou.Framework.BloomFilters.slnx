@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="../src/Meziantou.Framework.BloomFilters/Meziantou.Framework.BloomFilters.csproj" />
+    <Project Path="../src/Meziantou.Framework/Meziantou.Framework.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="../tests/Meziantou.Framework.BloomFilters.Tests/Meziantou.Framework.BloomFilters.Tests.csproj" />

@@ -153,7 +153,7 @@ public sealed class Deflate64Tests
         var text = CreateText(100_000);
         var trailer = "PK\u0007\u0008 data descriptor and what follows"u8.ToArray();
         byte[] data = [.. CompressWithDeflateStream(text, CompressionLevel.Optimal), .. trailer];
-        var input = new ChunkedReadStream(data, inputReadSize);
+        var input = CreateChunkedReadStream(data, inputReadSize);
         using var decoder = new Deflate64DecoderStream(input, deflate64: false, leaveOpen: true);
         Assert.False(decoder.IsCompleted);
         Assert.Equal(text, ReadAll(decoder));
@@ -192,10 +192,15 @@ public sealed class Deflate64Tests
     }
 
     /// <summary>A stream whose reads return at most a number of bytes.</summary>
-    private sealed class ChunkedReadStream(byte[] data, int chunkSize) : MemoryStream(data, writable: false)
+    private static RestrictedStream CreateChunkedReadStream(byte[] data, int chunkSize)
     {
-        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, chunkSize)]);
-
-        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, chunkSize));
+        return new RestrictedStream(new MemoryStream(data, writable: false), new RestrictedStreamOptions
+        {
+            AllowReading = true,
+            AllowSeeking = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+            MaxReadLength = chunkSize,
+        });
     }
 }

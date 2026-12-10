@@ -10,7 +10,7 @@ public sealed class StreamExtensionsTests
         using var stream = new MemoryStream();
         Enumerable.Range(0, 5).ForEach(i => stream.WriteByte((byte)i));
         stream.Seek(0, SeekOrigin.Begin);
-        using var byteByByteStream = new CustomStream(stream, canSeek);
+        using var byteByByteStream = CreateByteByByteStream(stream, canSeek);
 
         var result = byteByByteStream.ReadToEnd();
         Assert.Equal([0, 1, 2, 3, 4], result);
@@ -24,7 +24,7 @@ public sealed class StreamExtensionsTests
         using var stream = new MemoryStream();
         Enumerable.Range(0, 5).ForEach(i => stream.WriteByte((byte)i));
         stream.Seek(0, SeekOrigin.Begin);
-        await using var byteByByteStream = new CustomStream(stream, canSeek);
+        await using var byteByByteStream = CreateByteByByteStream(stream, canSeek);
 
         var result = await byteByByteStream.ReadToEndAsync();
         Assert.Equal([0, 1, 2, 3, 4], result);
@@ -76,7 +76,7 @@ public sealed class StreamExtensionsTests
         using var stream = new MemoryStream();
         Enumerable.Range(0, 5).ForEach(i => stream.WriteByte((byte)i));
         stream.Seek(0, SeekOrigin.Begin);
-        using var byteByByteStream = new CustomStream(stream, canSeek);
+        using var byteByByteStream = CreateByteByByteStream(stream, canSeek);
 
         var buffer = new byte[5];
         byteByByteStream.TryReadAll(buffer, 0, 5);
@@ -91,7 +91,7 @@ public sealed class StreamExtensionsTests
         using var stream = new MemoryStream();
         Enumerable.Range(0, 5).ForEach(i => stream.WriteByte((byte)i));
         stream.Seek(0, SeekOrigin.Begin);
-        await using var byteByByteStream = new CustomStream(stream, canSeek);
+        await using var byteByByteStream = CreateByteByByteStream(stream, canSeek);
 
         var buffer = new byte[5];
         await byteByByteStream.TryReadAllAsync(buffer, 0, 5);
@@ -109,40 +109,16 @@ public sealed class StreamExtensionsTests
         Assert.Equal([1, 2, 3, 4], copy.ToArray());
     }
 
-    private sealed class CustomStream(Stream stream, bool canSeek) : Stream
+    private static RestrictedStream CreateByteByByteStream(Stream stream, bool canSeek)
     {
-        public override bool CanRead => stream.CanRead;
-        public override bool CanSeek => canSeek && stream.CanSeek;
-        public override bool CanWrite => throw new NotSupportedException();
-        public override long Length => stream.Length;
-        public override long Position { get => stream.Position; set => throw new NotSupportedException(); }
-        public override void Flush() => throw new NotSupportedException();
-
-        public override int Read(byte[] buffer, int offset, int count)
+        return new RestrictedStream(stream, new RestrictedStreamOptions
         {
-            return stream.Read(buffer, offset, 1);
-        }
-
-        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
-        {
-            return stream.ReadAsync(buffer, offset, 1, cancellationToken);
-        }
-
-        public override int Read(Span<byte> buffer)
-        {
-            return stream.Read(buffer[0..1]);
-        }
-
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            return stream.ReadAsync(buffer[0..1], cancellationToken);
-        }
-
-        public override long Seek(long offset, SeekOrigin origin) => stream.Seek(offset, origin);
-
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            AllowReading = true,
+            AllowSeeking = canSeek,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+            MaxReadLength = 1,
+        });
     }
 
     // Simulates a stream that grows while it is read, such as a log file being appended

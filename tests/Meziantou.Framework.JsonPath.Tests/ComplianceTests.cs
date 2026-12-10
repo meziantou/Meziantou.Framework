@@ -109,10 +109,10 @@ public sealed class ComplianceTests
         var reader = new Utf8JsonReader(json);
         Assert.Equal(expected, FormatResult([.. path.Evaluate(ref reader).Select(match => new ActualMatch(match.Value, match.Path))]));
 
-        using var stream = new OneByteStream(json);
+        using var stream = OneByteStream.Create(json);
         Assert.Equal(expected, FormatResult([.. path.EvaluateStream(stream).Select(match => new ActualMatch(match.Value, match.Path))]));
 
-        using var asyncStream = new OneByteStream(json);
+        using var asyncStream = OneByteStream.Create(json);
         var asyncMatches = path.EvaluateStreamAsync(asyncStream).ToBlockingEnumerable().Select(match => new ActualMatch(match.Value, match.Path));
         Assert.Equal(expected, FormatResult([.. asyncMatches]));
     }
@@ -349,14 +349,18 @@ public sealed class ComplianceTestCase : IXunitSerializable
     }
 }
 
-/// <summary>A stream that returns one byte per read, as a slow network stream can.</summary>
-internal sealed class OneByteStream(byte[] data) : MemoryStream(data)
+/// <summary>Creates streams that return one byte per read, as a slow network stream can.</summary>
+internal static class OneByteStream
 {
-    public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, 1));
-
-    public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, 1)]);
-
-    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => base.ReadAsync(buffer, offset, Math.Min(count, 1), cancellationToken);
-
-    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => base.ReadAsync(buffer[..Math.Min(buffer.Length, 1)], cancellationToken);
+    public static RestrictedStream Create(byte[] data)
+    {
+        return new RestrictedStream(new MemoryStream(data), new RestrictedStreamOptions
+        {
+            AllowReading = true,
+            AllowSeeking = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+            MaxReadLength = 1,
+        });
+    }
 }

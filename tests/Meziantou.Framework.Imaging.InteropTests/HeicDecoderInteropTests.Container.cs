@@ -542,7 +542,7 @@ public sealed partial class HeicDecoderInteropTests
         AssertPixels(original.Pixels, variant.Pixels, ColorBound.Exact, $"{name}: the pixels of the file laid out differently vs the pixels of the original");
 
         // The same pixels from a stream that cannot seek
-        await using var stream = new ForwardOnlyStream(bytes);
+        await using var stream = CreateForwardOnlyStream(bytes);
         using var streamed = await Image.LoadAsync(stream, cancellationToken: XunitCancellationToken);
         AssertPixels(original.Pixels, ToRgba16(ImageSnapshots.CaptureFrame(streamed.Frames[0])), ColorBound.Exact, $"{name}: the pixels read from a forward-only stream vs the pixels of the original");
         if (layout == "large-box-sizes")

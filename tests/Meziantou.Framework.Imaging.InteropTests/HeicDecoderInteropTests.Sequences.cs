@@ -393,7 +393,7 @@ public sealed partial class HeicDecoderInteropTests
         WriteOutput(string.Create(CultureInfo.InvariantCulture, $"{name}: {frameCount} frames, slice types {string.Join(' ', sliceTypes)}, presentation order {string.Join(' ', order.Select(entry => entry.SampleIndex))}, {info.ColorSpace} {color[0].BitDepth}-bit matrix {matrix} {(fullRange ? "full" : "limited")}{(alpha is not null ? " alpha" : "")}: library vs oracle ({color[0].Decoders}) max {oracleMaximum} (bound {oracleBound}); last frame: {report}"));
 
         // The streaming reader, on a stream that cannot seek: one frame at a time
-        await using var stream = new ForwardOnlyStream(bytes);
+        await using var stream = CreateForwardOnlyStream(bytes);
         if (color[0].BitDepth == 8)
         {
             await AssertReaderAsync<Rgba32>(stream, expected, durations, totalPlays, oracleBound, name);

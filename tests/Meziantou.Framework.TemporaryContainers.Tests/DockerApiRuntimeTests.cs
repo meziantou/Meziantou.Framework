@@ -135,7 +135,7 @@ public sealed class DockerApiRuntimeTests
         frames.Add((LogStream.Stderr, Encoding.UTF8.GetBytes("é")[..1]));
         frames.Add((LogStream.Stderr, Encoding.UTF8.GetBytes("é")[1..]));
 
-        using var stream = new OneByteAtATimeStream(BuildRawFrames(frames));
+        using var stream = CreateOneByteAtATimeStream(BuildRawFrames(frames));
         var (standardOutput, standardError) = await DockerApiRuntime.ReadMultiplexedTextAsync(stream, XunitCancellationToken);
 
         Assert.Equal("héllo 🎉 wörld", standardOutput);
@@ -145,7 +145,7 @@ public sealed class DockerApiRuntimeTests
     [Fact]
     public async Task ReadMultiplexedLogsAsync_ReadsAStreamThatReturnsOneByteAtATime()
     {
-        using var stream = new OneByteAtATimeStream(BuildFrames([(LogStream.Stdout, "first\nsecond\n")]));
+        using var stream = CreateOneByteAtATimeStream(BuildFrames([(LogStream.Stdout, "first\nsecond\n")]));
 
         var entries = new List<LogEntry>();
         await foreach (var entry in DockerApiRuntime.ReadMultiplexedLogsAsync(stream, XunitCancellationToken))
@@ -302,7 +302,7 @@ public sealed class DockerApiRuntimeTests
         File.CreateSymbolicLink(context.FullPath / "link", "entrypoint.sh");
 
         using var archive = new MemoryStream();
-        using var destination = new NonSeekableStream(archive);
+        using var destination = CreateNonSeekableStream(archive);
         await DockerApiTarArchive.WriteDirectoryAsync(destination, context.FullPath, entryPrefix: "", additionalFile: null, ignore: null, XunitCancellationToken);
         archive.Position = 0;
 
@@ -325,7 +325,7 @@ public sealed class DockerApiRuntimeTests
         Assert.Same(seekable, await DockerApiTarArchive.EnsureSeekableAsync(seekable, XunitCancellationToken));
 
         string path;
-        using var source = new NonSeekableStream(new MemoryStream("content"u8.ToArray()));
+        using var source = CreateNonSeekableStream(new MemoryStream("content"u8.ToArray()));
         await using (var copy = await DockerApiTarArchive.EnsureSeekableAsync(source, XunitCancellationToken))
         {
             path = Assert.IsType<TemporaryFileStream>(copy).FilePath;
@@ -348,12 +348,12 @@ public sealed class DockerApiRuntimeTests
 
         // Neither side can seek: the archive goes to the body of a request, and comes back from the body of a response.
         using var archive = new MemoryStream();
-        using var destination = new NonSeekableStream(archive);
+        using var destination = CreateNonSeekableStream(archive);
         using (var source = new MemoryStream(content))
             await DockerApiTarArchive.WriteFileAsync(destination, "data.bin", source, DockerApiTarArchive.RegularFileMode, XunitCancellationToken);
 
         using var owner = new DisposeTracker();
-        await using (var file = await DockerApiTarArchive.OpenSingleFileAsync(new OneByteAtATimeStream(archive.ToArray()), "/data.bin", owner, XunitCancellationToken))
+        await using (var file = await DockerApiTarArchive.OpenSingleFileAsync(CreateOneByteAtATimeStream(archive.ToArray()), "/data.bin", owner, XunitCancellationToken))
         {
             Assert.False(file.CanSeek);
             Assert.Equal(content.Length, file.Length);
@@ -397,7 +397,7 @@ public sealed class DockerApiRuntimeTests
     {
         // Every read returns a single byte, so an answer is only accepted when it is read to the end of its line. The
         // byte after the line belongs to the monitor of the connection, and must still be there.
-        using var stream = new OneByteAtATimeStream(Encoding.UTF8.GetBytes("ACK\nX"));
+        using var stream = CreateOneByteAtATimeStream(Encoding.UTF8.GetBytes("ACK\nX"));
 
         await ContainerReaper.ReadAcknowledgementAsync(stream, XunitCancellationToken);
 
@@ -407,7 +407,7 @@ public sealed class DockerApiRuntimeTests
     [Fact]
     public async Task Reaper_ReportsAConnectionClosedWithoutAnAnswer()
     {
-        using var stream = new OneByteAtATimeStream([]);
+        using var stream = CreateOneByteAtATimeStream([]);
 
         await Assert.ThrowsAsync<IOException>(() => ContainerReaper.ReadAcknowledgementAsync(stream, XunitCancellationToken));
     }
@@ -418,7 +418,7 @@ public sealed class DockerApiRuntimeTests
     [InlineData("ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK\n")]
     public async Task Reaper_RejectsAnAnswerThatIsNotAnAcknowledgement(string answer)
     {
-        using var stream = new OneByteAtATimeStream(Encoding.UTF8.GetBytes(answer));
+        using var stream = CreateOneByteAtATimeStream(Encoding.UTF8.GetBytes(answer));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => ContainerReaper.ReadAcknowledgementAsync(stream, XunitCancellationToken));
     }
@@ -456,7 +456,7 @@ public sealed class DockerApiRuntimeTests
     [Fact]
     public async Task ReadExecOutputAsync_CopiesTheBytesOfAStreamAndDecodesTheOther()
     {
-        using var stream = new OneByteAtATimeStream(BuildRawFrames(
+        using var stream = CreateOneByteAtATimeStream(BuildRawFrames(
         [
             (LogStream.Stdout, [0xFF, 0x00]),
             (LogStream.Stderr, Encoding.UTF8.GetBytes("bo")),
@@ -721,38 +721,27 @@ public sealed class DockerApiRuntimeTests
     }
 
     /// <summary>A stream that cannot seek, like the body of a request or a response.</summary>
-    private sealed class NonSeekableStream(Stream inner) : Stream
+    private static RestrictedStream CreateNonSeekableStream(Stream inner)
     {
-        public override bool CanRead => inner.CanRead;
-
-        public override bool CanSeek => false;
-
-        public override bool CanWrite => inner.CanWrite;
-
-        public override long Length => throw new NotSupportedException();
-
-        public override long Position
+        return new RestrictedStream(inner, new RestrictedStreamOptions
         {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override void Flush() => inner.Flush();
-
-        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+            AllowReading = true,
+            AllowWriting = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+        });
     }
 
     /// <summary>A stream that returns one byte per read, as a socket under load can.</summary>
-    private sealed class OneByteAtATimeStream(byte[] content) : MemoryStream(content)
+    private static RestrictedStream CreateOneByteAtATimeStream(byte[] content)
     {
-        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, 1));
-
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => base.ReadAsync(buffer[..Math.Min(buffer.Length, 1)], cancellationToken);
+        return new RestrictedStream(new MemoryStream(content), new RestrictedStreamOptions
+        {
+            AllowReading = true,
+            AllowSeeking = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+            MaxReadLength = 1,
+        });
     }
 }

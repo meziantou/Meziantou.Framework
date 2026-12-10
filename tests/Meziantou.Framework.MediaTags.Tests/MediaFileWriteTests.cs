@@ -445,7 +445,7 @@ public sealed class MediaFileWriteTests
     [Fact]
     public void ReadTags_NonSeekableStream_ReportsAnIoErrorRatherThanACorruptFile()
     {
-        using var stream = new NonSeekableStream(File.ReadAllBytes(GetTestFilePath("basic.mp3")));
+        using var stream = CreateNonSeekableStream(File.ReadAllBytes(GetTestFilePath("basic.mp3")));
 
         var result = MediaFile.ReadTags(stream, MediaFormat.Mp3);
 
@@ -526,26 +526,14 @@ public sealed class MediaFileWriteTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new MediaTagInfo { Bpm = -1 });
     }
 
-    private sealed class NonSeekableStream(byte[] data) : Stream
+    private static RestrictedStream CreateNonSeekableStream(byte[] data)
     {
-        private readonly MemoryStream _inner = new(data);
-
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-
-        public override long Position
+        return new RestrictedStream(new MemoryStream(data), new RestrictedStreamOptions
         {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override void Flush() => _inner.Flush();
-        public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            AllowReading = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+        });
     }
 
     [Theory]

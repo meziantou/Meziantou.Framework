@@ -22,6 +22,9 @@
   <ItemGroup>
     <!-- Locates the tools that cannot be downloaded (swift) in the PATH -->
     <Compile Include="..\..\src\Meziantou.Framework\ExecutableFinder.cs" Link="Utils\ExecutableFinder.cs" />
+    <!-- A stream that cannot seek and returns its content in small pieces -->
+    <Compile Include="..\..\src\Meziantou.Framework\RestrictedStream.cs" Link="Utils\RestrictedStream.cs" />
+    <Compile Include="..\..\src\Meziantou.Framework\RestrictedStreamOptions.cs" Link="Utils\RestrictedStreamOptions.cs" />
     <!-- The JPEG writer of the tests, which makes the choices an encoder is free to make and does not make -->
     <Compile Include="..\Meziantou.Framework.Imaging.Tests.Shared\Helpers\Codecs\JpegTest*.cs" LinkBase="Shared\Codecs" />
     <!-- The lossless JPEG and JPEG-LS writers of the tests, written from the specifications -->

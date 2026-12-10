@@ -1685,7 +1685,7 @@ public sealed class BloomFilterTests
         Assert.Equal(stream.Length, stream.Position);
         AssertSameBloomFilter(filter, restored, snapshot);
 
-        using var asyncStream = new NonSeekableStream(snapshot);
+        using var asyncStream = CreateNonSeekableStream(snapshot);
         var restoredAsync = await BloomFilter.LoadAsync(asyncStream);
         AssertSameBloomFilter(filter, restoredAsync, snapshot);
 
@@ -1754,7 +1754,7 @@ public sealed class BloomFilterTests
         Assert.Equal(stream.Length, stream.Position);
         AssertSameCountingBloomFilter(filter, restored, snapshot);
 
-        using var asyncStream = new NonSeekableStream(snapshot);
+        using var asyncStream = CreateNonSeekableStream(snapshot);
         var restoredAsync = await CountingBloomFilter.LoadAsync(asyncStream);
         AssertSameCountingBloomFilter(filter, restoredAsync, snapshot);
 
@@ -1953,7 +1953,7 @@ public sealed class BloomFilterTests
         // A non-seekable stream detects a truncated payload only when it reaches its end
         if (corruption is not "HugeSize")
         {
-            exception = await Assert.Throws<InvalidDataException>(async () => await BloomFilter.LoadAsync(new NonSeekableStream(snapshot)));
+            exception = await Assert.Throws<InvalidDataException>(async () => await BloomFilter.LoadAsync(CreateNonSeekableStream(snapshot)));
             Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
         }
     }
@@ -2052,7 +2052,7 @@ public sealed class BloomFilterTests
         Assert.Equal(stream.Length, stream.Position);
         AssertSameBlockedBloomFilter(filter, restored, snapshot);
 
-        using var asyncStream = new NonSeekableStream(snapshot);
+        using var asyncStream = CreateNonSeekableStream(snapshot);
         var restoredAsync = await BlockedBloomFilter.LoadAsync(asyncStream);
         AssertSameBlockedBloomFilter(filter, restoredAsync, snapshot);
 
@@ -2177,7 +2177,7 @@ public sealed class BloomFilterTests
 
         if (corruption is not "HugeSize")
         {
-            exception = await Assert.Throws<InvalidDataException>(async () => await BlockedBloomFilter.LoadAsync(new NonSeekableStream(snapshot)));
+            exception = await Assert.Throws<InvalidDataException>(async () => await BlockedBloomFilter.LoadAsync(CreateNonSeekableStream(snapshot)));
             Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
         }
     }
@@ -2602,30 +2602,13 @@ public sealed class BloomFilterTests
         };
     }
 
-    private sealed class NonSeekableStream(byte[] data) : Stream
+    private static RestrictedStream CreateNonSeekableStream(byte[] data)
     {
-        private readonly MemoryStream _inner = new(data);
-
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-
-        public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
-        public override void Flush() => throw new NotSupportedException();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-        protected override void Dispose(bool disposing)
+        return new RestrictedStream(new MemoryStream(data), new RestrictedStreamOptions
         {
-            if (disposing)
-            {
-                _inner.Dispose();
-            }
-
-            base.Dispose(disposing);
-        }
+            AllowReading = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+        });
     }
 }

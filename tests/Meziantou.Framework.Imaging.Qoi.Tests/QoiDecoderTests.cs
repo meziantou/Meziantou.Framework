@@ -108,7 +108,7 @@ public sealed class QoiDecoderTests
         foreach (var tail in new byte[][] { [0x6A, 0xC2], [0xA0, 0x88, 0xC2], [0xC3] })
         {
             var other = Qoi(5, 1, 3, 0, [OpRgba, 1, 2, 3, 9, .. tail]);
-            using var stream = new DribbleStream(other);
+            using var stream = CreateDribbleStream(other);
             using var image = Image.Load<Rgba32>(stream);
             Assert.All(GetPixels(image.Frames[0]), pixel => Assert.Equal(9, pixel.A));
         }
@@ -470,10 +470,15 @@ public sealed class QoiDecoderTests
     }
 
     /// <summary>A stream that gives one byte at a time.</summary>
-    private sealed class DribbleStream(byte[] data) : MemoryStream(data)
+    private static RestrictedStream CreateDribbleStream(byte[] data)
     {
-        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, 1));
-
-        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, 1)]);
+        return new RestrictedStream(new MemoryStream(data), new RestrictedStreamOptions
+        {
+            AllowReading = true,
+            AllowSeeking = true,
+            AllowSynchronousCalls = true,
+            AllowAsynchronousCalls = true,
+            MaxReadLength = 1,
+        });
     }
 }

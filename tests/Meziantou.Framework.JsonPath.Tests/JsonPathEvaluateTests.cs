@@ -1325,9 +1325,9 @@ public sealed class JsonPathEvaluateTests
     {
         var path = JsonPath.Parse("$..*");
         Assert.ThrowsAny<JsonException>(() => path.EvaluateStream(new MemoryStream(Encoding.UTF8.GetBytes(json))).ToList());
-        using var stream = new OneByteStream(Encoding.UTF8.GetBytes(json));
+        using var stream = OneByteStream.Create(Encoding.UTF8.GetBytes(json));
         Assert.ThrowsAny<JsonException>(() => path.EvaluateStream(stream).ToList());
-        using var asyncStream = new OneByteStream(Encoding.UTF8.GetBytes(json));
+        using var asyncStream = OneByteStream.Create(Encoding.UTF8.GetBytes(json));
         Assert.ThrowsAny<JsonException>(() => path.EvaluateStreamAsync(asyncStream).ToBlockingEnumerable().ToList());
     }
 
@@ -1340,7 +1340,7 @@ public sealed class JsonPathEvaluateTests
     {
         var options = new JsonReaderOptions { CommentHandling = JsonCommentHandling.Allow, AllowTrailingCommas = true };
         var bytes = Encoding.UTF8.GetBytes(json);
-        using var stream = new OneByteStream(bytes);
+        using var stream = OneByteStream.Create(bytes);
         Assert.Equal(["1"], JsonPath.Parse("$[*]").EvaluateStream(new MemoryStream(bytes), options).Select(match => match.Value!.ToJsonString()));
         Assert.Equal(["1"], JsonPath.Parse("$[*]").EvaluateStream(stream, options).Select(match => match.Value!.ToJsonString()));
     }
@@ -1398,11 +1398,11 @@ public sealed class JsonPathEvaluateTests
         // A selected value is only checked for completeness once the buffer is full, not after each read: checking it
         // after each one-byte read would scan it once per byte
         var json = Encoding.UTF8.GetBytes("{\"a\":[" + string.Join(',', Enumerable.Range(0, 100_000)) + "]}");
-        using var stream = new OneByteStream(json);
+        using var stream = OneByteStream.Create(json);
         var match = Assert.Single(JsonPath.Parse("$.a").EvaluateStream(stream));
         Assert.HasCount(100_000, match.Value!.AsArray());
 
-        using var lastStream = new OneByteStream(json);
+        using var lastStream = OneByteStream.Create(json);
         Assert.Equal("99999", Assert.Single(JsonPath.Parse("$.a[-1]").EvaluateStream(lastStream)).Value!.ToJsonString());
     }
 

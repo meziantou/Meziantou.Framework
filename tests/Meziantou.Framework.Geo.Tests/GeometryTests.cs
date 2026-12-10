@@ -521,6 +521,65 @@ public sealed class GeometryTests
     }
 
     [Fact]
+    public void ConvexHull_DuplicatePositions_KeepsFirstOccurrence()
+    {
+        // The positions with the same longitude and latitude are one position: the first one is kept, with its altitude, measure and time
+        var time = new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var points = new GeoMultiPoint(
+        [
+            new(4, 0),
+            new(0, 0, 1) { Measure = 10 },
+            new(4, 4, 7) { Time = time },
+            new(0, 0, 2),
+            new(4, 0, 3) { Measure = 5 },
+            new(2, 2),
+            new(0, 4),
+            new(4, 4),
+            new(0, 0) { Measure = 20 },
+        ]);
+        var ring = Assert.IsType<GeoPolygon>(points.ConvexHull()).Rings[0];
+        Assert.Equal([new GeoPosition(0, 0, 1) { Measure = 10 }, new(4, 0), new(4, 4, 7) { Time = time }, new(0, 4), new(0, 0, 1) { Measure = 10 }], ring);
+        Assert.Equal(10, ring[0].Measure);
+        Assert.Null(ring[1].Altitude);
+        Assert.Null(ring[1].Measure);
+        Assert.Equal(time, ring[2].Time);
+
+        // A single position, and two equal positions
+        Assert.Equal(new GeoPosition(1, 2, 3) { Measure = 4 }, Assert.IsType<GeoPoint>(new GeoPoint(new(1, 2, 3) { Measure = 4 }).ConvexHull()).Position);
+        var twoEqual = Assert.IsType<GeoPoint>(new GeoMultiPoint([new(1, 2, 5), new(1, 2, 6) { Measure = 1 }]).ConvexHull()).Position;
+        Assert.Equal(5, twoEqual.Altitude);
+        Assert.Null(twoEqual.Measure);
+
+        // Collinear positions with duplicates: the two ends, as they first appear
+        var collinear = Assert.IsType<GeoLineString>(new GeoLineString([new(2, 2, 9), new(3, 3), new(0, 0, 1), new(3, 3, 5), new(0, 0, 2), new(1, 1)]).ConvexHull()).Positions;
+        Assert.Equal([new GeoPosition(0, 0, 1), new(3, 3)], collinear);
+        Assert.Null(collinear[1].Altitude);
+    }
+
+    [Fact]
+    public void ConvexHull_SignedZeroAndNaN()
+    {
+        // -0.0 and 0.0 are the same coordinate: the first one is kept, with its sign
+        var negativeFirst = Assert.IsType<GeoPolygon>(new GeoMultiPoint([new(-0.0, 1, 10), new(0.0, 1, 20), new(1, 0), new(1, 2), new(1, -0.0, 30)]).ConvexHull()).Rings[0];
+        Assert.Equal([new GeoPosition(0, 1, 10), new(1, 0), new(1, 2), new(0, 1, 10)], negativeFirst);
+        Assert.True(double.IsNegative(negativeFirst[0].Longitude));
+        Assert.True(double.IsNegative(negativeFirst[^1].Longitude));
+        Assert.False(double.IsNegative(negativeFirst[1].Latitude));
+
+        var positiveFirst = Assert.IsType<GeoPolygon>(new GeoMultiPoint([new(0.0, 1, 20), new(1, -0.0, 30), new(-0.0, 1, 10), new(1, 0), new(1, 2)]).ConvexHull()).Rings[0];
+        Assert.Equal([new GeoPosition(0, 1, 20), new(1, 0, 30), new(1, 2), new(0, 1, 20)], positiveFirst);
+        Assert.False(double.IsNegative(positiveFirst[0].Longitude));
+        Assert.True(double.IsNegative(positiveFirst[1].Latitude));
+
+        // NaN equals NaN and sorts before the other values, as Comparer<double>.Default does
+        var nan = Assert.IsType<GeoLineString>(new GeoMultiPoint([new(double.NaN, 0, 1), new(0, 0), new(double.NaN, 0, 2)]).ConvexHull()).Positions;
+        Assert.HasCount(2, nan);
+        Assert.True(double.IsNaN(nan[0].Longitude));
+        Assert.Equal(1, nan[0].Altitude);
+        Assert.Equal(new GeoPosition(0, 0), nan[1]);
+    }
+
+    [Fact]
     public void Distance_Geometries()
     {
         #region GeoGeometry_Distance

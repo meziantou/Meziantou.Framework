@@ -1,0 +1,73 @@
+using System.Text;
+
+namespace Meziantou.Framework.AtlassianDataFormat;
+
+/// <summary>
+/// Concatenates strings, keeping a single string as it is: a <see cref="StringBuilder"/> is only created when a second
+/// string is appended.
+/// </summary>
+internal struct StringAccumulator
+{
+    private string? _value;
+    private StringBuilder? _builder;
+    private bool _usesBuilder;
+
+    public readonly bool IsEmpty => !_usesBuilder && _value is null;
+
+    public void Append(string value)
+    {
+        if (value.Length == 0)
+            return;
+
+        if (_usesBuilder)
+        {
+            _builder!.Append(value);
+        }
+        else if (_value is null)
+        {
+            _value = value;
+        }
+        else
+        {
+            _builder ??= new StringBuilder();
+            _builder.Append(_value).Append(value);
+            _value = null;
+            _usesBuilder = true;
+        }
+    }
+
+    /// <summary>Returns the concatenated value, and starts again from an empty value.</summary>
+    public string ToStringAndClear()
+    {
+        string result;
+        if (_usesBuilder)
+        {
+            result = _builder!.ToString();
+            _builder.Clear();
+            _usesBuilder = false;
+        }
+        else
+        {
+            result = _value ?? "";
+            _value = null;
+        }
+
+        return result;
+    }
+
+    /// <summary>Returns the concatenated value without its trailing whitespace, as <see cref="string.TrimEnd()"/> removes it.</summary>
+    public readonly string ToStringTrimEnd()
+    {
+        if (!_usesBuilder)
+            return (_value ?? "").TrimEnd();
+
+        var builder = _builder!;
+        var length = builder.Length;
+        while (length > 0 && char.IsWhiteSpace(builder[length - 1]))
+        {
+            length--;
+        }
+
+        return builder.ToString(0, length);
+    }
+}

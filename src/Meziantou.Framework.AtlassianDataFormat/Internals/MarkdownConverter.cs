@@ -489,11 +489,15 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
             count--;
         }
 
-        var runs = new List<(StringBuilder Markdown, IReadOnlyList<AdfMark> Marks)>();
+        // The Markdown of the current run, written with its marks once the run ends. Most runs hold a single node, so the
+        // values are kept as strings until a second one is appended.
+        IReadOnlyList<AdfMark>? runMarks = null;
+        var run = new StringAccumulator();
+        var result = new StringAccumulator();
 
         // The text of consecutive text nodes is escaped at once: a construct can be split over two nodes, such as an
         // entity reference ("&amp" and ";") or a strikethrough ("~" and "~").
-        var text = new StringBuilder();
+        var text = new StringAccumulator();
         for (var i = 0; i < count; i++)
         {
             var node = nodes[i];
@@ -501,10 +505,10 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
             if (content.Length == 0)
                 continue;
 
-            if (runs.Count == 0 || !MarksEqual(runs[^1].Marks, node.Marks))
+            if (runMarks is null || !MarksEqual(runMarks, node.Marks))
             {
-                FlushText();
-                runs.Add((new StringBuilder(), node.Marks));
+                FlushRun();
+                runMarks = node.Marks;
             }
 
             if (node is AdfText)
@@ -514,31 +518,33 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
             else
             {
                 FlushText();
-                runs[^1].Markdown.Append(content);
+                run.Append(content);
             }
         }
 
-        FlushText();
-
-        var sb = new StringBuilder();
-        foreach (var (markdown, marks) in runs)
-        {
-            sb.Append(ApplyMarks(markdown.ToString(), marks));
-        }
+        FlushRun();
 
         // Trailing whitespace is meaningless at the end of a block, and two trailing spaces would
         // be read as a hard break.
-        return sb.ToString().TrimEnd();
+        return result.ToStringTrimEnd();
 
         void FlushText()
         {
-            if (text.Length == 0)
+            if (text.IsEmpty)
                 return;
 
             // Text carrying a code mark is emitted verbatim: escaping does not apply inside a code span.
-            var value = text.ToString();
-            runs[^1].Markdown.Append(HasCodeMark(runs[^1].Marks) ? value : MarkdownHelper.Escape(value));
-            text.Clear();
+            var value = text.ToStringAndClear();
+            run.Append(HasCodeMark(runMarks) ? value : MarkdownHelper.Escape(value));
+        }
+
+        void FlushRun()
+        {
+            if (runMarks is null)
+                return;
+
+            FlushText();
+            result.Append(ApplyMarks(run.ToStringAndClear(), runMarks));
         }
     }
 
@@ -630,6 +636,9 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
         if (marks.Count == 0)
             return text;
 
+        if (marks.Count == 1)
+            return ApplyMark(text, marks[0]);
+
         // ADF stores marks as an unordered set; Markdown needs nested delimiters, so they are
         // applied in the order the schema ranks them, the first one ending up outermost.
         var ordered = marks.OrderBy(GetMarkRank).ToList();
@@ -706,11 +715,17 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
         if (left.Count == 0 && right.Count == 0)
             return true;
 
+        // Most nodes have at most one mark
+        if (left.Count <= 1 && right.Count <= 1)
+            return string.Equals(GetWrittenMarkKey(left), GetWrittenMarkKey(right), StringComparison.Ordinal);
+
         var leftKeys = left.Where(IsWritten).Select(GetMarkKey).Order(StringComparer.Ordinal);
         var rightKeys = right.Where(IsWritten).Select(GetMarkKey).Order(StringComparer.Ordinal);
         return leftKeys.SequenceEqual(rightKeys, StringComparer.Ordinal);
 
         static bool IsWritten(AdfMark mark) => mark is AdfCodeMark or AdfStrongMark or AdfEmphasisMark or AdfStrikeMark or AdfSubSupMark or AdfLinkMark;
+
+        static string? GetWrittenMarkKey(IReadOnlyList<AdfMark> marks) => marks is [var mark] && IsWritten(mark) ? GetMarkKey(mark) : null;
     }
 
     private static string GetMarkKey(AdfMark mark) => mark switch

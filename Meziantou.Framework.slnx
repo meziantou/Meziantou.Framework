@@ -5,6 +5,7 @@
     <Project Path="benchmarks/Meziantou.AspNetCore.Testing.Benchmarks/Meziantou.AspNetCore.Testing.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.AnsiFormatting.Benchmarks/Meziantou.Framework.AnsiFormatting.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Assertions.Benchmarks/Meziantou.Framework.Assertions.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.AtlassianDataFormat.Benchmarks/Meziantou.Framework.AtlassianDataFormat.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Barcodes.Benchmarks/Meziantou.Framework.Barcodes.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Benchmarks/Meziantou.Framework.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Bencode.Benchmarks/Meziantou.Framework.Bencode.Benchmarks.csproj" />

@@ -9,7 +9,8 @@ namespace Meziantou.Framework.AtlassianDataFormat.Fuzz;
 /// <summary>
 /// An invalid document must only throw <see cref="AdfException"/>. The overloads of the parser must agree, the JSON a
 /// document is written to must parse to the same document, and the Markdown of a document must not depend on whether
-/// it was read from its JSON or from the JSON it was written to. The Markdown of a text must read back as the same text.
+/// it was read from its JSON or from the JSON it was written to, nor on how its text is split into text nodes. The Markdown
+/// of a text must read back as the same text.
 /// </summary>
 public static class AtlassianDataFormatFuzzTargets
 {
@@ -103,6 +104,77 @@ public static class AtlassianDataFormatFuzzTargets
         }
 
         FuzzAssert.Equal(markdown, reparsed.ToMarkdown(options), "The document read from its JSON converts to other Markdown");
+
+        // The text of consecutive text nodes with the same marks is written as one text
+        if (TrySplitTextNodes(written) is { } splitJson)
+        {
+            FuzzAssert.Equal(markdown, AdfDocument.Parse(splitJson).ToMarkdown(options), $"Splitting the text nodes changes the Markdown.\nJSON: {FuzzText.Escape(splitJson)}");
+        }
+    }
+
+    /// <summary>
+    /// Splits in two the text nodes of the paragraphs, the headings and the code blocks, which write the text of
+    /// consecutive text nodes with the same marks as one text. Returns whether a node was split.
+    /// </summary>
+    private static bool SplitTextNodes(JsonNode? node)
+    {
+        var split = false;
+        if (node is JsonObject obj)
+        {
+            if (obj["type"] is JsonValue type && type.TryGetValue<string>(out var typeName) && typeName is "paragraph" or "heading" or "codeBlock" && obj["content"] is JsonArray content)
+            {
+                for (var i = content.Count - 1; i >= 0; i--)
+                {
+                    if (content[i] is JsonObject child && child["type"] is JsonValue childType && childType.TryGetValue<string>(out var childTypeName) && childTypeName is "text"
+                        && child["text"] is JsonValue textValue && textValue.TryGetValue<string>(out var text) && text.Length >= 2)
+                    {
+                        // A surrogate pair is not split: each half would not be valid text
+                        var index = text.Length / 2;
+                        if (char.IsLowSurrogate(text[index]) && char.IsHighSurrogate(text[index - 1]))
+                        {
+                            index++;
+                        }
+
+                        if (index >= text.Length)
+                            continue;
+
+                        var second = child.DeepClone().AsObject();
+                        second["text"] = text[index..];
+                        child["text"] = text[..index];
+                        content.Insert(i + 1, second);
+                        split = true;
+                    }
+                }
+            }
+
+            foreach (var (_, value) in obj.ToArray())
+            {
+                split |= SplitTextNodes(value);
+            }
+        }
+        else if (node is JsonArray array)
+        {
+            foreach (var item in array.ToArray())
+            {
+                split |= SplitTextNodes(item);
+            }
+        }
+
+        return split;
+    }
+
+    /// <summary>Returns the JSON of the document with its text nodes split in two, or <see langword="null"/> when no node is split.</summary>
+    private static string? TrySplitTextNodes(string json)
+    {
+        // A string with an escaped unpaired surrogate ("\ud800") can be parsed, but not read as a string nor written
+        try
+        {
+            return TryParseNode(json) is { } node && SplitTextNodes(node) ? node.ToJsonString() : null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

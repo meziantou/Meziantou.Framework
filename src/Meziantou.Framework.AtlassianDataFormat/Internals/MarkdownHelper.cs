@@ -1,9 +1,14 @@
+using System.Buffers;
+using System.Diagnostics;
 using System.Text;
 
 namespace Meziantou.Framework.AtlassianDataFormat;
 
 internal static class MarkdownHelper
 {
+    /// <summary>The characters that <see cref="Escape"/> escapes or replaces, in some contexts at least.</summary>
+    private static readonly SearchValues<char> EscapedCharacters = SearchValues.Create("\\*`[]<>|&\r_~-");
+
     /// <summary>Escapes the characters that would otherwise be read as Markdown syntax.</summary>
     /// <remarks>
     /// The constructs that only start a line, such as a heading or a list item, are escaped by <see cref="EscapeLineStarts"/>
@@ -13,9 +18,25 @@ internal static class MarkdownHelper
     /// </remarks>
     public static string Escape(string text)
     {
-        var sb = new StringBuilder(text.Length);
-        for (var i = 0; i < text.Length; i++)
+        var i = text.AsSpan().IndexOfAny(EscapedCharacters);
+        if (i < 0)
+            return text;
+
+        var sb = new StringBuilder(text.Length + 16);
+        sb.Append(text, 0, i);
+        for (; i < text.Length; i++)
         {
+            // The run of characters that need no escaping is copied at once
+            var next = text.AsSpan(i).IndexOfAny(EscapedCharacters);
+            if (next < 0)
+            {
+                sb.Append(text, i, text.Length - i);
+                break;
+            }
+
+            i += next;
+            sb.Append(text, i - next, next);
+
             var c = text[i];
             switch (c)
             {
@@ -60,6 +81,7 @@ internal static class MarkdownHelper
                     break;
 
                 default:
+                    Debug.Fail($"'{c}' is in {nameof(EscapedCharacters)} but is not handled");
                     sb.Append(c);
                     break;
             }
@@ -87,31 +109,41 @@ internal static class MarkdownHelper
     /// </param>
     public static string EscapeLineStarts(string markdown, bool startsLine = true)
     {
-        var sb = new StringBuilder(markdown.Length);
-        var lines = markdown.Split('\n');
-        for (var i = 0; i < lines.Length; i++)
+        // Most blocks are a single line that starts with neither a space, a tab nor a block marker
+        if (!markdown.Contains('\n', StringComparison.Ordinal) && (!startsLine || (markdown is not [' ' or '\t', ..] && GetBlockStartIndex(markdown) < 0)))
+            return markdown;
+
+        var sb = new StringBuilder(markdown.Length + 8);
+        var remaining = markdown.AsSpan();
+        var isFirstLine = true;
+        while (true)
         {
-            if (i > 0)
-            {
-                sb.Append('\n');
-            }
-
-            if (i == 0 && !startsLine)
-            {
-                sb.Append(lines[i]);
-                continue;
-            }
-
-            var line = lines[i].AsSpan().TrimStart(" \t");
-            var index = GetBlockStartIndex(line);
-            if (index < 0)
+            var lineEnd = remaining.IndexOf('\n');
+            var line = lineEnd < 0 ? remaining : remaining[..lineEnd];
+            if (isFirstLine && !startsLine)
             {
                 sb.Append(line);
             }
             else
             {
-                sb.Append(line[..index]).Append('\\').Append(line[index..]);
+                line = line.TrimStart(" \t");
+                var index = GetBlockStartIndex(line);
+                if (index < 0)
+                {
+                    sb.Append(line);
+                }
+                else
+                {
+                    sb.Append(line[..index]).Append('\\').Append(line[index..]);
+                }
             }
+
+            if (lineEnd < 0)
+                break;
+
+            sb.Append('\n');
+            remaining = remaining[(lineEnd + 1)..];
+            isFirstLine = false;
         }
 
         return sb.ToString();
@@ -180,30 +212,21 @@ internal static class MarkdownHelper
     /// <summary>Prefixes every line of <paramref name="content"/>, used for block quotes and list items.</summary>
     public static string PrefixLines(string content, string firstPrefix, string otherPrefix, string emptyPrefix)
     {
-        var sb = new StringBuilder();
-        var isFirst = true;
-        foreach (var line in content.Split('\n'))
+        var sb = new StringBuilder(content.Length + firstPrefix.Length + 16);
+        sb.Append(firstPrefix);
+        var remaining = content.AsSpan();
+        while (true)
         {
-            if (!isFirst)
+            var lineEnd = remaining.IndexOf('\n');
+            if (lineEnd < 0)
             {
-                sb.Append('\n');
+                sb.Append(remaining);
+                break;
             }
 
-            if (isFirst)
-            {
-                sb.Append(firstPrefix);
-                isFirst = false;
-            }
-            else if (line.Length == 0)
-            {
-                sb.Append(emptyPrefix);
-            }
-            else
-            {
-                sb.Append(otherPrefix);
-            }
-
-            sb.Append(line);
+            sb.Append(remaining[..lineEnd]).Append('\n');
+            remaining = remaining[(lineEnd + 1)..];
+            sb.Append(remaining is [] or ['\n', ..] ? emptyPrefix : otherPrefix);
         }
 
         return sb.ToString();
@@ -288,12 +311,15 @@ internal static class MarkdownHelper
     /// <summary>Collapses a block into a single line, for contexts that cannot hold block content.</summary>
     public static string Flatten(string content)
     {
-        var lines = content.Split('\n');
-        var sb = new StringBuilder();
-        foreach (var line in lines)
+        // Most contents are a single line, which is kept as it is when there is no whitespace to trim
+        if (content.Length == 0 || (!char.IsWhiteSpace(content[0]) && !char.IsWhiteSpace(content[^1]) && !content.Contains('\n', StringComparison.Ordinal)))
+            return content;
+
+        var sb = new StringBuilder(content.Length);
+        foreach (var range in content.AsSpan().Split('\n'))
         {
-            var trimmed = line.Trim();
-            if (trimmed.Length == 0)
+            var trimmed = content.AsSpan(range).Trim();
+            if (trimmed.IsEmpty)
                 continue;
 
             if (sb.Length > 0)

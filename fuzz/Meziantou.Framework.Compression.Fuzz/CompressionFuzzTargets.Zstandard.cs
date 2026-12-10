@@ -158,10 +158,19 @@ public static partial class CompressionFuzzTargets
             runs[i] = (byte)(i % period);
         }
 
+        // Runs of patterns of 9 to 40 bytes: offsets copied as a repeated pattern (below 16) or by vectors that overlap the match
+        var patterns = new byte[1600];
+        for (var i = 0; i < patterns.Length; i++)
+        {
+            var period = 9 + (i / 50);
+            patterns[i] = (byte)((i % period) * 7);
+        }
+
         for (var level = 0; level < ZstandardLevels.Length; level++)
         {
             yield return new FuzzSeed($"zstd-compress-text-{ZstandardLevels[level]}", (byte[])[(byte)(1 | (level << 1)), .. text]);
             yield return new FuzzSeed($"zstd-compress-runs-{ZstandardLevels[level]}", (byte[])[(byte)(1 | (level << 1)), .. runs]);
+            yield return new FuzzSeed($"zstd-compress-patterns-{ZstandardLevels[level]}", (byte[])[(byte)(1 | (level << 1)), .. patterns]);
         }
 
         yield return new FuzzSeed("zstd-compress-corrupt", (byte[])[1 | 8, 20, 0, 0x10, .. text]);

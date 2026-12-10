@@ -428,6 +428,55 @@ public class HighlighterTests
     }
 
     [Fact]
+    public void Highlight_MixedLineEndingsWithLoneCarriageReturns_ArePreserved()
+    {
+        Assert.Equal(
+            "<span class=\"hljs-punctuation\">{</span>\r\n  <span class=\"hljs-attr\">&quot;a&quot;</span><span class=\"hljs-punctuation\">:</span> <span class=\"hljs-punctuation\">[</span><span class=\"hljs-number\">1</span><span class=\"hljs-punctuation\">,</span> <span class=\"hljs-number\">2</span><span class=\"hljs-punctuation\">]</span><span class=\"hljs-punctuation\">,</span>\n  <span class=\"hljs-attr\">&quot;b&quot;</span><span class=\"hljs-punctuation\">:</span> <span class=\"hljs-string\">&quot;x&quot;</span>\r\n\r\r\n<span class=\"hljs-punctuation\">}</span>\n",
+            SyntaxHighlighter.Highlight("{\r\n  \"a\": [1, 2],\n  \"b\": \"x\"\r\n\r\r\n}\n", "json"));
+    }
+
+    [Fact]
+    public void Highlight_CrLfLineEndings_ArePreserved()
+    {
+        Assert.Equal(
+            "<span class=\"hljs-punctuation\">{</span>\r\n  <span class=\"hljs-attr\">&quot;a&quot;</span><span class=\"hljs-punctuation\">:</span> <span class=\"hljs-punctuation\">[</span><span class=\"hljs-number\">1</span><span class=\"hljs-punctuation\">,</span> <span class=\"hljs-number\">2</span><span class=\"hljs-punctuation\">]</span><span class=\"hljs-punctuation\">,</span>\r\n  <span class=\"hljs-attr\">&quot;b&quot;</span><span class=\"hljs-punctuation\">:</span> <span class=\"hljs-string\">&quot;x&quot;</span>\r\n<span class=\"hljs-punctuation\">}</span>\r\n",
+            SyntaxHighlighter.Highlight("{\r\n  \"a\": [1, 2],\r\n  \"b\": \"x\"\r\n}\r\n", "json"));
+    }
+
+    [Fact]
+    public void Highlight_ByteOrderMarkAndCrLfLineEndings_ArePreserved()
+    {
+        Assert.Equal(
+            "\uFEFF<span class=\"hljs-punctuation\">{</span>\r\n  <span class=\"hljs-attr\">&quot;a&quot;</span><span class=\"hljs-punctuation\">:</span> <span class=\"hljs-number\">1</span>\r\n<span class=\"hljs-punctuation\">}</span>\r\n",
+            SyntaxHighlighter.Highlight("\uFEFF{\r\n  \"a\": 1\r\n}\r\n", "json", new HighlightOptions { IgnoreIllegals = false }));
+    }
+
+    [Fact]
+    public void Highlight_SurrogatePairSplitByATokenAndCrLfLineEndings_KeepsThePairInTheToken()
+    {
+        // `?.` and `$.` match the high surrogate alone, so the low surrogate is moved before the closing tag.
+        Assert.Equal(
+            "a = <span class=\"hljs-string\">?\U0001F600</span>\r\nb = <span class=\"hljs-variable\">$\U0001F600</span>\r\n",
+            SyntaxHighlighter.Highlight("a = ?\U0001F600\r\nb = $\U0001F600\r\n", "ruby"));
+    }
+
+    [Fact]
+    public void Highlight_LargeInputWithCrLfLineEndings_IsComplete()
+    {
+        // The HTML is about four times as long as the 1.1 MB input, so the buffer of the emitter grows several times.
+        const int Count = 50_000;
+        const string Number = "1234567890123456789";
+        var code = "[" + string.Join(",\r\n", Enumerable.Repeat(Number, Count)) + "]";
+
+        var html = SyntaxHighlighter.Highlight(code, "json");
+
+        Assert.HasCountGreaterThan(1_000_000, code);
+        Assert.Equal(
+            "<span class=\"hljs-punctuation\">[</span>" + string.Join("<span class=\"hljs-punctuation\">,</span>\r\n", Enumerable.Repeat("<span class=\"hljs-number\">" + Number + "</span>", Count)) + "<span class=\"hljs-punctuation\">]</span>",
+            html);
+    }
+
+    [Fact]
     public void Highlight_MatchTimeout_HighlightsLikeTheDefault()
     {
         const string Code = "<style>a { color: red; }</style><script>var x = 1;</script>";

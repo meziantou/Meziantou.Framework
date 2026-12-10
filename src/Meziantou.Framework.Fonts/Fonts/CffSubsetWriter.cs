@@ -36,6 +36,9 @@ internal static class CffSubsetWriter
         Escape + 0, Escape + 20, Escape + 21, Escape + 22, RosOperator, CidCountOperator, Escape + 35, FdArrayOperator, FdSelectOperator, Escape + 38,
     ];
 
+    // The charstring of a glyph that is not kept: endchar
+    private static readonly byte[] EndChar = [14];
+
     public static byte[] Write(ReadOnlySpan<byte> table, SortedSet<int> glyphs, string fontName, FontEnvironment environment)
     {
         var headerSize = FontBinary.UInt8(table, 2);
@@ -99,15 +102,19 @@ internal static class CffSubsetWriter
         var font = isCidKeyed ? null : TryLoadFont(table);
         using var charStringWriter = new FontByteWriter(environment.CreateAllocator("FontSubsetter"));
         var charStringItems = new byte[glyphCount][];
-        for (var glyph = 0; glyph < glyphCount; glyph++)
-        {
-            if (glyph != 0 && !glyphs.Contains(glyph))
-            {
-                charStringItems[glyph] = [14];
-                continue;
-            }
 
-            charStringItems[glyph] = (font is null ? null : WriteAccentedGlyph(font, glyph, environment.Limits, charStringWriter)) ?? charStrings.Get(table, glyph).ToArray();
+        // The glyph 0 and the kept glyphs, in order; the others share one endchar charstring, which is only read
+        Array.Fill(charStringItems, EndChar);
+        if (glyphCount > 0)
+        {
+            charStringItems[0] = WriteCharString(table, charStrings, font, 0, environment.Limits, charStringWriter);
+            if (glyphCount > 1)
+            {
+                foreach (var glyph in glyphs.GetViewBetween(1, glyphCount - 1))
+                {
+                    charStringItems[glyph] = WriteCharString(table, charStrings, font, glyph, environment.Limits, charStringWriter);
+                }
+            }
         }
 
         var nameIndex = WriteIndex([System.Text.Encoding.ASCII.GetBytes(fontName)]);
@@ -197,6 +204,12 @@ internal static class CffSubsetWriter
         }
 
         return [.. output];
+    }
+
+    /// <summary>Writes the charstring of a kept glyph: the outlines of both glyphs of an accented glyph, otherwise a copy of its charstring.</summary>
+    private static byte[] WriteCharString(ReadOnlySpan<byte> table, CffIndex charStrings, CffFont? font, int glyph, FontResourceLimits limits, FontByteWriter output)
+    {
+        return (font is null ? null : WriteAccentedGlyph(font, glyph, limits, output)) ?? charStrings.Get(table, glyph).ToArray();
     }
 
     /// <summary>Reads the glyph names of a font, or returns <see langword="null"/> when they are malformed: the charstrings are then copied.</summary>

@@ -59,8 +59,9 @@ document load completes. `RunUntilIdle()` (or `RunTask()`) runs the tasks that a
 The `load` event waits until nothing delays it, including the resources that the `DOMContentLoaded` listeners fetch (e.g.
 an image or an `iframe` they insert). As in the browsers, `window.stop()` (`Window.Stop()` in .NET) called after the
 parsing is finished and before the `load` event (e.g. by the `load` event handler of an image that delays it) completes
-the document without the `load` and `pageshow` events: its `readyState` becomes `complete`. The specification only aborts
-the fetches of the document.
+the document without the `load` and `pageshow` events: its `readyState` becomes `complete`, without waiting for the
+resources that still delay the `load` event (e.g. a slow style sheet), whose fetches the browsers cancel. The
+specification only aborts the fetches of the document.
 
 A `BrowsingContext` that has not navigated yet has an initial `about:blank` document.
 

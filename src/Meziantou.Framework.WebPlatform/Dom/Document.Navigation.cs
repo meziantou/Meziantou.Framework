@@ -697,6 +697,8 @@ public partial class Document
     /// WebKit), stopping the loading of a document whose parsing is finished (e.g. <c>window.stop()</c> called by the load event
     /// handler of an image that delays the load event) completes it without the load and pageshow events. The specification
     /// aborts the document, which only cancels its fetches (https://html.spec.whatwg.org/multipage/document-lifecycle.html#abort-a-document).
+    /// As in the browsers, whose stop cancels the fetches of the subresources, the resources still being fetched (e.g. a slow
+    /// style sheet) no longer delay the completion: the readiness of the document becomes "complete" without waiting for them.
     /// </summary>
     private bool IsLoadEventSuppressed { get; set; }
 
@@ -714,6 +716,7 @@ public partial class Document
         if (_parsingFinished && ReadyState != DocumentReadyState.Complete)
         {
             IsLoadEventSuppressed = true;
+            TryQueueLoadEvent();
         }
     }
 
@@ -804,7 +807,7 @@ public partial class Document
     /// </summary>
     private bool IsLoadEventDelayed()
     {
-        if (AreResourcesDelayingTheLoadEvent)
+        if (AreResourcesDelayingTheLoadEvent && !IsLoadEventSuppressed)
             return true;
 
         if (ChildNavigables is not { Count: > 0 } children)
@@ -853,7 +856,7 @@ public partial class Document
             // of the other child navigables that these tasks started (e.g. the planned navigation of a form submitted while
             // the document was parsed; a reload does not delay the load event). The task is queued again once they no longer
             // delay it.
-            if (AreResourcesDelayingTheLoadEvent)
+            if (AreResourcesDelayingTheLoadEvent && !IsLoadEventSuppressed)
             {
                 _loadEventQueued = false;
                 return;

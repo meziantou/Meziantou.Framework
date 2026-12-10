@@ -85,6 +85,12 @@ internal static class RegexFuzzTargets
         }
 
         Check(tree, pattern);
+
+        // Every dialect declares a group with a "(", so the parser skips numbering the groups of a text without one.
+        if (!pattern.Contains('(', StringComparison.Ordinal))
+        {
+            FuzzAssert.True(tree.Captures.IsEmpty, $"A pattern without '(' declares the groups {string.Join(", ", tree.Captures.Select(capture => capture.Name))}");
+        }
     }
 
     /// <summary>Byte 0: the options, among those that change what the runtime accepts. Then the pattern, in the .NET dialect.</summary>

@@ -498,6 +498,124 @@ public sealed class RegexSyntaxTreeTests
         }
     }
 
+    [Theory]
+    [InlineData("Net", "abc")]
+    [InlineData("Net", "")]
+    [InlineData("Net", @"\1")]
+    [InlineData("Net", @"a\1b\2")]
+    [InlineData("Net", @"\k<a>")]
+    [InlineData("Net", @"\k'a'\k<1>")]
+    [InlineData("Net", @"\k<0>\0")]
+    [InlineData("PcrePerl", @"\g0(?R)")]
+    [InlineData("PcrePerl", @"\g{0}\k<0>")]
+    [InlineData("Net", @"\p{L}+[a-z)]*)")]
+    [InlineData("Net", "a)b")]
+    [InlineData("PcrePerl", @"\1")]
+    [InlineData("PcrePerl", @"\k<a>\k{a}\g{a}\g{-1}\g1")]
+    [InlineData("PcrePerl", @"a\Kb\Q(\E)")]
+    [InlineData("JavaScript", @"\1")]
+    [InlineData("JavaScript", @"\k<a>")]
+    [InlineData("JavaScript", @"\k")]
+    [InlineData("JavaScript", "a)]")]
+    [InlineData("JavaScriptUnicode", @"\k<a>")]
+    [InlineData("JavaScriptUnicode", @"\1")]
+    [InlineData("PosixExtended", @"a\1")]
+    [InlineData("PosixExtended", "a)b")]
+    [InlineData("PosixBasic", @"a\1")]
+    [InlineData("PosixBasic", @"a\)b")]
+    [InlineData("PosixBasic", @"\(a\)\1")]
+    [InlineData("PosixBasic", @"(a)\1")]
+    public void ParseText_PatternWithoutParenthesis_MatchesTheTreeOfTheNumberingPass(string dialect, string pattern)
+    {
+        var options = dialect switch
+        {
+            "Net" => new RegexParseOptions(RegexDialect.Net),
+            "PcrePerl" => new RegexParseOptions(RegexDialect.PcrePerl),
+            "JavaScript" => new RegexParseOptions(RegexDialect.JavaScript),
+            "JavaScriptUnicode" => new RegexParseOptions(RegexDialect.JavaScript) { PatternOptions = RegexPatternOptions.Unicode },
+            "PosixExtended" => new RegexParseOptions(RegexDialect.PosixExtended),
+            "PosixBasic" => new RegexParseOptions(RegexDialect.PosixBasic),
+            _ => throw new ArgumentOutOfRangeException(nameof(dialect)),
+        };
+
+        var tree = RegexSyntaxTree.ParseText(pattern, options);
+        var numbered = RegexSyntaxTree.Parse(pattern, options, literal: null, numberEveryPattern: true);
+
+        Assert.Equal(Describe(numbered), Describe(tree));
+        if (!pattern.Contains('(', StringComparison.Ordinal))
+        {
+            Assert.Empty(tree.Captures);
+        }
+    }
+
+    [Theory]
+    [InlineData("/abc/g")]
+    [InlineData("/abc/")]
+    [InlineData("abc")]
+    [InlineData("")]
+    [InlineData(@"/\1/")]
+    [InlineData(@"/\k<a>/")]
+    [InlineData(@"/\k<a>/u")]
+    [InlineData(@"/\k<a>/v")]
+    [InlineData("/a)/gx")]
+    [InlineData("/abc")]
+    [InlineData("/(a)/g")]
+    [InlineData(@"/\(/")]
+    public void ParseJavaScriptLiteral_WithoutParenthesis_MatchesTheTreeOfTheNumberingPass(string literal)
+    {
+        var tree = RegexSyntaxTree.ParseJavaScriptLiteral(literal);
+        var numbered = RegexSyntaxTree.ParseJavaScriptLiteral(literal, numberEveryPattern: true);
+
+        Assert.Equal(Describe(numbered), Describe(tree));
+        if (!literal.Contains('(', StringComparison.Ordinal))
+        {
+            Assert.Empty(tree.Captures);
+        }
+    }
+
+    [Fact]
+    public void ParseText_UndefinedBackreferencesWithoutGroups_AreStillReported()
+    {
+        Assert.NotEmpty(RegexSyntaxTree.ParseText(@"\1", RegexDialect.Net).GetDiagnostics());
+        Assert.NotEmpty(RegexSyntaxTree.ParseText(@"\k<a>", RegexDialect.Net).GetDiagnostics());
+        Assert.NotEmpty(RegexSyntaxTree.ParseText(@"\k<a>", new RegexParseOptions(RegexDialect.JavaScript) { PatternOptions = RegexPatternOptions.Unicode }).GetDiagnostics());
+
+        // Without the u flag and without any named group, "\k" is an identity escape.
+        Assert.Empty(RegexSyntaxTree.ParseText(@"\k<a>", RegexDialect.JavaScript).GetDiagnostics());
+        Assert.Empty(RegexSyntaxTree.ParseJavaScriptLiteral("/abc/g").GetDiagnostics());
+    }
+
+    /// <summary>Everything a tree exposes: its nodes and tokens with their spans, its diagnostics, and its captures.</summary>
+    private static string[] Describe(RegexSyntaxTree tree)
+    {
+        var lines = new List<string>
+        {
+            $"options {tree.PatternOptions}",
+        };
+
+        foreach (var node in tree.GetRoot().DescendantNodesAndSelf())
+        {
+            lines.Add($"node {node.GetType().Name} {node.Kind()} {node.FullSpan}");
+        }
+
+        foreach (var token in tree.GetRoot().DescendantTokens())
+        {
+            lines.Add($"token {token.Kind()} {token.FullSpan} '{token.Text}' missing={token.IsMissing}");
+        }
+
+        foreach (var diagnostic in tree.GetDiagnostics())
+        {
+            lines.Add($"diagnostic {diagnostic.Id} {diagnostic.Severity} {diagnostic.Location.SourceSpan} {diagnostic.Message}");
+        }
+
+        foreach (var capture in tree.Captures)
+        {
+            lines.Add($"capture {capture.Number} {capture.Name} {capture.Span}");
+        }
+
+        return [.. lines];
+    }
+
     #region RegexSyntaxTree_Rewriter
     private sealed class RenameGroup(string oldName, string newName) : RegexSyntaxRewriter
     {

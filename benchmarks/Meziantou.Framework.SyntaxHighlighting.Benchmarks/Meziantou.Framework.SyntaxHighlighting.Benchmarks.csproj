@@ -20,6 +20,7 @@
     <EmbeddedResource Include="../../src/Meziantou.AspNetCore.Components.LogViewer/LogViewer.razor.css" LogicalName="css" />
     <EmbeddedResource Include="../../src/Meziantou.AspNetCore.Components.LogViewer/LogViewer.razor" LogicalName="razor" />
     <EmbeddedResource Include="../../tests/Meziantou.Framework.Imaging.Fixtures/manifest.schema.json" LogicalName="json" />
+    <EmbeddedResource Include="../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/TestData/commonmark-spec-0.31.2.json" LogicalName="large-json" />
     <EmbeddedResource Include="../../eng/PackageProjectUrls.props" LogicalName="xml" />
     <EmbeddedResource Include="../../tools/Meziantou.Framework.Imaging.CorpusGenerator/truetype_hinting.py" LogicalName="python" />
     <EmbeddedResource Include="../../.github/workflows/fuzz-sharpfuzz.yml" LogicalName="yaml" />

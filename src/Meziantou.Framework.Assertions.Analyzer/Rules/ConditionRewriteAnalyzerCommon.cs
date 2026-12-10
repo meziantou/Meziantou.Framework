@@ -35,6 +35,7 @@ internal static class ConditionRewriteAnalyzerCommon
         var nonGenericEnumerableType = compilation.GetTypeByMetadataName("System.Collections.IEnumerable");
         var comparableType = compilation.GetTypeByMetadataName("System.IComparable`1");
         var equatableType = compilation.GetTypeByMetadataName("System.IEquatable`1");
+        var stringComparisonType = compilation.GetTypeByMetadataName("System.StringComparison");
         if (enumerableType is null || setType is null || nonGenericEnumerableType is null || comparableType is null || equatableType is null)
         {
             symbols = null;
@@ -99,7 +100,8 @@ internal static class ConditionRewriteAnalyzerCommon
             setProperSupersetMethod,
             nonGenericEnumerableType,
             comparableType,
-            equatableType);
+            equatableType,
+            stringComparisonType);
         return true;
     }
 
@@ -188,7 +190,7 @@ internal static class ConditionRewriteAnalyzerCommon
                 return true;
             }
 
-            if (!TryGetIgnoreCase(invocation.Arguments[2], out var stringIgnoreCase))
+            if (!TryGetIgnoreCase(invocation.Arguments[2], symbols, out var stringIgnoreCase))
             {
                 match = default;
                 return false;
@@ -249,7 +251,7 @@ internal static class ConditionRewriteAnalyzerCommon
             !invocation.TargetMethod.IsStatic &&
             stringInstance.Type?.SpecialType == SpecialType.System_String)
         {
-            if (!TryGetIgnoreCase(invocation.Arguments[1], out var ignoreCase))
+            if (!TryGetIgnoreCase(invocation.Arguments[1], symbols, out var ignoreCase))
             {
                 match = default;
                 return false;
@@ -614,10 +616,10 @@ internal static class ConditionRewriteAnalyzerCommon
     private static bool IsNullConstant(IOperation operation)
         => operation.ConstantValue is { HasValue: true, Value: null };
 
-    private static bool TryGetIgnoreCase(IArgumentOperation argument, out bool ignoreCase)
+    private static bool TryGetIgnoreCase(IArgumentOperation argument, Symbols symbols, out bool ignoreCase)
     {
         var operation = argument.Value.UnwrapImplicitConversions();
-        if (argument.Parameter?.Type?.Name == "StringComparison" && operation.ConstantValue is { HasValue: true, Value: int comparisonValue })
+        if (symbols.StringComparisonType is not null && SymbolEqualityComparer.Default.Equals(argument.Parameter?.Type, symbols.StringComparisonType) && operation.ConstantValue is { HasValue: true, Value: int comparisonValue })
         {
             if (comparisonValue == (int)StringComparison.Ordinal)
             {
@@ -766,7 +768,8 @@ internal static class ConditionRewriteAnalyzerCommon
         IMethodSymbol SetProperSupersetMethod,
         INamedTypeSymbol NonGenericEnumerableType,
         INamedTypeSymbol ComparableType,
-        INamedTypeSymbol EquatableType);
+        INamedTypeSymbol EquatableType,
+        INamedTypeSymbol? StringComparisonType);
 
     internal readonly record struct ConditionRewriteMatch(
         IOperation ReportOperation,

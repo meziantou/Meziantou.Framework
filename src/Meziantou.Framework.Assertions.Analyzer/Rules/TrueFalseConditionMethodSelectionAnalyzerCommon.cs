@@ -16,6 +16,7 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
         var genericDictionaryType = compilation.GetTypeByMetadataName("System.Collections.Generic.IDictionary`2");
         var genericReadOnlyDictionaryType = compilation.GetTypeByMetadataName("System.Collections.Generic.IReadOnlyDictionary`2");
         var cultureInfoType = compilation.GetTypeByMetadataName("System.Globalization.CultureInfo");
+        var stringComparisonType = compilation.GetTypeByMetadataName("System.StringComparison");
 
         if (regexType is null || enumerableType is null || genericCollectionType is null ||
             genericDictionaryType is null || genericReadOnlyDictionaryType is null)
@@ -102,7 +103,8 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
             enumerableAnyWithPredicateMethods,
             enumerableAnyMethods,
             enumerableAllMethods,
-            cultureInfoType);
+            cultureInfoType,
+            stringComparisonType);
         return true;
     }
 
@@ -262,7 +264,7 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
             var secondArgOp = secondArg.Value.UnwrapImplicitConversions();
 
             // Handle StringComparison
-            if (secondArg.Parameter?.Type?.Name == "StringComparison")
+            if (symbols.StringComparisonType is not null && SymbolEqualityComparer.Default.Equals(secondArg.Parameter?.Type, symbols.StringComparisonType))
             {
                 if (TryGetIgnoreCaseFromStringComparison(secondArgOp, out var ignoreCase))
                 {
@@ -683,7 +685,8 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
         ImmutableArray<IMethodSymbol> EnumerableAnyWithPredicateMethods,
         ImmutableArray<IMethodSymbol> EnumerableAnyMethods,
         ImmutableArray<IMethodSymbol> EnumerableAllMethods,
-        INamedTypeSymbol? CultureInfoType);
+        INamedTypeSymbol? CultureInfoType,
+        INamedTypeSymbol? StringComparisonType);
 
     internal readonly record struct TrueFalseConditionMatch(
         IInvocationOperation InnerInvocation,

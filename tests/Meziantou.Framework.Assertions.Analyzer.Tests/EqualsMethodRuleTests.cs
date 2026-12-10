@@ -177,6 +177,43 @@ public sealed class EqualsMethodRuleTests : AssertionsAnalyzerTestBase
     }
 
     [Fact]
+    public async Task Analyzer_DoesNotReportDiagnostic_ForUserDefinedStringComparison()
+    {
+        // The extension member binds because the user-defined StringComparison does not convert to System.StringComparison.
+        // Its values have the numbers of Ordinal and OrdinalIgnoreCase, but the method compares the strings in its own way.
+        var source = """
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public enum StringComparison
+            {
+                Ordinal = 4,
+                OrdinalIgnoreCase = 5,
+            }
+
+            public static class StringExtensions
+            {
+                extension(string value)
+                {
+                    public bool Equals(string other, StringComparison comparison) => value.Length == other.Length;
+                }
+            }
+
+            public static class TestClass
+            {
+                public static void M(string a, string b)
+                {
+                    Assert.True(a.Equals(b, StringComparison.Ordinal));
+                    Assert.True(a.Equals(b, StringComparison.OrdinalIgnoreCase));
+                }
+            }
+            """;
+
+        await CreateAnalyzerTest<EqualsMethodAnalyzerType>(source).RunAsync(XunitCancellationToken);
+    }
+
+    [Fact]
     public async Task Analyzer_DoesNotReportDiagnostic_ForUnrelatedEqualsOverload()
     {
         var source = """

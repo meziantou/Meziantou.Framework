@@ -113,7 +113,9 @@ A [Secure](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Se
   section 2.2).
 - An answer synthesized from a wildcard comes with the proof that the queried name does not exist, and that no name
   exists between it and the wildcard of the signature: the signature of `*.example.com` does not answer
-  `x.a.example.com` when `a.example.com` exists (RFC 4035 section 5.3.4, RFC 5155 section 8.8).
+  `x.a.example.com` when `a.example.com` exists (RFC 4035 section 5.3.4, RFC 5155 section 8.8). The signatures that
+  verify tell whether the answer comes from a wildcard: an extra RRSIG that does not verify does not remove the need for
+  the proof.
 - An NXDOMAIN or NODATA answer comes with the NSEC or NSEC3 records that prove it. With NSEC3, an NXDOMAIN proves the
   closest existing parent of the name, that the name one label below it does not exist, and that the parent has no
   wildcard (RFC 5155 section 8.4). When the answer section has a CNAME
@@ -127,8 +129,12 @@ An unsigned RRset is [Insecure](cref:Meziantou.Framework.DnsClient.Response.Dnss
 NSEC or NSEC3 record of the delegation has the NS type and neither the SOA nor the DS type, or an opt-out NSEC3 covers it
 (RFC 6840 section 4.4, RFC 5155 section 8.9). No name of a signed zone has a DS record but its delegations, so the proof
 that a name has no DS record does not make it unsigned when the name is not a delegation. In a signed zone, these are
-[Bogus](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Bogus): an RRset without RRSIG, a negative answer without NSEC or NSEC3 records, and an RRSIG whose signer name is not
-the apex of a zone.
+[Bogus](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Bogus): an RRset without RRSIG, a negative answer without NSEC or NSEC3 records, an RRSIG whose signer name is not
+the apex of a zone, an RRSIG whose Labels field is greater than the number of labels of its owner name (RFC 4035
+section 5.3.1), and the RRSIG of an NSEC or NSEC3 record whose Labels field is lower than the number of labels of its
+owner name, a leading `*` label not counted. Such an RRSIG is the signature of a wildcard, and NSEC and NSEC3 records are
+never synthesized from a wildcard (RFC 4592 section 4.7): without this rule, the NSEC record of `*.example.com` could be
+published under another name to deny its records.
 
 ### How it works
 

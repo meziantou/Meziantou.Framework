@@ -56,6 +56,29 @@ public static class BenchmarkData
         return values;
     }
 
+    public static IReadOnlyList<DateValues> CreateDates(int count)
+    {
+        var values = new List<DateValues>(count);
+        var start = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
+        for (var i = 0; i < count; i++)
+        {
+            var value = start.AddSeconds(i);
+            var valueWithFraction = value.AddTicks(1 + (i * 1234567L % TimeSpan.TicksPerSecond));
+            var offset = TimeSpan.FromMinutes(((i % 57) - 28) * 30);
+            values.Add(new DateValues
+            {
+                Utc = DateTime.SpecifyKind(value, DateTimeKind.Utc),
+                UtcWithFraction = DateTime.SpecifyKind(valueWithFraction, DateTimeKind.Utc),
+                Unspecified = value,
+                UnspecifiedWithFraction = valueWithFraction,
+                Offset = new DateTimeOffset(value, offset),
+                OffsetWithFraction = new DateTimeOffset(valueWithFraction, offset),
+            });
+        }
+
+        return values;
+    }
+
     public static Dictionary<string, int> CreateDictionary(int count)
     {
         var values = new Dictionary<string, int>(count, StringComparer.Ordinal);
@@ -89,6 +112,16 @@ public static class BenchmarkData
         public Customer? Customer { get; set; }
         public IReadOnlyList<OrderLine> Lines { get; set; } = [];
         public string? Notes { get; set; }
+    }
+
+    public sealed class DateValues
+    {
+        public DateTime Utc { get; set; }
+        public DateTime UtcWithFraction { get; set; }
+        public DateTime Unspecified { get; set; }
+        public DateTime UnspecifiedWithFraction { get; set; }
+        public DateTimeOffset Offset { get; set; }
+        public DateTimeOffset OffsetWithFraction { get; set; }
     }
 
     public sealed class Measurement

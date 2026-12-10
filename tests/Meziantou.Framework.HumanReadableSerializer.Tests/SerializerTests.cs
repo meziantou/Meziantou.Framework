@@ -1252,6 +1252,81 @@ public sealed partial class SerializerTests : SerializerTestsBase
     public void DateTimeOffset_SubMillisecondTicks() => AssertSerialization(new DateTimeOffset(2123, 4, 5, 6, 7, 8, TimeSpan.Zero).AddTicks(5000), "2123-04-05T06:07:08.0005000+00:00");
 
     [Fact]
+    public void DateTime_Utc_Fraction() => AssertSerialization(new DateTime(2123, 4, 5, 6, 7, 8, DateTimeKind.Utc).AddTicks(1234567), "2123-04-05T06:07:08.1234567Z");
+
+    [Fact]
+    public void DateTime_Unspecified_Fraction() => AssertSerialization(new DateTime(2123, 4, 5, 6, 7, 8, DateTimeKind.Unspecified).AddTicks(1234567), "2123-04-05T06:07:08.1234567");
+
+    [Fact]
+    public void DateTime_Local_Fraction()
+    {
+        var dateTime = new DateTime(2123, 4, 5, 6, 7, 8, DateTimeKind.Local).AddTicks(1234567);
+        AssertSerialization(dateTime, "2123-04-05T06:07:08.1234567" + FormatLocalOffset(dateTime));
+    }
+
+    [Fact]
+    public void DateTime_MinValue() => AssertSerialization(DateTime.MinValue, "0001-01-01T00:00:00");
+
+    [Fact]
+    public void DateTime_MaxValue() => AssertSerialization(DateTime.MaxValue, "9999-12-31T23:59:59.9999999");
+
+    [Fact]
+    public void DateTime_Utc_MinValue() => AssertSerialization(DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc), "0001-01-01T00:00:00Z");
+
+    [Fact]
+    public void DateTime_Utc_MaxValue() => AssertSerialization(DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc), "9999-12-31T23:59:59.9999999Z");
+
+    [Fact]
+    public void DateTime_Utc_MaxValueWithoutFraction() => AssertSerialization(new DateTime(9999, 12, 31, 23, 59, 59, DateTimeKind.Utc), "9999-12-31T23:59:59Z");
+
+    [Fact]
+    public void DateTime_Local_MinValue()
+    {
+        var dateTime = DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Local);
+        AssertSerialization(dateTime, "0001-01-01T00:00:00" + FormatLocalOffset(dateTime));
+    }
+
+    [Fact]
+    public void DateTime_Local_MaxValue()
+    {
+        var dateTime = DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Local);
+        AssertSerialization(dateTime, "9999-12-31T23:59:59.9999999" + FormatLocalOffset(dateTime));
+    }
+
+    [Fact]
+    public void DateTimeOffset_NegativeOffset_Fraction() => AssertSerialization(new DateTimeOffset(2123, 4, 5, 6, 7, 8, TimeSpan.FromHours(-5)).AddTicks(1234567), "2123-04-05T06:07:08.1234567-05:00");
+
+    [Fact]
+    public void DateTimeOffset_NegativeOffsetWithMinutes() => AssertSerialization(new DateTimeOffset(2123, 4, 5, 6, 7, 8, new TimeSpan(-9, -30, 0)), "2123-04-05T06:07:08-09:30");
+
+    [Fact]
+    public void DateTimeOffset_MaxOffset() => AssertSerialization(new DateTimeOffset(2123, 4, 5, 6, 7, 8, TimeSpan.FromHours(14)), "2123-04-05T06:07:08+14:00");
+
+    [Fact]
+    public void DateTimeOffset_MaxOffset_Fraction() => AssertSerialization(new DateTimeOffset(2123, 4, 5, 6, 7, 8, TimeSpan.FromHours(14)).AddTicks(1234567), "2123-04-05T06:07:08.1234567+14:00");
+
+    [Fact]
+    public void DateTimeOffset_MinOffset() => AssertSerialization(new DateTimeOffset(2123, 4, 5, 6, 7, 8, TimeSpan.FromHours(-14)), "2123-04-05T06:07:08-14:00");
+
+    [Fact]
+    public void DateTimeOffset_MinValue() => AssertSerialization(DateTimeOffset.MinValue, "0001-01-01T00:00:00+00:00");
+
+    [Fact]
+    public void DateTimeOffset_MaxValue() => AssertSerialization(DateTimeOffset.MaxValue, "9999-12-31T23:59:59.9999999+00:00");
+
+    [Fact]
+    public void DateTimeOffset_Year1_PositiveOffset() => AssertSerialization(new DateTimeOffset(1, 1, 1, 14, 0, 0, TimeSpan.FromHours(14)), "0001-01-01T14:00:00+14:00");
+
+    [Fact]
+    public void DateTimeOffset_Year9999_NegativeOffset() => AssertSerialization(new DateTimeOffset(9999, 12, 31, 9, 59, 59, TimeSpan.FromHours(-14)), "9999-12-31T09:59:59-14:00");
+
+    private static string FormatLocalOffset(DateTime dateTime)
+    {
+        var utcOffset = TimeZoneInfo.Local.GetUtcOffset(dateTime);
+        return (utcOffset < TimeSpan.Zero ? "-" : "+") + utcOffset.ToString(@"hh\:mm", CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
     public void DateTime_ValuesDifferingBySubMillisecondTicksAreNotSerializedIdentically()
     {
         var value = new DateTime(2123, 4, 5, 6, 7, 8, DateTimeKind.Utc);

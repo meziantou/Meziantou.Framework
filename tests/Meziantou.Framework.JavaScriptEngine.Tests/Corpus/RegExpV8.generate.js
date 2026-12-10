@@ -360,8 +360,15 @@ while (lines.length < count) {
     tests.push({ s: regExpCorpusEncode(subject), i: lastIndex, r: runRegExpCorpusSubject(pattern, flags, subject, lastIndex) });
   }
 
-  // The engine has no limit on the backtracking of the tests: leave out the patterns that are slow in V8
-  if (Date.now() - start > 200 || tests.length === 0) continue;
+  // A pattern that is slow in V8 would make the test slow in the engine too. The slowest patterns take tens of
+  // milliseconds: stop on one that takes seconds instead of leaving it out, so that the output depends only on the seed
+  // and the count, not on the speed of the machine
+  const elapsed = Date.now() - start;
+  if (elapsed > 5000) {
+    throw new Error('/' + pattern + '/' + flags + ' takes ' + elapsed + ' ms in V8 with the seed ' + (process.argv[2] || 1) + ': change the seed, or make the generator avoid this pattern');
+  }
+
+  if (tests.length === 0) continue;
   lines.push(JSON.stringify({ p: regExpCorpusEncode(pattern), f: flags, t: tests }));
 }
 

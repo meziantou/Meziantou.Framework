@@ -11,9 +11,8 @@ node --regexp-interpret-all RegExpV8.generate.js 1 6000 RegExpV8.jsonl
 ```
 
 `--regexp-interpret-all` keeps V8 on its bytecode interpreter: its native code gives other results for some patterns
-with modifiers groups once it tiers up. The generator uses its own pseudo-random generator, so the same seed and count
-give the same patterns and subjects, but it drops the patterns that take more than 200 ms in V8 (see below): a slower or
-busier machine can drop more of them, and then writes a different file.
+with modifiers groups once it tiers up. The output depends only on the seed and the count: the generator uses its own
+pseudo-random generator, and it does not leave out the slow patterns, it stops (see below).
 
 ## The runner
 
@@ -41,7 +40,9 @@ the lookbehinds, the backreferences (including the forward ones), the named grou
 two alternatives) and the modifiers groups.
 
 The nested quantifiers can backtrack exponentially in the length of the subject: their subjects are cut to 12 code
-units, and the generator drops the patterns that take more than 200 ms in V8.
+units. The slowest patterns take tens of milliseconds in V8 (54 ms over five seeds of 6,000 patterns); the generator
+stops with an error on a pattern that takes more than 5 seconds, instead of leaving it out, which would make the output
+depend on the speed of the machine. Change the seed, or make the generator avoid the pattern.
 
 ## The format
 

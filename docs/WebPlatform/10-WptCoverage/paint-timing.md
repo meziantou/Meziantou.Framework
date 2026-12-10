@@ -17,64 +17,64 @@ description: "The results of the web-platform-tests of paint-timing, and why the
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`basetest.html`](https://wpt.fyi/results/paint-timing/basetest.html) | Pass | 1 / 1 |  |  |
-| [`buffered-flag.window.js`](https://wpt.fyi/results/paint-timing/buffered-flag.window.js) | Pass | 1 / 1 |  |  |
-| [`fcp-only/buffered-flag.window.js`](https://wpt.fyi/results/paint-timing/fcp-only/buffered-flag.window.js) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-after-scroll.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-after-scroll.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-background-size.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-background-size.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-bg-image-set.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-bg-image-set.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-bg-image-two-steps.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-bg-image-two-steps.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-border-image-with-svg.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-border-image-with-svg.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-border-image.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-border-image.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-broken-image.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-broken-image.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-canvas-context.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-canvas-context.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-gradient.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-gradient.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-ignore-from-subframe.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-ignore-from-subframe.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-invisible-3d-rotate-descendant.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-invisible-3d-rotate-descendant.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-invisible-3d-rotate.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-invisible-3d-rotate.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-invisible-scale-transition.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-invisible-scale-transition.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-invisible-scale.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-invisible-scale.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-invisible-text.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-invisible-text.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-opacity-descendant.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-opacity-descendant.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-opacity.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-opacity.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-out-of-bounds-translate.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-out-of-bounds-translate.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-out-of-bounds.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-out-of-bounds.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-pseudo-element-display.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-pseudo-element-display.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-pseudo-element-image.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-pseudo-element-image.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-pseudo-element-opacity.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-pseudo-element-opacity.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-pseudo-element-text.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-pseudo-element-text.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-pseudo-element-visibility.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-pseudo-element-visibility.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-requires-both-paintable-and-contentful.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-requires-both-paintable-and-contentful.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-svg.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-svg.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-text-input.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-text-input.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-typographic-pseudo.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-typographic-pseudo.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-video-frame.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-video-frame.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-video-poster.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-video-poster.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-whitespace.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-whitespace.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/fcp-with-rtl.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-with-rtl.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/first-contentful-canvas-none.html`](https://wpt.fyi/results/paint-timing/fcp-only/first-contentful-canvas-none.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/input-text.html`](https://wpt.fyi/results/paint-timing/fcp-only/input-text.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/mask-image.html`](https://wpt.fyi/results/paint-timing/fcp-only/mask-image.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/replaced-content-image.html`](https://wpt.fyi/results/paint-timing/fcp-only/replaced-content-image.html) | Pass | 1 / 1 |  |  |
-| [`fcp-only/svg-in-iframe.html`](https://wpt.fyi/results/paint-timing/fcp-only/svg-in-iframe.html) | Pass | 1 / 1 |  |  |
-| [`first-contentful-bg-image.html`](https://wpt.fyi/results/paint-timing/first-contentful-bg-image.html) | Pass | 1 / 1 |  |  |
-| [`first-contentful-canvas-webgl2.html`](https://wpt.fyi/results/paint-timing/first-contentful-canvas-webgl2.html) | Pass | 1 / 1 |  |  |
-| [`first-contentful-canvas.html`](https://wpt.fyi/results/paint-timing/first-contentful-canvas.html) | Pass | 1 / 1 |  |  |
-| [`first-contentful-image.html`](https://wpt.fyi/results/paint-timing/first-contentful-image.html) | Pass | 1 / 1 |  |  |
-| [`first-contentful-paint.html`](https://wpt.fyi/results/paint-timing/first-contentful-paint.html) | Pass | 1 / 1 |  |  |
-| [`first-contentful-svg.html`](https://wpt.fyi/results/paint-timing/first-contentful-svg.html) | Pass | 1 / 1 |  |  |
-| [`first-image-child.html`](https://wpt.fyi/results/paint-timing/first-image-child.html) | Pass | 1 / 1 |  |  |
-| [`first-paint-only/child-painting-first-image.html`](https://wpt.fyi/results/paint-timing/first-paint-only/child-painting-first-image.html) | Pass | 1 / 1 |  |  |
-| [`first-paint-only/first-paint-bg-color.html`](https://wpt.fyi/results/paint-timing/first-paint-only/first-paint-bg-color.html) | Pass | 1 / 1 |  |  |
-| [`first-paint-only/first-paint-only.html`](https://wpt.fyi/results/paint-timing/first-paint-only/first-paint-only.html) | Pass | 1 / 1 |  |  |
-| [`first-paint-only/iframe-in-invisible-ancestor.html`](https://wpt.fyi/results/paint-timing/first-paint-only/iframe-in-invisible-ancestor.html) | Pass | 1 / 1 |  |  |
-| [`first-paint-only/sibling-painting-first-image.html`](https://wpt.fyi/results/paint-timing/first-paint-only/sibling-painting-first-image.html) | Pass | 1 / 1 |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/paint-timing/idlharness.window.js) | Pass | 18 / 18 |  |  |
-| [`paint-visited.html`](https://wpt.fyi/results/paint-timing/paint-visited.html) | Pass | 1 / 1 |  |  |
-| [`supported-paint-type.window.js`](https://wpt.fyi/results/paint-timing/supported-paint-type.window.js) | Pass | 2 / 2 |  |  |
-| [`with-lcp/fcp-document-opacity-image.html`](https://wpt.fyi/results/paint-timing/with-lcp/fcp-document-opacity-image.html) | Pass | 1 / 1 |  |  |
-| [`with-lcp/fcp-document-opacity-text.html`](https://wpt.fyi/results/paint-timing/with-lcp/fcp-document-opacity-text.html) | Pass | 1 / 1 |  |  |
-| [`with-paint-timing-mixin/paint-timing-mixin-to-json.html`](https://wpt.fyi/results/paint-timing/with-paint-timing-mixin/paint-timing-mixin-to-json.html) | Pass | 1 / 1 |  |  |
-| [`with-paint-timing-mixin/paint-timing-mixin.html`](https://wpt.fyi/results/paint-timing/with-paint-timing-mixin/paint-timing-mixin.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`basetest.html`](https://wpt.fyi/results/paint-timing/basetest.html) | Pass | 1 / 1 | C |  |  |
+| [`buffered-flag.window.js`](https://wpt.fyi/results/paint-timing/buffered-flag.window.js) | Pass | 1 / 1 | C |  |  |
+| [`fcp-only/buffered-flag.window.js`](https://wpt.fyi/results/paint-timing/fcp-only/buffered-flag.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-after-scroll.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-after-scroll.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-background-size.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-background-size.html) | Pass | 1 / 1 | CF |  |  |
+| [`fcp-only/fcp-bg-image-set.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-bg-image-set.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-bg-image-two-steps.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-bg-image-two-steps.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-border-image-with-svg.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-border-image-with-svg.html) | Pass | 1 / 1 | C |  |  |
+| [`fcp-only/fcp-border-image.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-border-image.html) | Pass | 1 / 1 | C |  |  |
+| [`fcp-only/fcp-broken-image.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-broken-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-canvas-context.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-canvas-context.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-gradient.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-gradient.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-ignore-from-subframe.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-ignore-from-subframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-invisible-3d-rotate-descendant.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-invisible-3d-rotate-descendant.html) | Pass | 1 / 1 | F |  |  |
+| [`fcp-only/fcp-invisible-3d-rotate.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-invisible-3d-rotate.html) | Pass | 1 / 1 | FS |  |  |
+| [`fcp-only/fcp-invisible-scale-transition.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-invisible-scale-transition.html) | Pass | 1 / 1 | FS |  |  |
+| [`fcp-only/fcp-invisible-scale.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-invisible-scale.html) | Pass | 1 / 1 | FS |  |  |
+| [`fcp-only/fcp-invisible-text.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-invisible-text.html) | Pass | 1 / 1 | CF |  |  |
+| [`fcp-only/fcp-opacity-descendant.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-opacity-descendant.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-opacity.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-opacity.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-out-of-bounds-translate.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-out-of-bounds-translate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-out-of-bounds.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-out-of-bounds.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-pseudo-element-display.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-pseudo-element-display.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-pseudo-element-image.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-pseudo-element-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-pseudo-element-opacity.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-pseudo-element-opacity.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-pseudo-element-text.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-pseudo-element-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-pseudo-element-visibility.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-pseudo-element-visibility.html) | Pass | 1 / 1 | CF |  |  |
+| [`fcp-only/fcp-requires-both-paintable-and-contentful.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-requires-both-paintable-and-contentful.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-svg.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-svg.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-text-input.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-text-input.html) | Pass | 1 / 1 | CS |  |  |
+| [`fcp-only/fcp-typographic-pseudo.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-typographic-pseudo.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-video-frame.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-video-frame.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-video-poster.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-video-poster.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-whitespace.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-whitespace.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/fcp-with-rtl.html`](https://wpt.fyi/results/paint-timing/fcp-only/fcp-with-rtl.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/first-contentful-canvas-none.html`](https://wpt.fyi/results/paint-timing/fcp-only/first-contentful-canvas-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/input-text.html`](https://wpt.fyi/results/paint-timing/fcp-only/input-text.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/mask-image.html`](https://wpt.fyi/results/paint-timing/fcp-only/mask-image.html) | Pass | 1 / 1 | C |  |  |
+| [`fcp-only/replaced-content-image.html`](https://wpt.fyi/results/paint-timing/fcp-only/replaced-content-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fcp-only/svg-in-iframe.html`](https://wpt.fyi/results/paint-timing/fcp-only/svg-in-iframe.html) | Pass | 1 / 1 | CF |  |  |
+| [`first-contentful-bg-image.html`](https://wpt.fyi/results/paint-timing/first-contentful-bg-image.html) | Pass | 1 / 1 | C |  |  |
+| [`first-contentful-canvas-webgl2.html`](https://wpt.fyi/results/paint-timing/first-contentful-canvas-webgl2.html) | Pass | 1 / 1 | C |  |  |
+| [`first-contentful-canvas.html`](https://wpt.fyi/results/paint-timing/first-contentful-canvas.html) | Pass | 1 / 1 | C |  |  |
+| [`first-contentful-image.html`](https://wpt.fyi/results/paint-timing/first-contentful-image.html) | Pass | 1 / 1 | C |  |  |
+| [`first-contentful-paint.html`](https://wpt.fyi/results/paint-timing/first-contentful-paint.html) | Pass | 1 / 1 | C |  |  |
+| [`first-contentful-svg.html`](https://wpt.fyi/results/paint-timing/first-contentful-svg.html) | Pass | 1 / 1 | C |  |  |
+| [`first-image-child.html`](https://wpt.fyi/results/paint-timing/first-image-child.html) | Pass | 1 / 1 | C |  |  |
+| [`first-paint-only/child-painting-first-image.html`](https://wpt.fyi/results/paint-timing/first-paint-only/child-painting-first-image.html) | Pass | 1 / 1 | C |  |  |
+| [`first-paint-only/first-paint-bg-color.html`](https://wpt.fyi/results/paint-timing/first-paint-only/first-paint-bg-color.html) | Pass | 1 / 1 | C |  |  |
+| [`first-paint-only/first-paint-only.html`](https://wpt.fyi/results/paint-timing/first-paint-only/first-paint-only.html) | Pass | 1 / 1 | C |  |  |
+| [`first-paint-only/iframe-in-invisible-ancestor.html`](https://wpt.fyi/results/paint-timing/first-paint-only/iframe-in-invisible-ancestor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`first-paint-only/sibling-painting-first-image.html`](https://wpt.fyi/results/paint-timing/first-paint-only/sibling-painting-first-image.html) | Pass | 1 / 1 | C |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/paint-timing/idlharness.window.js) | Pass | 18 / 18 | CF |  |  |
+| [`paint-visited.html`](https://wpt.fyi/results/paint-timing/paint-visited.html) | Pass | 1 / 1 | C |  |  |
+| [`supported-paint-type.window.js`](https://wpt.fyi/results/paint-timing/supported-paint-type.window.js) | Pass | 2 / 2 | CFS |  |  |
+| [`with-lcp/fcp-document-opacity-image.html`](https://wpt.fyi/results/paint-timing/with-lcp/fcp-document-opacity-image.html) | Pass | 1 / 1 | C |  |  |
+| [`with-lcp/fcp-document-opacity-text.html`](https://wpt.fyi/results/paint-timing/with-lcp/fcp-document-opacity-text.html) | Pass | 1 / 1 | C |  |  |
+| [`with-paint-timing-mixin/paint-timing-mixin-to-json.html`](https://wpt.fyi/results/paint-timing/with-paint-timing-mixin/paint-timing-mixin-to-json.html) | Pass | 1 / 1 | CF |  |  |
+| [`with-paint-timing-mixin/paint-timing-mixin.html`](https://wpt.fyi/results/paint-timing/with-paint-timing-mixin/paint-timing-mixin.html) | Pass | 1 / 1 | CF |  |  |

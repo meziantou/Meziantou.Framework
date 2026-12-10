@@ -19,77 +19,77 @@ description: "The results of the web-platform-tests of navigation-timing, and wh
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 2
+- **TEST BUG**: 1 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`buffered-flag.window.js`](https://wpt.fyi/results/navigation-timing/buffered-flag.window.js) | Pass | 1 / 1 |  |  |
-| [`content-encoding.https.html`](https://wpt.fyi/results/navigation-timing/content-encoding.https.html) | Pass | 1 / 1 |  |  |
-| [`dom-interactive-image-document.html`](https://wpt.fyi/results/navigation-timing/dom-interactive-image-document.html) | Pass | 1 / 1 |  |  |
-| [`dom-interactive-media-document.html`](https://wpt.fyi/results/navigation-timing/dom-interactive-media-document.html) | Pass | 1 / 1 |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/navigation-timing/idlharness.window.js) | Fail | 148 / 163 | NOT IMPLEMENTED | `PerformanceNavigationTiming.notRestoredReasons` (the `NotRestoredReasons` and `NotRestoredReasonDetails` interfaces) and `confidence` (`PerformanceTimingConfidence`) |
-| [`nav2-test-attributes-exist.html`](https://wpt.fyi/results/navigation-timing/nav2-test-attributes-exist.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-attributes-values.html`](https://wpt.fyi/results/navigation-timing/nav2-test-attributes-values.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-document-open.html`](https://wpt.fyi/results/navigation-timing/nav2-test-document-open.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-document-replaced.html`](https://wpt.fyi/results/navigation-timing/nav2-test-document-replaced.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-frame-removed.html`](https://wpt.fyi/results/navigation-timing/nav2-test-frame-removed.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-instance-accessible-from-the-start.html`](https://wpt.fyi/results/navigation-timing/nav2-test-instance-accessible-from-the-start.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-instance-accessors.html`](https://wpt.fyi/results/navigation-timing/nav2-test-instance-accessors.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-navigate-iframe.html`](https://wpt.fyi/results/navigation-timing/nav2-test-navigate-iframe.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-navigate-within-document.html`](https://wpt.fyi/results/navigation-timing/nav2-test-navigate-within-document.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-navigation-type-backforward.html`](https://wpt.fyi/results/navigation-timing/nav2-test-navigation-type-backforward.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-navigation-type-navigate.html`](https://wpt.fyi/results/navigation-timing/nav2-test-navigation-type-navigate.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-navigation-type-reload.html`](https://wpt.fyi/results/navigation-timing/nav2-test-navigation-type-reload.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-redirect-chain-xserver-final-original-origin.html`](https://wpt.fyi/results/navigation-timing/nav2-test-redirect-chain-xserver-final-original-origin.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-redirect-chain-xserver-partial-opt-in.html`](https://wpt.fyi/results/navigation-timing/nav2-test-redirect-chain-xserver-partial-opt-in.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-redirect-none.html`](https://wpt.fyi/results/navigation-timing/nav2-test-redirect-none.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-redirect-server.html`](https://wpt.fyi/results/navigation-timing/nav2-test-redirect-server.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-redirect-xserver.html`](https://wpt.fyi/results/navigation-timing/nav2-test-redirect-xserver.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-response-end-and-duration-before-during-and-after-load-event.html`](https://wpt.fyi/results/navigation-timing/nav2-test-response-end-and-duration-before-during-and-after-load-event.html) | Pass | 1 / 1 |  |  |
-| [`nav2-test-timing-persistent.html`](https://wpt.fyi/results/navigation-timing/nav2-test-timing-persistent.html) | Pass | 2 / 2 |  |  |
-| [`nav2-test-unique-nav-instances.html`](https://wpt.fyi/results/navigation-timing/nav2-test-unique-nav-instances.html) | Pass | 1 / 1 |  |  |
-| [`navigation-entry-live.html`](https://wpt.fyi/results/navigation-timing/navigation-entry-live.html) | Pass | 1 / 1 |  |  |
-| [`navigation-type-post-backforward.html`](https://wpt.fyi/results/navigation-timing/navigation-type-post-backforward.html) | Pass | 1 / 1 |  |  |
-| [`nested-document-timing-after-cross-origin-redirect.https.html`](https://wpt.fyi/results/navigation-timing/nested-document-timing-after-cross-origin-redirect.https.html) | Pass | 1 / 1 |  |  |
-| [`nested-unload-timing.html`](https://wpt.fyi/results/navigation-timing/nested-unload-timing.html) | Pass | 1 / 1 |  |  |
-| [`not-fetched-documents.html`](https://wpt.fyi/results/navigation-timing/not-fetched-documents.html) | Pass | 2 / 2 |  |  |
-| [`po-navigation.html`](https://wpt.fyi/results/navigation-timing/po-navigation.html) | Pass | 1 / 1 |  |  |
-| [`prefetch-transfer-size-executor.html`](https://wpt.fyi/results/navigation-timing/prefetch-transfer-size-executor.html) | Pass | 1 / 1 |  |  |
-| [`prefetch-transfer-size-iframe.html`](https://wpt.fyi/results/navigation-timing/prefetch-transfer-size-iframe.html) | Pass | 1 / 1 |  |  |
-| [`redirect-tao.html`](https://wpt.fyi/results/navigation-timing/redirect-tao.html) | Pass | 8 / 8 |  |  |
-| [`response-start-after-coop-bcg-switch.https.html`](https://wpt.fyi/results/navigation-timing/response-start-after-coop-bcg-switch.https.html) | Fail | 0 / 1 | TEST BUG | the test expects a `redirectCount` of 0 for a popup navigated through two redirects of the origin of its opener that have `Timing-Allow-Origin: *`, to a document of another origin whose opener policy switches the browsing context group; the redirect count of a navigation is exposed when the navigation TAO check passes (https://html.spec.whatwg.org/multipage/document-lifecycle.html#initialise-the-document-object: "If navigationParams's response's redirect taint is same-origin, or [...] navigation TAO check given navigationParams's response and navigationParams's origin returns success, then set redirectCount to navigationParams's request's redirect count"), which it does since every redirect allows `*` (https://fetch.spec.whatwg.org/#navigation-tao-check), and the browsing context group switch does not change it: the library reports 2. Upstream, the counterpart `response-start-after-coop-bcg-switch-no-tao.tentative.https.html` says that this test exposes the redirect data because the chain opts into TAO. The other assertions pass |
-| [`secure-connection-start-non-zero.https.html`](https://wpt.fyi/results/navigation-timing/secure-connection-start-non-zero.https.html) | Pass | 1 / 1 |  |  |
-| [`secure-connection-start-reuse.https.html`](https://wpt.fyi/results/navigation-timing/secure-connection-start-reuse.https.html) | Pass | 1 / 1 |  |  |
-| [`supported-navigation-type.window.js`](https://wpt.fyi/results/navigation-timing/supported-navigation-type.window.js) | Pass | 2 / 2 |  |  |
-| [`test-document-onload.html`](https://wpt.fyi/results/navigation-timing/test-document-onload.html) | Pass | 3 / 3 |  |  |
-| [`test-document-open.html`](https://wpt.fyi/results/navigation-timing/test-document-open.html) | Pass | 21 / 21 |  |  |
-| [`test-document-readiness-exist.html`](https://wpt.fyi/results/navigation-timing/test-document-readiness-exist.html) | Pass | 3 / 3 |  |  |
-| [`test-navigate-within-document.html`](https://wpt.fyi/results/navigation-timing/test-navigate-within-document.html) | Pass | 22 / 22 |  |  |
-| [`test-navigation-attributes-exist.html`](https://wpt.fyi/results/navigation-timing/test-navigation-attributes-exist.html) | Pass | 4 / 4 |  |  |
-| [`test-navigation-redirectCount-none.html`](https://wpt.fyi/results/navigation-timing/test-navigation-redirectCount-none.html) | Pass | 5 / 5 |  |  |
-| [`test-navigation-type-backforward.html`](https://wpt.fyi/results/navigation-timing/test-navigation-type-backforward.html) | Pass | 5 / 5 |  |  |
-| [`test-navigation-type-enums.html`](https://wpt.fyi/results/navigation-timing/test-navigation-type-enums.html) | Pass | 10 / 10 |  |  |
-| [`test-navigation-type-reload.html`](https://wpt.fyi/results/navigation-timing/test-navigation-type-reload.html) | Pass | 23 / 23 |  |  |
-| [`test-no-previous-document.html`](https://wpt.fyi/results/navigation-timing/test-no-previous-document.html) | Pass | 5 / 5 |  |  |
-| [`test-performance-attributes-exist-in-object.html`](https://wpt.fyi/results/navigation-timing/test-performance-attributes-exist-in-object.html) | Pass | 3 / 3 |  |  |
-| [`test-performance-attributes-exist.html`](https://wpt.fyi/results/navigation-timing/test-performance-attributes-exist.html) | Pass | 3 / 3 |  |  |
-| [`test-performance-attributes.sub.html`](https://wpt.fyi/results/navigation-timing/test-performance-attributes.sub.html) | Pass | 1 / 1 |  |  |
-| [`test-readwrite.html`](https://wpt.fyi/results/navigation-timing/test-readwrite.html) | Pass | 3 / 3 |  |  |
-| [`test-timing-attributes-dependent-on-document-load.html`](https://wpt.fyi/results/navigation-timing/test-timing-attributes-dependent-on-document-load.html) | Pass | 1 / 1 |  |  |
-| [`test-timing-attributes-exist.html`](https://wpt.fyi/results/navigation-timing/test-timing-attributes-exist.html) | Pass | 22 / 22 |  |  |
-| [`test-timing-attributes-order.html`](https://wpt.fyi/results/navigation-timing/test-timing-attributes-order.html) | Pass | 58 / 58 |  |  |
-| [`test-timing-client-redirect.html`](https://wpt.fyi/results/navigation-timing/test-timing-client-redirect.html) | Pass | 7 / 7 |  |  |
-| [`test-timing-reload.html`](https://wpt.fyi/results/navigation-timing/test-timing-reload.html) | Pass | 19 / 19 |  |  |
-| [`test-timing-server-redirect.html`](https://wpt.fyi/results/navigation-timing/test-timing-server-redirect.html) | Pass | 17 / 17 |  |  |
-| [`test-timing-xserver-redirect.html`](https://wpt.fyi/results/navigation-timing/test-timing-xserver-redirect.html) | Pass | 7 / 7 |  |  |
-| [`test-unique-performance-objects.html`](https://wpt.fyi/results/navigation-timing/test-unique-performance-objects.html) | Pass | 3 / 3 |  |  |
-| [`unload-event-same-origin-check.html`](https://wpt.fyi/results/navigation-timing/unload-event-same-origin-check.html) | Pass | 12 / 12 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`buffered-flag.window.js`](https://wpt.fyi/results/navigation-timing/buffered-flag.window.js) | Pass | 1 / 1 | CFS |  |  |
+| [`content-encoding.https.html`](https://wpt.fyi/results/navigation-timing/content-encoding.https.html) | Pass | 1 / 1 | C |  |  |
+| [`dom-interactive-image-document.html`](https://wpt.fyi/results/navigation-timing/dom-interactive-image-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dom-interactive-media-document.html`](https://wpt.fyi/results/navigation-timing/dom-interactive-media-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/navigation-timing/idlharness.window.js) | Fail | 148 / 163 | none | NOT IMPLEMENTED | `PerformanceNavigationTiming.notRestoredReasons` (the `NotRestoredReasons` and `NotRestoredReasonDetails` interfaces) and `confidence` (`PerformanceTimingConfidence`) |
+| [`nav2-test-attributes-exist.html`](https://wpt.fyi/results/navigation-timing/nav2-test-attributes-exist.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-attributes-values.html`](https://wpt.fyi/results/navigation-timing/nav2-test-attributes-values.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-document-open.html`](https://wpt.fyi/results/navigation-timing/nav2-test-document-open.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-document-replaced.html`](https://wpt.fyi/results/navigation-timing/nav2-test-document-replaced.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-frame-removed.html`](https://wpt.fyi/results/navigation-timing/nav2-test-frame-removed.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-instance-accessible-from-the-start.html`](https://wpt.fyi/results/navigation-timing/nav2-test-instance-accessible-from-the-start.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-instance-accessors.html`](https://wpt.fyi/results/navigation-timing/nav2-test-instance-accessors.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-navigate-iframe.html`](https://wpt.fyi/results/navigation-timing/nav2-test-navigate-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-navigate-within-document.html`](https://wpt.fyi/results/navigation-timing/nav2-test-navigate-within-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-navigation-type-backforward.html`](https://wpt.fyi/results/navigation-timing/nav2-test-navigation-type-backforward.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-navigation-type-navigate.html`](https://wpt.fyi/results/navigation-timing/nav2-test-navigation-type-navigate.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-navigation-type-reload.html`](https://wpt.fyi/results/navigation-timing/nav2-test-navigation-type-reload.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-redirect-chain-xserver-final-original-origin.html`](https://wpt.fyi/results/navigation-timing/nav2-test-redirect-chain-xserver-final-original-origin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-redirect-chain-xserver-partial-opt-in.html`](https://wpt.fyi/results/navigation-timing/nav2-test-redirect-chain-xserver-partial-opt-in.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-redirect-none.html`](https://wpt.fyi/results/navigation-timing/nav2-test-redirect-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-redirect-server.html`](https://wpt.fyi/results/navigation-timing/nav2-test-redirect-server.html) | Pass | 1 / 1 | CS |  |  |
+| [`nav2-test-redirect-xserver.html`](https://wpt.fyi/results/navigation-timing/nav2-test-redirect-xserver.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nav2-test-response-end-and-duration-before-during-and-after-load-event.html`](https://wpt.fyi/results/navigation-timing/nav2-test-response-end-and-duration-before-during-and-after-load-event.html) | Pass | 1 / 1 | CS |  |  |
+| [`nav2-test-timing-persistent.html`](https://wpt.fyi/results/navigation-timing/nav2-test-timing-persistent.html) | Pass | 2 / 2 | C |  |  |
+| [`nav2-test-unique-nav-instances.html`](https://wpt.fyi/results/navigation-timing/nav2-test-unique-nav-instances.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation-entry-live.html`](https://wpt.fyi/results/navigation-timing/navigation-entry-live.html) | Pass | 1 / 1 | CFS |  |  |
+| [`navigation-type-post-backforward.html`](https://wpt.fyi/results/navigation-timing/navigation-type-post-backforward.html) | Pass | 1 / 1 | CF |  |  |
+| [`nested-document-timing-after-cross-origin-redirect.https.html`](https://wpt.fyi/results/navigation-timing/nested-document-timing-after-cross-origin-redirect.https.html) | Pass | 1 / 1 | CF |  |  |
+| [`nested-unload-timing.html`](https://wpt.fyi/results/navigation-timing/nested-unload-timing.html) | Pass | 1 / 1 | F |  |  |
+| [`not-fetched-documents.html`](https://wpt.fyi/results/navigation-timing/not-fetched-documents.html) | Pass | 2 / 2 | C |  |  |
+| [`po-navigation.html`](https://wpt.fyi/results/navigation-timing/po-navigation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`prefetch-transfer-size-executor.html`](https://wpt.fyi/results/navigation-timing/prefetch-transfer-size-executor.html) | Pass | 1 / 1 | CF |  |  |
+| [`prefetch-transfer-size-iframe.html`](https://wpt.fyi/results/navigation-timing/prefetch-transfer-size-iframe.html) | Pass | 1 / 1 | none |  |  |
+| [`redirect-tao.html`](https://wpt.fyi/results/navigation-timing/redirect-tao.html) | Pass | 8 / 8 | CS |  |  |
+| [`response-start-after-coop-bcg-switch.https.html`](https://wpt.fyi/results/navigation-timing/response-start-after-coop-bcg-switch.https.html) | Fail | 0 / 1 | F | TEST BUG | the test expects a `redirectCount` of 0 for a popup navigated through two redirects of the origin of its opener that have `Timing-Allow-Origin: *` (`/common/redirect-opt-in.py`), to a document of another origin whose opener policy switches the browsing context group; the redirect count of a navigation is exposed when the navigation TAO check passes (https://html.spec.whatwg.org/multipage/document-lifecycle.html#initialise-the-document-object: "If navigationParams's response's redirect taint is same-origin, or [...] navigation TAO check given navigationParams's response and navigationParams's origin returns success, then set redirectCount to navigationParams's request's redirect count"), which it does since every redirect allows `*` (https://fetch.spec.whatwg.org/#navigation-tao-check), and the browsing context group switch does not change it: the library reports 2, as Chrome does. Upstream, the counterpart `response-start-after-coop-bcg-switch-no-tao.tentative.https.html` says that this test exposes the redirect data because the chain opts into TAO. Firefox passes because it reports no redirect count for a chain that ends at another origin, whatever `Timing-Allow-Origin` says (the Navigation Timing Level 1 rule); Safari fails on `responseStart`. The other assertions pass |
+| [`secure-connection-start-non-zero.https.html`](https://wpt.fyi/results/navigation-timing/secure-connection-start-non-zero.https.html) | Pass | 1 / 1 | CS |  |  |
+| [`secure-connection-start-reuse.https.html`](https://wpt.fyi/results/navigation-timing/secure-connection-start-reuse.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`supported-navigation-type.window.js`](https://wpt.fyi/results/navigation-timing/supported-navigation-type.window.js) | Pass | 2 / 2 | CFS |  |  |
+| [`test-document-onload.html`](https://wpt.fyi/results/navigation-timing/test-document-onload.html) | Pass | 3 / 3 | CFS |  |  |
+| [`test-document-open.html`](https://wpt.fyi/results/navigation-timing/test-document-open.html) | Pass | 21 / 21 | CFS |  |  |
+| [`test-document-readiness-exist.html`](https://wpt.fyi/results/navigation-timing/test-document-readiness-exist.html) | Pass | 3 / 3 | CFS |  |  |
+| [`test-navigate-within-document.html`](https://wpt.fyi/results/navigation-timing/test-navigate-within-document.html) | Pass | 22 / 22 | CFS |  |  |
+| [`test-navigation-attributes-exist.html`](https://wpt.fyi/results/navigation-timing/test-navigation-attributes-exist.html) | Pass | 4 / 4 | CFS |  |  |
+| [`test-navigation-redirectCount-none.html`](https://wpt.fyi/results/navigation-timing/test-navigation-redirectCount-none.html) | Pass | 5 / 5 | CFS |  |  |
+| [`test-navigation-type-backforward.html`](https://wpt.fyi/results/navigation-timing/test-navigation-type-backforward.html) | Pass | 5 / 5 | CFS |  |  |
+| [`test-navigation-type-enums.html`](https://wpt.fyi/results/navigation-timing/test-navigation-type-enums.html) | Pass | 10 / 10 | CFS |  |  |
+| [`test-navigation-type-reload.html`](https://wpt.fyi/results/navigation-timing/test-navigation-type-reload.html) | Pass | 23 / 23 | CFS |  |  |
+| [`test-no-previous-document.html`](https://wpt.fyi/results/navigation-timing/test-no-previous-document.html) | Pass | 5 / 5 | CFS |  |  |
+| [`test-performance-attributes-exist-in-object.html`](https://wpt.fyi/results/navigation-timing/test-performance-attributes-exist-in-object.html) | Pass | 3 / 3 | CFS |  |  |
+| [`test-performance-attributes-exist.html`](https://wpt.fyi/results/navigation-timing/test-performance-attributes-exist.html) | Pass | 3 / 3 | CFS |  |  |
+| [`test-performance-attributes.sub.html`](https://wpt.fyi/results/navigation-timing/test-performance-attributes.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`test-readwrite.html`](https://wpt.fyi/results/navigation-timing/test-readwrite.html) | Pass | 3 / 3 | CFS |  |  |
+| [`test-timing-attributes-dependent-on-document-load.html`](https://wpt.fyi/results/navigation-timing/test-timing-attributes-dependent-on-document-load.html) | Pass | 1 / 1 | CS |  |  |
+| [`test-timing-attributes-exist.html`](https://wpt.fyi/results/navigation-timing/test-timing-attributes-exist.html) | Pass | 22 / 22 | CFS |  |  |
+| [`test-timing-attributes-order.html`](https://wpt.fyi/results/navigation-timing/test-timing-attributes-order.html) | Pass | 58 / 58 | CFS |  |  |
+| [`test-timing-client-redirect.html`](https://wpt.fyi/results/navigation-timing/test-timing-client-redirect.html) | Pass | 7 / 7 | CFS |  |  |
+| [`test-timing-reload.html`](https://wpt.fyi/results/navigation-timing/test-timing-reload.html) | Pass | 19 / 19 | CFS |  |  |
+| [`test-timing-server-redirect.html`](https://wpt.fyi/results/navigation-timing/test-timing-server-redirect.html) | Pass | 17 / 17 | CFS |  |  |
+| [`test-timing-xserver-redirect.html`](https://wpt.fyi/results/navigation-timing/test-timing-xserver-redirect.html) | Pass | 7 / 7 | CFS |  |  |
+| [`test-unique-performance-objects.html`](https://wpt.fyi/results/navigation-timing/test-unique-performance-objects.html) | Pass | 3 / 3 | CFS |  |  |
+| [`unload-event-same-origin-check.html`](https://wpt.fyi/results/navigation-timing/unload-event-same-origin-check.html) | Pass | 12 / 12 | CS |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`response-start-after-coop-bcg-switch-no-tao.tentative.https.html`](https://wpt.fyi/results/navigation-timing/response-start-after-coop-bcg-switch-no-tao.tentative.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the time origin of a document reached through cross-origin redirects that fail the navigation TAO check, after a browsing context group switch, is the start of the navigation: the tentative test expects it not to include the redirects (`responseStart` includes the 2 s of `slow-redirect.py`; the redirect data is hidden as expected) |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`response-start-after-coop-bcg-switch-no-tao.tentative.https.html`](https://wpt.fyi/results/navigation-timing/response-start-after-coop-bcg-switch-no-tao.tentative.https.html) | Fail | 0 / 1 | S | NOT IMPLEMENTED | the time origin of a document reached through cross-origin redirects that fail the navigation TAO check, after a browsing context group switch, is the start of the navigation: the tentative test expects it not to include the redirects (`responseStart` includes the 2 s of `slow-redirect.py`; the redirect data is hidden as expected) |

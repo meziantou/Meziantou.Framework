@@ -19,10 +19,10 @@ description: "The results of the web-platform-tests of web-otp, and why the test
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 1
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`idlharness.https.window.js`](https://wpt.fyi/results/web-otp/idlharness.https.window.js) | Fail | 6 / 13 | NOT IMPLEMENTED | WebOTP API |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`idlharness.https.window.js`](https://wpt.fyi/results/web-otp/idlharness.https.window.js) | Fail | 6 / 13 | C | NOT IMPLEMENTED | WebOTP API |

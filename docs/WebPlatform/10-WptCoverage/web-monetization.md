@@ -19,10 +19,10 @@ description: "The results of the web-platform-tests of web-monetization, and why
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 1
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`rellist-supports.tentative.html`](https://wpt.fyi/results/web-monetization/rellist-supports.tentative.html) | Fail | 3 / 5 | NOT IMPLEMENTED | Web Monetization (the `monetization` link type) |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`rellist-supports.tentative.html`](https://wpt.fyi/results/web-monetization/rellist-supports.tentative.html) | Fail | 3 / 5 | none | NOT IMPLEMENTED | Web Monetization (the `monetization` link type) |

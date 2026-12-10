@@ -17,8 +17,8 @@ description: "The results of the web-platform-tests of virtual-keyboard, and why
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`idlharness.https.window.js`](https://wpt.fyi/results/virtual-keyboard/idlharness.https.window.js) | Pass | 33 / 33 |  |  |
-| [`virtual-keyboard-policy.html`](https://wpt.fyi/results/virtual-keyboard/virtual-keyboard-policy.html) | Pass | 6 / 6 |  |  |
-| [`virtual-keyboard-type.https.html`](https://wpt.fyi/results/virtual-keyboard/virtual-keyboard-type.https.html) | Pass | 4 / 4 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`idlharness.https.window.js`](https://wpt.fyi/results/virtual-keyboard/idlharness.https.window.js) | Pass | 33 / 33 | C |  |  |
+| [`virtual-keyboard-policy.html`](https://wpt.fyi/results/virtual-keyboard/virtual-keyboard-policy.html) | Pass | 6 / 6 | C |  |  |
+| [`virtual-keyboard-type.https.html`](https://wpt.fyi/results/virtual-keyboard/virtual-keyboard-type.https.html) | Pass | 4 / 4 | C |  |  |

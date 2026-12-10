@@ -11,26 +11,38 @@ internal sealed class RegExpCodeGenerator
     private readonly List<RegExpLookaroundInfo> _lookarounds = [];
     private readonly List<RegExpBackreferenceInfo> _backreferences = [];
     private readonly bool _unicode;
+    private readonly bool _optimize;
     private int _registerCount;
 
-    private RegExpCodeGenerator(bool unicode)
+    private RegExpCodeGenerator(bool unicode, bool optimize)
     {
         _unicode = unicode;
+        _optimize = optimize;
     }
 
-    public static RegExpProgram Generate(RegExpParseResult parsed, RegExpFlags flags, string source)
+    /// <summary>Generates the program of a pattern.</summary>
+    /// <param name="parsed">The pattern.</param>
+    /// <param name="flags">The flags.</param>
+    /// <param name="source">The source of the pattern.</param>
+    /// <param name="optimize">
+    /// Whether to use the shortcuts of the matchers: the search for a prefix or a first character, the string literals,
+    /// the loops of one character, the loops that do not give characters back, and the quantifiers that do not need
+    /// the general RepeatMatcher. Without them, the program follows the algorithms of the specification: the fuzz
+    /// tests compare the two programs.
+    /// </param>
+    public static RegExpProgram Generate(RegExpParseResult parsed, RegExpFlags flags, string source, bool optimize = true)
     {
         var unicode = flags.HasEitherUnicodeFlag();
-        var generator = new RegExpCodeGenerator(unicode);
+        var generator = new RegExpCodeGenerator(unicode, optimize);
         generator.Emit(parsed.Root, backward: false);
         generator._code.Add(RegExpOpCode.Match);
 
-        var search = RegExpSearchInfo.Create(parsed.Root, unicode);
+        var search = optimize ? RegExpSearchInfo.Create(parsed.Root, unicode) : new RegExpSearchInfo(prefix: null, firstCharacters: null, anchoredAtStart: false);
         var code = generator._code;
         // A leading greedy loop gives characters back, but the positions where it gives them back from a later start in
         // the run are a subset of the positions tried from the first start: without backreferences, what follows the
         // loop sees the same state at these positions, so it fails there too (/\s+$/ is linear instead of quadratic)
-        if (code[0] is RegExpOpCode.StarPossessive or RegExpOpCode.StarGreedy && code[2] == RegExpQuantifierNode.Infinite && (code[4] & 1) == 0 && generator._backreferences.Count == 0)
+        if (optimize && code[0] is RegExpOpCode.StarPossessive or RegExpOpCode.StarGreedy && code[2] == RegExpQuantifierNode.Infinite && (code[4] & 1) == 0 && generator._backreferences.Count == 0)
         {
             search = new RegExpSearchInfo(search.Prefix, search.FirstCharacters, search.AnchoredAtStart, search.PrefixIgnoreCase) { SkipLeadingRun = true };
         }
@@ -127,7 +139,7 @@ internal sealed class RegExpCodeGenerator
 
             // Merge the consecutive case-sensitive characters into a string
             var runLength = 0;
-            while (runLength + i < count && GetLiteralCharacter(items[backward ? count - 1 - (i + runLength) : i + runLength]) >= 0)
+            while (_optimize && runLength + i < count && GetLiteralCharacter(items[backward ? count - 1 - (i + runLength) : i + runLength]) >= 0)
             {
                 runLength++;
             }
@@ -156,7 +168,7 @@ internal sealed class RegExpCodeGenerator
                 continue;
             }
 
-            if (!backward && i + 1 < count && items[i] is RegExpQuantifierNode { Greedy: true } quantifier && IsSingleCharacterNode(quantifier.Body) && CannotStartWith(items[i + 1], quantifier.Body))
+            if (_optimize && !backward && i + 1 < count && items[i] is RegExpQuantifierNode { Greedy: true } quantifier && IsSingleCharacterNode(quantifier.Body) && CannotStartWith(items[i + 1], quantifier.Body))
             {
                 EmitStar(quantifier, RegExpOpCode.StarPossessive, backward);
                 continue;
@@ -355,6 +367,12 @@ internal sealed class RegExpCodeGenerator
         if (max == 0)
             return; // RepeatMatcher: "If max = 0, return c(x)"
 
+        if (!_optimize)
+        {
+            EmitRepeatMatcher(quantifier, backward);
+            return;
+        }
+
         if (min == 1 && max == 1)
         {
             // A single mandatory iteration: no capture to clear, no empty check
@@ -410,7 +428,15 @@ internal sealed class RegExpCodeGenerator
             return;
         }
 
-        // The general RepeatMatcher
+        EmitRepeatMatcher(quantifier, backward);
+    }
+
+    /// <summary>Emits the general RepeatMatcher: a counter, the captures cleared at each iteration, and the empty check.</summary>
+    private void EmitRepeatMatcher(RegExpQuantifierNode quantifier, bool backward)
+    {
+        var body = quantifier.Body;
+        var min = quantifier.Min;
+        var max = quantifier.Max;
         var register = _registerCount;
         _registerCount += 2;
         _code.Add(RegExpOpCode.RepeatInit);
@@ -431,7 +457,7 @@ internal sealed class RegExpCodeGenerator
         _code.Add(RegExpOpCode.RepeatEnd);
         _code.Add(register);
         _code.Add(min);
-        _code.Add(bodyCanBeEmpty ? 1 : 0);
+        _code.Add(body.MinLength == 0 ? 1 : 0);
         _code.Add(branch);
         _code[exitPatch] = Position;
     }

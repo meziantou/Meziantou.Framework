@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of intervention-reporting, a
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`idlharness.any.js`](https://wpt.fyi/results/intervention-reporting/idlharness.any.js) | Pass | 4 / 4 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`idlharness.any.js`](https://wpt.fyi/results/intervention-reporting/idlharness.any.js) | Pass | 4 / 4 | CFS |  |  |

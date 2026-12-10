@@ -19,14 +19,14 @@ description: "The results of the web-platform-tests of direct-sockets, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 5
+- **NOT IMPLEMENTED**: 5 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/direct-sockets/disabled-by-permissions-policy.https.sub.html) | Fail | 0 / 3 | NOT IMPLEMENTED | Direct Sockets API |
-| [`tcp_socket.https.html`](https://wpt.fyi/results/direct-sockets/tcp_socket.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | Direct Sockets API |
-| [`udp_socket.https.html`](https://wpt.fyi/results/direct-sockets/udp_socket.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | Direct Sockets API |
-| [`udp_socket_multicast.https.html`](https://wpt.fyi/results/direct-sockets/udp_socket_multicast.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | Direct Sockets API |
-| [`window-open-brand-check.https.html`](https://wpt.fyi/results/direct-sockets/window-open-brand-check.https.html) | Fail | 1 / 3 | NOT IMPLEMENTED | Direct Sockets API |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/direct-sockets/disabled-by-permissions-policy.https.sub.html) | Fail | 0 / 3 | none | NOT IMPLEMENTED | Direct Sockets API |
+| [`tcp_socket.https.html`](https://wpt.fyi/results/direct-sockets/tcp_socket.https.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | Direct Sockets API |
+| [`udp_socket.https.html`](https://wpt.fyi/results/direct-sockets/udp_socket.https.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | Direct Sockets API |
+| [`udp_socket_multicast.https.html`](https://wpt.fyi/results/direct-sockets/udp_socket_multicast.https.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | Direct Sockets API |
+| [`window-open-brand-check.https.html`](https://wpt.fyi/results/direct-sockets/window-open-brand-check.https.html) | Fail | 1 / 3 | none | NOT IMPLEMENTED | Direct Sockets API |

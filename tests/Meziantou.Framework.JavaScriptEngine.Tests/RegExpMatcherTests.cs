@@ -727,102 +727,149 @@ public sealed class RegExpMatcherTests
     }
 
     /// <summary>
-    /// Replays random patterns and inputs whose results were recorded with V8 (node 24): see
-    /// <c>Corpus/RegExpV8.md</c>. Each line has the pattern and the flags, and either <c>"e":true</c> (a SyntaxError) or,
-    /// for each input, the index, the captures and the lastIndex of the exec.
+    /// Replays random patterns and subjects whose results were recorded with V8 (node 24): see <c>Corpus/RegExpV8.md</c>.
+    /// The engine runs <c>Corpus/RegExpV8.run.js</c>, the script that recorded them, and compares the results: the
+    /// SyntaxErrors, exec (the index, the captures, the groups, the indices and lastIndex), split and replace.
     /// </summary>
     [Fact]
-    public void Exec_MatchesV8()
+    public void Exec_MatchesV8() => AssertMatchesCorpus("Meziantou.Framework.JavaScriptEngine.Tests.Corpus.RegExpV8.jsonl", minimumSubjects: 25_000);
+
+    /// <summary>
+    /// Replays the patterns and the subjects of the test suite of PCRE, as V8 ported them to JavaScript, with the results
+    /// of V8 (node 24): see <c>Corpus/RegExpPcre.md</c>.
+    /// </summary>
+    [Fact]
+    public void Exec_MatchesV8OnPcreTests() => AssertMatchesCorpus("Meziantou.Framework.JavaScriptEngine.Tests.Corpus.RegExpPcre.jsonl", minimumSubjects: 3_000);
+
+    private static void AssertMatchesCorpus(string resourceName, int minimumSubjects)
     {
-        using var stream = typeof(RegExpMatcherTests).Assembly.GetManifestResourceStream("Meziantou.Framework.JavaScriptEngine.Tests.Corpus.RegExpV8.jsonl")!;
-        using var reader = new StreamReader(stream);
-        var failures = new List<string>();
-        var count = 0;
-        while (reader.ReadLine() is { } line)
+        var script = ReadResource("Corpus.RegExpV8.run.js");
+        var lines = ReadResource(resourceName).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var subjects = 0;
+        var failures = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        Parallel.ForEach(lines.Chunk(200), chunk =>
         {
-            if (line.Length == 0)
-                continue;
-
-            count++;
-            using var document = System.Text.Json.JsonDocument.Parse(line);
-            var root = document.RootElement;
-            var pattern = Decode(root.GetProperty("p").GetString()!);
-            var flags = root.GetProperty("f").GetString()!;
-            Assert.True(RegExpFlagsExtensions.TryParse(flags, out var parsedFlags));
-            var program = RegExpProgram.Compile(pattern, parsedFlags, out var error);
-            var description = $"/{Escape(pattern)}/{flags}";
-            if (root.TryGetProperty("e", out _))
+            // A match that backtracks too long fails the test instead of hanging it
+            using var engine = new JsEngine(new JsEngineOptions { RegExpTimeout = TimeSpan.FromSeconds(10) });
+            var realm = engine.CreateRealm();
+            realm.Execute(script);
+            using (engine.Enter())
             {
-                if (program is not null)
-                {
-                    failures.Add($"{description}: expected a SyntaxError");
-                }
-
-                continue;
+                realm.GlobalObject.SetProperty("corpus", string.Join('\n', chunk));
             }
 
-            if (program is null)
+            try
             {
-                failures.Add($"{description}: unexpected SyntaxError: {error}");
-                continue;
-            }
-
-            foreach (var test in root.GetProperty("t").EnumerateArray())
-            {
-                var input = Decode(test.GetProperty("s").GetString()!);
-                var lastIndex = test.GetProperty("i").GetInt32();
-                var expected = test.GetProperty("r");
-                var global = (parsedFlags & (RegExpFlags.Global | RegExpFlags.Sticky)) != 0;
-                var start = global ? lastIndex : 0;
-                var captures = start > input.Length ? null : program.Exec(input, start, (parsedFlags & RegExpFlags.Sticky) != 0, engine: null);
-                var actual = FormatResult(input, captures);
-                var expectedText = FormatExpected(expected);
-                if (actual != expectedText)
+                using var result = System.Text.Json.JsonDocument.Parse(realm.Execute("JSON.stringify(checkRegExpCorpus(corpus))").AsString());
+                Interlocked.Add(ref subjects, result.RootElement.GetProperty("subjects").GetInt32());
+                foreach (var failure in result.RootElement.GetProperty("failures").EnumerateArray())
                 {
-                    failures.Add($"{description} on \"{Escape(input)}\" (lastIndex {lastIndex}): expected {expectedText}, got {actual}");
+                    failures.Enqueue(failure.GetString()!);
                 }
             }
-        }
-
-        Assert.True(count > 1000);
-        if (failures.Count > 0)
-        {
-            Assert.Fail($"{failures.Count} differences:\n" + string.Join('\n', failures.Take(50)));
-        }
-
-        static string FormatResult(string input, int[]? captures)
-        {
-            if (captures is null)
-                return "null";
-
-            var parts = new List<string> { captures[0].ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            for (var i = 0; i < captures.Length; i += 2)
+            catch (JsTerminationException exception)
             {
-                var start = i == 0 ? captures[0] : captures[i];
-                var end = captures[i + 1];
-                parts.Add(end < 0 || start < 0 ? "undefined" : start > end ? $"<invalid {start}..{end}>" : "\"" + Escape(input[start..end]) + "\"");
+                failures.Enqueue($"{exception.Message} in the lines from {chunk[0]}");
             }
+        });
 
-            return "[" + string.Join(", ", parts) + "]";
-        }
-
-        static string FormatExpected(System.Text.Json.JsonElement expected)
+        if (!failures.IsEmpty)
         {
-            if (expected.ValueKind == System.Text.Json.JsonValueKind.Null)
-                return "null";
-
-            var values = expected.EnumerateArray().ToArray();
-            var parts = new List<string> { values[0].GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            for (var i = 1; i < values.Length - 1; i++)
-            {
-                parts.Add(values[i].ValueKind == System.Text.Json.JsonValueKind.Null ? "undefined" : "\"" + Escape(Decode(values[i].GetString()!)) + "\"");
-            }
-
-            return "[" + string.Join(", ", parts) + "]";
+            Assert.Fail($"{failures.Count} differences:\n" + string.Join('\n', failures.Order(StringComparer.Ordinal).Take(50)));
         }
+
+        Assert.InRange(subjects, minimumSubjects, int.MaxValue);
     }
 
-    /// <summary>Decodes a string of the corpus: <c>%XXXX</c> is a UTF-16 code unit (the JSON reader rejects lone surrogates).</summary>
+    private static string ReadResource(string name)
+    {
+        using var stream = typeof(RegExpMatcherTests).Assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException("Missing the resource " + name);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    [Fact]
+    public void CompileUnoptimized_UsesNoShortcut()
+    {
+        Assert.True(RegExpFlagsExtensions.TryParse("", out var flags));
+        var optimized = RegExpProgram.Compile("abc+d", flags, out _)!;
+        var unoptimized = RegExpProgram.CompileUnoptimized("abc+d", flags, out _)!;
+        Assert.Equal("ab", optimized.Search.Prefix);
+        Assert.Single(optimized.Strings);
+        Assert.Null(unoptimized.Search.Prefix);
+        Assert.Null(unoptimized.Search.FirstCharacters);
+        Assert.Empty(unoptimized.Strings);
+        Assert.Equal(2, unoptimized.RegisterCount); // the counter of the general RepeatMatcher of c+
+        Assert.Equal([2, 7], unoptimized.Exec("xxabccd", 0, sticky: false, engine: null));
+        Assert.Null(RegExpProgram.CompileUnoptimized("(", flags, out var error));
+        Assert.NotNull(error);
+    }
+
+    /// <summary>
+    /// Compares the programs with and without the shortcuts of the matchers (<see cref="RegExpProgram.CompileUnoptimized"/>)
+    /// on the patterns and the subjects of the corpora, from several positions, with and without the sticky mode.
+    /// </summary>
+    [Fact]
+    public void Exec_UnoptimizedProgramsMatchOptimizedPrograms()
+    {
+        var lines = ReadResource("Meziantou.Framework.JavaScriptEngine.Tests.Corpus.RegExpV8.jsonl").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Concat(ReadResource("Meziantou.Framework.JavaScriptEngine.Tests.Corpus.RegExpPcre.jsonl").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            .ToArray();
+        var comparisons = 0;
+        var failures = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        Parallel.ForEach(lines.Chunk(200), chunk =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions { RegExpTimeout = TimeSpan.FromSeconds(10) });
+            foreach (var line in chunk)
+            {
+                using var document = System.Text.Json.JsonDocument.Parse(line);
+                var root = document.RootElement;
+                if (root.TryGetProperty("e", out _))
+                    continue;
+
+                var pattern = Decode(root.GetProperty("p").GetString()!);
+                var flagsText = root.GetProperty("f").GetString()!;
+                Assert.True(RegExpFlagsExtensions.TryParse(flagsText, out var flags));
+                var optimized = RegExpProgram.Compile(pattern, flags, out _)!;
+                var unoptimized = RegExpProgram.CompileUnoptimized(pattern, flags, out _)!;
+                foreach (var test in root.GetProperty("t").EnumerateArray())
+                {
+                    var subject = Decode(test.GetProperty("s").GetString()!);
+                    foreach (var start in new[] { 0, 1, subject.Length / 2, subject.Length - 1, subject.Length }.Where(start => start >= 0 && start <= subject.Length).Distinct())
+                    {
+                        foreach (var sticky in new[] { false, true })
+                        {
+                            try
+                            {
+                                var expected = unoptimized.Exec(subject, start, sticky, engine);
+                                var actual = optimized.Exec(subject, start, sticky, engine);
+                                Interlocked.Increment(ref comparisons);
+                                if (expected is null ? actual is not null : actual is null || !expected.AsSpan().SequenceEqual(actual))
+                                {
+                                    failures.Enqueue($"/{Escape(pattern)}/{flagsText} on \"{Escape(subject)}\" from {start}{(sticky ? " (sticky)" : "")}: expected {Format(expected)}, got {Format(actual)}");
+                                }
+                            }
+                            catch (JsTerminationException exception)
+                            {
+                                failures.Enqueue($"/{Escape(pattern)}/{flagsText} on \"{Escape(subject)}\" from {start}: {exception.Message}");
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        if (!failures.IsEmpty)
+        {
+            Assert.Fail($"{failures.Count} differences:\n" + string.Join('\n', failures.Order(StringComparer.Ordinal).Take(50)));
+        }
+
+        Assert.InRange(comparisons, 100_000, int.MaxValue);
+
+        static string Format(int[]? slots) => slots is null ? "null" : "[" + string.Join(", ", slots) + "]";
+    }
+
+    /// <summary>Decodes a string of the corpus: <c>%XXXX</c> is a UTF-16 code unit (the JSON readers reject lone surrogates).</summary>
     private static string Decode(string value)
     {
         var builder = new System.Text.StringBuilder(value.Length);

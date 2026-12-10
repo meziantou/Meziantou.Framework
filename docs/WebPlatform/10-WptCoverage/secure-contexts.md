@@ -17,23 +17,23 @@ description: "The results of the web-platform-tests of secure-contexts, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`basic-dedicated-worker.html`](https://wpt.fyi/results/secure-contexts/basic-dedicated-worker.html) | Pass | 7 / 7 |  |  |
-| [`basic-dedicated-worker.https.html`](https://wpt.fyi/results/secure-contexts/basic-dedicated-worker.https.html) | Pass | 7 / 7 |  |  |
-| [`basic-popup-and-iframe-tests.html`](https://wpt.fyi/results/secure-contexts/basic-popup-and-iframe-tests.html) | Pass | 20 / 20 |  |  |
-| [`basic-popup-and-iframe-tests.https.html`](https://wpt.fyi/results/secure-contexts/basic-popup-and-iframe-tests.https.html) | Pass | 18 / 18 |  |  |
-| [`basic-shared-worker.html`](https://wpt.fyi/results/secure-contexts/basic-shared-worker.html) | Pass | 5 / 5 |  |  |
-| [`basic-shared-worker.https.html`](https://wpt.fyi/results/secure-contexts/basic-shared-worker.https.html) | Pass | 5 / 5 |  |  |
-| [`csp-sandbox.https.html`](https://wpt.fyi/results/secure-contexts/csp-sandbox.https.html) | Pass | 2 / 2 |  |  |
-| [`detached-iframe.html`](https://wpt.fyi/results/secure-contexts/detached-iframe.html) | Pass | 1 / 1 |  |  |
-| [`nested-data-url-iframe.html`](https://wpt.fyi/results/secure-contexts/nested-data-url-iframe.html) | Pass | 6 / 6 |  |  |
-| [`nested-data-url-iframe.https.html`](https://wpt.fyi/results/secure-contexts/nested-data-url-iframe.https.html) | Pass | 6 / 6 |  |  |
-| [`sandboxed-iframe-child.https.html`](https://wpt.fyi/results/secure-contexts/sandboxed-iframe-child.https.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`basic-dedicated-worker.html`](https://wpt.fyi/results/secure-contexts/basic-dedicated-worker.html) | Pass | 7 / 7 | CFS |  |  |
+| [`basic-dedicated-worker.https.html`](https://wpt.fyi/results/secure-contexts/basic-dedicated-worker.https.html) | Pass | 7 / 7 | CFS |  |  |
+| [`basic-popup-and-iframe-tests.html`](https://wpt.fyi/results/secure-contexts/basic-popup-and-iframe-tests.html) | Pass | 20 / 20 | CFS |  |  |
+| [`basic-popup-and-iframe-tests.https.html`](https://wpt.fyi/results/secure-contexts/basic-popup-and-iframe-tests.https.html) | Pass | 18 / 18 | CFS |  |  |
+| [`basic-shared-worker.html`](https://wpt.fyi/results/secure-contexts/basic-shared-worker.html) | Pass | 5 / 5 | FS |  |  |
+| [`basic-shared-worker.https.html`](https://wpt.fyi/results/secure-contexts/basic-shared-worker.https.html) | Pass | 5 / 5 | FS |  |  |
+| [`csp-sandbox.https.html`](https://wpt.fyi/results/secure-contexts/csp-sandbox.https.html) | Pass | 2 / 2 | CFS |  |  |
+| [`detached-iframe.html`](https://wpt.fyi/results/secure-contexts/detached-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested-data-url-iframe.html`](https://wpt.fyi/results/secure-contexts/nested-data-url-iframe.html) | Pass | 6 / 6 | CFS |  |  |
+| [`nested-data-url-iframe.https.html`](https://wpt.fyi/results/secure-contexts/nested-data-url-iframe.https.html) | Pass | 6 / 6 | CFS |  |  |
+| [`sandboxed-iframe-child.https.html`](https://wpt.fyi/results/secure-contexts/sandboxed-iframe-child.https.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`shared-worker-insecure-first.tentative.https.html`](https://wpt.fyi/results/secure-contexts/shared-worker-insecure-first.tentative.https.html) | Pass | 4 / 4 |  |  |
-| [`shared-worker-secure-first.tentative.https.html`](https://wpt.fyi/results/secure-contexts/shared-worker-secure-first.tentative.https.html) | Pass | 4 / 4 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`shared-worker-insecure-first.tentative.https.html`](https://wpt.fyi/results/secure-contexts/shared-worker-insecure-first.tentative.https.html) | Pass | 4 / 4 | S |  |  |
+| [`shared-worker-secure-first.tentative.https.html`](https://wpt.fyi/results/secure-contexts/shared-worker-secure-first.tentative.https.html) | Pass | 4 / 4 | S |  |  |

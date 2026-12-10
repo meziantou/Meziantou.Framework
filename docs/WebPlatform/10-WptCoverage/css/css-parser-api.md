@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of css/css-parser-api, and w
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`idlharness.html`](https://wpt.fyi/results/css/css-parser-api/idlharness.html) | Pass | 71 / 71 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`idlharness.html`](https://wpt.fyi/results/css/css-parser-api/idlharness.html) | Pass | 71 / 71 | none |  |  |

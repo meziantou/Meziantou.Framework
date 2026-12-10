@@ -19,7 +19,8 @@ using SpecUpdate;
 //                            the improvements and the duration ratio; fails on a regression not listed in the allowed file
 //                            (one test id per line, a trailing * matches a prefix, # starts a comment; or a JSON object
 //                            whose keys are the test ids and whose values are the reasons, e.g. engine-parity-exceptions.json)
-//   SpecUpdate wpt-coverage  Generate docs/WebPlatform/10-WptCoverage/ from the WPT manifest, the expectations and the reasons (--check: fail if they are outdated or a reason is missing)
+//   SpecUpdate wpt-coverage  Generate docs/WebPlatform/10-WptCoverage/ from the WPT manifest, the expectations, the reasons and the results of the browsers (--check: fail if they are outdated or a reason is missing)
+//   SpecUpdate wpt-browsers  Download the results of Chrome, Firefox and Safari on wpt.fyi nearest to the pinned WPT revision and rewrite tests/Meziantou.Framework.WebPlatform.Wpt/wpt-browsers.json
 
 var root = FindRepositoryRoot();
 var specDataDirectory = Path.Combine(root, "tests", "Meziantou.Framework.WebPlatform.SpecData");
@@ -41,6 +42,9 @@ switch (command)
         return Verify() ? 0 : 1;
     case "wpt-coverage":
         return await GenerateWptCoverageAsync(check: args.Contains("--check", StringComparer.Ordinal)) ? 0 : 1;
+    case "wpt-browsers":
+        await UpdateWptBrowsersAsync();
+        return 0;
     case "wpt-compare" when args.Length >= 3:
     {
         var allowedIndex = Array.IndexOf(args, "--allowed");
@@ -49,7 +53,7 @@ switch (command)
     }
 
     default:
-        Console.WriteLine("Usage: SpecUpdate <update [source...] [--except source...]|fetch-tests [--publish] [--mirror <repository>]|verify|wpt-compare <baseline.jsonl> <candidate.jsonl> [--allowed <file>]|wpt-coverage [--check]>");
+        Console.WriteLine("Usage: SpecUpdate <update [source...] [--except source...]|fetch-tests [--publish] [--mirror <repository>]|verify|wpt-compare <baseline.jsonl> <candidate.jsonl> [--allowed <file>]|wpt-coverage [--check]|wpt-browsers>");
         return command == "help" ? 0 : 1;
 }
 
@@ -331,6 +335,37 @@ static async Task<string> EnsureManifestAsync(string testSuiteDirectory, string 
     return path;
 }
 
+async Task UpdateWptBrowsersAsync()
+{
+    var versions = JsonNode.Parse(File.ReadAllText(versionsPath))!.AsObject();
+    var entry = versions["wpt"]!.AsObject();
+    var commit = (string)entry["commit"]!;
+    var manifestUrl = (string?)entry["manifest"] ?? throw new InvalidOperationException("tests/Meziantou.Framework.WebPlatform.SpecData/versions.json has no manifest for wpt. Run 'SpecUpdate update wpt'.");
+    var manifestPath = await EnsureManifestAsync(Path.Combine(root, "tests", "Meziantou.Framework.WebPlatform.External", "wpt"), manifestUrl);
+
+    // The token of GitHub is only sent to GitHub, not to wpt.fyi
+    using var github = CreateHttpClient();
+    var token = Environment.GetEnvironmentVariable("GITHUB_TOKEN") ?? TryRun("gh", "auth token");
+    if (!string.IsNullOrWhiteSpace(token))
+    {
+        github.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
+    }
+
+    var commitJson = JsonNode.Parse(await RetryHttpAsync(() => github.GetStringAsync(new Uri($"https://api.github.com/repos/web-platform-tests/wpt/commits/{commit}"))))!;
+    var commitDate = DateTimeOffset.Parse((string)commitJson["commit"]!["committer"]!["date"]!, CultureInfo.InvariantCulture);
+
+    // The results are read for the tests that the coverage pages list
+    var wptProjectDirectory = Path.Combine(root, "tests", "Meziantou.Framework.WebPlatform.Wpt");
+    var tests = WptCoverage.Generate(manifestPath, wptProjectDirectory, commit).Tests.ToHashSet(StringComparer.Ordinal);
+
+    using var http = CreateHttpClient();
+    http.Timeout = TimeSpan.FromMinutes(5);
+    var content = await WptBrowsers.CreateAsync(http, commit, commitDate, manifestPath, tests, url => RetryHttpAsync(() => http.GetStreamAsync(url)), Console.Out);
+    var path = Path.Combine(wptProjectDirectory, WptBrowsers.FileName);
+    await File.WriteAllTextAsync(path, content);
+    Console.WriteLine($"Wrote tests/Meziantou.Framework.WebPlatform.Wpt/{WptBrowsers.FileName}");
+}
+
 async Task<bool> GenerateWptCoverageAsync(bool check)
 {
     var versions = JsonNode.Parse(File.ReadAllText(versionsPath))!.AsObject();
@@ -344,6 +379,12 @@ async Task<bool> GenerateWptCoverageAsync(bool check)
     foreach (var pattern in result.UnusedReasons)
     {
         Console.WriteLine($"warning: the reason of '{pattern}' (wpt-reasons.json) matches no test that does not pass");
+    }
+
+    // The results of the browsers are only informative: a new test has none until they are downloaded again
+    if (result.MissingBrowserResults.Count > 0)
+    {
+        Console.WriteLine($"warning: {result.MissingBrowserResults.Count} tests have no result of the browsers in tests/Meziantou.Framework.WebPlatform.Wpt/{WptBrowsers.FileName} ({string.Join(", ", result.MissingBrowserResults.Take(3))}{(result.MissingBrowserResults.Count > 3 ? ", ..." : "")}): run 'dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecUpdate -- wpt-browsers'");
     }
 
     // The expectations of the tests that are not in the manifest (moved or removed upstream since they were recorded) are

@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of timing-entrytypes-registr
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`registry.any.js`](https://wpt.fyi/results/timing-entrytypes-registry/registry.any.js) | Pass | 8 / 8 |  |  |
-| [`registry.window.js`](https://wpt.fyi/results/timing-entrytypes-registry/registry.window.js) | Pass | 4 / 4 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`registry.any.js`](https://wpt.fyi/results/timing-entrytypes-registry/registry.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`registry.window.js`](https://wpt.fyi/results/timing-entrytypes-registry/registry.window.js) | Pass | 4 / 4 | CFS |  |  |

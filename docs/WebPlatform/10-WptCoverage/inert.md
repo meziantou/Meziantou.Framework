@@ -19,38 +19,38 @@ description: "The results of the web-platform-tests of inert, and why the tests 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 1
+- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`dynamic-inert-on-focused-element.html`](https://wpt.fyi/results/inert/dynamic-inert-on-focused-element.html) | Pass | 6 / 6 |  |  |
-| [`inert-and-contenteditable.html`](https://wpt.fyi/results/inert/inert-and-contenteditable.html) | Pass | 2 / 2 |  |  |
-| [`inert-and-find-flat-tree.html`](https://wpt.fyi/results/inert/inert-and-find-flat-tree.html) | Pass | 2 / 2 |  |  |
-| [`inert-and-find.html`](https://wpt.fyi/results/inert/inert-and-find.html) | Pass | 1 / 1 |  |  |
-| [`inert-canvas-fallback-content.html`](https://wpt.fyi/results/inert/inert-canvas-fallback-content.html) | Pass | 12 / 12 |  |  |
-| [`inert-computed-style.html`](https://wpt.fyi/results/inert/inert-computed-style.html) | Pass | 1 / 1 |  |  |
-| [`inert-does-not-match-disabled-selector.html`](https://wpt.fyi/results/inert/inert-does-not-match-disabled-selector.html) | Pass | 1 / 1 |  |  |
-| [`inert-focus-in-frames.html`](https://wpt.fyi/results/inert/inert-focus-in-frames.html) | Pass | 1 / 1 |  |  |
-| [`inert-form-control.html`](https://wpt.fyi/results/inert/inert-form-control.html) | Pass | 1 / 1 |  |  |
-| [`inert-iframe-hittest.html`](https://wpt.fyi/results/inert/inert-iframe-hittest.html) | Pass | 2 / 2 |  |  |
-| [`inert-iframe-tabbing.html`](https://wpt.fyi/results/inert/inert-iframe-tabbing.html) | Pass | 6 / 6 |  |  |
-| [`inert-in-shadow-dom.html`](https://wpt.fyi/results/inert/inert-in-shadow-dom.html) | Pass | 1 / 1 |  |  |
-| [`inert-inlines-around-selection-range-in-contenteditable.html`](https://wpt.fyi/results/inert/inert-inlines-around-selection-range-in-contenteditable.html) | Pass | 13 / 13 |  |  |
-| [`inert-inlines.html`](https://wpt.fyi/results/inert/inert-inlines.html) | Pass | 1 / 1 |  |  |
-| [`inert-label-focus.html`](https://wpt.fyi/results/inert/inert-label-focus.html) | Pass | 3 / 3 |  |  |
-| [`inert-node-is-uneditable.html`](https://wpt.fyi/results/inert/inert-node-is-uneditable.html) | Pass | 3 / 3 |  |  |
-| [`inert-node-is-unfocusable.html`](https://wpt.fyi/results/inert/inert-node-is-unfocusable.html) | Pass | 6 / 6 |  |  |
-| [`inert-node-is-unselectable.html`](https://wpt.fyi/results/inert/inert-node-is-unselectable.html) | Pass | 1 / 1 |  |  |
-| [`inert-on-non-html.html`](https://wpt.fyi/results/inert/inert-on-non-html.html) | Pass | 27 / 27 |  |  |
-| [`inert-on-slots.html`](https://wpt.fyi/results/inert/inert-on-slots.html) | Pass | 1 / 1 |  |  |
-| [`inert-pseudo-element-hittest.html`](https://wpt.fyi/results/inert/inert-pseudo-element-hittest.html) | Pass | 2 / 2 |  |  |
-| [`inert-resize-handle.html`](https://wpt.fyi/results/inert/inert-resize-handle.html) | Pass | 1 / 1 |  |  |
-| [`inert-scrollbar-hittest.html`](https://wpt.fyi/results/inert/inert-scrollbar-hittest.html) | Pass | 1 / 1 |  |  |
-| [`inert-svg-hittest.html`](https://wpt.fyi/results/inert/inert-svg-hittest.html) | Pass | 2 / 2 |  |  |
-| [`inert-with-fullscreen-element.html`](https://wpt.fyi/results/inert/inert-with-fullscreen-element.html) | Fail | 0 / 3 | NOT IMPLEMENTED | the inertness of the nodes outside of the fullscreen element (the test observes it with `window.find()`): the HTML Standard only makes the nodes that a modal dialog blocks inert, so the text outside of the fullscreen element is found |
-| [`inert-with-modal-dialog-001.html`](https://wpt.fyi/results/inert/inert-with-modal-dialog-001.html) | Pass | 4 / 4 |  |  |
-| [`inert-with-modal-dialog-002.html`](https://wpt.fyi/results/inert/inert-with-modal-dialog-002.html) | Pass | 3 / 3 |  |  |
-| [`inert-with-modal-dialog-003.html`](https://wpt.fyi/results/inert/inert-with-modal-dialog-003.html) | Pass | 3 / 3 |  |  |
-| [`nested-inert-unfocusable.html`](https://wpt.fyi/results/inert/nested-inert-unfocusable.html) | Pass | 3 / 3 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`dynamic-inert-on-focused-element.html`](https://wpt.fyi/results/inert/dynamic-inert-on-focused-element.html) | Pass | 6 / 6 | CFS |  |  |
+| [`inert-and-contenteditable.html`](https://wpt.fyi/results/inert/inert-and-contenteditable.html) | Pass | 2 / 2 | CFS |  |  |
+| [`inert-and-find-flat-tree.html`](https://wpt.fyi/results/inert/inert-and-find-flat-tree.html) | Pass | 2 / 2 | CF |  |  |
+| [`inert-and-find.html`](https://wpt.fyi/results/inert/inert-and-find.html) | Pass | 1 / 1 | CF |  |  |
+| [`inert-canvas-fallback-content.html`](https://wpt.fyi/results/inert/inert-canvas-fallback-content.html) | Pass | 12 / 12 | CFS |  |  |
+| [`inert-computed-style.html`](https://wpt.fyi/results/inert/inert-computed-style.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inert-does-not-match-disabled-selector.html`](https://wpt.fyi/results/inert/inert-does-not-match-disabled-selector.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inert-focus-in-frames.html`](https://wpt.fyi/results/inert/inert-focus-in-frames.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inert-form-control.html`](https://wpt.fyi/results/inert/inert-form-control.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inert-iframe-hittest.html`](https://wpt.fyi/results/inert/inert-iframe-hittest.html) | Pass | 2 / 2 | FS |  |  |
+| [`inert-iframe-tabbing.html`](https://wpt.fyi/results/inert/inert-iframe-tabbing.html) | Pass | 6 / 6 | CS |  |  |
+| [`inert-in-shadow-dom.html`](https://wpt.fyi/results/inert/inert-in-shadow-dom.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inert-inlines-around-selection-range-in-contenteditable.html`](https://wpt.fyi/results/inert/inert-inlines-around-selection-range-in-contenteditable.html) | Pass | 13 / 13 | CF |  |  |
+| [`inert-inlines.html`](https://wpt.fyi/results/inert/inert-inlines.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inert-label-focus.html`](https://wpt.fyi/results/inert/inert-label-focus.html) | Pass | 3 / 3 | CFS |  |  |
+| [`inert-node-is-uneditable.html`](https://wpt.fyi/results/inert/inert-node-is-uneditable.html) | Pass | 3 / 3 | CFS |  |  |
+| [`inert-node-is-unfocusable.html`](https://wpt.fyi/results/inert/inert-node-is-unfocusable.html) | Pass | 6 / 6 | CFS |  |  |
+| [`inert-node-is-unselectable.html`](https://wpt.fyi/results/inert/inert-node-is-unselectable.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inert-on-non-html.html`](https://wpt.fyi/results/inert/inert-on-non-html.html) | Pass | 27 / 27 | CFS |  |  |
+| [`inert-on-slots.html`](https://wpt.fyi/results/inert/inert-on-slots.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inert-pseudo-element-hittest.html`](https://wpt.fyi/results/inert/inert-pseudo-element-hittest.html) | Pass | 2 / 2 | CFS |  |  |
+| [`inert-resize-handle.html`](https://wpt.fyi/results/inert/inert-resize-handle.html) | Pass | 1 / 1 | CS |  |  |
+| [`inert-scrollbar-hittest.html`](https://wpt.fyi/results/inert/inert-scrollbar-hittest.html) | Pass | 1 / 1 | CS |  |  |
+| [`inert-svg-hittest.html`](https://wpt.fyi/results/inert/inert-svg-hittest.html) | Pass | 2 / 2 | CFS |  |  |
+| [`inert-with-fullscreen-element.html`](https://wpt.fyi/results/inert/inert-with-fullscreen-element.html) | Fail | 0 / 3 | CF | NOT IMPLEMENTED | the inertness of the nodes outside of the fullscreen element (the test observes it with `window.find()`): the HTML Standard only makes the nodes that a modal dialog blocks inert, so the text outside of the fullscreen element is found |
+| [`inert-with-modal-dialog-001.html`](https://wpt.fyi/results/inert/inert-with-modal-dialog-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`inert-with-modal-dialog-002.html`](https://wpt.fyi/results/inert/inert-with-modal-dialog-002.html) | Pass | 3 / 3 | CFS |  |  |
+| [`inert-with-modal-dialog-003.html`](https://wpt.fyi/results/inert/inert-with-modal-dialog-003.html) | Pass | 3 / 3 | CF |  |  |
+| [`nested-inert-unfocusable.html`](https://wpt.fyi/results/inert/nested-inert-unfocusable.html) | Pass | 3 / 3 | CFS |  |  |

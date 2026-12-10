@@ -19,49 +19,49 @@ description: "The results of the web-platform-tests of digital-credentials, and 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 4
-- **TEST RUNNER**: 1
+- **TEST BUG**: 4 (0 passed by two browsers or more)
+- **TEST RUNNER**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`abort-during-validation.https.html`](https://wpt.fyi/results/digital-credentials/abort-during-validation.https.html) | Pass | 3 / 3 |  |  |
-| [`allow-attribute-with-create.https.html`](https://wpt.fyi/results/digital-credentials/allow-attribute-with-create.https.html) | Pass | 12 / 12 |  |  |
-| [`allow-attribute-with-get.https.html`](https://wpt.fyi/results/digital-credentials/allow-attribute-with-get.https.html) | Pass | 12 / 12 |  |  |
-| [`bfcache-pending-request.https.html`](https://wpt.fyi/results/digital-credentials/bfcache-pending-request.https.html) | Fail | 0 / 1 | TEST RUNNER | `test_driver.action_sequence()` does not accept the window handle of `test_driver.create_window()` as its context (`__wpt_actions_create` converts the context to a `Window`), so the click in the new window rejects with a `TypeError` before the request starts |
-| [`concurrent-requests.https.html`](https://wpt.fyi/results/digital-credentials/concurrent-requests.https.html) | Pass | 3 / 3 |  |  |
-| [`create-enabled-on-self-origin-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/create-enabled-on-self-origin-by-permissions-policy.https.sub.html) | Pass | 4 / 4 |  |  |
-| [`create-non-fully-active.https.html`](https://wpt.fyi/results/digital-credentials/create-non-fully-active.https.html) | Fail | 1 / 3 | TEST BUG | the tests create digital credentials with the `openid4vci` issuance protocol, which is not a value of `DigitalCredentialIssuanceProtocol` (`openid4vci-v1`, https://w3c-fedid.github.io/digital-credentials/#dom-digitalcredentialissuanceprotocol): the request is filtered out, so `create()` rejects with a TypeError (and `set_virtual_wallet_behavior()` rejects the protocol with an invalid argument error) |
-| [`create.disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/create.disabled-by-permissions-policy.https.sub.html) | Pass | 3 / 3 |  |  |
-| [`default-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/default-permissions-policy.https.sub.html) | Pass | 2 / 2 |  |  |
-| [`digital-credential-user-agent-allows-protocol.https.html`](https://wpt.fyi/results/digital-credentials/digital-credential-user-agent-allows-protocol.https.html) | Pass | 1 / 1 |  |  |
-| [`get-enabled-on-self-origin-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/get-enabled-on-self-origin-by-permissions-policy.https.sub.html) | Pass | 4 / 4 |  |  |
-| [`get-mdoc-request-validation.https.html`](https://wpt.fyi/results/digital-credentials/get-mdoc-request-validation.https.html) | Pass | 2 / 2 |  |  |
-| [`get-non-fully-active.https.html`](https://wpt.fyi/results/digital-credentials/get-non-fully-active.https.html) | Pass | 3 / 3 |  |  |
-| [`get-opaque-origin-combinations.https.html`](https://wpt.fyi/results/digital-credentials/get-opaque-origin-combinations.https.html) | Pass | 13 / 13 |  |  |
-| [`get-opaque-origin-top-level-allow-same-origin.https.html`](https://wpt.fyi/results/digital-credentials/get-opaque-origin-top-level-allow-same-origin.https.html) | Pass | 1 / 1 |  |  |
-| [`get-opaque-origin-top-level.https.html`](https://wpt.fyi/results/digital-credentials/get-opaque-origin-top-level.https.html) | Pass | 1 / 1 |  |  |
-| [`get-openid4vp-request-validation.https.html`](https://wpt.fyi/results/digital-credentials/get-openid4vp-request-validation.https.html) | Pass | 39 / 39 |  |  |
-| [`get.disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/get.disabled-by-permissions-policy.https.sub.html) | Pass | 3 / 3 |  |  |
-| [`get.https.html`](https://wpt.fyi/results/digital-credentials/get.https.html) | Pass | 18 / 18 |  |  |
-| [`historical.any.js`](https://wpt.fyi/results/digital-credentials/historical.any.js) | Pass | 2 / 2 |  |  |
-| [`initial-about-blank-navigation.https.html`](https://wpt.fyi/results/digital-credentials/initial-about-blank-navigation.https.html) | Pass | 3 / 3 |  |  |
-| [`late-chooser-response.https.html`](https://wpt.fyi/results/digital-credentials/late-chooser-response.https.html) | Pass | 1 / 1 |  |  |
-| [`non-secure-contexts.http.html`](https://wpt.fyi/results/digital-credentials/non-secure-contexts.http.html) | Pass | 1 / 1 |  |  |
-| [`protocol-filtering-mdoc.https.html`](https://wpt.fyi/results/digital-credentials/protocol-filtering-mdoc.https.html) | Pass | 8 / 8 |  |  |
-| [`protocol-filtering-openid4vp.https.html`](https://wpt.fyi/results/digital-credentials/protocol-filtering-openid4vp.https.html) | Pass | 13 / 13 |  |  |
-| [`removed-iframe-next-request.https.html`](https://wpt.fyi/results/digital-credentials/removed-iframe-next-request.https.html) | Pass | 2 / 2 |  |  |
-| [`user-activation-get.https.html`](https://wpt.fyi/results/digital-credentials/user-activation-get.https.html) | Pass | 5 / 5 |  |  |
-| [`user-agent-allows-protocol.https.html`](https://wpt.fyi/results/digital-credentials/user-agent-allows-protocol.https.html) | Pass | 4 / 4 |  |  |
-| [`webdriver/create.https.html`](https://wpt.fyi/results/digital-credentials/webdriver/create.https.html) | Error | 0 / 4 | TEST BUG | the tests create digital credentials with the `openid4vci` issuance protocol, which is not a value of `DigitalCredentialIssuanceProtocol` (`openid4vci-v1`, https://w3c-fedid.github.io/digital-credentials/#dom-digitalcredentialissuanceprotocol): the request is filtered out, so `create()` rejects with a TypeError (and `set_virtual_wallet_behavior()` rejects the protocol with an invalid argument error) |
-| [`webdriver/get-mdoc.https.html`](https://wpt.fyi/results/digital-credentials/webdriver/get-mdoc.https.html) | Pass | 4 / 4 |  |  |
-| [`webdriver/get-openid4vp.https.html`](https://wpt.fyi/results/digital-credentials/webdriver/get-openid4vp.https.html) | Pass | 4 / 4 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`abort-during-validation.https.html`](https://wpt.fyi/results/digital-credentials/abort-during-validation.https.html) | Pass | 3 / 3 | none |  |  |
+| [`allow-attribute-with-create.https.html`](https://wpt.fyi/results/digital-credentials/allow-attribute-with-create.https.html) | Pass | 12 / 12 | C |  |  |
+| [`allow-attribute-with-get.https.html`](https://wpt.fyi/results/digital-credentials/allow-attribute-with-get.https.html) | Pass | 12 / 12 | CS |  |  |
+| [`bfcache-pending-request.https.html`](https://wpt.fyi/results/digital-credentials/bfcache-pending-request.https.html) | Fail | 0 / 1 | C | TEST RUNNER | `test_driver.action_sequence()` does not accept the window handle of `test_driver.create_window()` as its context (`__wpt_actions_create` converts the context to a `Window`), so the click in the new window rejects with a `TypeError` before the request starts |
+| [`concurrent-requests.https.html`](https://wpt.fyi/results/digital-credentials/concurrent-requests.https.html) | Pass | 3 / 3 | C |  |  |
+| [`create-enabled-on-self-origin-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/create-enabled-on-self-origin-by-permissions-policy.https.sub.html) | Pass | 4 / 4 | C |  |  |
+| [`create-non-fully-active.https.html`](https://wpt.fyi/results/digital-credentials/create-non-fully-active.https.html) | Fail | 1 / 3 | none | TEST BUG | the tests create digital credentials with the `openid4vci` issuance protocol, which is not a value of `DigitalCredentialIssuanceProtocol` (`openid4vci-v1`, https://w3c-fedid.github.io/digital-credentials/#dom-digitalcredentialissuanceprotocol): the request is filtered out, so `create()` rejects with a TypeError (and `set_virtual_wallet_behavior()` rejects the protocol with an invalid argument error) |
+| [`create.disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/create.disabled-by-permissions-policy.https.sub.html) | Pass | 3 / 3 | C |  |  |
+| [`default-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/default-permissions-policy.https.sub.html) | Pass | 2 / 2 | C |  |  |
+| [`digital-credential-user-agent-allows-protocol.https.html`](https://wpt.fyi/results/digital-credentials/digital-credential-user-agent-allows-protocol.https.html) | Pass | 1 / 1 | CS |  |  |
+| [`get-enabled-on-self-origin-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/get-enabled-on-self-origin-by-permissions-policy.https.sub.html) | Pass | 4 / 4 | C |  |  |
+| [`get-mdoc-request-validation.https.html`](https://wpt.fyi/results/digital-credentials/get-mdoc-request-validation.https.html) | Pass | 2 / 2 | none |  |  |
+| [`get-non-fully-active.https.html`](https://wpt.fyi/results/digital-credentials/get-non-fully-active.https.html) | Pass | 3 / 3 | none |  |  |
+| [`get-opaque-origin-combinations.https.html`](https://wpt.fyi/results/digital-credentials/get-opaque-origin-combinations.https.html) | Pass | 13 / 13 | S |  |  |
+| [`get-opaque-origin-top-level-allow-same-origin.https.html`](https://wpt.fyi/results/digital-credentials/get-opaque-origin-top-level-allow-same-origin.https.html) | Pass | 1 / 1 | CS |  |  |
+| [`get-opaque-origin-top-level.https.html`](https://wpt.fyi/results/digital-credentials/get-opaque-origin-top-level.https.html) | Pass | 1 / 1 | S |  |  |
+| [`get-openid4vp-request-validation.https.html`](https://wpt.fyi/results/digital-credentials/get-openid4vp-request-validation.https.html) | Pass | 39 / 39 | none |  |  |
+| [`get.disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/get.disabled-by-permissions-policy.https.sub.html) | Pass | 3 / 3 | C |  |  |
+| [`get.https.html`](https://wpt.fyi/results/digital-credentials/get.https.html) | Pass | 18 / 18 | none |  |  |
+| [`historical.any.js`](https://wpt.fyi/results/digital-credentials/historical.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`initial-about-blank-navigation.https.html`](https://wpt.fyi/results/digital-credentials/initial-about-blank-navigation.https.html) | Pass | 3 / 3 | none |  |  |
+| [`late-chooser-response.https.html`](https://wpt.fyi/results/digital-credentials/late-chooser-response.https.html) | Pass | 1 / 1 | C |  |  |
+| [`non-secure-contexts.http.html`](https://wpt.fyi/results/digital-credentials/non-secure-contexts.http.html) | Pass | 1 / 1 | CFS |  |  |
+| [`protocol-filtering-mdoc.https.html`](https://wpt.fyi/results/digital-credentials/protocol-filtering-mdoc.https.html) | Pass | 8 / 8 | C |  |  |
+| [`protocol-filtering-openid4vp.https.html`](https://wpt.fyi/results/digital-credentials/protocol-filtering-openid4vp.https.html) | Pass | 13 / 13 | none |  |  |
+| [`removed-iframe-next-request.https.html`](https://wpt.fyi/results/digital-credentials/removed-iframe-next-request.https.html) | Pass | 2 / 2 | C |  |  |
+| [`user-activation-get.https.html`](https://wpt.fyi/results/digital-credentials/user-activation-get.https.html) | Pass | 5 / 5 | C |  |  |
+| [`user-agent-allows-protocol.https.html`](https://wpt.fyi/results/digital-credentials/user-agent-allows-protocol.https.html) | Pass | 4 / 4 | C |  |  |
+| [`webdriver/create.https.html`](https://wpt.fyi/results/digital-credentials/webdriver/create.https.html) | Error | 0 / 4 | C | TEST BUG | the tests create digital credentials with the `openid4vci` issuance protocol, which is not a value of `DigitalCredentialIssuanceProtocol` (only `openid4vci-v1`, https://w3c-fedid.github.io/digital-credentials/#dom-digitalcredentialissuanceprotocol): the request is filtered out, so `create()` rejects with a TypeError, and the `digitalCredentials.setVirtualWalletBehavior` command rejects a `respond` protocol that is not a `DigitalCredentialProtocol` value with an invalid argument error; only Chrome passes, because it does not filter the create requests by the enumeration (it accepts the unversioned `openid4vci` name) |
+| [`webdriver/get-mdoc.https.html`](https://wpt.fyi/results/digital-credentials/webdriver/get-mdoc.https.html) | Pass | 4 / 4 | C |  |  |
+| [`webdriver/get-openid4vp.https.html`](https://wpt.fyi/results/digital-credentials/webdriver/get-openid4vp.https.html) | Pass | 4 / 4 | C |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`create.tentative.https.html`](https://wpt.fyi/results/digital-credentials/create.tentative.https.html) | Fail | 13 / 18 | TEST BUG | the tests create digital credentials with the `openid4vci` issuance protocol, which is not a value of `DigitalCredentialIssuanceProtocol` (`openid4vci-v1`, https://w3c-fedid.github.io/digital-credentials/#dom-digitalcredentialissuanceprotocol): the request is filtered out, so `create()` rejects with a TypeError (and `set_virtual_wallet_behavior()` rejects the protocol with an invalid argument error) |
-| [`digital-credentials-static-methods.tentative.https.html`](https://wpt.fyi/results/digital-credentials/digital-credentials-static-methods.tentative.https.html) | Pass | 1 / 1 |  |  |
-| [`user-activation-create.tentative.https.html`](https://wpt.fyi/results/digital-credentials/user-activation-create.tentative.https.html) | Fail | 2 / 5 | TEST BUG | the tests create digital credentials with the `openid4vci` issuance protocol, which is not a value of `DigitalCredentialIssuanceProtocol` (`openid4vci-v1`, https://w3c-fedid.github.io/digital-credentials/#dom-digitalcredentialissuanceprotocol): the request is filtered out, so `create()` rejects with a TypeError (and `set_virtual_wallet_behavior()` rejects the protocol with an invalid argument error) |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`create.tentative.https.html`](https://wpt.fyi/results/digital-credentials/create.tentative.https.html) | Fail | 13 / 18 | C | TEST BUG | the tests create digital credentials with the `openid4vci` issuance protocol, which is not a value of `DigitalCredentialIssuanceProtocol` (`openid4vci-v1`, https://w3c-fedid.github.io/digital-credentials/#dom-digitalcredentialissuanceprotocol): the request is filtered out, so `create()` rejects with a TypeError (and `set_virtual_wallet_behavior()` rejects the protocol with an invalid argument error) |
+| [`digital-credentials-static-methods.tentative.https.html`](https://wpt.fyi/results/digital-credentials/digital-credentials-static-methods.tentative.https.html) | Pass | 1 / 1 | C |  |  |
+| [`user-activation-create.tentative.https.html`](https://wpt.fyi/results/digital-credentials/user-activation-create.tentative.https.html) | Fail | 2 / 5 | C | TEST BUG | the tests create digital credentials with the `openid4vci` issuance protocol, which is not a value of `DigitalCredentialIssuanceProtocol` (`openid4vci-v1`, https://w3c-fedid.github.io/digital-credentials/#dom-digitalcredentialissuanceprotocol): the request is filtered out, so `create()` rejects with a TypeError (and `set_virtual_wallet_behavior()` rejects the protocol with an invalid argument error) |

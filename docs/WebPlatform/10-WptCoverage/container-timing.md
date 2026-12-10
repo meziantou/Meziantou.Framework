@@ -17,56 +17,56 @@ description: "The results of the web-platform-tests of container-timing, and why
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`tentative/containertiming-ancestor-removed-and-reinserted.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-ancestor-removed-and-reinserted.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-and-ignore-on-img-itself.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-and-ignore-on-img-itself.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-and-ignore-on-text-itself.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-and-ignore-on-text-itself.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-attribute-removed.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-attribute-removed.html) | Pass | 2 / 2 |  |  |
-| [`tentative/containertiming-body-with-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-body-with-child-img.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-continue-after-pointermove.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-continue-after-pointermove.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-continue-after-untrusted-events.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-continue-after-untrusted-events.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-continue-for-root-added-after-input.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-continue-for-root-added-after-input.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-dropped-entries-count.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-dropped-entries-count.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-first-render-time-kept.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-first-render-time-kept.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-identifier-changed.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-identifier-changed.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-img-already-loaded.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-img-already-loaded.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-img-itself.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-img-itself.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-largest-painted-element-own-area.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-largest-painted-element-own-area.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-largest-painted-element.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-largest-painted-element.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-observe-after-paint-with-buffering.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-after-paint-with-buffering.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-observe-after-paint-without-buffering-then-paint.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-after-paint-without-buffering-then-paint.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-observe-after-paint-without-buffering.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-after-paint-without-buffering.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-observe-after-paints-with-buffering.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-after-paints-with-buffering.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-observe-no-paint.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-no-paint.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-root-moved-with-movebefore.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-root-moved-with-movebefore.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-root-moved.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-root-moved.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-root-removed-and-reinserted.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-root-removed-and-reinserted.html) | Pass | 2 / 2 |  |  |
-| [`tentative/containertiming-root-removed-element-null.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-root-removed-element-null.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-stop-after-click.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-stop-after-click.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-stop-after-keydown.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-stop-after-keydown.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-stop-after-scroll.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-stop-after-scroll.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-svg-and-mathml-not-root.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-svg-and-mathml-not-root.html) | Pass | 2 / 2 |  |  |
-| [`tentative/containertiming-text-itself.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-text-itself.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-tojson.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-tojson.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-two-overlapping-imgs.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-two-overlapping-imgs.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-with-child-ignore-and-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-ignore-and-child-img.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-with-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-img.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-with-child-svg-ignore.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-svg-ignore.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-with-child-svg-image.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-svg-image.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-with-child-text.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-text.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-with-ignore-and-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-ignore-and-child-img.html) | Pass | 1 / 1 |  |  |
-| [`tentative/iframe-isolation-cross-origin.sub.html`](https://wpt.fyi/results/container-timing/tentative/iframe-isolation-cross-origin.sub.html) | Pass | 1 / 1 |  |  |
-| [`tentative/iframe-isolation-same-origin.html`](https://wpt.fyi/results/container-timing/tentative/iframe-isolation-same-origin.html) | Pass | 1 / 1 |  |  |
-| [`tentative/ignore-with-containertiming-and-child-img.html`](https://wpt.fyi/results/container-timing/tentative/ignore-with-containertiming-and-child-img.html) | Pass | 1 / 1 |  |  |
-| [`tentative/img-not-child-of-container-timing.html`](https://wpt.fyi/results/container-timing/tentative/img-not-child-of-container-timing.html) | Pass | 1 / 1 |  |  |
-| [`tentative/nested-containertiming-and-ignore-on-img.html`](https://wpt.fyi/results/container-timing/tentative/nested-containertiming-and-ignore-on-img.html) | Pass | 1 / 1 |  |  |
-| [`tentative/nested-containertiming-and-ignore-on-text.html`](https://wpt.fyi/results/container-timing/tentative/nested-containertiming-and-ignore-on-text.html) | Pass | 1 / 1 |  |  |
-| [`tentative/nested-containertiming-child-img-with-ignore.html`](https://wpt.fyi/results/container-timing/tentative/nested-containertiming-child-img-with-ignore.html) | Pass | 1 / 1 |  |  |
-| [`tentative/nested-containertiming-child-img.html`](https://wpt.fyi/results/container-timing/tentative/nested-containertiming-child-img.html) | Pass | 1 / 1 |  |  |
-| [`tentative/nested-containertiming-inner-root-removed-and-reinserted.html`](https://wpt.fyi/results/container-timing/tentative/nested-containertiming-inner-root-removed-and-reinserted.html) | Pass | 1 / 1 |  |  |
-| [`tentative/nested-containertiming-on-img-without-ignore.html`](https://wpt.fyi/results/container-timing/tentative/nested-containertiming-on-img-without-ignore.html) | Pass | 1 / 1 |  |  |
-| [`tentative/nested-containertiming-with-ignore.html`](https://wpt.fyi/results/container-timing/tentative/nested-containertiming-with-ignore.html) | Pass | 1 / 1 |  |  |
-| [`tentative/pseudo-background-image-before-in-container-timing.html`](https://wpt.fyi/results/container-timing/tentative/pseudo-background-image-before-in-container-timing.html) | Pass | 1 / 1 |  |  |
-| [`tentative/pseudo-with-image-content-in-container-timing.html`](https://wpt.fyi/results/container-timing/tentative/pseudo-with-image-content-in-container-timing.html) | Pass | 1 / 1 |  |  |
-| [`tentative/pseudo-with-text-content-in-container-timing.html`](https://wpt.fyi/results/container-timing/tentative/pseudo-with-text-content-in-container-timing.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`tentative/containertiming-ancestor-removed-and-reinserted.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-ancestor-removed-and-reinserted.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-and-ignore-on-img-itself.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-and-ignore-on-img-itself.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-and-ignore-on-text-itself.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-and-ignore-on-text-itself.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-attribute-removed.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-attribute-removed.html) | Pass | 2 / 2 | C |  |  |
+| [`tentative/containertiming-body-with-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-body-with-child-img.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-continue-after-pointermove.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-continue-after-pointermove.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-continue-after-untrusted-events.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-continue-after-untrusted-events.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-continue-for-root-added-after-input.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-continue-for-root-added-after-input.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-dropped-entries-count.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-dropped-entries-count.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-first-render-time-kept.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-first-render-time-kept.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-identifier-changed.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-identifier-changed.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-img-already-loaded.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-img-already-loaded.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-img-itself.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-img-itself.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-largest-painted-element-own-area.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-largest-painted-element-own-area.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-largest-painted-element.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-largest-painted-element.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-observe-after-paint-with-buffering.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-after-paint-with-buffering.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-observe-after-paint-without-buffering-then-paint.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-after-paint-without-buffering-then-paint.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-observe-after-paint-without-buffering.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-after-paint-without-buffering.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-observe-after-paints-with-buffering.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-after-paints-with-buffering.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-observe-no-paint.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-no-paint.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-root-moved-with-movebefore.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-root-moved-with-movebefore.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-root-moved.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-root-moved.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-root-removed-and-reinserted.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-root-removed-and-reinserted.html) | Pass | 2 / 2 | C |  |  |
+| [`tentative/containertiming-root-removed-element-null.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-root-removed-element-null.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-stop-after-click.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-stop-after-click.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-stop-after-keydown.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-stop-after-keydown.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-stop-after-scroll.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-stop-after-scroll.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-svg-and-mathml-not-root.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-svg-and-mathml-not-root.html) | Pass | 2 / 2 | C |  |  |
+| [`tentative/containertiming-text-itself.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-text-itself.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-tojson.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-tojson.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-two-overlapping-imgs.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-two-overlapping-imgs.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-with-child-ignore-and-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-ignore-and-child-img.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-with-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-img.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-with-child-svg-ignore.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-svg-ignore.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-with-child-svg-image.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-svg-image.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-with-child-text.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-text.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-with-ignore-and-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-ignore-and-child-img.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/iframe-isolation-cross-origin.sub.html`](https://wpt.fyi/results/container-timing/tentative/iframe-isolation-cross-origin.sub.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/iframe-isolation-same-origin.html`](https://wpt.fyi/results/container-timing/tentative/iframe-isolation-same-origin.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/ignore-with-containertiming-and-child-img.html`](https://wpt.fyi/results/container-timing/tentative/ignore-with-containertiming-and-child-img.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/img-not-child-of-container-timing.html`](https://wpt.fyi/results/container-timing/tentative/img-not-child-of-container-timing.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/nested-containertiming-and-ignore-on-img.html`](https://wpt.fyi/results/container-timing/tentative/nested-containertiming-and-ignore-on-img.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/nested-containertiming-and-ignore-on-text.html`](https://wpt.fyi/results/container-timing/tentative/nested-containertiming-and-ignore-on-text.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/nested-containertiming-child-img-with-ignore.html`](https://wpt.fyi/results/container-timing/tentative/nested-containertiming-child-img-with-ignore.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/nested-containertiming-child-img.html`](https://wpt.fyi/results/container-timing/tentative/nested-containertiming-child-img.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/nested-containertiming-inner-root-removed-and-reinserted.html`](https://wpt.fyi/results/container-timing/tentative/nested-containertiming-inner-root-removed-and-reinserted.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/nested-containertiming-on-img-without-ignore.html`](https://wpt.fyi/results/container-timing/tentative/nested-containertiming-on-img-without-ignore.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/nested-containertiming-with-ignore.html`](https://wpt.fyi/results/container-timing/tentative/nested-containertiming-with-ignore.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/pseudo-background-image-before-in-container-timing.html`](https://wpt.fyi/results/container-timing/tentative/pseudo-background-image-before-in-container-timing.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/pseudo-with-image-content-in-container-timing.html`](https://wpt.fyi/results/container-timing/tentative/pseudo-with-image-content-in-container-timing.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/pseudo-with-text-content-in-container-timing.html`](https://wpt.fyi/results/container-timing/tentative/pseudo-with-text-content-in-container-timing.html) | Pass | 1 / 1 | C |  |  |

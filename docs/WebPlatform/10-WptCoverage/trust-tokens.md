@@ -19,12 +19,12 @@ description: "The results of the web-platform-tests of trust-tokens, and why the
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 3
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`end-to-end/has-trust-token-with-no-top-frame.tentative.https.html`](https://wpt.fyi/results/trust-tokens/end-to-end/has-trust-token-with-no-top-frame.tentative.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | Private State Tokens |
-| [`trust-token-parameter-validation-xhr.tentative.https.html`](https://wpt.fyi/results/trust-tokens/trust-token-parameter-validation-xhr.tentative.https.html) | Fail | 5 / 8 | NOT IMPLEMENTED | Private State Tokens |
-| [`trust-token-parameter-validation.tentative.https.html`](https://wpt.fyi/results/trust-tokens/trust-token-parameter-validation.tentative.https.html) | Fail | 1 / 6 | NOT IMPLEMENTED | Private State Tokens |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`end-to-end/has-trust-token-with-no-top-frame.tentative.https.html`](https://wpt.fyi/results/trust-tokens/end-to-end/has-trust-token-with-no-top-frame.tentative.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Private State Tokens |
+| [`trust-token-parameter-validation-xhr.tentative.https.html`](https://wpt.fyi/results/trust-tokens/trust-token-parameter-validation-xhr.tentative.https.html) | Fail | 5 / 8 | C | NOT IMPLEMENTED | Private State Tokens |
+| [`trust-token-parameter-validation.tentative.https.html`](https://wpt.fyi/results/trust-tokens/trust-token-parameter-validation.tentative.https.html) | Fail | 1 / 6 | C | NOT IMPLEMENTED | Private State Tokens |

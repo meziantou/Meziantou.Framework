@@ -17,25 +17,25 @@ description: "The results of the web-platform-tests of web-share, and why the te
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`canShare-files.https.html`](https://wpt.fyi/results/web-share/canShare-files.https.html) | Pass | 6 / 6 |  |  |
-| [`canShare-insecure.http.html`](https://wpt.fyi/results/web-share/canShare-insecure.http.html) | Pass | 1 / 1 |  |  |
-| [`canShare.https.html`](https://wpt.fyi/results/web-share/canShare.https.html) | Pass | 6 / 6 |  |  |
-| [`disabled-by-permissions-policy-cross-origin.https.sub.html`](https://wpt.fyi/results/web-share/disabled-by-permissions-policy-cross-origin.https.sub.html) | Pass | 6 / 6 |  |  |
-| [`disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/web-share/disabled-by-permissions-policy.https.sub.html) | Pass | 2 / 2 |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/web-share/idlharness.https.window.js) | Pass | 19 / 19 |  |  |
-| [`share-consume-activation.https.html`](https://wpt.fyi/results/web-share/share-consume-activation.https.html) | Pass | 1 / 1 |  |  |
-| [`share-empty.https.html`](https://wpt.fyi/results/web-share/share-empty.https.html) | Pass | 6 / 6 |  |  |
-| [`share-file-url-with-base-tag.https.html`](https://wpt.fyi/results/web-share/share-file-url-with-base-tag.https.html) | Pass | 3 / 3 |  |  |
-| [`share-securecontext.http.html`](https://wpt.fyi/results/web-share/share-securecontext.http.html) | Pass | 1 / 1 |  |  |
-| [`share-sharePromise-internal-slot.https.html`](https://wpt.fyi/results/web-share/share-sharePromise-internal-slot.https.html) | Pass | 1 / 1 |  |  |
-| [`share-url-invalid.https.html`](https://wpt.fyi/results/web-share/share-url-invalid.https.html) | Pass | 8 / 8 |  |  |
-| [`share-without-user-gesture.https.html`](https://wpt.fyi/results/web-share/share-without-user-gesture.https.html) | Pass | 1 / 1 |  |  |
-| [`test-fully-active.https.html`](https://wpt.fyi/results/web-share/test-fully-active.https.html) | Pass | 3 / 3 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`canShare-files.https.html`](https://wpt.fyi/results/web-share/canShare-files.https.html) | Pass | 6 / 6 | S |  |  |
+| [`canShare-insecure.http.html`](https://wpt.fyi/results/web-share/canShare-insecure.http.html) | Pass | 1 / 1 | CFS |  |  |
+| [`canShare.https.html`](https://wpt.fyi/results/web-share/canShare.https.html) | Pass | 6 / 6 | S |  |  |
+| [`disabled-by-permissions-policy-cross-origin.https.sub.html`](https://wpt.fyi/results/web-share/disabled-by-permissions-policy-cross-origin.https.sub.html) | Pass | 6 / 6 | S |  |  |
+| [`disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/web-share/disabled-by-permissions-policy.https.sub.html) | Pass | 2 / 2 | none |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/web-share/idlharness.https.window.js) | Pass | 19 / 19 | S |  |  |
+| [`share-consume-activation.https.html`](https://wpt.fyi/results/web-share/share-consume-activation.https.html) | Pass | 1 / 1 | S |  |  |
+| [`share-empty.https.html`](https://wpt.fyi/results/web-share/share-empty.https.html) | Pass | 6 / 6 | S |  |  |
+| [`share-file-url-with-base-tag.https.html`](https://wpt.fyi/results/web-share/share-file-url-with-base-tag.https.html) | Pass | 3 / 3 | S |  |  |
+| [`share-securecontext.http.html`](https://wpt.fyi/results/web-share/share-securecontext.http.html) | Pass | 1 / 1 | CFS |  |  |
+| [`share-sharePromise-internal-slot.https.html`](https://wpt.fyi/results/web-share/share-sharePromise-internal-slot.https.html) | Pass | 1 / 1 | S |  |  |
+| [`share-url-invalid.https.html`](https://wpt.fyi/results/web-share/share-url-invalid.https.html) | Pass | 8 / 8 | S |  |  |
+| [`share-without-user-gesture.https.html`](https://wpt.fyi/results/web-share/share-without-user-gesture.https.html) | Pass | 1 / 1 | S |  |  |
+| [`test-fully-active.https.html`](https://wpt.fyi/results/web-share/test-fully-active.https.html) | Pass | 3 / 3 | S |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`feature-policy-listed.tentative.html`](https://wpt.fyi/results/web-share/feature-policy-listed.tentative.html) | Pass | 4 / 4 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`feature-policy-listed.tentative.html`](https://wpt.fyi/results/web-share/feature-policy-listed.tentative.html) | Pass | 4 / 4 | none |  |  |

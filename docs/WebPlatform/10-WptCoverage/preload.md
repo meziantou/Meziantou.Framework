@@ -19,99 +19,99 @@ description: "The results of the web-platform-tests of preload, and why the test
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 3
+- **TEST BUG**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`avoid-delaying-onload-link-modulepreload-exec.html`](https://wpt.fyi/results/preload/avoid-delaying-onload-link-modulepreload-exec.html) | Pass | 1 / 1 |  |  |
-| [`avoid-delaying-onload-link-modulepreload.html`](https://wpt.fyi/results/preload/avoid-delaying-onload-link-modulepreload.html) | Pass | 1 / 1 |  |  |
-| [`avoid-delaying-onload-link-preload-style.html`](https://wpt.fyi/results/preload/avoid-delaying-onload-link-preload-style.html) | Pass | 1 / 1 |  |  |
-| [`avoid-delaying-onload-link-preload.html`](https://wpt.fyi/results/preload/avoid-delaying-onload-link-preload.html) | Pass | 1 / 1 |  |  |
-| [`avoid-prefetching-on-text-plain.html`](https://wpt.fyi/results/preload/avoid-prefetching-on-text-plain.html) | Pass | 1 / 1 |  |  |
-| [`cross-origin-link-header-on-subresource.sub.html`](https://wpt.fyi/results/preload/cross-origin-link-header-on-subresource.sub.html) | Pass | 1 / 1 |  |  |
-| [`delaying-onload-link-preload-after-discovery.html`](https://wpt.fyi/results/preload/delaying-onload-link-preload-after-discovery.html) | Pass | 1 / 1 |  |  |
-| [`download-resources.html`](https://wpt.fyi/results/preload/download-resources.html) | Pass | 1 / 1 |  |  |
-| [`dynamic-adding-preload-imagesrcset.html`](https://wpt.fyi/results/preload/dynamic-adding-preload-imagesrcset.html) | Pass | 1 / 1 |  |  |
-| [`dynamic-adding-preload-nonce.html`](https://wpt.fyi/results/preload/dynamic-adding-preload-nonce.html) | Pass | 2 / 2 |  |  |
-| [`dynamic-adding-preload.html`](https://wpt.fyi/results/preload/dynamic-adding-preload.html) | Pass | 1 / 1 |  |  |
-| [`link-blob-url-revoked.window.js`](https://wpt.fyi/results/preload/link-blob-url-revoked.window.js) | Pass | 4 / 4 |  |  |
-| [`link-header-modulepreload.html`](https://wpt.fyi/results/preload/link-header-modulepreload.html) | Pass | 1 / 1 |  |  |
-| [`link-header-on-subresource.html`](https://wpt.fyi/results/preload/link-header-on-subresource.html) | Pass | 1 / 1 |  |  |
-| [`link-header-preload-delay-onload.html`](https://wpt.fyi/results/preload/link-header-preload-delay-onload.html) | Pass | 1 / 1 |  |  |
-| [`link-header-preload-imagesrcset.html`](https://wpt.fyi/results/preload/link-header-preload-imagesrcset.html) | Pass | 1 / 1 |  |  |
-| [`link-header-preload-non-html.html`](https://wpt.fyi/results/preload/link-header-preload-non-html.html) | Pass | 5 / 5 |  |  |
-| [`link-header-preload-nonce.html`](https://wpt.fyi/results/preload/link-header-preload-nonce.html) | Pass | 2 / 2 |  |  |
-| [`link-header-preload.html`](https://wpt.fyi/results/preload/link-header-preload.html) | Pass | 1 / 1 |  |  |
-| [`link-preload-as-case-insensitive.html`](https://wpt.fyi/results/preload/link-preload-as-case-insensitive.html) | Pass | 7 / 7 |  |  |
-| [`link-url-encoding.html`](https://wpt.fyi/results/preload/link-url-encoding.html) | Pass | 3 / 3 |  |  |
-| [`modulepreload-already-in-module-map.html`](https://wpt.fyi/results/preload/modulepreload-already-in-module-map.html) | Pass | 5 / 5 |  |  |
-| [`modulepreload-as.html`](https://wpt.fyi/results/preload/modulepreload-as.html) | Pass | 28 / 28 |  |  |
-| [`modulepreload-consumed-by-script.html`](https://wpt.fyi/results/preload/modulepreload-consumed-by-script.html) | Pass | 1 / 1 |  |  |
-| [`modulepreload-fires-before-dependencies.html`](https://wpt.fyi/results/preload/modulepreload-fires-before-dependencies.html) | Pass | 3 / 3 |  |  |
-| [`modulepreload-json.html`](https://wpt.fyi/results/preload/modulepreload-json.html) | Pass | 1 / 1 |  |  |
-| [`modulepreload-multiple.html`](https://wpt.fyi/results/preload/modulepreload-multiple.html) | Pass | 3 / 3 |  |  |
-| [`modulepreload-sri-importmap.html`](https://wpt.fyi/results/preload/modulepreload-sri-importmap.html) | Pass | 1 / 1 |  |  |
-| [`modulepreload-sri.html`](https://wpt.fyi/results/preload/modulepreload-sri.html) | Pass | 1 / 1 |  |  |
-| [`modulepreload-style.html`](https://wpt.fyi/results/preload/modulepreload-style.html) | Pass | 1 / 1 |  |  |
-| [`modulepreload-text.html`](https://wpt.fyi/results/preload/modulepreload-text.html) | Pass | 1 / 1 |  |  |
-| [`modulepreload.html`](https://wpt.fyi/results/preload/modulepreload.html) | Pass | 55 / 55 |  |  |
-| [`onerror-event.html`](https://wpt.fyi/results/preload/onerror-event.html) | Fail | 0 / 1 | TEST BUG | expects the `as=video` and `as=audio` preloads to fire an `error` event: they are not preload destinations, so nothing is fetched (fails in every browser) |
-| [`onload-event.html`](https://wpt.fyi/results/preload/onload-event.html) | Fail | 0 / 1 | TEST BUG | expects the `as=video` and `as=audio` preloads to fire a `load` event: they are not preload destinations, so nothing is fetched (fails in every browser) |
-| [`preconnect-onerror-event.html`](https://wpt.fyi/results/preload/preconnect-onerror-event.html) | Pass | 3 / 3 |  |  |
-| [`preconnect.html`](https://wpt.fyi/results/preload/preconnect.html) | Pass | 1 / 1 |  |  |
-| [`prefetch-accept.html`](https://wpt.fyi/results/preload/prefetch-accept.html) | Pass | 1 / 1 |  |  |
-| [`prefetch-cache.html`](https://wpt.fyi/results/preload/prefetch-cache.html) | Pass | 4 / 4 |  |  |
-| [`prefetch-document.html`](https://wpt.fyi/results/preload/prefetch-document.html) | Pass | 5 / 5 |  |  |
-| [`prefetch-events.html`](https://wpt.fyi/results/preload/prefetch-events.html) | Pass | 9 / 9 |  |  |
-| [`prefetch-headers.https.html`](https://wpt.fyi/results/preload/prefetch-headers.https.html) | Pass | 3 / 3 |  |  |
-| [`prefetch-load-event.html`](https://wpt.fyi/results/preload/prefetch-load-event.html) | Pass | 1 / 1 |  |  |
-| [`prefetch-time-to-fetch.https.html`](https://wpt.fyi/results/preload/prefetch-time-to-fetch.https.html) | Pass | 2 / 2 |  |  |
-| [`prefetch-types.https.html`](https://wpt.fyi/results/preload/prefetch-types.https.html) | Pass | 25 / 25 |  |  |
-| [`preload-connect-to-doc.html`](https://wpt.fyi/results/preload/preload-connect-to-doc.html) | Pass | 5 / 5 |  |  |
-| [`preload-csp.sub.html`](https://wpt.fyi/results/preload/preload-csp.sub.html) | Pass | 1 / 1 |  |  |
-| [`preload-default-csp.sub.html`](https://wpt.fyi/results/preload/preload-default-csp.sub.html) | Pass | 1 / 1 |  |  |
-| [`preload-dynamic-csp.html`](https://wpt.fyi/results/preload/preload-dynamic-csp.html) | Pass | 1 / 1 |  |  |
-| [`preload-error.sub.html`](https://wpt.fyi/results/preload/preload-error.sub.html) | Pass | 68 / 68 |  |  |
-| [`preload-font-crossorigin.html`](https://wpt.fyi/results/preload/preload-font-crossorigin.html) | Pass | 4 / 4 |  |  |
-| [`preload-imagesrcset-in-markup.html`](https://wpt.fyi/results/preload/preload-imagesrcset-in-markup.html) | Pass | 2 / 2 |  |  |
-| [`preload-imagesrcset-no-href.html`](https://wpt.fyi/results/preload/preload-imagesrcset-no-href.html) | Pass | 3 / 3 |  |  |
-| [`preload-imagesrcset-selection.html`](https://wpt.fyi/results/preload/preload-imagesrcset-selection.html) | Pass | 13 / 13 |  |  |
-| [`preload-invalid-resources.html`](https://wpt.fyi/results/preload/preload-invalid-resources.html) | Pass | 2 / 2 |  |  |
-| [`preload-link-cached-stylesheet-different-doc.html`](https://wpt.fyi/results/preload/preload-link-cached-stylesheet-different-doc.html) | Pass | 1 / 1 |  |  |
-| [`preload-nonce.sub.html`](https://wpt.fyi/results/preload/preload-nonce.sub.html) | Pass | 2 / 2 |  |  |
-| [`preload-referrer-policy.html`](https://wpt.fyi/results/preload/preload-referrer-policy.html) | Pass | 196 / 196 |  |  |
-| [`preload-resource-match.https.html`](https://wpt.fyi/results/preload/preload-resource-match.https.html) | Fail | 56 / 58 | TEST BUG | the two font subtests that expect the preload to be discarded do not use the font (an empty paragraph), so the font face is not fetched and there is a single resource timing entry (also fails in Chromium and WebKit) |
-| [`preload-strict-dynamic.sub.html`](https://wpt.fyi/results/preload/preload-strict-dynamic.sub.html) | Pass | 3 / 3 |  |  |
-| [`preload-time-to-fetch.https.html`](https://wpt.fyi/results/preload/preload-time-to-fetch.https.html) | Pass | 10 / 10 |  |  |
-| [`preload-type-match.html`](https://wpt.fyi/results/preload/preload-type-match.html) | Pass | 45 / 45 |  |  |
-| [`preload-with-type.html`](https://wpt.fyi/results/preload/preload-with-type.html) | Pass | 1 / 1 |  |  |
-| [`preload-with-unsupported-type.html`](https://wpt.fyi/results/preload/preload-with-unsupported-type.html) | Pass | 1 / 1 |  |  |
-| [`preload-xhr.html`](https://wpt.fyi/results/preload/preload-xhr.html) | Pass | 2 / 2 |  |  |
-| [`reflected-as-value.html`](https://wpt.fyi/results/preload/reflected-as-value.html) | Pass | 13 / 13 |  |  |
-| [`single-download-late-used-preload.html`](https://wpt.fyi/results/preload/single-download-late-used-preload.html) | Pass | 1 / 1 |  |  |
-| [`single-download-preload.html`](https://wpt.fyi/results/preload/single-download-preload.html) | Pass | 1 / 1 |  |  |
-| [`subresource-integrity-events.html`](https://wpt.fyi/results/preload/subresource-integrity-events.html) | Pass | 18 / 18 |  |  |
-| [`subresource-integrity-font.html`](https://wpt.fyi/results/preload/subresource-integrity-font.html) | Pass | 23 / 23 |  |  |
-| [`subresource-integrity-partial-image.html`](https://wpt.fyi/results/preload/subresource-integrity-partial-image.html) | Pass | 1 / 1 |  |  |
-| [`subresource-integrity.html`](https://wpt.fyi/results/preload/subresource-integrity.html) | Pass | 77 / 77 |  |  |
-| [`supported-as-values.html`](https://wpt.fyi/results/preload/supported-as-values.html) | Pass | 13 / 13 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`avoid-delaying-onload-link-modulepreload-exec.html`](https://wpt.fyi/results/preload/avoid-delaying-onload-link-modulepreload-exec.html) | Pass | 1 / 1 | CFS |  |  |
+| [`avoid-delaying-onload-link-modulepreload.html`](https://wpt.fyi/results/preload/avoid-delaying-onload-link-modulepreload.html) | Pass | 1 / 1 | CFS |  |  |
+| [`avoid-delaying-onload-link-preload-style.html`](https://wpt.fyi/results/preload/avoid-delaying-onload-link-preload-style.html) | Pass | 1 / 1 | CF |  |  |
+| [`avoid-delaying-onload-link-preload.html`](https://wpt.fyi/results/preload/avoid-delaying-onload-link-preload.html) | Pass | 1 / 1 | CF |  |  |
+| [`avoid-prefetching-on-text-plain.html`](https://wpt.fyi/results/preload/avoid-prefetching-on-text-plain.html) | Pass | 1 / 1 | CFS |  |  |
+| [`cross-origin-link-header-on-subresource.sub.html`](https://wpt.fyi/results/preload/cross-origin-link-header-on-subresource.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`delaying-onload-link-preload-after-discovery.html`](https://wpt.fyi/results/preload/delaying-onload-link-preload-after-discovery.html) | Pass | 1 / 1 | CFS |  |  |
+| [`download-resources.html`](https://wpt.fyi/results/preload/download-resources.html) | Pass | 1 / 1 | CS |  |  |
+| [`dynamic-adding-preload-imagesrcset.html`](https://wpt.fyi/results/preload/dynamic-adding-preload-imagesrcset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-adding-preload-nonce.html`](https://wpt.fyi/results/preload/dynamic-adding-preload-nonce.html) | Pass | 2 / 2 | CFS |  |  |
+| [`dynamic-adding-preload.html`](https://wpt.fyi/results/preload/dynamic-adding-preload.html) | Pass | 1 / 1 | CFS |  |  |
+| [`link-blob-url-revoked.window.js`](https://wpt.fyi/results/preload/link-blob-url-revoked.window.js) | Pass | 4 / 4 | C |  |  |
+| [`link-header-modulepreload.html`](https://wpt.fyi/results/preload/link-header-modulepreload.html) | Pass | 1 / 1 | CFS |  |  |
+| [`link-header-on-subresource.html`](https://wpt.fyi/results/preload/link-header-on-subresource.html) | Pass | 1 / 1 | CFS |  |  |
+| [`link-header-preload-delay-onload.html`](https://wpt.fyi/results/preload/link-header-preload-delay-onload.html) | Pass | 1 / 1 | CFS |  |  |
+| [`link-header-preload-imagesrcset.html`](https://wpt.fyi/results/preload/link-header-preload-imagesrcset.html) | Pass | 1 / 1 | CFS |  |  |
+| [`link-header-preload-non-html.html`](https://wpt.fyi/results/preload/link-header-preload-non-html.html) | Pass | 5 / 5 | S |  |  |
+| [`link-header-preload-nonce.html`](https://wpt.fyi/results/preload/link-header-preload-nonce.html) | Pass | 2 / 2 | CFS |  |  |
+| [`link-header-preload.html`](https://wpt.fyi/results/preload/link-header-preload.html) | Pass | 1 / 1 | CFS |  |  |
+| [`link-preload-as-case-insensitive.html`](https://wpt.fyi/results/preload/link-preload-as-case-insensitive.html) | Pass | 7 / 7 | CFS |  |  |
+| [`link-url-encoding.html`](https://wpt.fyi/results/preload/link-url-encoding.html) | Pass | 3 / 3 | C |  |  |
+| [`modulepreload-already-in-module-map.html`](https://wpt.fyi/results/preload/modulepreload-already-in-module-map.html) | Pass | 5 / 5 | CFS |  |  |
+| [`modulepreload-as.html`](https://wpt.fyi/results/preload/modulepreload-as.html) | Pass | 28 / 28 | none |  |  |
+| [`modulepreload-consumed-by-script.html`](https://wpt.fyi/results/preload/modulepreload-consumed-by-script.html) | Pass | 1 / 1 | CFS |  |  |
+| [`modulepreload-fires-before-dependencies.html`](https://wpt.fyi/results/preload/modulepreload-fires-before-dependencies.html) | Pass | 3 / 3 | CFS |  |  |
+| [`modulepreload-json.html`](https://wpt.fyi/results/preload/modulepreload-json.html) | Pass | 1 / 1 | CS |  |  |
+| [`modulepreload-multiple.html`](https://wpt.fyi/results/preload/modulepreload-multiple.html) | Pass | 3 / 3 | C |  |  |
+| [`modulepreload-sri-importmap.html`](https://wpt.fyi/results/preload/modulepreload-sri-importmap.html) | Pass | 1 / 1 | CF |  |  |
+| [`modulepreload-sri.html`](https://wpt.fyi/results/preload/modulepreload-sri.html) | Pass | 1 / 1 | CF |  |  |
+| [`modulepreload-style.html`](https://wpt.fyi/results/preload/modulepreload-style.html) | Pass | 1 / 1 | C |  |  |
+| [`modulepreload-text.html`](https://wpt.fyi/results/preload/modulepreload-text.html) | Pass | 1 / 1 | S |  |  |
+| [`modulepreload.html`](https://wpt.fyi/results/preload/modulepreload.html) | Pass | 55 / 55 | none |  |  |
+| [`onerror-event.html`](https://wpt.fyi/results/preload/onerror-event.html) | Fail | 0 / 1 | none | TEST BUG | expects the `as=video` and `as=audio` preloads to fire an `error` event: they are not preload destinations, so nothing is fetched (fails in every browser) |
+| [`onload-event.html`](https://wpt.fyi/results/preload/onload-event.html) | Fail | 0 / 1 | none | TEST BUG | expects the `as=video` and `as=audio` preloads to fire a `load` event: they are not preload destinations, so nothing is fetched (fails in every browser) |
+| [`preconnect-onerror-event.html`](https://wpt.fyi/results/preload/preconnect-onerror-event.html) | Pass | 3 / 3 | CFS |  |  |
+| [`preconnect.html`](https://wpt.fyi/results/preload/preconnect.html) | Pass | 1 / 1 | C |  |  |
+| [`prefetch-accept.html`](https://wpt.fyi/results/preload/prefetch-accept.html) | Pass | 1 / 1 | CF |  |  |
+| [`prefetch-cache.html`](https://wpt.fyi/results/preload/prefetch-cache.html) | Pass | 4 / 4 | CF |  |  |
+| [`prefetch-document.html`](https://wpt.fyi/results/preload/prefetch-document.html) | Pass | 5 / 5 | C |  |  |
+| [`prefetch-events.html`](https://wpt.fyi/results/preload/prefetch-events.html) | Pass | 9 / 9 | none |  |  |
+| [`prefetch-headers.https.html`](https://wpt.fyi/results/preload/prefetch-headers.https.html) | Pass | 3 / 3 | F |  |  |
+| [`prefetch-load-event.html`](https://wpt.fyi/results/preload/prefetch-load-event.html) | Pass | 1 / 1 | CFS |  |  |
+| [`prefetch-time-to-fetch.https.html`](https://wpt.fyi/results/preload/prefetch-time-to-fetch.https.html) | Pass | 2 / 2 | CF |  |  |
+| [`prefetch-types.https.html`](https://wpt.fyi/results/preload/prefetch-types.https.html) | Pass | 25 / 25 | CF |  |  |
+| [`preload-connect-to-doc.html`](https://wpt.fyi/results/preload/preload-connect-to-doc.html) | Pass | 5 / 5 | CFS |  |  |
+| [`preload-csp.sub.html`](https://wpt.fyi/results/preload/preload-csp.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preload-default-csp.sub.html`](https://wpt.fyi/results/preload/preload-default-csp.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preload-dynamic-csp.html`](https://wpt.fyi/results/preload/preload-dynamic-csp.html) | Pass | 1 / 1 | CS |  |  |
+| [`preload-error.sub.html`](https://wpt.fyi/results/preload/preload-error.sub.html) | Pass | 68 / 68 | none |  |  |
+| [`preload-font-crossorigin.html`](https://wpt.fyi/results/preload/preload-font-crossorigin.html) | Pass | 4 / 4 | CF |  |  |
+| [`preload-imagesrcset-in-markup.html`](https://wpt.fyi/results/preload/preload-imagesrcset-in-markup.html) | Pass | 2 / 2 | CFS |  |  |
+| [`preload-imagesrcset-no-href.html`](https://wpt.fyi/results/preload/preload-imagesrcset-no-href.html) | Pass | 3 / 3 | CFS |  |  |
+| [`preload-imagesrcset-selection.html`](https://wpt.fyi/results/preload/preload-imagesrcset-selection.html) | Pass | 13 / 13 | CFS |  |  |
+| [`preload-invalid-resources.html`](https://wpt.fyi/results/preload/preload-invalid-resources.html) | Pass | 2 / 2 | CFS |  |  |
+| [`preload-link-cached-stylesheet-different-doc.html`](https://wpt.fyi/results/preload/preload-link-cached-stylesheet-different-doc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preload-nonce.sub.html`](https://wpt.fyi/results/preload/preload-nonce.sub.html) | Pass | 2 / 2 | CFS |  |  |
+| [`preload-referrer-policy.html`](https://wpt.fyi/results/preload/preload-referrer-policy.html) | Pass | 196 / 196 | CFS |  |  |
+| [`preload-resource-match.https.html`](https://wpt.fyi/results/preload/preload-resource-match.https.html) | Fail | 56 / 58 | none | TEST BUG | the two font subtests that expect the preload to be discarded do not use the font (an empty paragraph), so the font face is not fetched and there is a single resource timing entry (also fails in Chromium and WebKit) |
+| [`preload-strict-dynamic.sub.html`](https://wpt.fyi/results/preload/preload-strict-dynamic.sub.html) | Pass | 3 / 3 | C |  |  |
+| [`preload-time-to-fetch.https.html`](https://wpt.fyi/results/preload/preload-time-to-fetch.https.html) | Pass | 10 / 10 | none |  |  |
+| [`preload-type-match.html`](https://wpt.fyi/results/preload/preload-type-match.html) | Pass | 45 / 45 | CS |  |  |
+| [`preload-with-type.html`](https://wpt.fyi/results/preload/preload-with-type.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preload-with-unsupported-type.html`](https://wpt.fyi/results/preload/preload-with-unsupported-type.html) | Pass | 1 / 1 | CFS |  |  |
+| [`preload-xhr.html`](https://wpt.fyi/results/preload/preload-xhr.html) | Pass | 2 / 2 | CF |  |  |
+| [`reflected-as-value.html`](https://wpt.fyi/results/preload/reflected-as-value.html) | Pass | 13 / 13 | F |  |  |
+| [`single-download-late-used-preload.html`](https://wpt.fyi/results/preload/single-download-late-used-preload.html) | Pass | 1 / 1 | CFS |  |  |
+| [`single-download-preload.html`](https://wpt.fyi/results/preload/single-download-preload.html) | Pass | 1 / 1 | CS |  |  |
+| [`subresource-integrity-events.html`](https://wpt.fyi/results/preload/subresource-integrity-events.html) | Pass | 18 / 18 | C |  |  |
+| [`subresource-integrity-font.html`](https://wpt.fyi/results/preload/subresource-integrity-font.html) | Pass | 23 / 23 | C |  |  |
+| [`subresource-integrity-partial-image.html`](https://wpt.fyi/results/preload/subresource-integrity-partial-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`subresource-integrity.html`](https://wpt.fyi/results/preload/subresource-integrity.html) | Pass | 77 / 77 | none |  |  |
+| [`supported-as-values.html`](https://wpt.fyi/results/preload/supported-as-values.html) | Pass | 13 / 13 | CS |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`preload-referrer-policy-subresource-header.tentative.html`](https://wpt.fyi/results/preload/preload-referrer-policy-subresource-header.tentative.html) | Pass | 196 / 196 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`preload-referrer-policy-subresource-header.tentative.html`](https://wpt.fyi/results/preload/preload-referrer-policy-subresource-header.tentative.html) | Pass | 196 / 196 | CFS |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`preload-in-data-doc.html`](https://wpt.fyi/results/preload/preload-in-data-doc.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`preload-in-data-doc.html`](https://wpt.fyi/results/preload/preload-in-data-doc.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`link-preload-empty-href-attribute-crash.html`](https://wpt.fyi/results/preload/link-preload-empty-href-attribute-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`link-preload-empty-href-attribute-crash.html`](https://wpt.fyi/results/preload/link-preload-empty-href-attribute-crash.html) | Pass | 1 / 1 | CFS |  |  |

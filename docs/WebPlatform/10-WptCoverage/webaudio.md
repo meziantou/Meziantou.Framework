@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of webaudio, and why the tes
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 292 | 301 | 0 | 97% |
+| [Stable](#stable-tests) | 294 | 301 | 0 | 98% |
 | [Tentative](#tentative-tests) | 2 | 5 | 0 | 40% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 9 | 9 | 0 | 100% |
-| **All** | **303** | **315** | **0** | **96%** |
+| **All** | **305** | **315** | **0** | **97%** |
 
 ## Failure reasons
 
@@ -21,8 +21,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **TEST BUG**: 4
 - **NOT IMPLEMENTED**: 4
-- **REQUIRES**: 3
-  - `media`: 3
+- **REQUIRES**: 1
+  - `media`: 1
 - **TEST RUNNER**: 1
 
 ## Stable tests
@@ -269,9 +269,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-audio-api/the-iirfilternode-interface/iirfilter-normalization-precision.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-iirfilternode-interface/iirfilter-normalization-precision.html) | Pass | 1 / 1 |  |  |
 | [`the-audio-api/the-iirfilternode-interface/iirfilter.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-iirfilternode-interface/iirfilter.html) | Pass | 68 / 68 |  |  |
 | [`the-audio-api/the-iirfilternode-interface/test-iirfilternode.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-iirfilternode-interface/test-iirfilternode.html) | Pass | 8 / 8 |  |  |
-| [`the-audio-api/the-mediaelementaudiosourcenode-interface/cors-check.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/cors-check.https.html) | Fail | 7 / 13 | REQUIRES(media) | the media backend does not decode the audio of the media resources: a `MediaElementAudioSourceNode` outputs silence, and the test checks the audio of a file |
-| [`the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSourceToScriptProcessorTest.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSourceToScriptProcessorTest.html) | Fail | 1 / 3 | REQUIRES(media) | the media backend does not decode the audio of the media resources: a `MediaElementAudioSourceNode` outputs silence, and the test checks the audio of a file |
-| [`the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSource_volumeChange.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSource_volumeChange.html) | Timeout | 0 / 2 | REQUIRES(media) | the media backend does not decode the audio of the media resources: a `MediaElementAudioSourceNode` outputs silence, and the test checks the audio of a file |
+| [`the-audio-api/the-mediaelementaudiosourcenode-interface/cors-check.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/cors-check.https.html) | Pass | 13 / 13 |  |  |
+| [`the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSourceToScriptProcessorTest.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSourceToScriptProcessorTest.html) | Pass | 3 / 3 |  |  |
+| [`the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSource_volumeChange.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSource_volumeChange.html) | Timeout | 0 / 2 | REQUIRES(media) | the media backend does not decode MP3: the audio of the file is silence, and the test waits for sound (the subtest with a media stream does not run) |
 | [`the-audio-api/the-mediaelementaudiosourcenode-interface/no-cors.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/no-cors.https.html) | Pass | 13 / 13 |  |  |
 | [`the-audio-api/the-mediaelementaudiosourcenode-interface/setSinkId-with-MediaElementAudioSourceNode.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/setSinkId-with-MediaElementAudioSourceNode.https.html) | Pass | 3 / 3 |  |  |
 | [`the-audio-api/the-mediastreamaudiodestinationnode-interface/closed-audiocontext-construction.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediastreamaudiodestinationnode-interface/closed-audiocontext-construction.html) | Pass | 1 / 1 |  |  |

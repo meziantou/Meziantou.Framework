@@ -48,11 +48,11 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,604 | 30,392 | 78 | 94% |
+| [Stable](#stable-tests) | 28,607 | 30,392 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,822 | 3,153 | 173 | 61% |
 | [Reftests](#reftests) | 29,147 | 29,987 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,189 | 2,201 | 2 | 99.5% |
-| **All** | **61,762** | **65,733** | **323** | **94%** |
+| **All** | **61,765** | **65,733** | **323** | **94%** |
 
 ## Failure reasons
 
@@ -60,9 +60,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 114
 - **TEST BUG**: 1,167
-- **NOT IMPLEMENTED**: 2,507
-- **REQUIRES**: 160
-  - `media`: 16
+- **NOT IMPLEMENTED**: 2,506
+- **REQUIRES**: 158
+  - `media`: 14
   - `user-input`: 144
 - **TEST RUNNER**: 88
 - **OUT OF SCOPE**: 114
@@ -282,7 +282,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`media-playback-quality`](media-playback-quality.md) | 1 | 1 | 0 | 100% |
 | [`media-source`](media-source.md) | 86 | 94 | 0 | 91% |
 | [`mediacapture-extensions`](mediacapture-extensions.md) | 12 | 13 | 1 | 100% |
-| [`mediacapture-fromelement`](mediacapture-fromelement.md) | 10 | 11 | 0 | 91% |
+| [`mediacapture-fromelement`](mediacapture-fromelement.md) | 11 | 11 | 0 | 100% |
 | [`mediacapture-handle`](mediacapture-handle.md) | 1 | 1 | 0 | 100% |
 | [`mediacapture-image`](mediacapture-image.md) | 21 | 23 | 0 | 91% |
 | [`mediacapture-insertable-streams`](mediacapture-insertable-streams.md) | 12 | 18 | 0 | 67% |
@@ -382,7 +382,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`web-nfc`](web-nfc.md) | 11 | 11 | 0 | 100% |
 | [`web-otp`](web-otp.md) | 0 | 1 | 0 | 0% |
 | [`web-share`](web-share.md) | 14 | 14 | 0 | 100% |
-| [`webaudio`](webaudio.md) | 292 | 301 | 0 | 97% |
+| [`webaudio`](webaudio.md) | 294 | 301 | 0 | 98% |
 | [`webauthn`](webauthn.md) | 47 | 54 | 0 | 87% |
 | [`webcodecs`](webcodecs.md) | 61 | 93 | 0 | 66% |
 | [`WebCryptoAPI`](WebCryptoAPI.md) | 138 | 138 | 0 | 100% |
@@ -414,7 +414,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 329 | 332 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 13 | 0 | 92% |
-| **Total (342 sections)** | **28,604** | **30,392** | **78** | **94%** |
+| **Total (342 sections)** | **28,607** | **30,392** | **78** | **94%** |
 
 ## Tentative tests
 

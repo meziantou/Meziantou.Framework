@@ -108,7 +108,7 @@
     "crashtest": "PASS"
   },
   "editing/crashtests/designMode-document-will-be-blurred-by-focus-event-listener.html": {
-    "crashtest": "TIMEOUT"
+    "crashtest": "PASS"
   },
   "editing/crashtests/designMode-on-of-lazy-loading-iframe.html": {
     "crashtest": "PASS"

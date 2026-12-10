@@ -19,7 +19,8 @@ description: "The results of the web-platform-tests of html/cross-origin-embedde
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 4 (0 passed by two browsers or more)
+- **BUG**: 1 (0 passed by two browsers or more)
+- **TEST BUG**: 3 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 5 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -79,7 +80,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`none-sw-from-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none-sw-from-require-corp.https.html) | Pass | 13 / 13 | C F S |  |  |
 | [`none.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none.https.html) | Pass | 4 / 4 | C F S |  |  |
 | [`report-only-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/report-only-require-corp.https.html) | Pass | 4 / 4 | C F S |  |  |
-| [`reporting-cached-and-service-worker-responses.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-cached-and-service-worker-responses.https.html) | Fail | 8 / 12 | S | TEST BUG | the test calls `toJSON()` on the reports: `Report` and the report bodies are dictionaries since w3c/reporting#284 (https://w3c.github.io/reporting/#dictdef-report), so the reports given to the observers are plain objects without `toJSON()` (the browsers still implement the former `Report` interface); the observer callback of the first subtest throws, so it times out and the other subtests do not run |
+| [`reporting-cached-and-service-worker-responses.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-cached-and-service-worker-responses.https.html) | Fail | 8 / 12 | S | BUG | 3 subtests: the `coep` report of a response that a service worker fetched from another URL, or took from the Cache API, gives the URL of the request as `blockedURL` (`Fetching.IsBlockedByCrossOriginResourcePolicy` passes `request.Url`), while it is the first URL of the URL list of the response (https://fetch.spec.whatwg.org/#serialize-a-response-url-for-reporting), the URL the service worker fetched; the `Report-Only reports an image the document is still loading with CORS once` subtest: the no-cors load of an image whose load with CORS is still in progress does not give exactly one `coep` report (the cause is not determined) |
 | [`reporting-navigation.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-navigation.https.html) | Fail | 22 / 30 | S | TEST BUG | the test calls `toJSON()` on the reports: `Report` and the report bodies are dictionaries since w3c/reporting#284 (https://w3c.github.io/reporting/#dictdef-report), so the reports given to the observers are plain objects without `toJSON()` (the browsers still implement the former `Report` interface) |
 | [`reporting-report-to-must-be-string.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-report-to-must-be-string.https.window.js) | Pass | 4 / 4 | C S |  |  |
 | [`reporting-subresource-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-subresource-corp.https.html) | Pass | 26 / 26 | none |  |  |

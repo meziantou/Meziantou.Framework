@@ -64,7 +64,7 @@ public enum MarkdownExtensions : long
     /// <summary>Custom containers: blocks between <c>:::name</c> and <c>:::</c> lines, rendered as <c>&lt;div class="name"&gt;</c>, and text between <c>::</c>, rendered as <c>&lt;span&gt;</c>.</summary>
     CustomContainers = 1L << 18,
 
-    /// <summary>Definition lists: the lines of a paragraph are terms when the next line starts with <c>:</c> or <c>~</c> and its content at four columns, which is a definition, rendered as <c>&lt;dl&gt;</c>.</summary>
+    /// <summary>Definition lists: the lines of a paragraph are terms when the next line starts with <c>:</c> or <c>~</c> followed by a space or a tab, which is a definition, rendered as <c>&lt;dl&gt;</c>.</summary>
     DefinitionLists = 1L << 19,
 
     /// <summary>Ordered lists numbered by letters (<c>a.</c>, <c>A.</c>) or roman numbers (<c>i.</c>, <c>I.</c>), rendered with the <c>type</c> attribute of <c>&lt;ol&gt;</c>.</summary>

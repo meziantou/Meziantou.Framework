@@ -79,9 +79,11 @@ internal abstract class MediaElementAudioOutput(MediaPlayer player) : IAudioSamp
 
 /// <summary>
 /// The audio output of a media resource (<see cref="MediaPlayer.ReadAudio"/>). The playback of the element is recorded as
-/// segments of the media timeline (from the position where the element starts advancing to the position where it stops);
-/// the frames are produced when they are read, in order: the audio of the segments, one after the other, then silence while
-/// the element does not play. The audio is continuous within a segment, whatever the pace at which the consumers read it.
+/// segments of the media timeline (from the position where the element starts advancing to the position where it stops),
+/// with the time of the output at which they start; the frames are produced when they are read, in order: the audio of the
+/// segments, one after the other, each one from the time at which it started (silence before, e.g. while the element was
+/// paused), then silence while the element does not play. The audio is continuous within a segment, whatever the pace at
+/// which the consumers read it.
 /// </summary>
 internal sealed class MediaResourceAudioOutput : MediaElementAudioOutput
 {
@@ -93,6 +95,9 @@ internal sealed class MediaResourceAudioOutput : MediaElementAudioOutput
 
     /// <summary>The number of segments that are kept when no consumer reads the audio.</summary>
     private const int MaxSegments = 16;
+
+    /// <summary>The largest number of frames of the media timeline read at once when the playback rate is not 1.</summary>
+    private const int MaxMediaBufferFrames = 8192;
 
     private readonly TimeProvider _clock;
     private readonly long _startTimestamp;
@@ -112,6 +117,10 @@ internal sealed class MediaResourceAudioOutput : MediaElementAudioOutput
     private double _cursor;
     private bool _cursorInitialized;
     private float[] _mediaBuffer = [];
+
+    // Whether the frames of the first segment are being produced (before, the output is silent until the time at which the
+    // element started to advance)
+    private bool _segmentStarted;
 
     public MediaResourceAudioOutput(MediaPlayer player, TimeProvider clock, bool advancing)
         : base(player)
@@ -174,7 +183,7 @@ internal sealed class MediaResourceAudioOutput : MediaElementAudioOutput
 
         if (advancing)
         {
-            _segments.Add(new Segment(position, double.NaN, Player.PlaybackRate));
+            _segments.Add(new Segment(position, double.NaN, Player.PlaybackRate, _clock.GetElapsedTime(_startTimestamp).TotalSeconds));
         }
 
         // The segments that no consumer read are forgotten
@@ -182,6 +191,7 @@ internal sealed class MediaResourceAudioOutput : MediaElementAudioOutput
         {
             _segments.RemoveRange(0, _segments.Count - MaxSegments);
             _cursorInitialized = false;
+            _segmentStarted = false;
         }
     }
 
@@ -202,7 +212,7 @@ internal sealed class MediaResourceAudioOutput : MediaElementAudioOutput
         {
             var offset = (int)(_produced % _capacity);
             var count = (int)Math.Min(end - _produced, _capacity - offset);
-            Produce(_frames.AsSpan(offset * channels, count * channels));
+            Produce(_frames.AsSpan(offset * channels, count * channels), _produced);
             _produced += count;
         }
 
@@ -221,8 +231,8 @@ internal sealed class MediaResourceAudioOutput : MediaElementAudioOutput
         }
     }
 
-    /// <summary>Produces the next frames: the audio of the segments of the playback, in order, then silence.</summary>
-    private void Produce(Span<float> destination)
+    /// <summary>Produces the next frames, from a position of the output: the audio of the segments of the playback, in order, then silence.</summary>
+    private void Produce(Span<float> destination, long outputPosition)
     {
         if (!HasAudio)
         {
@@ -244,6 +254,23 @@ internal sealed class MediaResourceAudioOutput : MediaElementAudioOutput
             }
 
             var segment = _segments[0];
+            if (!_segmentStarted)
+            {
+                // The output is silent until the time at which the element started to advance (e.g. the time during which it
+                // was paused between two segments that the consumers read later)
+                var startFrame = (long)Math.Round(segment.OutputTime * sampleRate, MidpointRounding.AwayFromZero);
+                var current = outputPosition + offset;
+                if (startFrame > current)
+                {
+                    var silence = (int)Math.Min(frameCount - offset, startFrame - current);
+                    destination.Slice(offset * channels, silence * channels).Clear();
+                    offset += silence;
+                    continue;
+                }
+
+                _segmentStarted = true;
+            }
+
             if (!_cursorInitialized)
             {
                 // (a whole frame: the frames of the player are read as they are)
@@ -295,6 +322,7 @@ internal sealed class MediaResourceAudioOutput : MediaElementAudioOutput
     {
         var end = _segments[0].End;
         _segments.RemoveAt(0);
+        _segmentStarted = false;
 
         // The playback continues from the position where it stopped (e.g. the element was paused, or waited for data): the
         // audio continues from the last frame produced
@@ -325,6 +353,7 @@ internal sealed class MediaResourceAudioOutput : MediaElementAudioOutput
         {
             _segments.RemoveRange(0, _segments.Count - 1);
             _cursorInitialized = false;
+            _segmentStarted = false;
         }
     }
 
@@ -340,6 +369,20 @@ internal sealed class MediaResourceAudioOutput : MediaElementAudioOutput
             return;
         }
 
+        // The frames are read in chunks whose frames of the media timeline fit in a bounded buffer, whatever the rate
+        var chunkFrames = (int)Math.Clamp(Math.Floor((MaxMediaBufferFrames - 2) / rate) + 1, 1, frameCount);
+        for (var offset = 0; offset < frameCount; offset += chunkFrames)
+        {
+            var count = Math.Min(chunkFrames, frameCount - offset);
+            ReadMediaChunk(destination.Slice(offset * channels, count * channels), rate);
+        }
+    }
+
+    /// <summary>Reads frames of the audio of the player from the cursor at a playback rate, at most <see cref="MaxMediaBufferFrames"/> frames of the media timeline.</summary>
+    private void ReadMediaChunk(Span<float> destination, double rate)
+    {
+        var channels = _channelCount;
+        var frameCount = destination.Length / channels;
         var first = (long)Math.Floor(_cursor);
         var size = ((long)Math.Floor(_cursor + ((frameCount - 1) * rate)) - first + 2) * channels;
         if (_mediaBuffer.Length < size)
@@ -369,9 +412,12 @@ internal sealed class MediaResourceAudioOutput : MediaElementAudioOutput
         _cursor += frameCount * rate;
     }
 
-    /// <summary>A part of the playback: the element advanced from <see cref="Start"/> to <see cref="End"/> (NaN while it advances) at a rate.</summary>
+    /// <summary>
+    /// A part of the playback: the element advanced from <see cref="Start"/> to <see cref="End"/> (NaN while it advances) at a
+    /// rate, from a time of the output (in seconds since its creation).
+    /// </summary>
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Segment(double Start, double End, double Rate)
+    private readonly record struct Segment(double Start, double End, double Rate, double OutputTime)
     {
         public bool IsOpen => double.IsNaN(End);
     }

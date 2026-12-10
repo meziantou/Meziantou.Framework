@@ -108,21 +108,30 @@ internal static class Tokenizer
             if (!run.Execute(continuation: null) || session.Aborted)
             {
                 isFallback = true;
+                session.Emitter.Dispose();
                 return Fallback(text, options);
             }
         }
         catch (RegexMatchTimeoutException)
         {
             isFallback = true;
+            session.Emitter.Dispose();
             return Fallback(text, options);
         }
 
-        return lineEndings.Restore(session.Emitter.ToHtml());
+        try
+        {
+            return lineEndings.Restore(session.Emitter.Html);
+        }
+        finally
+        {
+            session.Emitter.Dispose();
+        }
     }
 
     private static string Fallback(string text, HighlightOptions options)
     {
-        var emitter = new HtmlEmitter(options, text.Length + 16);
+        using var emitter = new HtmlEmitter(options, text.Length + 16);
         emitter.AddText(text);
         return emitter.ToHtml();
     }
@@ -887,36 +896,76 @@ internal static class Tokenizer
             }
 
             lineEndings = new LineEndings(isCrLf);
-            return content.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
+            return string.Create(content.Length - crLfCount, new NormalizeState(content), static (destination, state) =>
+            {
+                var source = state.Content;
+                var written = 0;
+                while (true)
+                {
+                    var index = source.IndexOf("\r\n");
+                    if (index < 0)
+                    {
+                        source.CopyTo(destination[written..]);
+                        return;
+                    }
+
+                    source[..index].CopyTo(destination[written..]);
+                    written += index;
+                    destination[written++] = '\n';
+                    source = source[(index + 2)..];
+                }
+            });
         }
 
         /// <remarks>
         /// Markup never contains a line feed and the text of the output is the input in order, so the
         /// n-th line feed of the HTML is the n-th line feed of the normalized input.
         /// </remarks>
-        public string Restore(string html)
+        public string Restore(ReadOnlySpan<char> html)
         {
             if (_isCrLf is null)
-                return html;
+                return new string(html);
 
-            if (_isCrLf.Length is 0)
-                return html.Replace("\n", "\r\n", StringComparison.Ordinal);
-
-            var result = new StringBuilder(html.Length + _isCrLf.Length);
-            var lineFeed = 0;
-            var segmentStart = 0;
-            for (var i = 0; i < html.Length; i++)
+            var carriageReturnCount = _isCrLf.Length is 0 ? html.Count('\n') : _isCrLf.AsSpan().Count(true);
+            return string.Create(html.Length + carriageReturnCount, new RestoreState(html, _isCrLf), static (destination, state) =>
             {
-                if (html[i] is '\n')
+                var html = state.Html;
+                var isCrLf = state.IsCrLf;
+                var lineFeed = 0;
+                var written = 0;
+                while (true)
                 {
-                    result.Append(html, segmentStart, i - segmentStart);
-                    result.Append(_isCrLf[lineFeed++] ? "\r\n" : "\n");
-                    segmentStart = i + 1;
-                }
-            }
+                    var index = html.IndexOf('\n');
+                    if (index < 0)
+                    {
+                        html.CopyTo(destination[written..]);
+                        return;
+                    }
 
-            result.Append(html, segmentStart, html.Length - segmentStart);
-            return result.ToString();
+                    html[..index].CopyTo(destination[written..]);
+                    written += index;
+                    if (isCrLf.Length is 0 || isCrLf[lineFeed])
+                    {
+                        destination[written++] = '\r';
+                    }
+
+                    lineFeed++;
+                    destination[written++] = '\n';
+                    html = html[(index + 1)..];
+                }
+            });
+        }
+
+        private readonly ref struct NormalizeState(ReadOnlySpan<char> content)
+        {
+            public ReadOnlySpan<char> Content { get; } = content;
+        }
+
+        private readonly ref struct RestoreState(ReadOnlySpan<char> html, bool[] isCrLf)
+        {
+            public ReadOnlySpan<char> Html { get; } = html;
+
+            public bool[] IsCrLf { get; } = isCrLf;
         }
     }
 }

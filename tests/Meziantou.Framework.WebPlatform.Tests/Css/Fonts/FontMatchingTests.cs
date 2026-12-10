@@ -130,6 +130,14 @@ public sealed class FontMatchingTests : IDisposable
         Assert.Equal([0], Select([normal, italic], 400, FontSlope.Normal));
         Assert.Equal([0], Select([italic], 400, FontSlope.Normal));
 
+        // oblique 0deg is an oblique style, not normal: the negative oblique angles come before the italic faces, which come
+        // before them for normal (WPT css/css-fonts/variations/at-font-face-font-matching.html)
+        var negativeOblique = Face(400, "oblique -40deg -30deg");
+        Assert.Equal(new FontSlope(FontSlopeKind.Oblique, 0), FontSlope.Parse("oblique 0deg"));
+        Assert.Equal([0], Select([negativeOblique, italic], 400, FontSlope.Parse("oblique 0deg")));
+        Assert.Equal([1], Select([negativeOblique, italic], 400, FontSlope.Normal));
+        Assert.Equal([0], Select([normal, negativeOblique, italic], 400, FontSlope.Parse("oblique 0deg")));
+
         // A range of oblique angles
         var range = FontSelectionCapabilities.FromDescriptors("normal", "normal", "oblique 0deg 20deg", font: null);
         var selected = new List<int>();
@@ -214,6 +222,10 @@ public sealed class FontMatchingTests : IDisposable
 
         font = selector.GetFonts(FontDescription.Initial with { Family = "Ahem", Style = new FontSlope(FontSlopeKind.Oblique, 20), SynthesizeStyle = FontStyleSynthesis.ObliqueOnly }).PrimaryFont;
         Assert.Equal(20, font.SyntheticObliqueAngle);
+
+        // oblique 0deg selects the upright face, which is not sheared
+        font = selector.GetFonts(FontDescription.Initial with { Family = "Ahem", Style = new FontSlope(FontSlopeKind.Oblique, 0) }).PrimaryFont;
+        Assert.Equal(0, font.SyntheticObliqueAngle);
 
         // The bold face of Tinos is not synthesized, and the weight 900 of the variable Arimo (400 to 700) is the instance 700
         Assert.False(selector.GetFonts(FontDescription.Initial with { Weight = 900 }).PrimaryFont.SyntheticBold);
@@ -442,6 +454,33 @@ public sealed class FontMatchingTests : IDisposable
         // The overrides are fractions of the em size (20px * size-adjust 50%)
         Assert.Equal("8px", Get(document, "width", "#override"));
         Assert.Equal("8px", Get(document, "height", "#override"));
+    }
+
+    [Fact]
+    public void WebFont_Oblique0degIsMatchedAsAnObliqueStyle()
+    {
+        // oblique 0deg serializes as normal, but it is matched as an oblique angle: a negative oblique angle is preferred to italic
+        var document = Load("""
+            <style>
+            @font-face { font-family: F; src: local(Tinos-Regular); font-style: oblique -40deg -30deg }
+            @font-face { font-family: F; src: local(Ahem); font-style: italic }
+            </style>
+            <div id=oblique style='font-family: F; font-style: oblique 0deg'>x</div><div id=normal style='font-family: F'>x</div>
+            <div id=shorthand style='font: oblique 0rad 16px F'>x</div>
+            """);
+        foreach (var face in document.Fonts)
+        {
+            _ = face.Load();
+        }
+
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("normal", Get(document, "font-style", "#oblique"));
+        Assert.Equal("oblique 0deg", GetStyle(document, "#oblique").GetComputedValue("font-style"));
+        Assert.Equal("Tinos Regular", GetStyle(document, "#oblique").Fonts.PrimaryFont.Font.FullName);
+        Assert.Equal("Ahem", GetStyle(document, "#normal").Fonts.PrimaryFont.Font.FullName);
+        Assert.Equal("normal", ((HtmlElement)document.GetElementById("oblique")!).Style.GetPropertyValue("font-style"));
+        Assert.Equal("normal", Get(document, "font-style", "#shorthand"));
+        Assert.Equal("Tinos Regular", GetStyle(document, "#shorthand").Fonts.PrimaryFont.Font.FullName);
     }
 
     [Fact]

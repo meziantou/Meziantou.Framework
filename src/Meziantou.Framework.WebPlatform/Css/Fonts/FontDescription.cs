@@ -70,7 +70,10 @@ internal readonly record struct FontSlope(FontSlopeKind Kind, double Angle)
     /// <summary>
     /// Parses a value of <c>font-style</c> (normal, italic, oblique, oblique &lt;angle&gt;). <c>left</c> and <c>right</c>
     /// (https://drafts.csswg.org/css-fonts-5/#valdef-font-style-left) are oblique styles slanted to the left and to the
-    /// right in horizontal text. A value that cannot be parsed is normal.
+    /// right in horizontal text. <c>oblique 0deg</c> is an oblique style, not normal: it is matched as an oblique angle, which
+    /// does not fall back to the italic faces before the oblique faces of negative angles
+    /// (https://github.com/w3c/csswg-drafts/issues/9389), while normal does (https://drafts.csswg.org/css-fonts-4/#font-style-matching).
+    /// A value that cannot be parsed is normal.
     /// </summary>
     public static FontSlope Parse(string value)
     {
@@ -88,7 +91,7 @@ internal readonly record struct FontSlope(FontSlopeKind Kind, double Angle)
         }
 
         if (value.StartsWith("oblique ", StringComparison.Ordinal) && TryParseAngle(value[8..].Trim(), out var angle))
-            return angle == 0 ? Normal : new(FontSlopeKind.Oblique, Math.Clamp(angle, -90, 90));
+            return new(FontSlopeKind.Oblique, Math.Clamp(angle, -90, 90));
 
         return Normal;
     }

@@ -170,6 +170,7 @@ internal static class CssShorthands
             computationValue ??= CssPropertyRules.GetOverflowClipMarginComputationValue(property.Name, significant);
 
             var serialized = grid ?? CssPropertyRules.CanonicalizeLonghand(property, significant) ?? CssBackgrounds.CanonicalizeLonghand(property.Name, significant) ?? SerializeLonghand(property, grammar, values, significant);
+            computationValue ??= CssPropertyRules.GetFontStyleComputationValue(property.Name, serialized, significant);
 
             // The Typed OM reifies the value as specified: the serialization does not always keep its structure
             var typedValue = originalText is not null && !string.Equals(originalText, serialized, StringComparison.OrdinalIgnoreCase) ? originalText : null;
@@ -188,6 +189,15 @@ internal static class CssShorthands
                 {
                     longhands[i] = longhands[i] with { ComputationValue = computationValue };
                 }
+            }
+        }
+
+        if (longhands is not null && property.Name == "font")
+        {
+            var fontStyle = longhands.FindIndex(longhand => longhand.Name == "font-style");
+            if (fontStyle >= 0 && CssPropertyRules.GetFontStyleComputationValue("font-style", longhands[fontStyle].Value, significant) is { } computationValue)
+            {
+                longhands[fontStyle] = longhands[fontStyle] with { ComputationValue = computationValue };
             }
         }
 

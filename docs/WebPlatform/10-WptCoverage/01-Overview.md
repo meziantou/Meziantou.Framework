@@ -48,18 +48,18 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,609 | 30,392 | 78 | 94% |
+| [Stable](#stable-tests) | 28,610 | 30,392 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,822 | 3,153 | 173 | 61% |
 | [Reftests](#reftests) | 29,147 | 29,987 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,189 | 2,201 | 2 | 99.5% |
-| **All** | **61,767** | **65,733** | **323** | **94%** |
+| **All** | **61,768** | **65,733** | **323** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 114
-- **TEST BUG**: 1,165
+- **TEST BUG**: 1,164
 - **NOT IMPLEMENTED**: 2,506
 - **REQUIRES**: 158
   - `media`: 14
@@ -132,7 +132,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-exclusions`](css/css-exclusions.md) | 7 | 8 | 0 | 88% |
 | [`css/css-flexbox`](css/css-flexbox.md) | 386 | 387 | 0 | 99.7% |
 | [`css/css-font-loading`](css/css-font-loading.md) | 27 | 28 | 0 | 96% |
-| [`css/css-fonts`](css/css-fonts.md) | 163 | 173 | 0 | 94% |
+| [`css/css-fonts`](css/css-fonts.md) | 164 | 173 | 0 | 95% |
 | [`css/css-forced-color-adjust`](css/css-forced-color-adjust.md) | 4 | 4 | 0 | 100% |
 | [`css/css-forms`](css/css-forms.md) | 6 | 9 | 0 | 67% |
 | [`css/css-gaps`](css/css-gaps.md) | 75 | 75 | 0 | 100% |
@@ -414,7 +414,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 329 | 332 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 13 | 0 | 92% |
-| **Total (342 sections)** | **28,609** | **30,392** | **78** | **94%** |
+| **Total (342 sections)** | **28,610** | **30,392** | **78** | **94%** |
 
 ## Tentative tests
 

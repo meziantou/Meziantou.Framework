@@ -1682,10 +1682,7 @@
     "total": 88
   },
   "css/css-fonts/variations/at-font-face-font-matching.html": {
-    "total": 107,
-    "failures": {
-      "Matching font-style: 'oblique 0deg' should prefer 'oblique -40deg -30deg' over 'italic'": "FAIL"
-    }
+    "total": 107
   },
   "css/css-fonts/variations/font-descriptor-range-reversed-002.html": {
     "reftest": "PASS"

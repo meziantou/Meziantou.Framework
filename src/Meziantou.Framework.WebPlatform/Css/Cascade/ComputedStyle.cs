@@ -621,6 +621,11 @@ internal sealed partial class ComputedStyle
         if (physical == "letter-spacing" && value == "0px")
             return "normal";
 
+        // https://drafts.csswg.org/css-fonts-4/#font-style-prop: oblique 0deg is serialized as normal, as in the browsers (WPT
+        // css/css-fonts/parsing/font-style-computed.html); the computed value keeps the oblique style for the font matching
+        if (physical == "font-style" && value == "oblique 0deg")
+            return "normal";
+
         if (physical is "border-top-width" or "border-right-width" or "border-bottom-width" or "border-left-width" && IsBorderNotDrawn(physical))
             return "0px";
 

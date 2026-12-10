@@ -413,6 +413,15 @@ public sealed class DnssecValidatorTests
         Assert.Equal(DnssecValidationStatus.Secure, result.Status);
     }
 
+    [Fact]
+    public async Task ValidateAsync_SecureWildcardAnswerOfAChildZoneWhenTheProofHasAnExtraRrsigOfAnotherZone()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.ChildWildcardAnswerWithForeignRrsigResponse);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
     [Theory]
     [InlineData(DenialRecordType.Nsec)]
     [InlineData(DenialRecordType.Nsec3)]
@@ -943,6 +952,8 @@ public sealed class DnssecValidatorTests
 
         public required DnsResponseMessage ChildWildcardAnswerResponse { get; init; }
 
+        public required DnsResponseMessage ChildWildcardAnswerWithForeignRrsigResponse { get; init; }
+
         public required Dictionary<DenialRecordType, DnsResponseMessage> NxDomainBelowDnameResponses { get; init; }
 
         public required Dictionary<DenialRecordType, DnsResponseMessage> NxDomainWithExistingWildcardResponses { get; init; }
@@ -1294,6 +1305,12 @@ public sealed class DnssecValidatorTests
             var childWildcardNsecSignature = CreateSignature([childWildcardNsec], DnsQueryType.NSEC, "child.example.com", childKey, childRsa, now);
             var childWildcardAnswerResponse = CreateMessage("www.child.example.com", DnsQueryType.A, [childWildcardA, childWildcardSignature], [childWildcardNsec, childWildcardNsecSignature]);
 
+            // The same proof with one more RRSIG, from the parent zone, that does not verify: the RRSIG of the zone of the
+            // wildcard still proves the record
+            var foreignChildWildcardNsecSignature = CreateSignature([childWildcardNsec], DnsQueryType.NSEC, "example.com", exampleKey, exampleRsa, now);
+            foreignChildWildcardNsecSignature.Signature[0] ^= 0xFF;
+            var childWildcardAnswerWithForeignRrsigResponse = CreateMessage("www.child.example.com", DnsQueryType.A, [childWildcardA, childWildcardSignature], [childWildcardNsec, childWildcardNsecSignature, foreignChildWildcardNsecSignature]);
+
             // old.example.com is a DNAME: it redirects the names below it, so its NSEC and NSEC3 do not deny them (RFC 6840
             // section 4.1), although the NSEC covers them in canonical order
             var dnameNsec = CreateNsec("old.example.com", "p.example.com", [DnsQueryType.DNAME, DnsQueryType.RRSIG, DnsQueryType.NSEC]);
@@ -1398,6 +1415,7 @@ public sealed class DnssecValidatorTests
                 ParentZoneDenialResponses = parentZoneDenialResponses,
                 NxDomainBesideADelegationResponse = nxDomainBesideADelegationResponse,
                 ChildWildcardAnswerResponse = childWildcardAnswerResponse,
+                ChildWildcardAnswerWithForeignRrsigResponse = childWildcardAnswerWithForeignRrsigResponse,
                 NxDomainBelowDnameResponses = nxDomainBelowDnameResponses,
                 NxDomainWithExistingWildcardResponses = nxDomainWithExistingWildcardResponses,
             };

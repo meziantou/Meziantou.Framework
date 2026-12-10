@@ -441,10 +441,13 @@ internal sealed class DnssecValidator
 
         foreach (var rrset in nsecRrsets)
         {
-            if (!IsSignedBy(rrset.Signatures, zoneName))
+            // Only the RRSIG records of the zone verify the record as one of its own. The other ones do not matter: a
+            // response can add an RRSIG of another zone, which must not reject a record that the zone signed.
+            var signatures = rrset.Signatures.Where(signature => DnssecCanonicalizer.CompareCanonicalNames(signature.SignerName, zoneName) is 0).ToArray();
+            if (signatures.Length is 0)
                 continue;
 
-            var validation = await ValidateRrsetAsync(rrset.Records, rrset.Signatures, verifiedSignatures: null, cancellationToken).ConfigureAwait(false);
+            var validation = await ValidateRrsetAsync(rrset.Records, signatures, verifiedSignatures: null, cancellationToken).ConfigureAwait(false);
             outcomes.Add(validation);
             if (validation.Status is not DnssecValidationStatus.Secure)
                 continue;
@@ -525,13 +528,6 @@ internal sealed class DnssecValidator
     {
         return signatures.Count > 0
             && signatures.All(signature => DnssecCanonicalizer.IsAncestorOrEqual(signature.SignerName, questionName));
-    }
-
-    /// <summary>Determines whether every signature on a denial RRset was made by the zone whose apex is <paramref name="zoneName"/>.</summary>
-    private static bool IsSignedBy(IReadOnlyList<DnsRrsigRecord> signatures, string zoneName)
-    {
-        return signatures.Count > 0
-            && signatures.All(signature => DnssecCanonicalizer.CompareCanonicalNames(signature.SignerName, zoneName) is 0);
     }
 
     /// <summary>

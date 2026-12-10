@@ -139,8 +139,9 @@ internal static class DnsClientFuzzTargets
     /// throw, must explain any status but Secure, and a Secure response is no longer Secure without its RRSIG records, or
     /// with an unsigned answer RRset that does not answer the question, or when its denial rests on NSEC and NSEC3 records
     /// signed as wildcard expansions, on the records of delegations or DNAMEs above the denied name, or on the NSEC record
-    /// of the wildcard that answers the name, or when the proof of its wildcard answer is signed by another zone. A response
-    /// that is not Secure does not become Secure with more RRSIG records that do not verify.
+    /// of the wildcard that answers the name, or when the proof of its wildcard answer is signed by another zone. It stays
+    /// Secure when its NSEC and NSEC3 records get more RRSIG records, of another zone, that do not verify. A response that
+    /// is not Secure does not become Secure with more RRSIG records that do not verify.
     /// </summary>
     public static void SignedDnssec(ReadOnlySpan<byte> data)
     {
@@ -221,6 +222,14 @@ internal static class DnsClientFuzzTargets
                 var forgedResult = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
                 FuzzAssert.True(forgedResult.Status is not DnssecValidationStatus.Secure, $"{description} must not validate as Secure");
             }
+
+            // Only the RRSIG records that verify matter: one more RRSIG of another zone does not reject a proof
+            if (AddUnverifiableRootSignatures(response) is { } extraSignatures)
+            {
+                messages[0] = extraSignatures;
+                var extraSignaturesResult = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
+                FuzzAssert.True(extraSignaturesResult.Status is DnssecValidationStatus.Secure, $"A Secure response must stay Secure when its NSEC and NSEC3 records get RRSIG records of the root zone that do not verify, but the status is {extraSignaturesResult.Status}");
+            }
         }
         else if (response.Answers.Count > 0)
         {
@@ -280,6 +289,35 @@ internal static class DnsClientFuzzTargets
         // The harness key signs the RRSIG records again, for the wildcard name their new Labels field gives
         DnssecSigningKey.Sign(result);
         return result;
+    }
+
+    /// <summary>
+    /// Returns a copy of <paramref name="response"/> where each RRSIG record of an NSEC or NSEC3 record of the authority
+    /// section has a copy signed by the root that does not verify, or <see langword="null"/> when there is none. The root
+    /// keys are always validated first, so the validator sends no other query.
+    /// </summary>
+    private static DnsResponseMessage? AddUnverifiableRootSignatures(DnsResponseMessage response)
+    {
+        var rootSignatures = response.Authorities
+            .OfType<DnsRrsigRecord>()
+            .Where(signature => signature.TypeCovered is DnsQueryType.NSEC or DnsQueryType.NSEC3)
+            .Select(signature =>
+            {
+                var rootSignature = CopySignature(signature, signerName: ".");
+                rootSignature.Signature = new byte[64];
+                return rootSignature;
+            })
+            .ToArray();
+        if (rootSignatures.Length is 0)
+            return null;
+
+        return new DnsResponseMessage(response.Header)
+        {
+            Questions = response.Questions,
+            Answers = response.Answers,
+            Authorities = [.. response.Authorities, .. rootSignatures],
+            AdditionalRecords = response.AdditionalRecords,
+        };
     }
 
     /// <summary>

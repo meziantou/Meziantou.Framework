@@ -19,11 +19,11 @@ description: "The results of the web-platform-tests of managed, and why the test
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 2
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`managed-config-error.https.window.js`](https://wpt.fyi/results/managed/managed-config-error.https.window.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Device Attributes API (managed devices) |
-| [`managed-config-success.https.window.js`](https://wpt.fyi/results/managed/managed-config-success.https.window.js) | Fail | 0 / 6 | NOT IMPLEMENTED | Device Attributes API (managed devices) |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`managed-config-error.https.window.js`](https://wpt.fyi/results/managed/managed-config-error.https.window.js) | Fail | 0 / 3 | C | NOT IMPLEMENTED | Device Attributes API (managed devices) |
+| [`managed-config-success.https.window.js`](https://wpt.fyi/results/managed/managed-config-success.https.window.js) | Fail | 0 / 6 | none | NOT IMPLEMENTED | Device Attributes API (managed devices) |

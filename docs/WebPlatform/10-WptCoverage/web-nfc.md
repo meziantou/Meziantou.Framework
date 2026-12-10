@@ -17,16 +17,16 @@ description: "The results of the web-platform-tests of web-nfc, and why the test
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`NDEFMessage_constructor.https.window.js`](https://wpt.fyi/results/web-nfc/NDEFMessage_constructor.https.window.js) | Pass | 5 / 5 |  |  |
-| [`NDEFMessage_recursion-limit.https.window.js`](https://wpt.fyi/results/web-nfc/NDEFMessage_recursion-limit.https.window.js) | Pass | 5 / 5 |  |  |
-| [`NDEFReader_make-read-only.https.window.js`](https://wpt.fyi/results/web-nfc/NDEFReader_make-read-only.https.window.js) | Pass | 14 / 14 |  |  |
-| [`NDEFReader_scan.https.html`](https://wpt.fyi/results/web-nfc/NDEFReader_scan.https.html) | Pass | 18 / 18 |  |  |
-| [`NDEFReader_scan_iframe.https.html`](https://wpt.fyi/results/web-nfc/NDEFReader_scan_iframe.https.html) | Pass | 1 / 1 |  |  |
-| [`NDEFReader_write.https.html`](https://wpt.fyi/results/web-nfc/NDEFReader_write.https.html) | Pass | 29 / 29 |  |  |
-| [`NDEFReadingEvent_constructor.https.window.js`](https://wpt.fyi/results/web-nfc/NDEFReadingEvent_constructor.https.window.js) | Pass | 6 / 6 |  |  |
-| [`NDEFRecord_constructor.https.window.js`](https://wpt.fyi/results/web-nfc/NDEFRecord_constructor.https.window.js) | Pass | 25 / 25 |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/web-nfc/idlharness.https.window.js) | Pass | 67 / 67 |  |  |
-| [`nfc_insecure_context.html`](https://wpt.fyi/results/web-nfc/nfc_insecure_context.html) | Pass | 1 / 1 |  |  |
-| [`nfc_permission.https.window.js`](https://wpt.fyi/results/web-nfc/nfc_permission.https.window.js) | Pass | 2 / 2 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`NDEFMessage_constructor.https.window.js`](https://wpt.fyi/results/web-nfc/NDEFMessage_constructor.https.window.js) | Pass | 5 / 5 | none |  |  |
+| [`NDEFMessage_recursion-limit.https.window.js`](https://wpt.fyi/results/web-nfc/NDEFMessage_recursion-limit.https.window.js) | Pass | 5 / 5 | none |  |  |
+| [`NDEFReader_make-read-only.https.window.js`](https://wpt.fyi/results/web-nfc/NDEFReader_make-read-only.https.window.js) | Pass | 14 / 14 | none |  |  |
+| [`NDEFReader_scan.https.html`](https://wpt.fyi/results/web-nfc/NDEFReader_scan.https.html) | Pass | 18 / 18 | none |  |  |
+| [`NDEFReader_scan_iframe.https.html`](https://wpt.fyi/results/web-nfc/NDEFReader_scan_iframe.https.html) | Pass | 1 / 1 | none |  |  |
+| [`NDEFReader_write.https.html`](https://wpt.fyi/results/web-nfc/NDEFReader_write.https.html) | Pass | 29 / 29 | none |  |  |
+| [`NDEFReadingEvent_constructor.https.window.js`](https://wpt.fyi/results/web-nfc/NDEFReadingEvent_constructor.https.window.js) | Pass | 6 / 6 | none |  |  |
+| [`NDEFRecord_constructor.https.window.js`](https://wpt.fyi/results/web-nfc/NDEFRecord_constructor.https.window.js) | Pass | 25 / 25 | none |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/web-nfc/idlharness.https.window.js) | Pass | 67 / 67 | none |  |  |
+| [`nfc_insecure_context.html`](https://wpt.fyi/results/web-nfc/nfc_insecure_context.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nfc_permission.https.window.js`](https://wpt.fyi/results/web-nfc/nfc_permission.https.window.js) | Pass | 2 / 2 | none |  |  |

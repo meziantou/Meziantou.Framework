@@ -17,40 +17,40 @@ description: "The results of the web-platform-tests of url, and why the tests th
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`IdnaTestV2-removed.any.js`](https://wpt.fyi/results/url/IdnaTestV2-removed.any.js) | Pass | 21 / 21 |  |  |
-| [`IdnaTestV2.any.js`](https://wpt.fyi/results/url/IdnaTestV2.any.js) | Pass | 2,676 / 2,676 |  |  |
-| [`a-element-origin-xhtml.xhtml`](https://wpt.fyi/results/url/a-element-origin-xhtml.xhtml) | Pass | 430 / 430 |  |  |
-| [`a-element-origin.html`](https://wpt.fyi/results/url/a-element-origin.html) | Pass | 430 / 430 |  |  |
-| [`a-element-xhtml.xhtml`](https://wpt.fyi/results/url/a-element-xhtml.xhtml) | Pass | 923 / 923 |  |  |
-| [`a-element.html`](https://wpt.fyi/results/url/a-element.html) | Pass | 927 / 927 |  |  |
-| [`data-uri-fragment.html`](https://wpt.fyi/results/url/data-uri-fragment.html) | Pass | 1 / 1 |  |  |
-| [`failure.html`](https://wpt.fyi/results/url/failure.html) | Pass | 1,207 / 1,207 |  |  |
-| [`historical.any.js`](https://wpt.fyi/results/url/historical.any.js) | Pass | 15 / 15 |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/url/idlharness.any.js) | Pass | 154 / 154 |  |  |
-| [`javascript-urls.window.js`](https://wpt.fyi/results/url/javascript-urls.window.js) | Pass | 6 / 6 |  |  |
-| [`percent-encoding.window.js`](https://wpt.fyi/results/url/percent-encoding.window.js) | Pass | 17 / 17 |  |  |
-| [`toascii.window.js`](https://wpt.fyi/results/url/toascii.window.js) | Pass | 784 / 784 |  |  |
-| [`url-constructor.any.js`](https://wpt.fyi/results/url/url-constructor.any.js) | Pass | 1,850 / 1,850 |  |  |
-| [`url-origin.any.js`](https://wpt.fyi/results/url/url-origin.any.js) | Pass | 862 / 862 |  |  |
-| [`url-searchparams.any.js`](https://wpt.fyi/results/url/url-searchparams.any.js) | Pass | 8 / 8 |  |  |
-| [`url-setters-a-area.window.js`](https://wpt.fyi/results/url/url-setters-a-area.window.js) | Pass | 572 / 572 |  |  |
-| [`url-setters-lone-surrogates.any.js`](https://wpt.fyi/results/url/url-setters-lone-surrogates.any.js) | Pass | 10 / 10 |  |  |
-| [`url-setters-stripping.any.js`](https://wpt.fyi/results/url/url-setters-stripping.any.js) | Pass | 640 / 640 |  |  |
-| [`url-setters.any.js`](https://wpt.fyi/results/url/url-setters.any.js) | Pass | 576 / 576 |  |  |
-| [`url-statics-canparse.any.js`](https://wpt.fyi/results/url/url-statics-canparse.any.js) | Pass | 16 / 16 |  |  |
-| [`url-statics-parse.any.js`](https://wpt.fyi/results/url/url-statics-parse.any.js) | Pass | 16 / 16 |  |  |
-| [`url-tojson.any.js`](https://wpt.fyi/results/url/url-tojson.any.js) | Pass | 2 / 2 |  |  |
-| [`urlencoded-parser.any.js`](https://wpt.fyi/results/url/urlencoded-parser.any.js) | Pass | 210 / 210 |  |  |
-| [`urlsearchparams-append.any.js`](https://wpt.fyi/results/url/urlsearchparams-append.any.js) | Pass | 8 / 8 |  |  |
-| [`urlsearchparams-constructor.any.js`](https://wpt.fyi/results/url/urlsearchparams-constructor.any.js) | Pass | 64 / 64 |  |  |
-| [`urlsearchparams-delete.any.js`](https://wpt.fyi/results/url/urlsearchparams-delete.any.js) | Pass | 16 / 16 |  |  |
-| [`urlsearchparams-foreach.any.js`](https://wpt.fyi/results/url/urlsearchparams-foreach.any.js) | Pass | 16 / 16 |  |  |
-| [`urlsearchparams-get.any.js`](https://wpt.fyi/results/url/urlsearchparams-get.any.js) | Pass | 4 / 4 |  |  |
-| [`urlsearchparams-getall.any.js`](https://wpt.fyi/results/url/urlsearchparams-getall.any.js) | Pass | 4 / 4 |  |  |
-| [`urlsearchparams-has.any.js`](https://wpt.fyi/results/url/urlsearchparams-has.any.js) | Pass | 8 / 8 |  |  |
-| [`urlsearchparams-set.any.js`](https://wpt.fyi/results/url/urlsearchparams-set.any.js) | Pass | 4 / 4 |  |  |
-| [`urlsearchparams-size.any.js`](https://wpt.fyi/results/url/urlsearchparams-size.any.js) | Pass | 8 / 8 |  |  |
-| [`urlsearchparams-sort.any.js`](https://wpt.fyi/results/url/urlsearchparams-sort.any.js) | Pass | 34 / 34 |  |  |
-| [`urlsearchparams-stringifier.any.js`](https://wpt.fyi/results/url/urlsearchparams-stringifier.any.js) | Pass | 30 / 30 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`IdnaTestV2-removed.any.js`](https://wpt.fyi/results/url/IdnaTestV2-removed.any.js) | Pass | 21 / 21 | CFS |  |  |
+| [`IdnaTestV2.any.js`](https://wpt.fyi/results/url/IdnaTestV2.any.js) | Pass | 2,676 / 2,676 | none |  |  |
+| [`a-element-origin-xhtml.xhtml`](https://wpt.fyi/results/url/a-element-origin-xhtml.xhtml) | Pass | 430 / 430 | S |  |  |
+| [`a-element-origin.html`](https://wpt.fyi/results/url/a-element-origin.html) | Pass | 430 / 430 | S |  |  |
+| [`a-element-xhtml.xhtml`](https://wpt.fyi/results/url/a-element-xhtml.xhtml) | Pass | 923 / 923 | S |  |  |
+| [`a-element.html`](https://wpt.fyi/results/url/a-element.html) | Pass | 927 / 927 | S |  |  |
+| [`data-uri-fragment.html`](https://wpt.fyi/results/url/data-uri-fragment.html) | Pass | 1 / 1 | CFS |  |  |
+| [`failure.html`](https://wpt.fyi/results/url/failure.html) | Pass | 1,207 / 1,207 | S |  |  |
+| [`historical.any.js`](https://wpt.fyi/results/url/historical.any.js) | Pass | 15 / 15 | CFS |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/url/idlharness.any.js) | Pass | 154 / 154 | CFS |  |  |
+| [`javascript-urls.window.js`](https://wpt.fyi/results/url/javascript-urls.window.js) | Pass | 6 / 6 | C |  |  |
+| [`percent-encoding.window.js`](https://wpt.fyi/results/url/percent-encoding.window.js) | Pass | 17 / 17 | CFS |  |  |
+| [`toascii.window.js`](https://wpt.fyi/results/url/toascii.window.js) | Pass | 784 / 784 | FS |  |  |
+| [`url-constructor.any.js`](https://wpt.fyi/results/url/url-constructor.any.js) | Pass | 1,850 / 1,850 | S |  |  |
+| [`url-origin.any.js`](https://wpt.fyi/results/url/url-origin.any.js) | Pass | 862 / 862 | S |  |  |
+| [`url-searchparams.any.js`](https://wpt.fyi/results/url/url-searchparams.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`url-setters-a-area.window.js`](https://wpt.fyi/results/url/url-setters-a-area.window.js) | Pass | 572 / 572 | S |  |  |
+| [`url-setters-lone-surrogates.any.js`](https://wpt.fyi/results/url/url-setters-lone-surrogates.any.js) | Pass | 10 / 10 | CFS |  |  |
+| [`url-setters-stripping.any.js`](https://wpt.fyi/results/url/url-setters-stripping.any.js) | Pass | 640 / 640 | FS |  |  |
+| [`url-setters.any.js`](https://wpt.fyi/results/url/url-setters.any.js) | Pass | 576 / 576 | S |  |  |
+| [`url-statics-canparse.any.js`](https://wpt.fyi/results/url/url-statics-canparse.any.js) | Pass | 16 / 16 | CFS |  |  |
+| [`url-statics-parse.any.js`](https://wpt.fyi/results/url/url-statics-parse.any.js) | Pass | 16 / 16 | CFS |  |  |
+| [`url-tojson.any.js`](https://wpt.fyi/results/url/url-tojson.any.js) | Pass | 2 / 2 | CFS |  |  |
+| [`urlencoded-parser.any.js`](https://wpt.fyi/results/url/urlencoded-parser.any.js) | Pass | 210 / 210 | CFS |  |  |
+| [`urlsearchparams-append.any.js`](https://wpt.fyi/results/url/urlsearchparams-append.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`urlsearchparams-constructor.any.js`](https://wpt.fyi/results/url/urlsearchparams-constructor.any.js) | Pass | 64 / 64 | CFS |  |  |
+| [`urlsearchparams-delete.any.js`](https://wpt.fyi/results/url/urlsearchparams-delete.any.js) | Pass | 16 / 16 | S |  |  |
+| [`urlsearchparams-foreach.any.js`](https://wpt.fyi/results/url/urlsearchparams-foreach.any.js) | Pass | 16 / 16 | CFS |  |  |
+| [`urlsearchparams-get.any.js`](https://wpt.fyi/results/url/urlsearchparams-get.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`urlsearchparams-getall.any.js`](https://wpt.fyi/results/url/urlsearchparams-getall.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`urlsearchparams-has.any.js`](https://wpt.fyi/results/url/urlsearchparams-has.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`urlsearchparams-set.any.js`](https://wpt.fyi/results/url/urlsearchparams-set.any.js) | Pass | 4 / 4 | CFS |  |  |
+| [`urlsearchparams-size.any.js`](https://wpt.fyi/results/url/urlsearchparams-size.any.js) | Pass | 8 / 8 | CFS |  |  |
+| [`urlsearchparams-sort.any.js`](https://wpt.fyi/results/url/urlsearchparams-sort.any.js) | Pass | 34 / 34 | CFS |  |  |
+| [`urlsearchparams-stringifier.any.js`](https://wpt.fyi/results/url/urlsearchparams-stringifier.any.js) | Pass | 30 / 30 | CFS |  |  |

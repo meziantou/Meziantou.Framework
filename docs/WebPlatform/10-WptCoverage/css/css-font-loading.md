@@ -19,63 +19,63 @@ description: "The results of the web-platform-tests of css/css-font-loading, and
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 1
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`empty-family-load.html`](https://wpt.fyi/results/css/css-font-loading/empty-family-load.html) | Pass | 1 / 1 |  |  |
-| [`font-face-reject.html`](https://wpt.fyi/results/css/css-font-loading/font-face-reject.html) | Pass | 1 / 1 |  |  |
-| [`fontface-css-connected-descriptors.html`](https://wpt.fyi/results/css/css-font-loading/fontface-css-connected-descriptors.html) | Pass | 12 / 12 |  |  |
-| [`fontface-descriptor-updates-2.html`](https://wpt.fyi/results/css/css-font-loading/fontface-descriptor-updates-2.html) | Pass | 3 / 3 |  |  |
-| [`fontface-font-variation-settings-persisted-js-api.html`](https://wpt.fyi/results/css/css-font-loading/fontface-font-variation-settings-persisted-js-api.html) | Pass | 1 / 1 |  |  |
-| [`fontface-fonts-loading.html`](https://wpt.fyi/results/css/css-font-loading/fontface-fonts-loading.html) | Pass | 1 / 1 |  |  |
-| [`fontface-invalid-arraybuffer.html`](https://wpt.fyi/results/css/css-font-loading/fontface-invalid-arraybuffer.html) | Pass | 1 / 1 |  |  |
-| [`fontface-load-in-modal-dialog.html`](https://wpt.fyi/results/css/css-font-loading/fontface-load-in-modal-dialog.html) | Pass | 1 / 1 |  |  |
-| [`fontface-loadingevent.html`](https://wpt.fyi/results/css/css-font-loading/fontface-loadingevent.html) | Pass | 1 / 1 |  |  |
-| [`fontface-override-descriptor-getter-setter.sub.html`](https://wpt.fyi/results/css/css-font-loading/fontface-override-descriptor-getter-setter.sub.html) | Pass | 24 / 24 |  |  |
-| [`fontface-width.html`](https://wpt.fyi/results/css/css-font-loading/fontface-width.html) | Pass | 5 / 5 |  |  |
-| [`fontfaceset-check-error-status.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-check-error-status.html) | Pass | 1 / 1 |  |  |
-| [`fontfaceset-clear-css-connected.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-clear-css-connected.html) | Pass | 1 / 1 |  |  |
-| [`fontfaceset-delete-css-connected.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-delete-css-connected.html) | Pass | 1 / 1 |  |  |
-| [`fontfaceset-has.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-has.html) | Pass | 1 / 1 |  |  |
-| [`fontfaceset-load-css-connected.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-load-css-connected.html) | Pass | 1 / 1 |  |  |
-| [`fontfaceset-load-css-wide-keywords.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-load-css-wide-keywords.html) | Pass | 24 / 24 |  |  |
-| [`fontfaceset-load-var.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-load-var.html) | Pass | 4 / 4 |  |  |
-| [`fontfaceset-loadingdone-css-connected.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-loadingdone-css-connected.html) | Pass | 1 / 1 |  |  |
-| [`fontfaceset-loadingdone-event.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-loadingdone-event.html) | Pass | 1 / 1 |  |  |
-| [`fontfaceset-loadingerror-css-connected.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-loadingerror-css-connected.html) | Pass | 1 / 1 |  |  |
-| [`fontfaceset-loadingerror-event.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-loadingerror-event.html) | Pass | 1 / 1 |  |  |
-| [`fontfaceset-ready-unused-face-failed-local-source.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-ready-unused-face-failed-local-source.html) | Pass | 1 / 1 |  |  |
-| [`fontfaceset-update-after-stylesheet-change.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-update-after-stylesheet-change.html) | Pass | 1 / 1 |  |  |
-| [`fontfacesetloadevent-constructor.html`](https://wpt.fyi/results/css/css-font-loading/fontfacesetloadevent-constructor.html) | Pass | 2 / 2 |  |  |
-| [`historical.html`](https://wpt.fyi/results/css/css-font-loading/historical.html) | Pass | 1 / 1 |  |  |
-| [`idlharness.https.html`](https://wpt.fyi/results/css/css-font-loading/idlharness.https.html) | Fail | 145 / 147 | NOT IMPLEMENTED | 2 of 147 subtests: the `variant` attribute of `FontFace` (https://drafts.csswg.org/css-font-loading/#dom-fontface-variant) |
-| [`nonexistent-file-url.html`](https://wpt.fyi/results/css/css-font-loading/nonexistent-file-url.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`empty-family-load.html`](https://wpt.fyi/results/css/css-font-loading/empty-family-load.html) | Pass | 1 / 1 | CFS |  |  |
+| [`font-face-reject.html`](https://wpt.fyi/results/css/css-font-loading/font-face-reject.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontface-css-connected-descriptors.html`](https://wpt.fyi/results/css/css-font-loading/fontface-css-connected-descriptors.html) | Pass | 12 / 12 | CF |  |  |
+| [`fontface-descriptor-updates-2.html`](https://wpt.fyi/results/css/css-font-loading/fontface-descriptor-updates-2.html) | Pass | 3 / 3 | C |  |  |
+| [`fontface-font-variation-settings-persisted-js-api.html`](https://wpt.fyi/results/css/css-font-loading/fontface-font-variation-settings-persisted-js-api.html) | Pass | 1 / 1 | CF |  |  |
+| [`fontface-fonts-loading.html`](https://wpt.fyi/results/css/css-font-loading/fontface-fonts-loading.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontface-invalid-arraybuffer.html`](https://wpt.fyi/results/css/css-font-loading/fontface-invalid-arraybuffer.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontface-load-in-modal-dialog.html`](https://wpt.fyi/results/css/css-font-loading/fontface-load-in-modal-dialog.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontface-loadingevent.html`](https://wpt.fyi/results/css/css-font-loading/fontface-loadingevent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontface-override-descriptor-getter-setter.sub.html`](https://wpt.fyi/results/css/css-font-loading/fontface-override-descriptor-getter-setter.sub.html) | Pass | 24 / 24 | CFS |  |  |
+| [`fontface-width.html`](https://wpt.fyi/results/css/css-font-loading/fontface-width.html) | Pass | 5 / 5 | CF |  |  |
+| [`fontfaceset-check-error-status.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-check-error-status.html) | Pass | 1 / 1 | CF |  |  |
+| [`fontfaceset-clear-css-connected.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-clear-css-connected.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontfaceset-delete-css-connected.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-delete-css-connected.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontfaceset-has.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-has.html) | Pass | 1 / 1 | CS |  |  |
+| [`fontfaceset-load-css-connected.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-load-css-connected.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontfaceset-load-css-wide-keywords.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-load-css-wide-keywords.html) | Pass | 24 / 24 | CFS |  |  |
+| [`fontfaceset-load-var.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-load-var.html) | Pass | 4 / 4 | CFS |  |  |
+| [`fontfaceset-loadingdone-css-connected.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-loadingdone-css-connected.html) | Pass | 1 / 1 | CF |  |  |
+| [`fontfaceset-loadingdone-event.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-loadingdone-event.html) | Pass | 1 / 1 | CF |  |  |
+| [`fontfaceset-loadingerror-css-connected.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-loadingerror-css-connected.html) | Pass | 1 / 1 | CF |  |  |
+| [`fontfaceset-loadingerror-event.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-loadingerror-event.html) | Pass | 1 / 1 | CF |  |  |
+| [`fontfaceset-ready-unused-face-failed-local-source.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-ready-unused-face-failed-local-source.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontfaceset-update-after-stylesheet-change.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-update-after-stylesheet-change.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontfacesetloadevent-constructor.html`](https://wpt.fyi/results/css/css-font-loading/fontfacesetloadevent-constructor.html) | Pass | 2 / 2 | CF |  |  |
+| [`historical.html`](https://wpt.fyi/results/css/css-font-loading/historical.html) | Pass | 1 / 1 | CFS |  |  |
+| [`idlharness.https.html`](https://wpt.fyi/results/css/css-font-loading/idlharness.https.html) | Fail | 145 / 147 | none | NOT IMPLEMENTED | 2 of 147 subtests: the `variant` attribute of `FontFace` (https://drafts.csswg.org/css-font-loading/#dom-fontface-variant) |
+| [`nonexistent-file-url.html`](https://wpt.fyi/results/css/css-font-loading/nonexistent-file-url.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`fontface-invalid-family.tentative.html`](https://wpt.fyi/results/css/css-font-loading/fontface-invalid-family.tentative.html) | Pass | 9 / 9 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`fontface-invalid-family.tentative.html`](https://wpt.fyi/results/css/css-font-loading/fontface-invalid-family.tentative.html) | Pass | 9 / 9 | CS |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`font-face-width-descriptor-aliasing.html`](https://wpt.fyi/results/css/css-font-loading/font-face-width-descriptor-aliasing.html) | Pass | 1 / 1 |  |  |
-| [`fontface-descriptor-updates.html`](https://wpt.fyi/results/css/css-font-loading/fontface-descriptor-updates.html) | Pass | 1 / 1 |  |  |
-| [`fontface-from-arraybuffer.html`](https://wpt.fyi/results/css/css-font-loading/fontface-from-arraybuffer.html) | Pass | 1 / 1 |  |  |
-| [`fontface-override-descriptors.html`](https://wpt.fyi/results/css/css-font-loading/fontface-override-descriptors.html) | Pass | 1 / 1 |  |  |
-| [`fontface-size-adjust-descriptor.html`](https://wpt.fyi/results/css/css-font-loading/fontface-size-adjust-descriptor.html) | Pass | 1 / 1 |  |  |
-| [`fontfaceset-clear-css-connected-2.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-clear-css-connected-2.html) | Pass | 1 / 1 |  |  |
-| [`fontfaceset-delete-css-connected-2.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-delete-css-connected-2.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`font-face-width-descriptor-aliasing.html`](https://wpt.fyi/results/css/css-font-loading/font-face-width-descriptor-aliasing.html) | Pass | 1 / 1 | CF |  |  |
+| [`fontface-descriptor-updates.html`](https://wpt.fyi/results/css/css-font-loading/fontface-descriptor-updates.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontface-from-arraybuffer.html`](https://wpt.fyi/results/css/css-font-loading/fontface-from-arraybuffer.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontface-override-descriptors.html`](https://wpt.fyi/results/css/css-font-loading/fontface-override-descriptors.html) | Pass | 1 / 1 | CS |  |  |
+| [`fontface-size-adjust-descriptor.html`](https://wpt.fyi/results/css/css-font-loading/fontface-size-adjust-descriptor.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontfaceset-clear-css-connected-2.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-clear-css-connected-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontfaceset-delete-css-connected-2.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-delete-css-connected-2.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`fontface-from-arraybuffer-crash.html`](https://wpt.fyi/results/css/css-font-loading/fontface-from-arraybuffer-crash.html) | Pass | 1 / 1 |  |  |
-| [`fontfaceset-loading-worker-crash.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-loading-worker-crash.html) | Pass | 1 / 1 |  |  |
-| [`fontfaceset-worker-fontface-crash.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-worker-fontface-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`fontface-from-arraybuffer-crash.html`](https://wpt.fyi/results/css/css-font-loading/fontface-from-arraybuffer-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontfaceset-loading-worker-crash.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-loading-worker-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fontfaceset-worker-fontface-crash.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-worker-fontface-crash.html) | Pass | 1 / 1 | CFS |  |  |

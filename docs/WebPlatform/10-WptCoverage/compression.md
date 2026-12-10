@@ -19,34 +19,34 @@ description: "The results of the web-platform-tests of compression, and why the 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 1
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`compression-bad-chunks.any.js`](https://wpt.fyi/results/compression/compression-bad-chunks.any.js) | Pass | 84 / 84 |  |  |
-| [`compression-constructor-error.any.js`](https://wpt.fyi/results/compression/compression-constructor-error.any.js) | Pass | 9 / 9 |  |  |
-| [`compression-including-empty-chunk.any.js`](https://wpt.fyi/results/compression/compression-including-empty-chunk.any.js) | Pass | 36 / 36 |  |  |
-| [`compression-large-flush-output.any.js`](https://wpt.fyi/results/compression/compression-large-flush-output.any.js) | Pass | 12 / 12 |  |  |
-| [`compression-multiple-chunks.any.js`](https://wpt.fyi/results/compression/compression-multiple-chunks.any.js) | Pass | 180 / 180 |  |  |
-| [`compression-output-length.any.js`](https://wpt.fyi/results/compression/compression-output-length.any.js) | Pass | 12 / 12 |  |  |
-| [`compression-stream.any.js`](https://wpt.fyi/results/compression/compression-stream.any.js) | Pass | 39 / 39 |  |  |
-| [`compression-with-detach.any.js`](https://wpt.fyi/results/compression/compression-with-detach.any.js) | Pass | 3 / 3 |  |  |
-| [`decompression-bad-chunks.any.js`](https://wpt.fyi/results/compression/decompression-bad-chunks.any.js) | Pass | 108 / 108 |  |  |
-| [`decompression-buffersource.any.js`](https://wpt.fyi/results/compression/decompression-buffersource.any.js) | Pass | 144 / 144 |  |  |
-| [`decompression-constructor-error.any.js`](https://wpt.fyi/results/compression/decompression-constructor-error.any.js) | Pass | 9 / 9 |  |  |
-| [`decompression-correct-input.any.js`](https://wpt.fyi/results/compression/decompression-correct-input.any.js) | Pass | 12 / 12 |  |  |
-| [`decompression-corrupt-input.any.js`](https://wpt.fyi/results/compression/decompression-corrupt-input.any.js) | Pass | 87 / 87 |  |  |
-| [`decompression-empty-input.any.js`](https://wpt.fyi/results/compression/decompression-empty-input.any.js) | Pass | 12 / 12 |  |  |
-| [`decompression-extra-input.any.js`](https://wpt.fyi/results/compression/decompression-extra-input.any.js) | Pass | 12 / 12 |  |  |
-| [`decompression-split-chunk.any.js`](https://wpt.fyi/results/compression/decompression-split-chunk.any.js) | Pass | 180 / 180 |  |  |
-| [`decompression-uint8array-output.any.js`](https://wpt.fyi/results/compression/decompression-uint8array-output.any.js) | Pass | 12 / 12 |  |  |
-| [`decompression-with-detach.any.js`](https://wpt.fyi/results/compression/decompression-with-detach.any.js) | Pass | 3 / 3 |  |  |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/compression/idlharness.https.any.js) | Pass | 40 / 40 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`compression-bad-chunks.any.js`](https://wpt.fyi/results/compression/compression-bad-chunks.any.js) | Pass | 84 / 84 | FS |  |  |
+| [`compression-constructor-error.any.js`](https://wpt.fyi/results/compression/compression-constructor-error.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`compression-including-empty-chunk.any.js`](https://wpt.fyi/results/compression/compression-including-empty-chunk.any.js) | Pass | 36 / 36 | FS |  |  |
+| [`compression-large-flush-output.any.js`](https://wpt.fyi/results/compression/compression-large-flush-output.any.js) | Pass | 12 / 12 | FS |  |  |
+| [`compression-multiple-chunks.any.js`](https://wpt.fyi/results/compression/compression-multiple-chunks.any.js) | Pass | 180 / 180 | FS |  |  |
+| [`compression-output-length.any.js`](https://wpt.fyi/results/compression/compression-output-length.any.js) | Pass | 12 / 12 | FS |  |  |
+| [`compression-stream.any.js`](https://wpt.fyi/results/compression/compression-stream.any.js) | Pass | 39 / 39 | FS |  |  |
+| [`compression-with-detach.any.js`](https://wpt.fyi/results/compression/compression-with-detach.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`decompression-bad-chunks.any.js`](https://wpt.fyi/results/compression/decompression-bad-chunks.any.js) | Pass | 108 / 108 | FS |  |  |
+| [`decompression-buffersource.any.js`](https://wpt.fyi/results/compression/decompression-buffersource.any.js) | Pass | 144 / 144 | FS |  |  |
+| [`decompression-constructor-error.any.js`](https://wpt.fyi/results/compression/decompression-constructor-error.any.js) | Pass | 9 / 9 | CFS |  |  |
+| [`decompression-correct-input.any.js`](https://wpt.fyi/results/compression/decompression-correct-input.any.js) | Pass | 12 / 12 | FS |  |  |
+| [`decompression-corrupt-input.any.js`](https://wpt.fyi/results/compression/decompression-corrupt-input.any.js) | Pass | 87 / 87 | FS |  |  |
+| [`decompression-empty-input.any.js`](https://wpt.fyi/results/compression/decompression-empty-input.any.js) | Pass | 12 / 12 | FS |  |  |
+| [`decompression-extra-input.any.js`](https://wpt.fyi/results/compression/decompression-extra-input.any.js) | Pass | 12 / 12 | FS |  |  |
+| [`decompression-split-chunk.any.js`](https://wpt.fyi/results/compression/decompression-split-chunk.any.js) | Pass | 180 / 180 | FS |  |  |
+| [`decompression-uint8array-output.any.js`](https://wpt.fyi/results/compression/decompression-uint8array-output.any.js) | Pass | 12 / 12 | FS |  |  |
+| [`decompression-with-detach.any.js`](https://wpt.fyi/results/compression/decompression-with-detach.any.js) | Pass | 3 / 3 | CFS |  |  |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/compression/idlharness.https.any.js) | Pass | 40 / 40 | CFS |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`decompression-brotli-large-window.tentative.any.js`](https://wpt.fyi/results/compression/decompression-brotli-large-window.tentative.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | the large window Brotli format (the Brotli decoder of .NET does not enable it) |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`decompression-brotli-large-window.tentative.any.js`](https://wpt.fyi/results/compression/decompression-brotli-large-window.tentative.any.js) | Fail | 0 / 3 | S | NOT IMPLEMENTED | the large window Brotli format (the Brotli decoder of .NET does not enable it) |

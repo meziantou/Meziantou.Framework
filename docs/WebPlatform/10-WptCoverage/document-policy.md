@@ -19,25 +19,25 @@ description: "The results of the web-platform-tests of document-policy, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 3
+- **TEST BUG**: 1 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`reporting/sync-xhr-report-only.html`](https://wpt.fyi/results/document-policy/reporting/sync-xhr-report-only.html) | Pass | 1 / 1 |  |  |
-| [`reporting/sync-xhr-reporting.html`](https://wpt.fyi/results/document-policy/reporting/sync-xhr-reporting.html) | Pass | 1 / 1 |  |  |
-| [`required-policy/document-policy.html`](https://wpt.fyi/results/document-policy/required-policy/document-policy.html) | Pass | 3 / 3 |  |  |
-| [`required-policy/no-document-policy.html`](https://wpt.fyi/results/document-policy/required-policy/no-document-policy.html) | Pass | 2 / 2 |  |  |
-| [`required-policy/required-document-policy-nested.html`](https://wpt.fyi/results/document-policy/required-policy/required-document-policy-nested.html) | Pass | 3 / 3 |  |  |
-| [`required-policy/required-document-policy.html`](https://wpt.fyi/results/document-policy/required-policy/required-document-policy.html) | Pass | 2 / 2 |  |  |
-| [`required-policy/separate-document-policies.html`](https://wpt.fyi/results/document-policy/required-policy/separate-document-policies.html) | Fail | 0 / 4 | TEST BUG | uses the `lossless-images-max-bpp` and `font-display-late-swap` (`no-font-display-late-swap`, the former syntax of a disabled boolean) configuration points, which no browser supports anymore (Chromium removed them): they are ignored, so no required policy is sent; `required-document-policy.html` says that no configuration point with a numeric value is defined anymore |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`reporting/sync-xhr-report-only.html`](https://wpt.fyi/results/document-policy/reporting/sync-xhr-report-only.html) | Pass | 1 / 1 | C |  |  |
+| [`reporting/sync-xhr-reporting.html`](https://wpt.fyi/results/document-policy/reporting/sync-xhr-reporting.html) | Pass | 1 / 1 | C |  |  |
+| [`required-policy/document-policy.html`](https://wpt.fyi/results/document-policy/required-policy/document-policy.html) | Pass | 3 / 3 | C |  |  |
+| [`required-policy/no-document-policy.html`](https://wpt.fyi/results/document-policy/required-policy/no-document-policy.html) | Pass | 2 / 2 | C |  |  |
+| [`required-policy/required-document-policy-nested.html`](https://wpt.fyi/results/document-policy/required-policy/required-document-policy-nested.html) | Pass | 3 / 3 | C |  |  |
+| [`required-policy/required-document-policy.html`](https://wpt.fyi/results/document-policy/required-policy/required-document-policy.html) | Pass | 2 / 2 | C |  |  |
+| [`required-policy/separate-document-policies.html`](https://wpt.fyi/results/document-policy/required-policy/separate-document-policies.html) | Fail | 0 / 4 | none | TEST BUG | uses the `lossless-images-max-bpp` and `font-display-late-swap` (`no-font-display-late-swap`, the former syntax of a disabled boolean) configuration points, which no browser supports anymore (Chromium removed them): they are ignored, so no required policy is sent; `required-document-policy.html` says that no configuration point with a numeric value is defined anymore |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`experimental-features/network-efficiency-guardrails-json.tentative.html`](https://wpt.fyi/results/document-policy/experimental-features/network-efficiency-guardrails-json.tentative.html) | Timeout | 0 / 1 | NOT IMPLEMENTED | the tentative `network-efficiency-guardrails` configuration point of Document Policy (a report for each text resource that is not compressed), which only Chromium implemented behind a flag |
-| [`experimental-features/network-efficiency-guardrails-report-only.tentative.html`](https://wpt.fyi/results/document-policy/experimental-features/network-efficiency-guardrails-report-only.tentative.html) | Timeout | 0 / 1 | NOT IMPLEMENTED | the tentative `network-efficiency-guardrails` configuration point of Document Policy (a report for each text resource that is not compressed), which only Chromium implemented behind a flag |
-| [`experimental-features/network-efficiency-guardrails.tentative.html`](https://wpt.fyi/results/document-policy/experimental-features/network-efficiency-guardrails.tentative.html) | Timeout | 0 / 1 | NOT IMPLEMENTED | the tentative `network-efficiency-guardrails` configuration point of Document Policy (a report for each text resource that is not compressed), which only Chromium implemented behind a flag |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`experimental-features/network-efficiency-guardrails-json.tentative.html`](https://wpt.fyi/results/document-policy/experimental-features/network-efficiency-guardrails-json.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the tentative `network-efficiency-guardrails` configuration point of Document Policy (a report for each text resource that is not compressed), which only Chromium implemented behind a flag |
+| [`experimental-features/network-efficiency-guardrails-report-only.tentative.html`](https://wpt.fyi/results/document-policy/experimental-features/network-efficiency-guardrails-report-only.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the tentative `network-efficiency-guardrails` configuration point of Document Policy (a report for each text resource that is not compressed), which only Chromium implemented behind a flag |
+| [`experimental-features/network-efficiency-guardrails.tentative.html`](https://wpt.fyi/results/document-policy/experimental-features/network-efficiency-guardrails.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the tentative `network-efficiency-guardrails` configuration point of Document Policy (a report for each text resource that is not compressed), which only Chromium implemented behind a flag |

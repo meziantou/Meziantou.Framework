@@ -19,875 +19,875 @@ description: "The results of the web-platform-tests of css/css-sizing, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2
-- **NOT IMPLEMENTED**: 1
-- **REQUIRES**: 1
+- **TEST BUG**: 2 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
+- **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`abspos-intrinsic-height-inset-percentage-child.html`](https://wpt.fyi/results/css/css-sizing/abspos-intrinsic-height-inset-percentage-child.html) | Pass | 6 / 6 |  |  |
-| [`animation/aspect-ratio-interpolation-degenerate.html`](https://wpt.fyi/results/css/css-sizing/animation/aspect-ratio-interpolation-degenerate.html) | Pass | 12 / 12 |  |  |
-| [`animation/aspect-ratio-interpolation-sideways-lr.html`](https://wpt.fyi/results/css/css-sizing/animation/aspect-ratio-interpolation-sideways-lr.html) | Pass | 40 / 40 |  |  |
-| [`animation/aspect-ratio-interpolation-sideways-rl.html`](https://wpt.fyi/results/css/css-sizing/animation/aspect-ratio-interpolation-sideways-rl.html) | Pass | 40 / 40 |  |  |
-| [`animation/aspect-ratio-interpolation-vertical-lr.html`](https://wpt.fyi/results/css/css-sizing/animation/aspect-ratio-interpolation-vertical-lr.html) | Pass | 40 / 40 |  |  |
-| [`animation/aspect-ratio-interpolation-vertical-rl.html`](https://wpt.fyi/results/css/css-sizing/animation/aspect-ratio-interpolation-vertical-rl.html) | Pass | 40 / 40 |  |  |
-| [`animation/aspect-ratio-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/aspect-ratio-interpolation.html) | Pass | 249 / 249 |  |  |
-| [`animation/box-sizing-no-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/box-sizing-no-interpolation.html) | Pass | 42 / 42 |  |  |
-| [`animation/height-composition.html`](https://wpt.fyi/results/css/css-sizing/animation/height-composition.html) | Pass | 60 / 60 |  |  |
-| [`animation/height-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/height-interpolation.html) | Pass | 438 / 438 |  |  |
-| [`animation/height-no-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/height-no-interpolation.html) | Pass | 42 / 42 |  |  |
-| [`animation/max-height-composition.html`](https://wpt.fyi/results/css/css-sizing/animation/max-height-composition.html) | Pass | 60 / 60 |  |  |
-| [`animation/max-height-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/max-height-interpolation.html) | Pass | 366 / 366 |  |  |
-| [`animation/max-width-composition.html`](https://wpt.fyi/results/css/css-sizing/animation/max-width-composition.html) | Pass | 60 / 60 |  |  |
-| [`animation/max-width-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/max-width-interpolation.html) | Pass | 366 / 366 |  |  |
-| [`animation/min-height-composition.html`](https://wpt.fyi/results/css/css-sizing/animation/min-height-composition.html) | Pass | 60 / 60 |  |  |
-| [`animation/min-height-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/min-height-interpolation.html) | Pass | 366 / 366 |  |  |
-| [`animation/min-width-composition.html`](https://wpt.fyi/results/css/css-sizing/animation/min-width-composition.html) | Pass | 60 / 60 |  |  |
-| [`animation/min-width-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/min-width-interpolation.html) | Pass | 366 / 366 |  |  |
-| [`animation/stretch-function-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/stretch-function-interpolation.html) | Pass | 120 / 120 |  |  |
-| [`animation/width-composition.html`](https://wpt.fyi/results/css/css-sizing/animation/width-composition.html) | Pass | 60 / 60 |  |  |
-| [`animation/width-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/width-interpolation.html) | Pass | 456 / 456 |  |  |
-| [`aspect-ratio-affects-container-width-when-height-changes.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio-affects-container-width-when-height-changes.html) | Fail | 1 / 2 | NOT IMPLEMENTED | the image of a `data:` URL is not available synchronously: the layout checked by the script that follows the image has no natural size yet (the browsers decode it before) |
-| [`aspect-ratio/abspos-aspect-ratio-border.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-aspect-ratio-border.html) | Pass | 6 / 6 |  |  |
-| [`aspect-ratio/abspos-intrinsic-block-size.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-intrinsic-block-size.html) | Pass | 32 / 32 |  |  |
-| [`aspect-ratio/aspect-ratio-automatic-minimum.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/aspect-ratio-automatic-minimum.html) | Pass | 2 / 2 |  |  |
-| [`aspect-ratio/aspect-ratio-minimum-size-single-axis-scroll-container.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/aspect-ratio-minimum-size-single-axis-scroll-container.html) | Pass | 4 / 4 |  |  |
-| [`aspect-ratio/box-sizing-aspect-ratio-positioned.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/box-sizing-aspect-ratio-positioned.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/box-sizing-dimensions.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/box-sizing-dimensions.html) | Pass | 8 / 8 |  |  |
-| [`aspect-ratio/box-sizing-squashed.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/box-sizing-squashed.html) | Pass | 16 / 16 |  |  |
-| [`aspect-ratio/button-display-table-cell.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/button-display-table-cell.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-orthogonal-percentage-child.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-orthogonal-percentage-child.html) | Pass | 4 / 4 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-row-percentage-height-child.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-row-percentage-height-child.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-shrink-to-fit-ancestor-relayout.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-shrink-to-fit-ancestor-relayout.html) | Pass | 8 / 8 |  |  |
-| [`aspect-ratio/fractional-aspect-ratio.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/fractional-aspect-ratio.html) | Pass | 2 / 2 |  |  |
-| [`aspect-ratio/inheritance.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/inheritance.html) | Pass | 2 / 2 |  |  |
-| [`aspect-ratio/intrinsic-contribution-transferred-min-width-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-contribution-transferred-min-width-001.html) | Pass | 3 / 3 |  |  |
-| [`aspect-ratio/parsing/aspect-ratio-computed.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/parsing/aspect-ratio-computed.html) | Pass | 13 / 13 |  |  |
-| [`aspect-ratio/parsing/aspect-ratio-invalid.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/parsing/aspect-ratio-invalid.html) | Pass | 11 / 11 |  |  |
-| [`aspect-ratio/parsing/aspect-ratio-valid.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/parsing/aspect-ratio-valid.html) | Pass | 14 / 14 |  |  |
-| [`aspect-ratio/parsing/aspect-ratio.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/parsing/aspect-ratio.html) | Pass | 11 / 11 |  |  |
-| [`aspect-ratio/quirks-mode-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/quirks-mode-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/quirks-mode-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/quirks-mode-002.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/quirks-mode-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/quirks-mode-003.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/quirks-mode-stretch-block-size.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/quirks-mode-stretch-block-size.html) | Pass | 3 / 3 |  |  |
-| [`aspect-ratio/replaced-element-028.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-028.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-036.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-036.html) | Pass | 2 / 2 |  |  |
-| [`aspect-ratio/replaced-element-042.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-042.html) | Pass | 4 / 4 |  |  |
-| [`aspect-ratio/replaced-element-043.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-043.html) | Pass | 180 / 180 |  |  |
-| [`aspect-ratio/replaced-element-044.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-044.html) | Pass | 4 / 4 |  |  |
-| [`aspect-ratio/replaced-element-intrinsic-contribution-transferred-min-width-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-intrinsic-contribution-transferred-min-width-001.html) | Pass | 3 / 3 |  |  |
-| [`aspect-ratio/sign-function-aspect-ratio.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/sign-function-aspect-ratio.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/table-element-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/table-element-002.html) | Pass | 5 / 5 |  |  |
-| [`aspect-ratio/table-element-intrinsic-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/table-element-intrinsic-contribution-001.html) | Pass | 1 / 1 |  |  |
-| [`available-height-for-replaced-content-001.html`](https://wpt.fyi/results/css/css-sizing/available-height-for-replaced-content-001.html) | Pass | 1 / 1 |  |  |
-| [`button-min-width.html`](https://wpt.fyi/results/css/css-sizing/button-min-width.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/animation/contain-intrinsic-size-interpolation.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/animation/contain-intrinsic-size-interpolation.html) | Pass | 432 / 432 |  |  |
-| [`contain-intrinsic-size/auto-001.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-001.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/auto-002.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-002.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/auto-003.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-003.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/auto-004.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-004.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/auto-005.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-005.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/auto-006.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-006.html) | Pass | 19 / 19 |  |  |
-| [`contain-intrinsic-size/auto-007.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-007.html) | Pass | 42 / 42 |  |  |
-| [`contain-intrinsic-size/auto-008.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-008.html) | Pass | 3 / 3 |  |  |
-| [`contain-intrinsic-size/auto-009.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-009.html) | Pass | 2 / 2 |  |  |
-| [`contain-intrinsic-size/auto-010.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-010.html) | Pass | 2 / 2 |  |  |
-| [`contain-intrinsic-size/auto-011.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-011.html) | Pass | 2 / 2 |  |  |
-| [`contain-intrinsic-size/auto-012.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-012.html) | Pass | 7 / 7 |  |  |
-| [`contain-intrinsic-size/auto-013.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-013.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/auto-014.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-014.html) | Pass | 2 / 2 |  |  |
-| [`contain-intrinsic-size/auto-015.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-015.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/auto-016.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-016.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/auto-017.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-017.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/auto-018.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-018.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-009.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-009.html) | Pass | 7 / 7 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-028.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-028.html) | Pass | 48 / 48 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-029.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-029.html) | Pass | 8 / 8 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-030.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-030.html) | Pass | 24 / 24 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-031.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-031.html) | Pass | 12 / 12 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-032.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-032.html) | Pass | 9 / 9 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-033.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-033.html) | Pass | 42 / 42 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-logical-003.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-logical-003.html) | Pass | 48 / 48 |  |  |
-| [`contain-intrinsic-size/forget-on-disconnect-in-iframe.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/forget-on-disconnect-in-iframe.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/parsing/contain-intrinsic-size-computed.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-computed.html) | Pass | 21 / 21 |  |  |
-| [`contain-intrinsic-size/parsing/contain-intrinsic-size-invalid.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-invalid.html) | Pass | 40 / 40 |  |  |
-| [`contain-intrinsic-size/parsing/contain-intrinsic-size-valid.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-valid.html) | Pass | 27 / 27 |  |  |
-| [`fieldset-intrinsic-size-percent.html`](https://wpt.fyi/results/css/css-sizing/fieldset-intrinsic-size-percent.html) | Pass | 12 / 12 |  |  |
-| [`fit-content-percentage-padding.html`](https://wpt.fyi/results/css/css-sizing/fit-content-percentage-padding.html) | Pass | 3 / 3 |  |  |
-| [`form-control-in-inline-content-intrinsic-size-001.html`](https://wpt.fyi/results/css/css-sizing/form-control-in-inline-content-intrinsic-size-001.html) | Pass | 9 / 9 |  |  |
-| [`image-min-max-content-intrinsic-size-change-009.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-009.html) | Pass | 8 / 8 |  |  |
-| [`inheritance-001.html`](https://wpt.fyi/results/css/css-sizing/inheritance-001.html) | Pass | 10 / 10 |  |  |
-| [`inheritance-002.html`](https://wpt.fyi/results/css/css-sizing/inheritance-002.html) | Pass | 4 / 4 |  |  |
-| [`intrinsic-percent-non-replaced-006.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-006.html) | Pass | 5 / 5 |  |  |
-| [`intrinsic-percent-replaced-028.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-028.html) | Pass | 8 / 8 |  |  |
-| [`intrinsic-percent-replaced-033.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-033.html) | Pass | 9 / 9 |  |  |
-| [`intrinsic-size-fallback-replaced.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-size-fallback-replaced.html) | Pass | 8 / 8 |  |  |
-| [`intrinsic-size-fallback-video.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-size-fallback-video.html) | Pass | 4 / 4 |  |  |
-| [`keyword-min-max-width-with-fixed-width-contribution.html`](https://wpt.fyi/results/css/css-sizing/keyword-min-max-width-with-fixed-width-contribution.html) | Pass | 3 / 3 |  |  |
-| [`keyword-sizes-for-intrinsic-contributions-002.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-for-intrinsic-contributions-002.html) | Pass | 8 / 8 |  |  |
-| [`keyword-sizes-for-intrinsic-contributions.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-for-intrinsic-contributions.html) | Pass | 36 / 36 |  |  |
-| [`keyword-sizes-on-abspos.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-on-abspos.html) | Pass | 60 / 60 |  |  |
-| [`keyword-sizes-on-flex-item-001.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-on-flex-item-001.html) | Pass | 74 / 74 |  |  |
-| [`keyword-sizes-on-flex-item-002.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-on-flex-item-002.html) | Pass | 74 / 74 |  |  |
-| [`keyword-sizes-on-floated-element.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-on-floated-element.html) | Pass | 74 / 74 |  |  |
-| [`keyword-sizes-on-inline-block.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-on-inline-block.html) | Pass | 74 / 74 |  |  |
-| [`keyword-sizes-on-replaced-element.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-on-replaced-element.html) | Pass | 84 / 84 |  |  |
-| [`min-max-content-orthogonal-flow-crash-001.html`](https://wpt.fyi/results/css/css-sizing/min-max-content-orthogonal-flow-crash-001.html) | Pass | 1 / 1 |  |  |
-| [`min-max-width-contribution-box-sizing.html`](https://wpt.fyi/results/css/css-sizing/min-max-width-contribution-box-sizing.html) | Pass | 4 / 4 |  |  |
-| [`min-width-max-width-precedence.html`](https://wpt.fyi/results/css/css-sizing/min-width-max-width-precedence.html) | Pass | 1 / 1 |  |  |
-| [`min-width-min-content-contribution.html`](https://wpt.fyi/results/css/css-sizing/min-width-min-content-contribution.html) | Pass | 6 / 6 |  |  |
-| [`parsing/box-sizing-computed.html`](https://wpt.fyi/results/css/css-sizing/parsing/box-sizing-computed.html) | Pass | 2 / 2 |  |  |
-| [`parsing/box-sizing-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/box-sizing-invalid.html) | Pass | 7 / 7 |  |  |
-| [`parsing/box-sizing-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/box-sizing-valid.html) | Pass | 2 / 2 |  |  |
-| [`parsing/height-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/height-invalid.html) | Pass | 4 / 4 |  |  |
-| [`parsing/height-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/height-valid.html) | Pass | 10 / 10 |  |  |
-| [`parsing/max-height-computed.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-height-computed.html) | Pass | 12 / 12 |  |  |
-| [`parsing/max-height-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-height-invalid.html) | Pass | 4 / 4 |  |  |
-| [`parsing/max-height-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-height-valid.html) | Pass | 10 / 10 |  |  |
-| [`parsing/max-size-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-size-invalid.html) | Pass | 10 / 10 |  |  |
-| [`parsing/max-size-shorthand.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-size-shorthand.html) | Pass | 15 / 15 |  |  |
-| [`parsing/max-size-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-size-valid.html) | Pass | 14 / 14 |  |  |
-| [`parsing/max-width-computed.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-width-computed.html) | Pass | 12 / 12 |  |  |
-| [`parsing/max-width-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-width-invalid.html) | Pass | 4 / 4 |  |  |
-| [`parsing/max-width-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-width-valid.html) | Pass | 10 / 10 |  |  |
-| [`parsing/min-height-computed.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-height-computed.html) | Pass | 11 / 11 |  |  |
-| [`parsing/min-height-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-height-invalid.html) | Pass | 11 / 11 |  |  |
-| [`parsing/min-height-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-height-valid.html) | Pass | 10 / 10 |  |  |
-| [`parsing/min-size-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-size-invalid.html) | Pass | 10 / 10 |  |  |
-| [`parsing/min-size-shorthand.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-size-shorthand.html) | Pass | 15 / 15 |  |  |
-| [`parsing/min-size-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-size-valid.html) | Pass | 14 / 14 |  |  |
-| [`parsing/min-width-computed.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-width-computed.html) | Pass | 11 / 11 |  |  |
-| [`parsing/min-width-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-width-invalid.html) | Pass | 11 / 11 |  |  |
-| [`parsing/min-width-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-width-valid.html) | Pass | 10 / 10 |  |  |
-| [`parsing/size-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/size-invalid.html) | Pass | 6 / 6 |  |  |
-| [`parsing/size-shorthand.html`](https://wpt.fyi/results/css/css-sizing/parsing/size-shorthand.html) | Pass | 12 / 12 |  |  |
-| [`parsing/size-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/size-valid.html) | Pass | 10 / 10 |  |  |
-| [`parsing/stretch-function.html`](https://wpt.fyi/results/css/css-sizing/parsing/stretch-function.html) | Pass | 100 / 100 |  |  |
-| [`parsing/width-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/width-invalid.html) | Pass | 4 / 4 |  |  |
-| [`parsing/width-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/width-valid.html) | Pass | 10 / 10 |  |  |
-| [`percentage-height-in-flexbox.html`](https://wpt.fyi/results/css/css-sizing/percentage-height-in-flexbox.html) | Pass | 2 / 2 |  |  |
-| [`percentage-height-inside-grid-item.html`](https://wpt.fyi/results/css/css-sizing/percentage-height-inside-grid-item.html) | Pass | 11 / 11 |  |  |
-| [`percentage-height-replaced-content-in-auto-cb.html`](https://wpt.fyi/results/css/css-sizing/percentage-height-replaced-content-in-auto-cb.html) | Pass | 1 / 1 |  |  |
-| [`percentage-min-width.html`](https://wpt.fyi/results/css/css-sizing/percentage-min-width.html) | Pass | 1 / 1 |  |  |
-| [`replaced-element-max-content-contribution-transferred-size.html`](https://wpt.fyi/results/css/css-sizing/replaced-element-max-content-contribution-transferred-size.html) | Pass | 5 / 5 |  |  |
-| [`replaced-element-transferred-size-flex.html`](https://wpt.fyi/results/css/css-sizing/replaced-element-transferred-size-flex.html) | Pass | 3 / 3 |  |  |
-| [`replaced-fractional-height-from-aspect-ratio-2.html`](https://wpt.fyi/results/css/css-sizing/replaced-fractional-height-from-aspect-ratio-2.html) | Pass | 1 / 1 |  |  |
-| [`replaced-fractional-height-from-aspect-ratio.html`](https://wpt.fyi/results/css/css-sizing/replaced-fractional-height-from-aspect-ratio.html) | Pass | 1 / 1 |  |  |
-| [`replaced-keyword-max-width-contribution.html`](https://wpt.fyi/results/css/css-sizing/replaced-keyword-max-width-contribution.html) | Pass | 3 / 3 |  |  |
-| [`replaced-min-width-greater-than-max-width.html`](https://wpt.fyi/results/css/css-sizing/replaced-min-width-greater-than-max-width.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/parsing/frame-sizing-computed.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/parsing/frame-sizing-computed.html) | Pass | 5 / 5 |  |  |
-| [`responsive-iframe/parsing/frame-sizing-valid.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/parsing/frame-sizing-valid.html) | Pass | 5 / 5 |  |  |
-| [`responsive-iframe/responsive-iframe-allow-origins.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-allow-origins.html) | Pass | 25 / 25 |  |  |
-| [`responsive-iframe/responsive-iframe-dom-content-loaded.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-dom-content-loaded.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-icb.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-icb.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-navigation-unsized.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-navigation-unsized.html) | Pass | 2 / 2 |  |  |
-| [`responsive-iframe/responsive-iframe-navigation.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-navigation.html) | Fail | 1 / 2 | TEST BUG | the cross-origin variant expects a `ResizeObserver` observation of the 150px height the iframe gets when it navigates to another origin, before the new document is measured (400px); this requires a rendering update while the new document is parsed, between its first script and the end of `slow.js` (a script that blocks for 0.5 s), which HTML leaves to the user agent (Chromium's parser yields to rendering after a time budget); the library renders once the document is parsed: `[200, 400]` instead of `[200, 150, 400]` |
-| [`responsive-iframe/responsive-iframe-request-resize-error.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-request-resize-error.html) | Pass | 2 / 2 |  |  |
-| [`responsive-iframe/responsive-iframe-value.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-value.html) | Pass | 14 / 14 |  |  |
-| [`responsive-iframe/responsive-iframe-zoom.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-zoom.html) | Pass | 1 / 1 |  |  |
-| [`stretch/abspos-inline-containing-block.html`](https://wpt.fyi/results/css/css-sizing/stretch/abspos-inline-containing-block.html) | Pass | 2 / 2 |  |  |
-| [`stretch/aspect-ratio-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/aspect-ratio-1.html) | Pass | 4 / 4 |  |  |
-| [`stretch/aspect-ratio-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/aspect-ratio-2.html) | Pass | 18 / 18 |  |  |
-| [`stretch/auto-margins-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/auto-margins-1.html) | Pass | 2 / 2 |  |  |
-| [`stretch/auto-margins-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/auto-margins-2.html) | Pass | 6 / 6 |  |  |
-| [`stretch/block-height-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-001.html) | Pass | 18 / 18 |  |  |
-| [`stretch/block-height-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-002.html) | Pass | 4 / 4 |  |  |
-| [`stretch/block-height-004.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-004.html) | Pass | 8 / 8 |  |  |
-| [`stretch/block-height-005.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-005.html) | Pass | 4 / 4 |  |  |
-| [`stretch/block-height-007.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-007.html) | Pass | 20 / 20 |  |  |
-| [`stretch/block-height-008.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-008.html) | Pass | 160 / 160 |  |  |
-| [`stretch/block-height-011.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-011.html) | Pass | 8 / 8 |  |  |
-| [`stretch/content-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/content-contribution-001.html) | Pass | 5 / 5 |  |  |
-| [`stretch/flex-basis-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-basis-1.html) | Pass | 5 / 5 |  |  |
-| [`stretch/flex-item-height-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-item-height-001.html) | Pass | 2 / 2 |  |  |
-| [`stretch/flex-item-height-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-item-height-002.html) | Pass | 1 / 1 |  |  |
-| [`stretch/flex-item-height-003.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-item-height-003.html) | Pass | 1 / 1 |  |  |
-| [`stretch/flex-line-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-line-001.html) | Pass | 4 / 4 |  |  |
-| [`stretch/flex-line-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-line-002.html) | Pass | 4 / 4 |  |  |
-| [`stretch/flex-line-003.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-line-003.html) | Pass | 4 / 4 |  |  |
-| [`stretch/flex-line-004.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-line-004.html) | Pass | 4 / 4 |  |  |
-| [`stretch/flex-line-005.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-line-005.html) | Pass | 1 / 1 |  |  |
-| [`stretch/flex-stretch-min-max-cross-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-stretch-min-max-cross-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch/grid-item-height-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/grid-item-height-001.html) | Pass | 2 / 2 |  |  |
-| [`stretch/indefinite-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/indefinite-1.html) | Pass | 2 / 2 |  |  |
-| [`stretch/indefinite-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/indefinite-2.html) | Pass | 1 / 1 |  |  |
-| [`stretch/indefinite-3.html`](https://wpt.fyi/results/css/css-sizing/stretch/indefinite-3.html) | Pass | 1 / 1 |  |  |
-| [`stretch/indefinite-4.html`](https://wpt.fyi/results/css/css-sizing/stretch/indefinite-4.html) | Pass | 1 / 1 |  |  |
-| [`stretch/indefinite-5.html`](https://wpt.fyi/results/css/css-sizing/stretch/indefinite-5.html) | Pass | 2 / 2 |  |  |
-| [`stretch/indefinite-6.html`](https://wpt.fyi/results/css/css-sizing/stretch/indefinite-6.html) | Pass | 2 / 2 |  |  |
-| [`stretch/parsing.html`](https://wpt.fyi/results/css/css-sizing/stretch/parsing.html) | Pass | 17 / 17 |  |  |
-| [`stretch/replaced-stretch-height-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/replaced-stretch-height-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch/stretch-block-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-block-size-001.html) | Pass | 46 / 46 |  |  |
-| [`stretch/stretch-block-size-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-block-size-002.html) | Pass | 36 / 36 |  |  |
-| [`stretch/stretch-block-size-003.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-block-size-003.html) | Pass | 36 / 36 |  |  |
-| [`stretch/stretch-inline-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-inline-size-001.html) | Pass | 46 / 46 |  |  |
-| [`stretch/stretch-inline-size-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-inline-size-002.html) | Pass | 36 / 36 |  |  |
-| [`stretch/stretch-inline-size-003.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-inline-size-003.html) | Pass | 36 / 36 |  |  |
-| [`stretch/stretch-max-block-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-max-block-size-001.html) | Pass | 45 / 45 |  |  |
-| [`stretch/stretch-max-inline-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-max-inline-size-001.html) | Pass | 45 / 45 |  |  |
-| [`stretch/stretch-min-block-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-min-block-size-001.html) | Pass | 46 / 46 |  |  |
-| [`stretch/stretch-min-inline-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-min-inline-size-001.html) | Pass | 46 / 46 |  |  |
-| [`stretch/stretch-table-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-table-001.html) | Pass | 7 / 7 |  |  |
-| [`stretch/stretch-with-huge-padding-avoiding-float.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-with-huge-padding-avoiding-float.html) | Pass | 1 / 1 |  |  |
-| [`svg-intrinsic-size-001.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-001.html) | Pass | 5 / 5 |  |  |
-| [`svg-intrinsic-size-002.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-002.html) | Pass | 5 / 5 |  |  |
-| [`svg-intrinsic-size-003.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-003.html) | Pass | 5 / 5 |  |  |
-| [`svg-intrinsic-size-004.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-004.html) | Pass | 5 / 5 |  |  |
-| [`svg-intrinsic-size-008.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-008.html) | Pass | 5 / 5 |  |  |
-| [`svg-intrinsic-size-009.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-009.html) | Pass | 12 / 12 |  |  |
-| [`svg-intrinsic-size-010.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-010.html) | Pass | 12 / 12 |  |  |
-| [`svg-intrinsic-size-011.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-011.html) | Pass | 4 / 4 |  |  |
-| [`svg-intrinsic-size-012.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-012.html) | Pass | 120 / 120 |  |  |
-| [`svg-intrinsic-size-zero-img-and-object.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-zero-img-and-object.html) | Pass | 14 / 14 |  |  |
-| [`table-cell-definite-height-transferred-size.html`](https://wpt.fyi/results/css/css-sizing/table-cell-definite-height-transferred-size.html) | Pass | 5 / 5 |  |  |
-| [`table-percentage-max-width-beside-float.html`](https://wpt.fyi/results/css/css-sizing/table-percentage-max-width-beside-float.html) | Pass | 1 / 1 |  |  |
-| [`table-percentage-min-width-below-float.html`](https://wpt.fyi/results/css/css-sizing/table-percentage-min-width-below-float.html) | Pass | 1 / 1 |  |  |
-| [`table-percentage-min-width-beside-float.html`](https://wpt.fyi/results/css/css-sizing/table-percentage-min-width-beside-float.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`abspos-intrinsic-height-inset-percentage-child.html`](https://wpt.fyi/results/css/css-sizing/abspos-intrinsic-height-inset-percentage-child.html) | Pass | 6 / 6 | CFS |  |  |
+| [`animation/aspect-ratio-interpolation-degenerate.html`](https://wpt.fyi/results/css/css-sizing/animation/aspect-ratio-interpolation-degenerate.html) | Pass | 12 / 12 | CFS |  |  |
+| [`animation/aspect-ratio-interpolation-sideways-lr.html`](https://wpt.fyi/results/css/css-sizing/animation/aspect-ratio-interpolation-sideways-lr.html) | Pass | 40 / 40 | CFS |  |  |
+| [`animation/aspect-ratio-interpolation-sideways-rl.html`](https://wpt.fyi/results/css/css-sizing/animation/aspect-ratio-interpolation-sideways-rl.html) | Pass | 40 / 40 | CFS |  |  |
+| [`animation/aspect-ratio-interpolation-vertical-lr.html`](https://wpt.fyi/results/css/css-sizing/animation/aspect-ratio-interpolation-vertical-lr.html) | Pass | 40 / 40 | CFS |  |  |
+| [`animation/aspect-ratio-interpolation-vertical-rl.html`](https://wpt.fyi/results/css/css-sizing/animation/aspect-ratio-interpolation-vertical-rl.html) | Pass | 40 / 40 | CFS |  |  |
+| [`animation/aspect-ratio-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/aspect-ratio-interpolation.html) | Pass | 249 / 249 | CFS |  |  |
+| [`animation/box-sizing-no-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/box-sizing-no-interpolation.html) | Pass | 42 / 42 | CFS |  |  |
+| [`animation/height-composition.html`](https://wpt.fyi/results/css/css-sizing/animation/height-composition.html) | Pass | 60 / 60 | CFS |  |  |
+| [`animation/height-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/height-interpolation.html) | Pass | 438 / 438 | CS |  |  |
+| [`animation/height-no-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/height-no-interpolation.html) | Pass | 42 / 42 | CFS |  |  |
+| [`animation/max-height-composition.html`](https://wpt.fyi/results/css/css-sizing/animation/max-height-composition.html) | Pass | 60 / 60 | CFS |  |  |
+| [`animation/max-height-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/max-height-interpolation.html) | Pass | 366 / 366 | CS |  |  |
+| [`animation/max-width-composition.html`](https://wpt.fyi/results/css/css-sizing/animation/max-width-composition.html) | Pass | 60 / 60 | CFS |  |  |
+| [`animation/max-width-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/max-width-interpolation.html) | Pass | 366 / 366 | CS |  |  |
+| [`animation/min-height-composition.html`](https://wpt.fyi/results/css/css-sizing/animation/min-height-composition.html) | Pass | 60 / 60 | CFS |  |  |
+| [`animation/min-height-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/min-height-interpolation.html) | Pass | 366 / 366 | CS |  |  |
+| [`animation/min-width-composition.html`](https://wpt.fyi/results/css/css-sizing/animation/min-width-composition.html) | Pass | 60 / 60 | CFS |  |  |
+| [`animation/min-width-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/min-width-interpolation.html) | Pass | 366 / 366 | CS |  |  |
+| [`animation/stretch-function-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/stretch-function-interpolation.html) | Pass | 120 / 120 | none |  |  |
+| [`animation/width-composition.html`](https://wpt.fyi/results/css/css-sizing/animation/width-composition.html) | Pass | 60 / 60 | CS |  |  |
+| [`animation/width-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/width-interpolation.html) | Pass | 456 / 456 | CS |  |  |
+| [`aspect-ratio-affects-container-width-when-height-changes.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio-affects-container-width-when-height-changes.html) | Fail | 1 / 2 | CFS | NOT IMPLEMENTED | the image of a `data:` URL is not available synchronously: the layout checked by the script that follows the image has no natural size yet (the browsers decode it before) |
+| [`aspect-ratio/abspos-aspect-ratio-border.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-aspect-ratio-border.html) | Pass | 6 / 6 | CFS |  |  |
+| [`aspect-ratio/abspos-intrinsic-block-size.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-intrinsic-block-size.html) | Pass | 32 / 32 | CFS |  |  |
+| [`aspect-ratio/aspect-ratio-automatic-minimum.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/aspect-ratio-automatic-minimum.html) | Pass | 2 / 2 | CFS |  |  |
+| [`aspect-ratio/aspect-ratio-minimum-size-single-axis-scroll-container.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/aspect-ratio-minimum-size-single-axis-scroll-container.html) | Pass | 4 / 4 | C |  |  |
+| [`aspect-ratio/box-sizing-aspect-ratio-positioned.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/box-sizing-aspect-ratio-positioned.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/box-sizing-dimensions.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/box-sizing-dimensions.html) | Pass | 8 / 8 | CFS |  |  |
+| [`aspect-ratio/box-sizing-squashed.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/box-sizing-squashed.html) | Pass | 16 / 16 | CFS |  |  |
+| [`aspect-ratio/button-display-table-cell.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/button-display-table-cell.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-orthogonal-percentage-child.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-orthogonal-percentage-child.html) | Pass | 4 / 4 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-row-percentage-height-child.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-row-percentage-height-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-shrink-to-fit-ancestor-relayout.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-shrink-to-fit-ancestor-relayout.html) | Pass | 8 / 8 | CFS |  |  |
+| [`aspect-ratio/fractional-aspect-ratio.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/fractional-aspect-ratio.html) | Pass | 2 / 2 | CFS |  |  |
+| [`aspect-ratio/inheritance.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/inheritance.html) | Pass | 2 / 2 | CFS |  |  |
+| [`aspect-ratio/intrinsic-contribution-transferred-min-width-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-contribution-transferred-min-width-001.html) | Pass | 3 / 3 | CS |  |  |
+| [`aspect-ratio/parsing/aspect-ratio-computed.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/parsing/aspect-ratio-computed.html) | Pass | 13 / 13 | CFS |  |  |
+| [`aspect-ratio/parsing/aspect-ratio-invalid.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/parsing/aspect-ratio-invalid.html) | Pass | 11 / 11 | CFS |  |  |
+| [`aspect-ratio/parsing/aspect-ratio-valid.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/parsing/aspect-ratio-valid.html) | Pass | 14 / 14 | CFS |  |  |
+| [`aspect-ratio/parsing/aspect-ratio.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/parsing/aspect-ratio.html) | Pass | 11 / 11 | CFS |  |  |
+| [`aspect-ratio/quirks-mode-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/quirks-mode-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/quirks-mode-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/quirks-mode-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/quirks-mode-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/quirks-mode-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`aspect-ratio/quirks-mode-stretch-block-size.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/quirks-mode-stretch-block-size.html) | Pass | 3 / 3 | C |  |  |
+| [`aspect-ratio/replaced-element-028.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-028.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-036.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-036.html) | Pass | 2 / 2 | CFS |  |  |
+| [`aspect-ratio/replaced-element-042.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-042.html) | Pass | 4 / 4 | C |  |  |
+| [`aspect-ratio/replaced-element-043.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-043.html) | Pass | 180 / 180 | CFS |  |  |
+| [`aspect-ratio/replaced-element-044.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-044.html) | Pass | 4 / 4 | CFS |  |  |
+| [`aspect-ratio/replaced-element-intrinsic-contribution-transferred-min-width-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-intrinsic-contribution-transferred-min-width-001.html) | Pass | 3 / 3 | CS |  |  |
+| [`aspect-ratio/sign-function-aspect-ratio.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/sign-function-aspect-ratio.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/table-element-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/table-element-002.html) | Pass | 5 / 5 | FS |  |  |
+| [`aspect-ratio/table-element-intrinsic-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/table-element-intrinsic-contribution-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`available-height-for-replaced-content-001.html`](https://wpt.fyi/results/css/css-sizing/available-height-for-replaced-content-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`button-min-width.html`](https://wpt.fyi/results/css/css-sizing/button-min-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/animation/contain-intrinsic-size-interpolation.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/animation/contain-intrinsic-size-interpolation.html) | Pass | 432 / 432 | CFS |  |  |
+| [`contain-intrinsic-size/auto-001.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/auto-002.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/auto-003.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/auto-004.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/auto-005.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/auto-006.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-006.html) | Pass | 19 / 19 | CFS |  |  |
+| [`contain-intrinsic-size/auto-007.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-007.html) | Pass | 42 / 42 | CFS |  |  |
+| [`contain-intrinsic-size/auto-008.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-008.html) | Pass | 3 / 3 | CFS |  |  |
+| [`contain-intrinsic-size/auto-009.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-009.html) | Pass | 2 / 2 | CFS |  |  |
+| [`contain-intrinsic-size/auto-010.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-010.html) | Pass | 2 / 2 | CFS |  |  |
+| [`contain-intrinsic-size/auto-011.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-011.html) | Pass | 2 / 2 | CFS |  |  |
+| [`contain-intrinsic-size/auto-012.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-012.html) | Pass | 7 / 7 | CFS |  |  |
+| [`contain-intrinsic-size/auto-013.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/auto-014.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-014.html) | Pass | 2 / 2 | CFS |  |  |
+| [`contain-intrinsic-size/auto-015.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/auto-016.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/auto-017.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/auto-018.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/auto-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-009.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-009.html) | Pass | 7 / 7 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-028.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-028.html) | Pass | 48 / 48 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-029.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-029.html) | Pass | 8 / 8 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-030.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-030.html) | Pass | 24 / 24 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-031.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-031.html) | Pass | 12 / 12 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-032.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-032.html) | Pass | 9 / 9 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-033.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-033.html) | Pass | 42 / 42 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-logical-003.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-logical-003.html) | Pass | 48 / 48 | CFS |  |  |
+| [`contain-intrinsic-size/forget-on-disconnect-in-iframe.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/forget-on-disconnect-in-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/parsing/contain-intrinsic-size-computed.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-computed.html) | Pass | 21 / 21 | CFS |  |  |
+| [`contain-intrinsic-size/parsing/contain-intrinsic-size-invalid.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-invalid.html) | Pass | 40 / 40 | CFS |  |  |
+| [`contain-intrinsic-size/parsing/contain-intrinsic-size-valid.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-valid.html) | Pass | 27 / 27 | CFS |  |  |
+| [`fieldset-intrinsic-size-percent.html`](https://wpt.fyi/results/css/css-sizing/fieldset-intrinsic-size-percent.html) | Pass | 12 / 12 | CFS |  |  |
+| [`fit-content-percentage-padding.html`](https://wpt.fyi/results/css/css-sizing/fit-content-percentage-padding.html) | Pass | 3 / 3 | CFS |  |  |
+| [`form-control-in-inline-content-intrinsic-size-001.html`](https://wpt.fyi/results/css/css-sizing/form-control-in-inline-content-intrinsic-size-001.html) | Pass | 9 / 9 | S |  |  |
+| [`image-min-max-content-intrinsic-size-change-009.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-009.html) | Pass | 8 / 8 | CS |  |  |
+| [`inheritance-001.html`](https://wpt.fyi/results/css/css-sizing/inheritance-001.html) | Pass | 10 / 10 | CFS |  |  |
+| [`inheritance-002.html`](https://wpt.fyi/results/css/css-sizing/inheritance-002.html) | Pass | 4 / 4 | CFS |  |  |
+| [`intrinsic-percent-non-replaced-006.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-006.html) | Pass | 5 / 5 | CFS |  |  |
+| [`intrinsic-percent-replaced-028.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-028.html) | Pass | 8 / 8 | CFS |  |  |
+| [`intrinsic-percent-replaced-033.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-033.html) | Pass | 9 / 9 | CFS |  |  |
+| [`intrinsic-size-fallback-replaced.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-size-fallback-replaced.html) | Pass | 8 / 8 | CFS |  |  |
+| [`intrinsic-size-fallback-video.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-size-fallback-video.html) | Pass | 4 / 4 | C |  |  |
+| [`keyword-min-max-width-with-fixed-width-contribution.html`](https://wpt.fyi/results/css/css-sizing/keyword-min-max-width-with-fixed-width-contribution.html) | Pass | 3 / 3 | CFS |  |  |
+| [`keyword-sizes-for-intrinsic-contributions-002.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-for-intrinsic-contributions-002.html) | Pass | 8 / 8 | CS |  |  |
+| [`keyword-sizes-for-intrinsic-contributions.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-for-intrinsic-contributions.html) | Pass | 36 / 36 | C |  |  |
+| [`keyword-sizes-on-abspos.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-on-abspos.html) | Pass | 60 / 60 | C |  |  |
+| [`keyword-sizes-on-flex-item-001.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-on-flex-item-001.html) | Pass | 74 / 74 | CS |  |  |
+| [`keyword-sizes-on-flex-item-002.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-on-flex-item-002.html) | Pass | 74 / 74 | CS |  |  |
+| [`keyword-sizes-on-floated-element.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-on-floated-element.html) | Pass | 74 / 74 | CS |  |  |
+| [`keyword-sizes-on-inline-block.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-on-inline-block.html) | Pass | 74 / 74 | CS |  |  |
+| [`keyword-sizes-on-replaced-element.html`](https://wpt.fyi/results/css/css-sizing/keyword-sizes-on-replaced-element.html) | Pass | 84 / 84 | C |  |  |
+| [`min-max-content-orthogonal-flow-crash-001.html`](https://wpt.fyi/results/css/css-sizing/min-max-content-orthogonal-flow-crash-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`min-max-width-contribution-box-sizing.html`](https://wpt.fyi/results/css/css-sizing/min-max-width-contribution-box-sizing.html) | Pass | 4 / 4 | CFS |  |  |
+| [`min-width-max-width-precedence.html`](https://wpt.fyi/results/css/css-sizing/min-width-max-width-precedence.html) | Pass | 1 / 1 | CFS |  |  |
+| [`min-width-min-content-contribution.html`](https://wpt.fyi/results/css/css-sizing/min-width-min-content-contribution.html) | Pass | 6 / 6 | CFS |  |  |
+| [`parsing/box-sizing-computed.html`](https://wpt.fyi/results/css/css-sizing/parsing/box-sizing-computed.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/box-sizing-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/box-sizing-invalid.html) | Pass | 7 / 7 | CFS |  |  |
+| [`parsing/box-sizing-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/box-sizing-valid.html) | Pass | 2 / 2 | CFS |  |  |
+| [`parsing/height-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/height-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/height-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/height-valid.html) | Pass | 10 / 10 | none |  |  |
+| [`parsing/max-height-computed.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-height-computed.html) | Pass | 12 / 12 | none |  |  |
+| [`parsing/max-height-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-height-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/max-height-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-height-valid.html) | Pass | 10 / 10 | none |  |  |
+| [`parsing/max-size-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-size-invalid.html) | Pass | 10 / 10 | CFS |  |  |
+| [`parsing/max-size-shorthand.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-size-shorthand.html) | Pass | 15 / 15 | S |  |  |
+| [`parsing/max-size-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-size-valid.html) | Pass | 14 / 14 | S |  |  |
+| [`parsing/max-width-computed.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-width-computed.html) | Pass | 12 / 12 | none |  |  |
+| [`parsing/max-width-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-width-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/max-width-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/max-width-valid.html) | Pass | 10 / 10 | none |  |  |
+| [`parsing/min-height-computed.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-height-computed.html) | Pass | 11 / 11 | none |  |  |
+| [`parsing/min-height-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-height-invalid.html) | Pass | 11 / 11 | CFS |  |  |
+| [`parsing/min-height-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-height-valid.html) | Pass | 10 / 10 | none |  |  |
+| [`parsing/min-size-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-size-invalid.html) | Pass | 10 / 10 | CFS |  |  |
+| [`parsing/min-size-shorthand.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-size-shorthand.html) | Pass | 15 / 15 | S |  |  |
+| [`parsing/min-size-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-size-valid.html) | Pass | 14 / 14 | S |  |  |
+| [`parsing/min-width-computed.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-width-computed.html) | Pass | 11 / 11 | none |  |  |
+| [`parsing/min-width-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-width-invalid.html) | Pass | 11 / 11 | CFS |  |  |
+| [`parsing/min-width-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/min-width-valid.html) | Pass | 10 / 10 | none |  |  |
+| [`parsing/size-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/size-invalid.html) | Pass | 6 / 6 | FS |  |  |
+| [`parsing/size-shorthand.html`](https://wpt.fyi/results/css/css-sizing/parsing/size-shorthand.html) | Pass | 12 / 12 | S |  |  |
+| [`parsing/size-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/size-valid.html) | Pass | 10 / 10 | S |  |  |
+| [`parsing/stretch-function.html`](https://wpt.fyi/results/css/css-sizing/parsing/stretch-function.html) | Pass | 100 / 100 | none |  |  |
+| [`parsing/width-invalid.html`](https://wpt.fyi/results/css/css-sizing/parsing/width-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`parsing/width-valid.html`](https://wpt.fyi/results/css/css-sizing/parsing/width-valid.html) | Pass | 10 / 10 | none |  |  |
+| [`percentage-height-in-flexbox.html`](https://wpt.fyi/results/css/css-sizing/percentage-height-in-flexbox.html) | Pass | 2 / 2 | CFS |  |  |
+| [`percentage-height-inside-grid-item.html`](https://wpt.fyi/results/css/css-sizing/percentage-height-inside-grid-item.html) | Pass | 11 / 11 | CFS |  |  |
+| [`percentage-height-replaced-content-in-auto-cb.html`](https://wpt.fyi/results/css/css-sizing/percentage-height-replaced-content-in-auto-cb.html) | Pass | 1 / 1 | CFS |  |  |
+| [`percentage-min-width.html`](https://wpt.fyi/results/css/css-sizing/percentage-min-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`replaced-element-max-content-contribution-transferred-size.html`](https://wpt.fyi/results/css/css-sizing/replaced-element-max-content-contribution-transferred-size.html) | Pass | 5 / 5 | CFS |  |  |
+| [`replaced-element-transferred-size-flex.html`](https://wpt.fyi/results/css/css-sizing/replaced-element-transferred-size-flex.html) | Pass | 3 / 3 | CFS |  |  |
+| [`replaced-fractional-height-from-aspect-ratio-2.html`](https://wpt.fyi/results/css/css-sizing/replaced-fractional-height-from-aspect-ratio-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`replaced-fractional-height-from-aspect-ratio.html`](https://wpt.fyi/results/css/css-sizing/replaced-fractional-height-from-aspect-ratio.html) | Pass | 1 / 1 | CFS |  |  |
+| [`replaced-keyword-max-width-contribution.html`](https://wpt.fyi/results/css/css-sizing/replaced-keyword-max-width-contribution.html) | Pass | 3 / 3 | CFS |  |  |
+| [`replaced-min-width-greater-than-max-width.html`](https://wpt.fyi/results/css/css-sizing/replaced-min-width-greater-than-max-width.html) | Pass | 1 / 1 | CFS |  |  |
+| [`responsive-iframe/parsing/frame-sizing-computed.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/parsing/frame-sizing-computed.html) | Pass | 5 / 5 | C |  |  |
+| [`responsive-iframe/parsing/frame-sizing-valid.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/parsing/frame-sizing-valid.html) | Pass | 5 / 5 | C |  |  |
+| [`responsive-iframe/responsive-iframe-allow-origins.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-allow-origins.html) | Pass | 25 / 25 | C |  |  |
+| [`responsive-iframe/responsive-iframe-dom-content-loaded.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-dom-content-loaded.html) | Pass | 1 / 1 | C |  |  |
+| [`responsive-iframe/responsive-iframe-icb.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-icb.html) | Pass | 1 / 1 | C |  |  |
+| [`responsive-iframe/responsive-iframe-navigation-unsized.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-navigation-unsized.html) | Pass | 2 / 2 | C |  |  |
+| [`responsive-iframe/responsive-iframe-navigation.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-navigation.html) | Fail | 1 / 2 | C | TEST BUG | the cross-origin variant expects a `ResizeObserver` observation of the 150px height the iframe gets when it navigates to another origin, before the new document is measured (400px); this requires a rendering update while the new document is parsed, between its first script and the end of `slow.js` (a script that blocks for 0.5 s), which HTML leaves to the user agent (Chromium's parser yields to rendering after a time budget); the library renders once the document is parsed: `[200, 400]` instead of `[200, 150, 400]` |
+| [`responsive-iframe/responsive-iframe-request-resize-error.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-request-resize-error.html) | Pass | 2 / 2 | C |  |  |
+| [`responsive-iframe/responsive-iframe-value.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-value.html) | Pass | 14 / 14 | C |  |  |
+| [`responsive-iframe/responsive-iframe-zoom.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-zoom.html) | Pass | 1 / 1 | C |  |  |
+| [`stretch/abspos-inline-containing-block.html`](https://wpt.fyi/results/css/css-sizing/stretch/abspos-inline-containing-block.html) | Pass | 2 / 2 | CFS |  |  |
+| [`stretch/aspect-ratio-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/aspect-ratio-1.html) | Pass | 4 / 4 | CS |  |  |
+| [`stretch/aspect-ratio-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/aspect-ratio-2.html) | Pass | 18 / 18 | CFS |  |  |
+| [`stretch/auto-margins-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/auto-margins-1.html) | Pass | 2 / 2 | CS |  |  |
+| [`stretch/auto-margins-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/auto-margins-2.html) | Pass | 6 / 6 | CFS |  |  |
+| [`stretch/block-height-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-001.html) | Pass | 18 / 18 | CS |  |  |
+| [`stretch/block-height-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-002.html) | Pass | 4 / 4 | CS |  |  |
+| [`stretch/block-height-004.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-004.html) | Pass | 8 / 8 | CS |  |  |
+| [`stretch/block-height-005.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-005.html) | Pass | 4 / 4 | CS |  |  |
+| [`stretch/block-height-007.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-007.html) | Pass | 20 / 20 | CS |  |  |
+| [`stretch/block-height-008.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-008.html) | Pass | 160 / 160 | CS |  |  |
+| [`stretch/block-height-011.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-011.html) | Pass | 8 / 8 | C |  |  |
+| [`stretch/content-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/content-contribution-001.html) | Pass | 5 / 5 | CFS |  |  |
+| [`stretch/flex-basis-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-basis-1.html) | Pass | 5 / 5 | CS |  |  |
+| [`stretch/flex-item-height-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-item-height-001.html) | Pass | 2 / 2 | CS |  |  |
+| [`stretch/flex-item-height-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-item-height-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/flex-item-height-003.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-item-height-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/flex-line-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-line-001.html) | Pass | 4 / 4 | CFS |  |  |
+| [`stretch/flex-line-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-line-002.html) | Pass | 4 / 4 | CS |  |  |
+| [`stretch/flex-line-003.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-line-003.html) | Pass | 4 / 4 | CS |  |  |
+| [`stretch/flex-line-004.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-line-004.html) | Pass | 4 / 4 | CS |  |  |
+| [`stretch/flex-line-005.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-line-005.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/flex-stretch-min-max-cross-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/flex-stretch-min-max-cross-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/grid-item-height-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/grid-item-height-001.html) | Pass | 2 / 2 | CFS |  |  |
+| [`stretch/indefinite-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/indefinite-1.html) | Pass | 2 / 2 | CFS |  |  |
+| [`stretch/indefinite-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/indefinite-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stretch/indefinite-3.html`](https://wpt.fyi/results/css/css-sizing/stretch/indefinite-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stretch/indefinite-4.html`](https://wpt.fyi/results/css/css-sizing/stretch/indefinite-4.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/indefinite-5.html`](https://wpt.fyi/results/css/css-sizing/stretch/indefinite-5.html) | Pass | 2 / 2 | CFS |  |  |
+| [`stretch/indefinite-6.html`](https://wpt.fyi/results/css/css-sizing/stretch/indefinite-6.html) | Pass | 2 / 2 | CFS |  |  |
+| [`stretch/parsing.html`](https://wpt.fyi/results/css/css-sizing/stretch/parsing.html) | Pass | 17 / 17 | CS |  |  |
+| [`stretch/replaced-stretch-height-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/replaced-stretch-height-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/stretch-block-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-block-size-001.html) | Pass | 46 / 46 | CS |  |  |
+| [`stretch/stretch-block-size-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-block-size-002.html) | Pass | 36 / 36 | CS |  |  |
+| [`stretch/stretch-block-size-003.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-block-size-003.html) | Pass | 36 / 36 | CS |  |  |
+| [`stretch/stretch-inline-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-inline-size-001.html) | Pass | 46 / 46 | CS |  |  |
+| [`stretch/stretch-inline-size-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-inline-size-002.html) | Pass | 36 / 36 | CS |  |  |
+| [`stretch/stretch-inline-size-003.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-inline-size-003.html) | Pass | 36 / 36 | CS |  |  |
+| [`stretch/stretch-max-block-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-max-block-size-001.html) | Pass | 45 / 45 | CS |  |  |
+| [`stretch/stretch-max-inline-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-max-inline-size-001.html) | Pass | 45 / 45 | CS |  |  |
+| [`stretch/stretch-min-block-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-min-block-size-001.html) | Pass | 46 / 46 | CS |  |  |
+| [`stretch/stretch-min-inline-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-min-inline-size-001.html) | Pass | 46 / 46 | CS |  |  |
+| [`stretch/stretch-table-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-table-001.html) | Pass | 7 / 7 | CFS |  |  |
+| [`stretch/stretch-with-huge-padding-avoiding-float.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-with-huge-padding-avoiding-float.html) | Pass | 1 / 1 | CFS |  |  |
+| [`svg-intrinsic-size-001.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-001.html) | Pass | 5 / 5 | CFS |  |  |
+| [`svg-intrinsic-size-002.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-002.html) | Pass | 5 / 5 | CFS |  |  |
+| [`svg-intrinsic-size-003.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-003.html) | Pass | 5 / 5 | CFS |  |  |
+| [`svg-intrinsic-size-004.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-004.html) | Pass | 5 / 5 | CFS |  |  |
+| [`svg-intrinsic-size-008.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-008.html) | Pass | 5 / 5 | CFS |  |  |
+| [`svg-intrinsic-size-009.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-009.html) | Pass | 12 / 12 | CFS |  |  |
+| [`svg-intrinsic-size-010.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-010.html) | Pass | 12 / 12 | CFS |  |  |
+| [`svg-intrinsic-size-011.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-011.html) | Pass | 4 / 4 | CFS |  |  |
+| [`svg-intrinsic-size-012.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-012.html) | Pass | 120 / 120 | C |  |  |
+| [`svg-intrinsic-size-zero-img-and-object.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-zero-img-and-object.html) | Pass | 14 / 14 | S |  |  |
+| [`table-cell-definite-height-transferred-size.html`](https://wpt.fyi/results/css/css-sizing/table-cell-definite-height-transferred-size.html) | Pass | 5 / 5 | CFS |  |  |
+| [`table-percentage-max-width-beside-float.html`](https://wpt.fyi/results/css/css-sizing/table-percentage-max-width-beside-float.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-percentage-min-width-below-float.html`](https://wpt.fyi/results/css/css-sizing/table-percentage-min-width-below-float.html) | Pass | 1 / 1 | CFS |  |  |
+| [`table-percentage-min-width-beside-float.html`](https://wpt.fyi/results/css/css-sizing/table-percentage-min-width-beside-float.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`size-shorthand-serialization.tentative.html`](https://wpt.fyi/results/css/css-sizing/size-shorthand-serialization.tentative.html) | Pass | 15 / 15 |  |  |
-| [`stretch/stretch-alias-block-size-001.tentative.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-alias-block-size-001.tentative.html) | Pass | 46 / 46 |  |  |
-| [`stretch/stretch-alias-inline-size-001.tentative.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-alias-inline-size-001.tentative.html) | Pass | 46 / 46 |  |  |
-| [`stretch/stretch-alias-max-block-size-001.tentative.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-alias-max-block-size-001.tentative.html) | Pass | 45 / 45 |  |  |
-| [`stretch/stretch-alias-max-inline-size-001.tentative.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-alias-max-inline-size-001.tentative.html) | Pass | 45 / 45 |  |  |
-| [`stretch/stretch-alias-min-block-size-001.tentative.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-alias-min-block-size-001.tentative.html) | Pass | 46 / 46 |  |  |
-| [`stretch/stretch-alias-min-inline-size-001.tentative.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-alias-min-inline-size-001.tentative.html) | Pass | 46 / 46 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`size-shorthand-serialization.tentative.html`](https://wpt.fyi/results/css/css-sizing/size-shorthand-serialization.tentative.html) | Pass | 15 / 15 | S |  |  |
+| [`stretch/stretch-alias-block-size-001.tentative.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-alias-block-size-001.tentative.html) | Pass | 46 / 46 | C |  |  |
+| [`stretch/stretch-alias-inline-size-001.tentative.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-alias-inline-size-001.tentative.html) | Pass | 46 / 46 | CS |  |  |
+| [`stretch/stretch-alias-max-block-size-001.tentative.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-alias-max-block-size-001.tentative.html) | Pass | 45 / 45 | C |  |  |
+| [`stretch/stretch-alias-max-inline-size-001.tentative.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-alias-max-inline-size-001.tentative.html) | Pass | 45 / 45 | CS |  |  |
+| [`stretch/stretch-alias-min-block-size-001.tentative.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-alias-min-block-size-001.tentative.html) | Pass | 46 / 46 | C |  |  |
+| [`stretch/stretch-alias-min-inline-size-001.tentative.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-alias-min-inline-size-001.tentative.html) | Pass | 46 / 46 | CS |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`abspos-auto-sizing-fit-content-percentage-001.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-001.html) | Pass | 1 / 1 |  |  |
-| [`abspos-auto-sizing-fit-content-percentage-002.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-002.html) | Pass | 1 / 1 |  |  |
-| [`abspos-auto-sizing-fit-content-percentage-003.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-003.html) | Pass | 1 / 1 |  |  |
-| [`abspos-auto-sizing-fit-content-percentage-004.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-004.html) | Pass | 1 / 1 |  |  |
-| [`abspos-auto-sizing-fit-content-percentage-005.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-005.html) | Pass | 1 / 1 |  |  |
-| [`abspos-auto-sizing-fit-content-percentage-006.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-006.html) | Pass | 1 / 1 |  |  |
-| [`abspos-auto-sizing-fit-content-percentage-007.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-007.html) | Pass | 1 / 1 |  |  |
-| [`abspos-auto-sizing-fit-content-percentage-008.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-008.html) | Pass | 1 / 1 |  |  |
-| [`abspos-stretch-indefinite-cb.html`](https://wpt.fyi/results/css/css-sizing/abspos-stretch-indefinite-cb.html) | Pass | 1 / 1 |  |  |
-| [`abspos-stretch-replaced-percentage-child.html`](https://wpt.fyi/results/css/css-sizing/abspos-stretch-replaced-percentage-child.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-002.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-003.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-004.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-005.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-006.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-006.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-007.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-007.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-008.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-008.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-009.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-009.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-010.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-010.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-011.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-011.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-012.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-012.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-013.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-013.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-014.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-014.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-015.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-015.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-016.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-016.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-017.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-017.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-018.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-018.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-019.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-019.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-020.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-020.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/abspos-021.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-021.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/aspect-ratio-percentage-height.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/aspect-ratio-percentage-height.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/auto-margins-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/auto-margins-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-002.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-003.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-004.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-005.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-006.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-006.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-007.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-007.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-008.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-008.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-009.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-009.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-010.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-010.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-011.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-011.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-012.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-012.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-013.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-013.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-014.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-014.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-015.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-015.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-016.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-016.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-017.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-017.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-018.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-018.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-019.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-019.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-020.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-020.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-021.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-021.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-022.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-022.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-023.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-023.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-024.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-024.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-025.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-025.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-026.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-026.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-027.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-027.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-028.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-028.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-030.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-030.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-031.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-031.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-032.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-032.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-033.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-033.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-034.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-034.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-035.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-035.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-036.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-036.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-037.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-037.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-038.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-038.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-039.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-039.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-040.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-040.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-041.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-041.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-042.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-042.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-043.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-043.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-044.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-044.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-045.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-045.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-046.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-046.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-047.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-047.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-048.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-048.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-049.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-049.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-050.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-050.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-052.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-052.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-053.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-053.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-054.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-054.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-055.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-055.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-056.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-056.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-057.tentative.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-057.tentative.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-058.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-058.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-shrink-to-fit-ancestor-relayout.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-shrink-to-fit-ancestor-relayout.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-with-margin-collapsing-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-with-margin-collapsing-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-002.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/fieldset-element-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/fieldset-element-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/fieldset-element-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/fieldset-element-002.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-002.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-003.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-004.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-005.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-006.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-006.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-007.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-007.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-008.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-008.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-009.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-009.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-010.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-010.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-011.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-011.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-012.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-012.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-013.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-013.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-014.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-014.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-015.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-015.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-016.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-016.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-017.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-017.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-018.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-018.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-019.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-019.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-020.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-020.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-021.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-021.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-022.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-022.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-023.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-023.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-024.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-024.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-025.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-025.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-026.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-026.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-027.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-027.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-028.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-028.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-029.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-029.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-030.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-030.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-031.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-031.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-032.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-032.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-033.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-033.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-034.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-034.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-035.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-035.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-036.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-036.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-037.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-037.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-038.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-038.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-039.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-039.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-040.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-040.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-041.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-041.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-042.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-042.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-043.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-043.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-044.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-044.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-045.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-045.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-046.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-046.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-047.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-047.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-048.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-048.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-049.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-049.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-050.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-050.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-051.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-051.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-052.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-052.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-053.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-053.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-054.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-054.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-055.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-055.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/flex-aspect-ratio-056.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-056.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/floats-aspect-ratio-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/floats-aspect-ratio-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-002.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-003.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-004.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-005.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-006.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-006.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-007.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-007.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-008.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-008.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-009.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-009.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-010.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-010.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-011.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-011.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-012.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-012.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-014.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-014.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-015.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-015.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-016.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-016.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-017.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-017.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-018.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-018.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-019.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-019.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-020.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-020.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-021.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-021.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-022.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-022.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-023.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-023.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-024.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-024.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-025.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-025.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-026.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-026.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-027.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-027.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-028.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-028.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-029.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-029.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-030.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-030.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-031.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-031.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-032.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-032.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-033.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-033.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-034.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-034.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-035.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-035.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-036.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-036.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-037.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-037.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-038.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-038.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-039.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-039.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-040.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-040.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-041.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-041.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-042.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-042.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-043.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-043.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/grid-aspect-ratio-align-items-center.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-align-items-center.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-002.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-003.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-004.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-005.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-006.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-006.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-007.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-007.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-008.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-008.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-009.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-009.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-010.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-010.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-011.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-011.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-012.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-012.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-013.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-013.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-014.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-014.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-015.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-015.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-016.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-016.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-017.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-017.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-018.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-018.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-019.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-019.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-020.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-020.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-021.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-021.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-022.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-022.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-023.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-023.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-024.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-024.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/intrinsic-size-025.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-025.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/percentage-resolution-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/percentage-resolution-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/percentage-resolution-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/percentage-resolution-002.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/percentage-resolution-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/percentage-resolution-003.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/percentage-resolution-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/percentage-resolution-004.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/percentage-resolution-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/percentage-resolution-005.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-002.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-003.html) | Fail | 0 / 1 | REQUIRES(media) | the frames of the videos are not decoded: the media backend of the tests gives an opaque black frame, painted with `object-fit: contain` in the middle of the green box, where the test expects the green frame of the video |
-| [`aspect-ratio/replaced-element-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-004.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-005.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-006.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-006.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-007.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-007.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-008.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-008.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-009.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-009.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-010.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-010.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-011.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-011.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-012.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-012.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-013.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-013.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-014.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-014.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-015.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-015.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-016.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-016.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-017.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-017.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-018.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-018.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-019.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-019.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-020.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-020.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-021.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-021.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-022.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-022.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-023.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-023.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-024.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-024.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-025.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-025.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-026.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-026.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-027.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-027.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-029.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-029.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-030.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-030.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-031.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-031.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-032.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-032.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-033.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-033.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-034.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-034.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-035.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-035.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-037.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-037.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-039.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-039.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-040.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-040.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-041.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-041.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-045.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-045.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-046.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-046.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-047.tentative.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-047.tentative.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-048.tentative.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-048.tentative.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-049.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-049.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/replaced-element-dynamic-aspect-ratio.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-dynamic-aspect-ratio.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/select-element-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/select-element-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/table-element-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/table-element-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/zero-or-infinity-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-001.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/zero-or-infinity-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-002.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/zero-or-infinity-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-003.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/zero-or-infinity-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-004.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/zero-or-infinity-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-005.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/zero-or-infinity-006.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-006.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/zero-or-infinity-007.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-007.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/zero-or-infinity-008.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-008.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/zero-or-infinity-009.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-009.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/zero-or-infinity-010.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-010.html) | Pass | 1 / 1 |  |  |
-| [`auto-scrollbar-inside-stf-abspos.html`](https://wpt.fyi/results/css/css-sizing/auto-scrollbar-inside-stf-abspos.html) | Pass | 1 / 1 |  |  |
-| [`block-fit-content-as-initial.html`](https://wpt.fyi/results/css/css-sizing/block-fit-content-as-initial.html) | Pass | 1 / 1 |  |  |
-| [`block-image-percentage-max-height-inside-inline.html`](https://wpt.fyi/results/css/css-sizing/block-image-percentage-max-height-inside-inline.html) | Pass | 1 / 1 |  |  |
-| [`block-size-with-min-or-max-content-1a.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-1a.html) | Pass | 1 / 1 |  |  |
-| [`block-size-with-min-or-max-content-1b.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-1b.html) | Pass | 1 / 1 |  |  |
-| [`block-size-with-min-or-max-content-2.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-2.html) | Pass | 1 / 1 |  |  |
-| [`block-size-with-min-or-max-content-3.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-3.html) | Pass | 1 / 1 |  |  |
-| [`block-size-with-min-or-max-content-4.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-4.html) | Pass | 1 / 1 |  |  |
-| [`block-size-with-min-or-max-content-5.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-5.html) | Pass | 1 / 1 |  |  |
-| [`block-size-with-min-or-max-content-6.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-6.html) | Pass | 1 / 1 |  |  |
-| [`block-size-with-min-or-max-content-7.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-7.html) | Pass | 1 / 1 |  |  |
-| [`block-size-with-min-or-max-content-table-1a.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-table-1a.html) | Pass | 1 / 1 |  |  |
-| [`block-size-with-min-or-max-content-table-1b.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-table-1b.html) | Pass | 1 / 1 |  |  |
-| [`border-box-and-max-content-001.html`](https://wpt.fyi/results/css/css-sizing/border-box-and-max-content-001.html) | Pass | 1 / 1 |  |  |
-| [`border-box-and-max-content-002.html`](https://wpt.fyi/results/css/css-sizing/border-box-and-max-content-002.html) | Pass | 1 / 1 |  |  |
-| [`border-box-and-max-content-003.html`](https://wpt.fyi/results/css/css-sizing/border-box-and-max-content-003.html) | Pass | 1 / 1 |  |  |
-| [`box-sizing-border-box-001.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-border-box-001.xht) | Pass | 1 / 1 |  |  |
-| [`box-sizing-border-box-002.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-border-box-002.xht) | Pass | 1 / 1 |  |  |
-| [`box-sizing-border-box-003.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-border-box-003.xht) | Pass | 1 / 1 |  |  |
-| [`box-sizing-border-box-004.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-border-box-004.xht) | Pass | 1 / 1 |  |  |
-| [`box-sizing-content-box-001.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-content-box-001.xht) | Pass | 1 / 1 |  |  |
-| [`box-sizing-content-box-002.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-content-box-002.xht) | Pass | 1 / 1 |  |  |
-| [`box-sizing-content-box-003.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-content-box-003.xht) | Pass | 1 / 1 |  |  |
-| [`box-sizing-replaced-001.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-replaced-001.xht) | Pass | 1 / 1 |  |  |
-| [`box-sizing-replaced-002.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-replaced-002.xht) | Pass | 1 / 1 |  |  |
-| [`box-sizing-replaced-003.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-replaced-003.xht) | Pass | 1 / 1 |  |  |
-| [`calc-margins-block.html`](https://wpt.fyi/results/css/css-sizing/calc-margins-block.html) | Pass | 1 / 1 |  |  |
-| [`calc-margins-fieldset-content.html`](https://wpt.fyi/results/css/css-sizing/calc-margins-fieldset-content.html) | Pass | 1 / 1 |  |  |
-| [`calc-margins-fieldset-legend.html`](https://wpt.fyi/results/css/css-sizing/calc-margins-fieldset-legend.html) | Pass | 1 / 1 |  |  |
-| [`calc-margins-flex.html`](https://wpt.fyi/results/css/css-sizing/calc-margins-flex.html) | Pass | 1 / 1 |  |  |
-| [`calc-margins-percent-flex.html`](https://wpt.fyi/results/css/css-sizing/calc-margins-percent-flex.html) | Pass | 1 / 1 |  |  |
-| [`calc-margins-table-caption.html`](https://wpt.fyi/results/css/css-sizing/calc-margins-table-caption.html) | Pass | 1 / 1 |  |  |
-| [`canvas-intrinsic-dynamic.html`](https://wpt.fyi/results/css/css-sizing/canvas-intrinsic-dynamic.html) | Pass | 1 / 1 |  |  |
-| [`clone-intrinsic-size.html`](https://wpt.fyi/results/css/css-sizing/clone-intrinsic-size.html) | Pass | 1 / 1 |  |  |
-| [`clone-nowrap-intrinsic-size-bidi.html`](https://wpt.fyi/results/css/css-sizing/clone-nowrap-intrinsic-size-bidi.html) | Pass | 1 / 1 |  |  |
-| [`clone-nowrap-intrinsic-size.html`](https://wpt.fyi/results/css/css-sizing/clone-nowrap-intrinsic-size.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-001.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-001.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-002.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-002.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-003.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-003.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-004.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-004.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-005.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-005.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-006.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-006.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-007.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-007.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-008.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-008.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-010.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-010.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-011.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-011.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-012.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-012.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-013.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-013.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-014.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-014.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-015.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-015.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-016.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-016.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-017.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-017.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-018.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-018.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-019.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-019.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-020.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-020.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-021.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-021.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-022.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-022.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-023.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-023.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-024.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-024.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-025.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-025.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-026.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-026.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-027.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-027.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-logical-001.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-logical-001.html) | Pass | 1 / 1 |  |  |
-| [`contain-intrinsic-size/contain-intrinsic-size-logical-002.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-logical-002.html) | Pass | 1 / 1 |  |  |
-| [`div-fit-content-auto-margin-bottom.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-auto-margin-bottom.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-fit-content-auto-margin-top.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-auto-margin-top.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-fit-content-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-auto-margin.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-fit-content-block-size.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-block-size.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-fit-content-orthogonal-auto-margin-left.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-orthogonal-auto-margin-left.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-fit-content-orthogonal-auto-margin-right.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-orthogonal-auto-margin-right.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-fit-content-orthogonal-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-orthogonal-auto-margin.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-fit-content-orthogonal-block-size.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-orthogonal-block-size.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-max-content-auto-margin-bottom.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-auto-margin-bottom.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-max-content-auto-margin-top.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-auto-margin-top.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-max-content-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-auto-margin.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-max-content-block-size.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-block-size.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-max-content-orthogonal-auto-margin-left.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-orthogonal-auto-margin-left.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-max-content-orthogonal-auto-margin-right.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-orthogonal-auto-margin-right.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-max-content-orthogonal-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-orthogonal-auto-margin.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-max-content-orthogonal-block-size.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-orthogonal-block-size.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-min-content-auto-margin-bottom.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-auto-margin-bottom.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-min-content-auto-margin-top.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-auto-margin-top.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-min-content-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-auto-margin.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-min-content-block-size.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-block-size.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-min-content-orthogonal-auto-margin-left.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-orthogonal-auto-margin-left.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-min-content-orthogonal-auto-margin-right.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-orthogonal-auto-margin-right.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-min-content-orthogonal-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-orthogonal-auto-margin.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-min-content-orthogonal-block-size.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-orthogonal-block-size.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-orthogonal-left-and-non-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-orthogonal-left-and-non-auto-margin.tentative.html) | Pass | 1 / 1 |  |  |
-| [`div-top-and-non-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-top-and-non-auto-margin.tentative.html) | Pass | 1 / 1 |  |  |
-| [`dynamic-available-size-iframe.html`](https://wpt.fyi/results/css/css-sizing/dynamic-available-size-iframe.html) | Pass | 1 / 1 |  |  |
-| [`dynamic-change-inline-size-001.html`](https://wpt.fyi/results/css/css-sizing/dynamic-change-inline-size-001.html) | Pass | 1 / 1 |  |  |
-| [`dynamic-change-inline-size-002.html`](https://wpt.fyi/results/css/css-sizing/dynamic-change-inline-size-002.html) | Pass | 1 / 1 |  |  |
-| [`dynamic-change-inline-size-003.html`](https://wpt.fyi/results/css/css-sizing/dynamic-change-inline-size-003.html) | Pass | 1 / 1 |  |  |
-| [`dynamic-change-inline-size-004.html`](https://wpt.fyi/results/css/css-sizing/dynamic-change-inline-size-004.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-block-size-abspos.html`](https://wpt.fyi/results/css/css-sizing/fit-content-block-size-abspos.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-block-size-fixedpos.html`](https://wpt.fyi/results/css/css-sizing/fit-content-block-size-fixedpos.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/fit-content-contribution-001.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-001.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-001.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-002.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-002.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-003.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-003.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-004.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-004.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-005.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-005.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-006.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-006.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-007.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-007.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-008.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-008.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-009.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-009.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-010.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-010.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-011.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-011.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-012.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-012.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-013.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-013.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-014.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-014.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-015.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-015.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-016.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-016.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-abspos-001.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-abspos-001.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-box-sizing-001.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-box-sizing-001.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-contribution-margins-001.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-contribution-margins-001.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-length-percentage-margins-001.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-margins-001.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-max-inline-size.tentative.html`](https://wpt.fyi/results/css/css-sizing/fit-content-max-inline-size.tentative.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-min-inline-size.html`](https://wpt.fyi/results/css/css-sizing/fit-content-min-inline-size.html) | Pass | 1 / 1 |  |  |
-| [`fit-content-negative-margin-inline.html`](https://wpt.fyi/results/css/css-sizing/fit-content-negative-margin-inline.html) | Pass | 1 / 1 |  |  |
-| [`float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-001.html`](https://wpt.fyi/results/css/css-sizing/float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-001.html) | Pass | 1 / 1 |  |  |
-| [`float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-002.html`](https://wpt.fyi/results/css/css-sizing/float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-002.html) | Pass | 1 / 1 |  |  |
-| [`float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-003.html`](https://wpt.fyi/results/css/css-sizing/float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-003.html) | Pass | 1 / 1 |  |  |
-| [`float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-004.html`](https://wpt.fyi/results/css/css-sizing/float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-004.html) | Pass | 1 / 1 |  |  |
-| [`float-clearance-with-margin-collapse-and-stretch-and-padding-percentage.html`](https://wpt.fyi/results/css/css-sizing/float-clearance-with-margin-collapse-and-stretch-and-padding-percentage.html) | Pass | 1 / 1 |  |  |
-| [`grid-item-image-percentage-min-height-computes-as-0.html`](https://wpt.fyi/results/css/css-sizing/grid-item-image-percentage-min-height-computes-as-0.html) | Pass | 1 / 1 |  |  |
-| [`hori-block-size-small-or-larger-than-container-with-min-or-max-content-1.html`](https://wpt.fyi/results/css/css-sizing/hori-block-size-small-or-larger-than-container-with-min-or-max-content-1.html) | Pass | 1 / 1 |  |  |
-| [`hori-block-size-small-or-larger-than-container-with-min-or-max-content-2a.html`](https://wpt.fyi/results/css/css-sizing/hori-block-size-small-or-larger-than-container-with-min-or-max-content-2a.html) | Pass | 1 / 1 |  |  |
-| [`hori-block-size-small-or-larger-than-container-with-min-or-max-content-2b.html`](https://wpt.fyi/results/css/css-sizing/hori-block-size-small-or-larger-than-container-with-min-or-max-content-2b.html) | Pass | 1 / 1 |  |  |
-| [`image-fractional-height-with-wide-aspect-ratio.html`](https://wpt.fyi/results/css/css-sizing/image-fractional-height-with-wide-aspect-ratio.html) | Pass | 1 / 1 |  |  |
-| [`image-max-width-and-height-behaves-as-auto.html`](https://wpt.fyi/results/css/css-sizing/image-max-width-and-height-behaves-as-auto.html) | Pass | 1 / 1 |  |  |
-| [`image-min-max-content-intrinsic-size-change-001.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-001.html) | Pass | 1 / 1 |  |  |
-| [`image-min-max-content-intrinsic-size-change-002.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-002.html) | Pass | 1 / 1 |  |  |
-| [`image-min-max-content-intrinsic-size-change-003.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-003.html) | Pass | 1 / 1 |  |  |
-| [`image-min-max-content-intrinsic-size-change-004.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-004.html) | Pass | 1 / 1 |  |  |
-| [`image-min-max-content-intrinsic-size-change-005.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-005.html) | Pass | 1 / 1 |  |  |
-| [`image-min-max-content-intrinsic-size-change-006.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-006.html) | Pass | 1 / 1 |  |  |
-| [`image-min-max-content-intrinsic-size-change-007.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-007.html) | Pass | 1 / 1 |  |  |
-| [`image-min-max-content-intrinsic-size-change-008.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-008.html) | Pass | 1 / 1 |  |  |
-| [`image-percentage-max-height-in-anonymous-block.html`](https://wpt.fyi/results/css/css-sizing/image-percentage-max-height-in-anonymous-block.html) | Pass | 1 / 1 |  |  |
-| [`inline-intrinsic-size-calc.html`](https://wpt.fyi/results/css/css-sizing/inline-intrinsic-size-calc.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-fixed-width-with-max-content-height.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-fixed-width-with-max-content-height.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-fixed-width-with-min-content-height.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-fixed-width-with-min-content-height.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-height-abspos-percentage-child-002.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-height-abspos-percentage-child-002.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-height-abspos-percentage-child-003.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-height-abspos-percentage-child-003.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-height-abspos-percentage-child-004.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-height-abspos-percentage-child-004.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-height-abspos-percentage-child.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-height-abspos-percentage-child.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-height-abspos-stretch-percentage-child.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-height-abspos-stretch-percentage-child.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-height-fixedpos-percentage-child.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-height-fixedpos-percentage-child.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-non-replaced-001.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-001.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-non-replaced-002.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-002.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-non-replaced-003.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-003.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-non-replaced-004.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-004.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-non-replaced-005.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-005.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-non-replaced-007.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-007.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-non-replaced-008.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-008.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-001.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-001.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-002.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-002.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-003.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-003.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-004.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-004.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-005.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-005.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-006.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-006.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-007.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-007.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-008.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-008.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-009.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-009.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-010.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-010.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-011.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-011.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-012.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-012.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-013.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-013.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-014.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-014.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-015.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-015.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-016.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-016.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-017.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-017.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-018.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-018.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-019.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-019.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-020.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-020.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-021.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-021.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-022.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-022.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-023.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-023.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-024.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-024.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-025.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-025.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-026.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-026.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-027.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-027.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-029.tentative.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-029.tentative.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-030.tentative.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-030.tentative.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-031.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-031.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-032.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-032.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-034.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-034.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-035.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-035.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-036.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-036.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-037.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-037.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-dynamic-001.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-001.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-dynamic-002.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-002.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-dynamic-003.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-003.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-dynamic-004.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-004.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-dynamic-005.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-005.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-dynamic-006.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-006.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-dynamic-007.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-007.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-dynamic-008.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-008.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-dynamic-009.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-009.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-dynamic-010.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-010.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-dynamic-011.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-011.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-percent-replaced-dynamic-012.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-012.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-ratio-replaced-box-sizing.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-ratio-replaced-box-sizing.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-size-min-content-box-sizing.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-size-min-content-box-sizing.html) | Pass | 1 / 1 |  |  |
-| [`margin-collapse-with-indefinite-block-size-001.html`](https://wpt.fyi/results/css/css-sizing/margin-collapse-with-indefinite-block-size-001.html) | Pass | 1 / 1 |  |  |
-| [`margin-collapse-with-indefinite-block-size-002.html`](https://wpt.fyi/results/css/css-sizing/margin-collapse-with-indefinite-block-size-002.html) | Pass | 1 / 1 |  |  |
-| [`margin-collapse-with-indefinite-block-size-003.html`](https://wpt.fyi/results/css/css-sizing/margin-collapse-with-indefinite-block-size-003.html) | Pass | 1 / 1 |  |  |
-| [`margin-collapse-with-indefinite-block-size-004.html`](https://wpt.fyi/results/css/css-sizing/margin-collapse-with-indefinite-block-size-004.html) | Pass | 1 / 1 |  |  |
-| [`margin-collapse-with-indefinite-block-size-005.html`](https://wpt.fyi/results/css/css-sizing/margin-collapse-with-indefinite-block-size-005.html) | Pass | 1 / 1 |  |  |
-| [`max-content-input-001.html`](https://wpt.fyi/results/css/css-sizing/max-content-input-001.html) | Fail | 0 / 1 | TEST BUG | expects `height: max-content` and `width: max-content` on `<input>` and `<textarea>` to be the size of their text (7 lines, 11ch, 27 columns) instead of their intrinsic size (`size`, `rows`, `cols`); fails in every browser |
-| [`min-content-le-max-content.tentative.html`](https://wpt.fyi/results/css/css-sizing/min-content-le-max-content.tentative.html) | Pass | 1 / 1 |  |  |
-| [`min-content-min-width-000.html`](https://wpt.fyi/results/css/css-sizing/min-content-min-width-000.html) | Pass | 1 / 1 |  |  |
-| [`nested-flexbox-image-percentage-max-height-computes-as-none.html`](https://wpt.fyi/results/css/css-sizing/nested-flexbox-image-percentage-max-height-computes-as-none.html) | Pass | 1 / 1 |  |  |
-| [`ortho-writing-mode-001.html`](https://wpt.fyi/results/css/css-sizing/ortho-writing-mode-001.html) | Pass | 1 / 1 |  |  |
-| [`orthogonal-writing-mode-float-in-inline.html`](https://wpt.fyi/results/css/css-sizing/orthogonal-writing-mode-float-in-inline.html) | Pass | 1 / 1 |  |  |
-| [`percentage-width-subpixels.tentative.html`](https://wpt.fyi/results/css/css-sizing/percentage-width-subpixels.tentative.html) | Pass | 1 / 1 |  |  |
-| [`range-percent-intrinsic-size-1.html`](https://wpt.fyi/results/css/css-sizing/range-percent-intrinsic-size-1.html) | Pass | 1 / 1 |  |  |
-| [`range-percent-intrinsic-size-2.html`](https://wpt.fyi/results/css/css-sizing/range-percent-intrinsic-size-2.html) | Pass | 1 / 1 |  |  |
-| [`range-percent-intrinsic-size-2a.html`](https://wpt.fyi/results/css/css-sizing/range-percent-intrinsic-size-2a.html) | Pass | 1 / 1 |  |  |
-| [`replaced-aspect-ratio-intrinsic-size-001.html`](https://wpt.fyi/results/css/css-sizing/replaced-aspect-ratio-intrinsic-size-001.html) | Pass | 1 / 1 |  |  |
-| [`replaced-aspect-ratio-intrinsic-size-002.html`](https://wpt.fyi/results/css/css-sizing/replaced-aspect-ratio-intrinsic-size-002.html) | Pass | 1 / 1 |  |  |
-| [`replaced-aspect-ratio-stretch-fit-001.html`](https://wpt.fyi/results/css/css-sizing/replaced-aspect-ratio-stretch-fit-001.html) | Pass | 1 / 1 |  |  |
-| [`replaced-aspect-ratio-stretch-fit-002.html`](https://wpt.fyi/results/css/css-sizing/replaced-aspect-ratio-stretch-fit-002.html) | Pass | 1 / 1 |  |  |
-| [`replaced-aspect-ratio-stretch-fit-003.html`](https://wpt.fyi/results/css/css-sizing/replaced-aspect-ratio-stretch-fit-003.html) | Pass | 1 / 1 |  |  |
-| [`replaced-element-intrinsic-sizing-keywords.html`](https://wpt.fyi/results/css/css-sizing/replaced-element-intrinsic-sizing-keywords.html) | Pass | 1 / 1 |  |  |
-| [`replaced-max-height-min-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-max-height-min-content.html) | Pass | 1 / 1 |  |  |
-| [`replaced-max-size-saturation.html`](https://wpt.fyi/results/css/css-sizing/replaced-max-size-saturation.html) | Pass | 1 / 1 |  |  |
-| [`replaced-max-width-min-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-max-width-min-content.html) | Pass | 1 / 1 |  |  |
-| [`replaced-max-width-with-height-fit-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-max-width-with-height-fit-content.html) | Pass | 1 / 1 |  |  |
-| [`replaced-max-width-with-height-max-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-max-width-with-height-max-content.html) | Pass | 1 / 1 |  |  |
-| [`replaced-max-width-with-height-min-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-max-width-with-height-min-content.html) | Pass | 1 / 1 |  |  |
-| [`replaced-min-height-min-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-min-height-min-content.html) | Pass | 1 / 1 |  |  |
-| [`replaced-min-width-min-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-min-width-min-content.html) | Pass | 1 / 1 |  |  |
-| [`replaced-percent-min-width-max-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-percent-min-width-max-content.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-cross-origin-no-match-element.sub.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-cross-origin-no-match-element.sub.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-cross-origin-not-embedded-sized.sub.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-cross-origin-not-embedded-sized.sub.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-cross-origin.sub.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-cross-origin.sub.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-meta-after-head.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-after-head.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-meta-dynamic-append-after-body.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-dynamic-append-after-body.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-meta-dynamic-append-to-doc.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-dynamic-append-to-doc.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-meta-dynamic-append.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-dynamic-append.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-meta-dynamic-name-change-after-body.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-dynamic-name-change-after-body.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-meta-dynamic-name-change.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-dynamic-name-change.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-meta-dynamic-remove.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-dynamic-remove.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-meta-dynamic-write.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-dynamic-write.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-meta-in-body.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-in-body.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-no-match-element.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-no-match-element.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-not-embedded-sized.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-not-embedded-sized.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe-request-resize.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-request-resize.html) | Pass | 1 / 1 |  |  |
-| [`responsive-iframe/responsive-iframe.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe.html) | Pass | 1 / 1 |  |  |
-| [`shrink-to-fit-sizing-max-width-min-content.html`](https://wpt.fyi/results/css/css-sizing/shrink-to-fit-sizing-max-width-min-content.html) | Pass | 1 / 1 |  |  |
-| [`slice-intrinsic-size.html`](https://wpt.fyi/results/css/css-sizing/slice-intrinsic-size.html) | Pass | 1 / 1 |  |  |
-| [`slice-nowrap-intrinsic-size-bidi.html`](https://wpt.fyi/results/css/css-sizing/slice-nowrap-intrinsic-size-bidi.html) | Pass | 1 / 1 |  |  |
-| [`slice-nowrap-intrinsic-size.html`](https://wpt.fyi/results/css/css-sizing/slice-nowrap-intrinsic-size.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-abspos-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-abspos-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-abspos-aspect-ratio-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-abspos-aspect-ratio-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-abspos-containing-block-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-abspos-containing-block-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-abspos-min-max-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-abspos-min-max-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-abspos-percentage-child-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-abspos-percentage-child-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-block-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-block-size-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-block-size-indefinite-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-block-size-indefinite-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-block-size-margins-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-block-size-margins-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-block-size-orthogonal-child-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-block-size-orthogonal-child-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-block-size-percentage-child-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-block-size-percentage-child-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-block-size-stretch-child-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-block-size-stretch-child-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-block-size-vertical-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-block-size-vertical-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-contribution-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-flex-container-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-flex-container-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-flex-items-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-flex-items-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-flex-items-aspect-ratio-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-flex-items-aspect-ratio-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-form-controls-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-form-controls-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-grid-auto-repeat-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-grid-auto-repeat-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-grid-auto-repeat-002.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-grid-auto-repeat-002.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-grid-items-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-grid-items-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-inline-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-inline-size-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-inline-size-margins-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-inline-size-margins-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-inline-size-orthogonal-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-inline-size-orthogonal-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-inline-size-vertical-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-inline-size-vertical-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-min-max-block-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-min-max-block-size-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-min-max-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-min-max-contribution-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-min-max-inline-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-min-max-inline-size-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-replaced-abspos-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-replaced-abspos-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-replaced-aspect-ratio-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-replaced-aspect-ratio-contribution-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-replaced-block-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-replaced-block-size-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-replaced-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-replaced-contribution-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-replaced-inline-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-replaced-inline-size-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-replaced-min-max-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-replaced-min-max-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-table-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-table-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-table-cell-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-table-cell-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-table-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-table-contribution-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch-function-table-percentage-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-table-percentage-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch/abspos-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/abspos-1.html) | Pass | 1 / 1 |  |  |
-| [`stretch/abspos-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/abspos-2.html) | Pass | 1 / 1 |  |  |
-| [`stretch/bfc-next-to-float-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/bfc-next-to-float-1.html) | Pass | 1 / 1 |  |  |
-| [`stretch/bfc-next-to-float-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/bfc-next-to-float-2.html) | Pass | 1 / 1 |  |  |
-| [`stretch/block-height-003.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-003.html) | Pass | 1 / 1 |  |  |
-| [`stretch/block-height-006.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-006.html) | Pass | 1 / 1 |  |  |
-| [`stretch/block-height-009.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-009.html) | Pass | 1 / 1 |  |  |
-| [`stretch/block-height-010.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-010.html) | Pass | 1 / 1 |  |  |
-| [`stretch/cache-miss-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/cache-miss-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch/cache-miss-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/cache-miss-002.html) | Pass | 1 / 1 |  |  |
-| [`stretch/fixed-table-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/fixed-table-1.html) | Pass | 1 / 1 |  |  |
-| [`stretch/flexbox-auto-minimum-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/flexbox-auto-minimum-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch/flexbox-auto-minimum-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/flexbox-auto-minimum-002.html) | Pass | 1 / 1 |  |  |
-| [`stretch/flexbox-flex-base-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/flexbox-flex-base-size-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch/flexbox-flex-base-size-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/flexbox-flex-base-size-002.html) | Pass | 1 / 1 |  |  |
-| [`stretch/flexbox-stretch-minimum-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/flexbox-stretch-minimum-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch/flexbox-stretch-minimum-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/flexbox-stretch-minimum-002.html) | Pass | 1 / 1 |  |  |
-| [`stretch/min-width-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/min-width-1.html) | Pass | 1 / 1 |  |  |
-| [`stretch/positioned-non-replaced-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/positioned-non-replaced-1.html) | Pass | 1 / 1 |  |  |
-| [`stretch/positioned-replaced-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/positioned-replaced-1.html) | Pass | 1 / 1 |  |  |
-| [`stretch/positioned-replaced-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/positioned-replaced-2.html) | Pass | 1 / 1 |  |  |
-| [`stretch/positioned-replaced-3.html`](https://wpt.fyi/results/css/css-sizing/stretch/positioned-replaced-3.html) | Pass | 1 / 1 |  |  |
-| [`stretch/replaced-next-to-float-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/replaced-next-to-float-1.html) | Pass | 1 / 1 |  |  |
-| [`stretch/replaced-next-to-float-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/replaced-next-to-float-2.html) | Pass | 1 / 1 |  |  |
-| [`stretch/stretch-anonymous-block-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-anonymous-block-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch/stretch-float-replaced-next-to-float.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-float-replaced-next-to-float.html) | Pass | 1 / 1 |  |  |
-| [`stretch/stretch-float-with-sibling.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-float-with-sibling.html) | Pass | 1 / 1 |  |  |
-| [`stretch/stretch-float.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-float.html) | Pass | 1 / 1 |  |  |
-| [`stretch/stretch-inline-block-next-to-float.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-inline-block-next-to-float.html) | Pass | 1 / 1 |  |  |
-| [`stretch/stretch-quirk-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-quirk-001.html) | Pass | 1 / 1 |  |  |
-| [`stretch/stretch-quirk-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-quirk-002.html) | Pass | 1 / 1 |  |  |
-| [`svg-intrinsic-size-005.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-005.html) | Pass | 1 / 1 |  |  |
-| [`svg-intrinsic-size-006.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-006.html) | Pass | 1 / 1 |  |  |
-| [`svg-intrinsic-size-007.tentative.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-007.tentative.html) | Pass | 1 / 1 |  |  |
-| [`svg-no-ar-max-height-min-content.html`](https://wpt.fyi/results/css/css-sizing/svg-no-ar-max-height-min-content.html) | Pass | 1 / 1 |  |  |
-| [`svg-no-ar-min-height-min-content.html`](https://wpt.fyi/results/css/css-sizing/svg-no-ar-min-height-min-content.html) | Pass | 1 / 1 |  |  |
-| [`table-child-percentage-height-with-border-box.html`](https://wpt.fyi/results/css/css-sizing/table-child-percentage-height-with-border-box.html) | Pass | 1 / 1 |  |  |
-| [`thin-element-render.html`](https://wpt.fyi/results/css/css-sizing/thin-element-render.html) | Pass | 1 / 1 |  |  |
-| [`vert-block-size-small-or-larger-than-container-with-min-or-max-content-1.html`](https://wpt.fyi/results/css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-1.html) | Pass | 1 / 1 |  |  |
-| [`vert-block-size-small-or-larger-than-container-with-min-or-max-content-2a.html`](https://wpt.fyi/results/css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-2a.html) | Pass | 1 / 1 |  |  |
-| [`vert-block-size-small-or-larger-than-container-with-min-or-max-content-2b.html`](https://wpt.fyi/results/css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-2b.html) | Pass | 1 / 1 |  |  |
-| [`whitespace-and-break.html`](https://wpt.fyi/results/css/css-sizing/whitespace-and-break.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`abspos-auto-sizing-fit-content-percentage-001.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos-auto-sizing-fit-content-percentage-002.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos-auto-sizing-fit-content-percentage-003.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos-auto-sizing-fit-content-percentage-004.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos-auto-sizing-fit-content-percentage-005.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos-auto-sizing-fit-content-percentage-006.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos-auto-sizing-fit-content-percentage-007.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos-auto-sizing-fit-content-percentage-008.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos-stretch-indefinite-cb.html`](https://wpt.fyi/results/css/css-sizing/abspos-stretch-indefinite-cb.html) | Pass | 1 / 1 | CFS |  |  |
+| [`abspos-stretch-replaced-percentage-child.html`](https://wpt.fyi/results/css/css-sizing/abspos-stretch-replaced-percentage-child.html) | Pass | 1 / 1 | CS |  |  |
+| [`aspect-ratio/abspos-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-006.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-007.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-008.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-009.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-010.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-011.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-012.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-013.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-014.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-015.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-016.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-017.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-018.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-019.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-020.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/abspos-021.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/aspect-ratio-percentage-height.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/aspect-ratio-percentage-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/auto-margins-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/auto-margins-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-006.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-007.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-008.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-009.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-010.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-011.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-012.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-013.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-014.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-015.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-016.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-017.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-018.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-019.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-020.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-021.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-022.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-023.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-023.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-024.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-025.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-026.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-027.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-028.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-028.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-030.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-030.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-031.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-031.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-032.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-032.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-033.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-033.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-034.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-034.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-035.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-035.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-036.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-036.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-037.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-037.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-038.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-038.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-039.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-039.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-040.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-040.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-041.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-041.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-042.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-042.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-043.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-043.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-044.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-044.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-045.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-045.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-046.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-046.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-047.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-047.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-048.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-048.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-049.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-049.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-050.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-050.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-052.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-052.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-053.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-053.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-054.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-054.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-055.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-055.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-056.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-056.html) | Pass | 1 / 1 | CS |  |  |
+| [`aspect-ratio/block-aspect-ratio-057.tentative.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-057.tentative.html) | Pass | 1 / 1 | CS |  |  |
+| [`aspect-ratio/block-aspect-ratio-058.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-058.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-shrink-to-fit-ancestor-relayout.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-shrink-to-fit-ancestor-relayout.html) | Pass | 1 / 1 | FS |  |  |
+| [`aspect-ratio/block-aspect-ratio-with-margin-collapsing-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-with-margin-collapsing-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/fieldset-element-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/fieldset-element-001.html) | Pass | 1 / 1 | FS |  |  |
+| [`aspect-ratio/fieldset-element-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/fieldset-element-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-006.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-007.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-008.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-009.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-010.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-011.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-012.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-013.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-014.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-015.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-016.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-017.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-018.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-019.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-020.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-021.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-022.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-023.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-023.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-024.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-025.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-026.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-027.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-028.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-028.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-029.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-029.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-030.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-030.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-031.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-031.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-032.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-032.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-033.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-033.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-034.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-034.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-035.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-035.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-036.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-036.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-037.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-037.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-038.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-038.html) | Pass | 1 / 1 | none |  |  |
+| [`aspect-ratio/flex-aspect-ratio-039.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-039.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-040.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-040.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-041.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-041.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-042.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-042.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-043.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-043.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-044.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-044.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-045.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-045.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-046.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-046.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-047.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-047.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-048.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-048.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-049.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-049.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-050.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-050.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-051.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-051.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-052.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-052.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-053.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-053.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-054.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-054.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-055.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-055.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/flex-aspect-ratio-056.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-056.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/floats-aspect-ratio-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/floats-aspect-ratio-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`aspect-ratio/grid-aspect-ratio-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-006.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-007.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-008.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-009.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-010.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-011.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-012.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-014.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-015.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-016.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-017.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-018.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-019.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-020.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-020.html) | Pass | 1 / 1 | CS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-021.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-021.html) | Pass | 1 / 1 | CS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-022.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-023.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-023.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-024.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-025.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-026.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-027.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-028.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-028.html) | Pass | 1 / 1 | CS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-029.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-029.html) | Pass | 1 / 1 | CS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-030.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-030.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-031.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-031.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-032.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-032.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-033.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-033.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-034.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-034.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-035.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-035.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-036.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-036.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-037.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-037.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-038.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-038.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-039.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-039.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-040.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-040.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-041.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-041.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-042.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-042.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-043.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-043.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/grid-aspect-ratio-align-items-center.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/grid-aspect-ratio-align-items-center.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-006.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-007.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-008.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-009.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-010.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-011.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-012.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-013.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-014.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-015.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-016.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-017.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-018.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-019.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-020.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-021.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-022.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-023.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-023.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-024.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/intrinsic-size-025.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/intrinsic-size-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/percentage-resolution-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/percentage-resolution-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/percentage-resolution-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/percentage-resolution-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/percentage-resolution-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/percentage-resolution-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/percentage-resolution-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/percentage-resolution-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/percentage-resolution-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/percentage-resolution-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-003.html) | Fail | 0 / 1 | CFS | REQUIRES(media) | the frames of the videos are not decoded: the media backend of the tests gives an opaque black frame, painted with `object-fit: contain` in the middle of the green box, where the test expects the green frame of the video |
+| [`aspect-ratio/replaced-element-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-006.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-007.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-008.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-009.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-010.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-011.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-012.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-013.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-014.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-015.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-016.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-017.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-018.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-019.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-020.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-021.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-022.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-023.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-023.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-024.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-025.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-026.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-027.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-029.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-029.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-030.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-030.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-031.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-031.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-032.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-032.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-033.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-033.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-034.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-034.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-035.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-035.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-037.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-037.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-039.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-039.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-040.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-040.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-041.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-041.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-045.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-045.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-046.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-046.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-047.tentative.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-047.tentative.html) | Pass | 1 / 1 | C |  |  |
+| [`aspect-ratio/replaced-element-048.tentative.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-048.tentative.html) | Pass | 1 / 1 | C |  |  |
+| [`aspect-ratio/replaced-element-049.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-049.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/replaced-element-dynamic-aspect-ratio.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/replaced-element-dynamic-aspect-ratio.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/select-element-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/select-element-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/table-element-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/table-element-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/zero-or-infinity-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/zero-or-infinity-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/zero-or-infinity-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/zero-or-infinity-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/zero-or-infinity-005.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/zero-or-infinity-006.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/zero-or-infinity-007.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/zero-or-infinity-008.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/zero-or-infinity-009.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/zero-or-infinity-010.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/zero-or-infinity-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`auto-scrollbar-inside-stf-abspos.html`](https://wpt.fyi/results/css/css-sizing/auto-scrollbar-inside-stf-abspos.html) | Pass | 1 / 1 | CS |  |  |
+| [`block-fit-content-as-initial.html`](https://wpt.fyi/results/css/css-sizing/block-fit-content-as-initial.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-image-percentage-max-height-inside-inline.html`](https://wpt.fyi/results/css/css-sizing/block-image-percentage-max-height-inside-inline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-size-with-min-or-max-content-1a.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-1a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-size-with-min-or-max-content-1b.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-1b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-size-with-min-or-max-content-2.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-2.html) | Pass | 1 / 1 | CS |  |  |
+| [`block-size-with-min-or-max-content-3.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-3.html) | Pass | 1 / 1 | CS |  |  |
+| [`block-size-with-min-or-max-content-4.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-4.html) | Pass | 1 / 1 | CS |  |  |
+| [`block-size-with-min-or-max-content-5.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-5.html) | Pass | 1 / 1 | CS |  |  |
+| [`block-size-with-min-or-max-content-6.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-6.html) | Pass | 1 / 1 | CS |  |  |
+| [`block-size-with-min-or-max-content-7.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-7.html) | Pass | 1 / 1 | CS |  |  |
+| [`block-size-with-min-or-max-content-table-1a.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-table-1a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`block-size-with-min-or-max-content-table-1b.html`](https://wpt.fyi/results/css/css-sizing/block-size-with-min-or-max-content-table-1b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`border-box-and-max-content-001.html`](https://wpt.fyi/results/css/css-sizing/border-box-and-max-content-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`border-box-and-max-content-002.html`](https://wpt.fyi/results/css/css-sizing/border-box-and-max-content-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`border-box-and-max-content-003.html`](https://wpt.fyi/results/css/css-sizing/border-box-and-max-content-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`box-sizing-border-box-001.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-border-box-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`box-sizing-border-box-002.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-border-box-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`box-sizing-border-box-003.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-border-box-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`box-sizing-border-box-004.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-border-box-004.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`box-sizing-content-box-001.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-content-box-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`box-sizing-content-box-002.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-content-box-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`box-sizing-content-box-003.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-content-box-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`box-sizing-replaced-001.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-replaced-001.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`box-sizing-replaced-002.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-replaced-002.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`box-sizing-replaced-003.xht`](https://wpt.fyi/results/css/css-sizing/box-sizing-replaced-003.xht) | Pass | 1 / 1 | CFS |  |  |
+| [`calc-margins-block.html`](https://wpt.fyi/results/css/css-sizing/calc-margins-block.html) | Pass | 1 / 1 | CFS |  |  |
+| [`calc-margins-fieldset-content.html`](https://wpt.fyi/results/css/css-sizing/calc-margins-fieldset-content.html) | Pass | 1 / 1 | CFS |  |  |
+| [`calc-margins-fieldset-legend.html`](https://wpt.fyi/results/css/css-sizing/calc-margins-fieldset-legend.html) | Pass | 1 / 1 | CFS |  |  |
+| [`calc-margins-flex.html`](https://wpt.fyi/results/css/css-sizing/calc-margins-flex.html) | Pass | 1 / 1 | CFS |  |  |
+| [`calc-margins-percent-flex.html`](https://wpt.fyi/results/css/css-sizing/calc-margins-percent-flex.html) | Pass | 1 / 1 | CFS |  |  |
+| [`calc-margins-table-caption.html`](https://wpt.fyi/results/css/css-sizing/calc-margins-table-caption.html) | Pass | 1 / 1 | CFS |  |  |
+| [`canvas-intrinsic-dynamic.html`](https://wpt.fyi/results/css/css-sizing/canvas-intrinsic-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
+| [`clone-intrinsic-size.html`](https://wpt.fyi/results/css/css-sizing/clone-intrinsic-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`clone-nowrap-intrinsic-size-bidi.html`](https://wpt.fyi/results/css/css-sizing/clone-nowrap-intrinsic-size-bidi.html) | Pass | 1 / 1 | CFS |  |  |
+| [`clone-nowrap-intrinsic-size.html`](https://wpt.fyi/results/css/css-sizing/clone-nowrap-intrinsic-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-001.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-002.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-003.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-004.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-005.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-006.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-007.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-008.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-010.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-011.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-012.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-013.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-014.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-015.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-016.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-017.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-018.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-019.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-020.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-021.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-022.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-023.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-023.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-024.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-025.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-026.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-027.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-logical-001.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-logical-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`contain-intrinsic-size/contain-intrinsic-size-logical-002.html`](https://wpt.fyi/results/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-logical-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-fit-content-auto-margin-bottom.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-auto-margin-bottom.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-fit-content-auto-margin-top.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-auto-margin-top.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-fit-content-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-auto-margin.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-fit-content-block-size.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-block-size.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-fit-content-orthogonal-auto-margin-left.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-orthogonal-auto-margin-left.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-fit-content-orthogonal-auto-margin-right.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-orthogonal-auto-margin-right.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-fit-content-orthogonal-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-orthogonal-auto-margin.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-fit-content-orthogonal-block-size.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-fit-content-orthogonal-block-size.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-max-content-auto-margin-bottom.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-auto-margin-bottom.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-max-content-auto-margin-top.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-auto-margin-top.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-max-content-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-auto-margin.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-max-content-block-size.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-block-size.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-max-content-orthogonal-auto-margin-left.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-orthogonal-auto-margin-left.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-max-content-orthogonal-auto-margin-right.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-orthogonal-auto-margin-right.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-max-content-orthogonal-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-orthogonal-auto-margin.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-max-content-orthogonal-block-size.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-max-content-orthogonal-block-size.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-min-content-auto-margin-bottom.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-auto-margin-bottom.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-min-content-auto-margin-top.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-auto-margin-top.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-min-content-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-auto-margin.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-min-content-block-size.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-block-size.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-min-content-orthogonal-auto-margin-left.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-orthogonal-auto-margin-left.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-min-content-orthogonal-auto-margin-right.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-orthogonal-auto-margin-right.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-min-content-orthogonal-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-orthogonal-auto-margin.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-min-content-orthogonal-block-size.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-min-content-orthogonal-block-size.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-orthogonal-left-and-non-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-orthogonal-left-and-non-auto-margin.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`div-top-and-non-auto-margin.tentative.html`](https://wpt.fyi/results/css/css-sizing/div-top-and-non-auto-margin.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-available-size-iframe.html`](https://wpt.fyi/results/css/css-sizing/dynamic-available-size-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-change-inline-size-001.html`](https://wpt.fyi/results/css/css-sizing/dynamic-change-inline-size-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-change-inline-size-002.html`](https://wpt.fyi/results/css/css-sizing/dynamic-change-inline-size-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-change-inline-size-003.html`](https://wpt.fyi/results/css/css-sizing/dynamic-change-inline-size-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`dynamic-change-inline-size-004.html`](https://wpt.fyi/results/css/css-sizing/dynamic-change-inline-size-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fit-content-block-size-abspos.html`](https://wpt.fyi/results/css/css-sizing/fit-content-block-size-abspos.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fit-content-block-size-fixedpos.html`](https://wpt.fyi/results/css/css-sizing/fit-content-block-size-fixedpos.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fit-content-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/fit-content-contribution-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fit-content-length-percentage-001.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-001.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-002.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-002.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-003.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-003.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-004.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-004.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-005.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-005.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-006.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-006.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-007.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-007.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-008.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-008.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-009.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-009.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-010.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-010.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-011.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-011.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-012.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-012.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-013.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-013.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-014.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-014.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-015.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-015.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-016.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-016.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-abspos-001.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-abspos-001.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-box-sizing-001.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-box-sizing-001.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-contribution-margins-001.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-contribution-margins-001.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-length-percentage-margins-001.html`](https://wpt.fyi/results/css/css-sizing/fit-content-length-percentage-margins-001.html) | Pass | 1 / 1 | none |  |  |
+| [`fit-content-max-inline-size.tentative.html`](https://wpt.fyi/results/css/css-sizing/fit-content-max-inline-size.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`fit-content-min-inline-size.html`](https://wpt.fyi/results/css/css-sizing/fit-content-min-inline-size.html) | Pass | 1 / 1 | C |  |  |
+| [`fit-content-negative-margin-inline.html`](https://wpt.fyi/results/css/css-sizing/fit-content-negative-margin-inline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-001.html`](https://wpt.fyi/results/css/css-sizing/float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-002.html`](https://wpt.fyi/results/css/css-sizing/float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-003.html`](https://wpt.fyi/results/css/css-sizing/float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-004.html`](https://wpt.fyi/results/css/css-sizing/float-clearance-with-margin-collapse-and-fit-content-and-padding-percentage-004.html) | Pass | 1 / 1 | CS |  |  |
+| [`float-clearance-with-margin-collapse-and-stretch-and-padding-percentage.html`](https://wpt.fyi/results/css/css-sizing/float-clearance-with-margin-collapse-and-stretch-and-padding-percentage.html) | Pass | 1 / 1 | CS |  |  |
+| [`grid-item-image-percentage-min-height-computes-as-0.html`](https://wpt.fyi/results/css/css-sizing/grid-item-image-percentage-min-height-computes-as-0.html) | Pass | 1 / 1 | CFS |  |  |
+| [`hori-block-size-small-or-larger-than-container-with-min-or-max-content-1.html`](https://wpt.fyi/results/css/css-sizing/hori-block-size-small-or-larger-than-container-with-min-or-max-content-1.html) | Pass | 1 / 1 | CS |  |  |
+| [`hori-block-size-small-or-larger-than-container-with-min-or-max-content-2a.html`](https://wpt.fyi/results/css/css-sizing/hori-block-size-small-or-larger-than-container-with-min-or-max-content-2a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`hori-block-size-small-or-larger-than-container-with-min-or-max-content-2b.html`](https://wpt.fyi/results/css/css-sizing/hori-block-size-small-or-larger-than-container-with-min-or-max-content-2b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-fractional-height-with-wide-aspect-ratio.html`](https://wpt.fyi/results/css/css-sizing/image-fractional-height-with-wide-aspect-ratio.html) | Pass | 1 / 1 | CF |  |  |
+| [`image-max-width-and-height-behaves-as-auto.html`](https://wpt.fyi/results/css/css-sizing/image-max-width-and-height-behaves-as-auto.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-min-max-content-intrinsic-size-change-001.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-min-max-content-intrinsic-size-change-002.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-min-max-content-intrinsic-size-change-003.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-min-max-content-intrinsic-size-change-004.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-min-max-content-intrinsic-size-change-005.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-min-max-content-intrinsic-size-change-006.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-min-max-content-intrinsic-size-change-007.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-min-max-content-intrinsic-size-change-008.html`](https://wpt.fyi/results/css/css-sizing/image-min-max-content-intrinsic-size-change-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`image-percentage-max-height-in-anonymous-block.html`](https://wpt.fyi/results/css/css-sizing/image-percentage-max-height-in-anonymous-block.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-intrinsic-size-calc.html`](https://wpt.fyi/results/css/css-sizing/inline-intrinsic-size-calc.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-fixed-width-with-max-content-height.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-fixed-width-with-max-content-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-fixed-width-with-min-content-height.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-fixed-width-with-min-content-height.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-height-abspos-percentage-child-002.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-height-abspos-percentage-child-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-height-abspos-percentage-child-003.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-height-abspos-percentage-child-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-height-abspos-percentage-child-004.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-height-abspos-percentage-child-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-height-abspos-percentage-child.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-height-abspos-percentage-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-height-abspos-stretch-percentage-child.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-height-abspos-stretch-percentage-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-height-fixedpos-percentage-child.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-height-fixedpos-percentage-child.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-non-replaced-001.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-001.html) | Pass | 1 / 1 | C |  |  |
+| [`intrinsic-percent-non-replaced-002.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-non-replaced-003.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-non-replaced-004.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-004.html) | Pass | 1 / 1 | CS |  |  |
+| [`intrinsic-percent-non-replaced-005.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-non-replaced-007.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-non-replaced-008.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-non-replaced-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-001.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-002.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`intrinsic-percent-replaced-003.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`intrinsic-percent-replaced-004.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-004.html) | Pass | 1 / 1 | CS |  |  |
+| [`intrinsic-percent-replaced-005.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-006.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-006.html) | Pass | 1 / 1 | CS |  |  |
+| [`intrinsic-percent-replaced-007.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-008.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-009.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-010.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-011.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-012.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-013.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-013.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-014.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-014.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-015.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-015.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-016.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-016.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-017.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-017.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-018.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-018.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-019.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-019.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-020.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-020.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-021.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-021.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-022.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-022.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-023.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-023.html) | Pass | 1 / 1 | CF |  |  |
+| [`intrinsic-percent-replaced-024.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-024.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-025.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-025.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-026.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-026.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-027.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-027.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-029.tentative.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-029.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-030.tentative.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-030.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`intrinsic-percent-replaced-031.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-031.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-032.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-032.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-034.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-034.html) | Pass | 1 / 1 | CS |  |  |
+| [`intrinsic-percent-replaced-035.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-035.html) | Pass | 1 / 1 | CS |  |  |
+| [`intrinsic-percent-replaced-036.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-036.html) | Pass | 1 / 1 | CS |  |  |
+| [`intrinsic-percent-replaced-037.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-037.html) | Pass | 1 / 1 | none |  |  |
+| [`intrinsic-percent-replaced-dynamic-001.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`intrinsic-percent-replaced-dynamic-002.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-dynamic-003.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-dynamic-004.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-dynamic-005.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-dynamic-006.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-dynamic-007.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-007.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-dynamic-008.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-008.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-dynamic-009.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-009.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-dynamic-010.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-010.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-dynamic-011.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-percent-replaced-dynamic-012.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-percent-replaced-dynamic-012.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-ratio-replaced-box-sizing.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-ratio-replaced-box-sizing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intrinsic-size-min-content-box-sizing.html`](https://wpt.fyi/results/css/css-sizing/intrinsic-size-min-content-box-sizing.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-with-indefinite-block-size-001.html`](https://wpt.fyi/results/css/css-sizing/margin-collapse-with-indefinite-block-size-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-with-indefinite-block-size-002.html`](https://wpt.fyi/results/css/css-sizing/margin-collapse-with-indefinite-block-size-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-with-indefinite-block-size-003.html`](https://wpt.fyi/results/css/css-sizing/margin-collapse-with-indefinite-block-size-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-with-indefinite-block-size-004.html`](https://wpt.fyi/results/css/css-sizing/margin-collapse-with-indefinite-block-size-004.html) | Pass | 1 / 1 | CFS |  |  |
+| [`margin-collapse-with-indefinite-block-size-005.html`](https://wpt.fyi/results/css/css-sizing/margin-collapse-with-indefinite-block-size-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`max-content-input-001.html`](https://wpt.fyi/results/css/css-sizing/max-content-input-001.html) | Fail | 0 / 1 | none | TEST BUG | expects `height: max-content` and `width: max-content` on `<input>` and `<textarea>` to be the size of their text (7 lines, 11ch, 27 columns) instead of their intrinsic size (`size`, `rows`, `cols`); fails in every browser |
+| [`min-content-le-max-content.tentative.html`](https://wpt.fyi/results/css/css-sizing/min-content-le-max-content.tentative.html) | Pass | 1 / 1 | CS |  |  |
+| [`min-content-min-width-000.html`](https://wpt.fyi/results/css/css-sizing/min-content-min-width-000.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested-flexbox-image-percentage-max-height-computes-as-none.html`](https://wpt.fyi/results/css/css-sizing/nested-flexbox-image-percentage-max-height-computes-as-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ortho-writing-mode-001.html`](https://wpt.fyi/results/css/css-sizing/ortho-writing-mode-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orthogonal-writing-mode-float-in-inline.html`](https://wpt.fyi/results/css/css-sizing/orthogonal-writing-mode-float-in-inline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`percentage-width-subpixels.tentative.html`](https://wpt.fyi/results/css/css-sizing/percentage-width-subpixels.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`range-percent-intrinsic-size-1.html`](https://wpt.fyi/results/css/css-sizing/range-percent-intrinsic-size-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`range-percent-intrinsic-size-2.html`](https://wpt.fyi/results/css/css-sizing/range-percent-intrinsic-size-2.html) | Pass | 1 / 1 | F |  |  |
+| [`range-percent-intrinsic-size-2a.html`](https://wpt.fyi/results/css/css-sizing/range-percent-intrinsic-size-2a.html) | Pass | 1 / 1 | F |  |  |
+| [`replaced-aspect-ratio-intrinsic-size-001.html`](https://wpt.fyi/results/css/css-sizing/replaced-aspect-ratio-intrinsic-size-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`replaced-aspect-ratio-intrinsic-size-002.html`](https://wpt.fyi/results/css/css-sizing/replaced-aspect-ratio-intrinsic-size-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`replaced-aspect-ratio-stretch-fit-001.html`](https://wpt.fyi/results/css/css-sizing/replaced-aspect-ratio-stretch-fit-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`replaced-aspect-ratio-stretch-fit-002.html`](https://wpt.fyi/results/css/css-sizing/replaced-aspect-ratio-stretch-fit-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`replaced-aspect-ratio-stretch-fit-003.html`](https://wpt.fyi/results/css/css-sizing/replaced-aspect-ratio-stretch-fit-003.html) | Pass | 1 / 1 | CFS |  |  |
+| [`replaced-element-intrinsic-sizing-keywords.html`](https://wpt.fyi/results/css/css-sizing/replaced-element-intrinsic-sizing-keywords.html) | Pass | 1 / 1 | CFS |  |  |
+| [`replaced-max-height-min-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-max-height-min-content.html) | Pass | 1 / 1 | C |  |  |
+| [`replaced-max-size-saturation.html`](https://wpt.fyi/results/css/css-sizing/replaced-max-size-saturation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`replaced-max-width-min-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-max-width-min-content.html) | Pass | 1 / 1 | CFS |  |  |
+| [`replaced-max-width-with-height-fit-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-max-width-with-height-fit-content.html) | Pass | 1 / 1 | CF |  |  |
+| [`replaced-max-width-with-height-max-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-max-width-with-height-max-content.html) | Pass | 1 / 1 | CF |  |  |
+| [`replaced-max-width-with-height-min-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-max-width-with-height-min-content.html) | Pass | 1 / 1 | CF |  |  |
+| [`replaced-min-height-min-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-min-height-min-content.html) | Pass | 1 / 1 | C |  |  |
+| [`replaced-min-width-min-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-min-width-min-content.html) | Pass | 1 / 1 | CFS |  |  |
+| [`replaced-percent-min-width-max-content.html`](https://wpt.fyi/results/css/css-sizing/replaced-percent-min-width-max-content.html) | Pass | 1 / 1 | CFS |  |  |
+| [`responsive-iframe/responsive-iframe-cross-origin-no-match-element.sub.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-cross-origin-no-match-element.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`responsive-iframe/responsive-iframe-cross-origin-not-embedded-sized.sub.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-cross-origin-not-embedded-sized.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`responsive-iframe/responsive-iframe-cross-origin.sub.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-cross-origin.sub.html) | Pass | 1 / 1 | C |  |  |
+| [`responsive-iframe/responsive-iframe-meta-after-head.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-after-head.html) | Pass | 1 / 1 | C |  |  |
+| [`responsive-iframe/responsive-iframe-meta-dynamic-append-after-body.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-dynamic-append-after-body.html) | Pass | 1 / 1 | CFS |  |  |
+| [`responsive-iframe/responsive-iframe-meta-dynamic-append-to-doc.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-dynamic-append-to-doc.html) | Pass | 1 / 1 | C |  |  |
+| [`responsive-iframe/responsive-iframe-meta-dynamic-append.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-dynamic-append.html) | Pass | 1 / 1 | C |  |  |
+| [`responsive-iframe/responsive-iframe-meta-dynamic-name-change-after-body.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-dynamic-name-change-after-body.html) | Pass | 1 / 1 | CFS |  |  |
+| [`responsive-iframe/responsive-iframe-meta-dynamic-name-change.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-dynamic-name-change.html) | Pass | 1 / 1 | C |  |  |
+| [`responsive-iframe/responsive-iframe-meta-dynamic-remove.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-dynamic-remove.html) | Pass | 1 / 1 | C |  |  |
+| [`responsive-iframe/responsive-iframe-meta-dynamic-write.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-dynamic-write.html) | Pass | 1 / 1 | C |  |  |
+| [`responsive-iframe/responsive-iframe-meta-in-body.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-meta-in-body.html) | Pass | 1 / 1 | CFS |  |  |
+| [`responsive-iframe/responsive-iframe-no-match-element.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-no-match-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`responsive-iframe/responsive-iframe-not-embedded-sized.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-not-embedded-sized.html) | Pass | 1 / 1 | CFS |  |  |
+| [`responsive-iframe/responsive-iframe-request-resize.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-request-resize.html) | Pass | 1 / 1 | C |  |  |
+| [`responsive-iframe/responsive-iframe.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe.html) | Pass | 1 / 1 | C |  |  |
+| [`shrink-to-fit-sizing-max-width-min-content.html`](https://wpt.fyi/results/css/css-sizing/shrink-to-fit-sizing-max-width-min-content.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slice-intrinsic-size.html`](https://wpt.fyi/results/css/css-sizing/slice-intrinsic-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slice-nowrap-intrinsic-size-bidi.html`](https://wpt.fyi/results/css/css-sizing/slice-nowrap-intrinsic-size-bidi.html) | Pass | 1 / 1 | CFS |  |  |
+| [`slice-nowrap-intrinsic-size.html`](https://wpt.fyi/results/css/css-sizing/slice-nowrap-intrinsic-size.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stretch-function-abspos-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-abspos-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-abspos-aspect-ratio-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-abspos-aspect-ratio-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-abspos-containing-block-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-abspos-containing-block-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-abspos-min-max-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-abspos-min-max-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-abspos-percentage-child-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-abspos-percentage-child-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-block-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-block-size-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-block-size-indefinite-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-block-size-indefinite-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-block-size-margins-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-block-size-margins-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-block-size-orthogonal-child-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-block-size-orthogonal-child-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-block-size-percentage-child-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-block-size-percentage-child-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-block-size-stretch-child-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-block-size-stretch-child-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-block-size-vertical-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-block-size-vertical-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-contribution-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-flex-container-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-flex-container-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-flex-items-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-flex-items-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-flex-items-aspect-ratio-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-flex-items-aspect-ratio-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-form-controls-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-form-controls-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-grid-auto-repeat-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-grid-auto-repeat-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-grid-auto-repeat-002.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-grid-auto-repeat-002.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-grid-items-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-grid-items-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-inline-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-inline-size-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-inline-size-margins-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-inline-size-margins-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-inline-size-orthogonal-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-inline-size-orthogonal-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-inline-size-vertical-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-inline-size-vertical-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-min-max-block-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-min-max-block-size-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-min-max-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-min-max-contribution-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-min-max-inline-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-min-max-inline-size-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-replaced-abspos-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-replaced-abspos-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-replaced-aspect-ratio-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-replaced-aspect-ratio-contribution-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-replaced-block-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-replaced-block-size-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-replaced-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-replaced-contribution-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-replaced-inline-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-replaced-inline-size-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-replaced-min-max-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-replaced-min-max-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-table-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-table-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-table-cell-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-table-cell-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-table-contribution-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-table-contribution-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch-function-table-percentage-001.html`](https://wpt.fyi/results/css/css-sizing/stretch-function-table-percentage-001.html) | Pass | 1 / 1 | none |  |  |
+| [`stretch/abspos-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/abspos-1.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/abspos-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/abspos-2.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/bfc-next-to-float-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/bfc-next-to-float-1.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stretch/bfc-next-to-float-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/bfc-next-to-float-2.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/block-height-003.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-003.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/block-height-006.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-006.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/block-height-009.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-009.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/block-height-010.html`](https://wpt.fyi/results/css/css-sizing/stretch/block-height-010.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/cache-miss-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/cache-miss-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`stretch/cache-miss-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/cache-miss-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stretch/fixed-table-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/fixed-table-1.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/flexbox-auto-minimum-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/flexbox-auto-minimum-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/flexbox-auto-minimum-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/flexbox-auto-minimum-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/flexbox-flex-base-size-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/flexbox-flex-base-size-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/flexbox-flex-base-size-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/flexbox-flex-base-size-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/flexbox-stretch-minimum-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/flexbox-stretch-minimum-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stretch/flexbox-stretch-minimum-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/flexbox-stretch-minimum-002.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stretch/min-width-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/min-width-1.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/positioned-non-replaced-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/positioned-non-replaced-1.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/positioned-replaced-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/positioned-replaced-1.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/positioned-replaced-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/positioned-replaced-2.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/positioned-replaced-3.html`](https://wpt.fyi/results/css/css-sizing/stretch/positioned-replaced-3.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/replaced-next-to-float-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/replaced-next-to-float-1.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/replaced-next-to-float-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/replaced-next-to-float-2.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/stretch-anonymous-block-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-anonymous-block-001.html) | Pass | 1 / 1 | CS |  |  |
+| [`stretch/stretch-float-replaced-next-to-float.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-float-replaced-next-to-float.html) | Pass | 1 / 1 | CF |  |  |
+| [`stretch/stretch-float-with-sibling.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-float-with-sibling.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stretch/stretch-float.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-float.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stretch/stretch-inline-block-next-to-float.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-inline-block-next-to-float.html) | Pass | 1 / 1 | CF |  |  |
+| [`stretch/stretch-quirk-001.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-quirk-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`stretch/stretch-quirk-002.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-quirk-002.html) | Pass | 1 / 1 | CS |  |  |
+| [`svg-intrinsic-size-005.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-005.html) | Pass | 1 / 1 | CFS |  |  |
+| [`svg-intrinsic-size-006.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-006.html) | Pass | 1 / 1 | CFS |  |  |
+| [`svg-intrinsic-size-007.tentative.html`](https://wpt.fyi/results/css/css-sizing/svg-intrinsic-size-007.tentative.html) | Pass | 1 / 1 | CFS |  |  |
+| [`svg-no-ar-max-height-min-content.html`](https://wpt.fyi/results/css/css-sizing/svg-no-ar-max-height-min-content.html) | Pass | 1 / 1 | CS |  |  |
+| [`svg-no-ar-min-height-min-content.html`](https://wpt.fyi/results/css/css-sizing/svg-no-ar-min-height-min-content.html) | Pass | 1 / 1 | CS |  |  |
+| [`table-child-percentage-height-with-border-box.html`](https://wpt.fyi/results/css/css-sizing/table-child-percentage-height-with-border-box.html) | Pass | 1 / 1 | CFS |  |  |
+| [`thin-element-render.html`](https://wpt.fyi/results/css/css-sizing/thin-element-render.html) | Pass | 1 / 1 | CFS |  |  |
+| [`vert-block-size-small-or-larger-than-container-with-min-or-max-content-1.html`](https://wpt.fyi/results/css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-1.html) | Pass | 1 / 1 | CS |  |  |
+| [`vert-block-size-small-or-larger-than-container-with-min-or-max-content-2a.html`](https://wpt.fyi/results/css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-2a.html) | Pass | 1 / 1 | CFS |  |  |
+| [`vert-block-size-small-or-larger-than-container-with-min-or-max-content-2b.html`](https://wpt.fyi/results/css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-2b.html) | Pass | 1 / 1 | CFS |  |  |
+| [`whitespace-and-break.html`](https://wpt.fyi/results/css/css-sizing/whitespace-and-break.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`aspect-ratio/block-aspect-ratio-029-crash.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-029-crash.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/block-aspect-ratio-051-crash.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-051-crash.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/large-aspect-ratio-crash.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/large-aspect-ratio-crash.html) | Pass | 1 / 1 |  |  |
-| [`aspect-ratio/small-aspect-ratio-crash.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/small-aspect-ratio-crash.html) | Pass | 1 / 1 |  |  |
-| [`frameset-intrinsic-crash.html`](https://wpt.fyi/results/css/css-sizing/frameset-intrinsic-crash.html) | Pass | 1 / 1 |  |  |
-| [`min-content-negative-margin-crash.html`](https://wpt.fyi/results/css/css-sizing/min-content-negative-margin-crash.html) | Pass | 1 / 1 |  |  |
-| [`min-content-negative-margin-inline-crash.html`](https://wpt.fyi/results/css/css-sizing/min-content-negative-margin-inline-crash.html) | Pass | 1 / 1 |  |  |
-| [`textarea-large-padding-crash.html`](https://wpt.fyi/results/css/css-sizing/textarea-large-padding-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`aspect-ratio/block-aspect-ratio-029-crash.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-029-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/block-aspect-ratio-051-crash.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-051-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/large-aspect-ratio-crash.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/large-aspect-ratio-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`aspect-ratio/small-aspect-ratio-crash.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/small-aspect-ratio-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`frameset-intrinsic-crash.html`](https://wpt.fyi/results/css/css-sizing/frameset-intrinsic-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`min-content-negative-margin-crash.html`](https://wpt.fyi/results/css/css-sizing/min-content-negative-margin-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`min-content-negative-margin-inline-crash.html`](https://wpt.fyi/results/css/css-sizing/min-content-negative-margin-inline-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`textarea-large-padding-crash.html`](https://wpt.fyi/results/css/css-sizing/textarea-large-padding-crash.html) | Pass | 1 / 1 | CFS |  |  |

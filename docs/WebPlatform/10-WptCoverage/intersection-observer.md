@@ -19,189 +19,189 @@ description: "The results of the web-platform-tests of intersection-observer, an
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 1
-- **TEST RUNNER**: 1
+- **TEST BUG**: 1 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
+- **TEST RUNNER**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`animating.html`](https://wpt.fyi/results/intersection-observer/animating.html) | Pass | 1 / 1 |  |  |
-| [`bounding-box.html`](https://wpt.fyi/results/intersection-observer/bounding-box.html) | Pass | 5 / 5 |  |  |
-| [`callback-cross-realm-report-exception.html`](https://wpt.fyi/results/intersection-observer/callback-cross-realm-report-exception.html) | Pass | 1 / 1 |  |  |
-| [`client-rect.html`](https://wpt.fyi/results/intersection-observer/client-rect.html) | Pass | 2 / 2 |  |  |
-| [`clip-path-animation.html`](https://wpt.fyi/results/intersection-observer/clip-path-animation.html) | Pass | 1 / 1 |  |  |
-| [`clip-path.html`](https://wpt.fyi/results/intersection-observer/clip-path.html) | Pass | 1 / 1 |  |  |
-| [`containing-block.html`](https://wpt.fyi/results/intersection-observer/containing-block.html) | Pass | 5 / 5 |  |  |
-| [`cross-document-root.html`](https://wpt.fyi/results/intersection-observer/cross-document-root.html) | Pass | 2 / 2 |  |  |
-| [`cross-origin-iframe.sub.html`](https://wpt.fyi/results/intersection-observer/cross-origin-iframe.sub.html) | Pass | 5 / 5 |  |  |
-| [`cross-origin-tall-iframe.sub.html`](https://wpt.fyi/results/intersection-observer/cross-origin-tall-iframe.sub.html) | Pass | 1 / 1 |  |  |
-| [`disconnect.html`](https://wpt.fyi/results/intersection-observer/disconnect.html) | Pass | 3 / 3 |  |  |
-| [`display-contents.html`](https://wpt.fyi/results/intersection-observer/display-contents.html) | Pass | 1 / 1 |  |  |
-| [`display-none.html`](https://wpt.fyi/results/intersection-observer/display-none.html) | Pass | 1 / 1 |  |  |
-| [`document-scrolling-element-root.html`](https://wpt.fyi/results/intersection-observer/document-scrolling-element-root.html) | Pass | 2 / 2 |  |  |
-| [`edge-inclusive-intersection.html`](https://wpt.fyi/results/intersection-observer/edge-inclusive-intersection.html) | Pass | 5 / 5 |  |  |
-| [`empty-root-margin.html`](https://wpt.fyi/results/intersection-observer/empty-root-margin.html) | Pass | 1 / 1 |  |  |
-| [`explicit-root-different-document.html`](https://wpt.fyi/results/intersection-observer/explicit-root-different-document.html) | Pass | 1 / 1 |  |  |
-| [`fixed-position-child-scroll.html`](https://wpt.fyi/results/intersection-observer/fixed-position-child-scroll.html) | Pass | 3 / 3 |  |  |
-| [`fixed-position-iframe-scroll.html`](https://wpt.fyi/results/intersection-observer/fixed-position-iframe-scroll.html) | Pass | 3 / 3 |  |  |
-| [`fixed-position-scroll.html`](https://wpt.fyi/results/intersection-observer/fixed-position-scroll.html) | Pass | 3 / 3 |  |  |
-| [`grow-height-and-scrolled.html`](https://wpt.fyi/results/intersection-observer/grow-height-and-scrolled.html) | Pass | 3 / 3 |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/intersection-observer/idlharness.window.js) | Pass | 50 / 50 |  |  |
-| [`iframe-no-root-with-wrapping-scroller.html`](https://wpt.fyi/results/intersection-observer/iframe-no-root-with-wrapping-scroller.html) | Pass | 5 / 5 |  |  |
-| [`iframe-no-root.html`](https://wpt.fyi/results/intersection-observer/iframe-no-root.html) | Pass | 5 / 5 |  |  |
-| [`iframe-root-with-overflow-propagation.html`](https://wpt.fyi/results/intersection-observer/iframe-root-with-overflow-propagation.html) | Pass | 3 / 3 |  |  |
-| [`img-lazy-loading-not-blocked-by-img-outside-viewport.html`](https://wpt.fyi/results/intersection-observer/img-lazy-loading-not-blocked-by-img-outside-viewport.html) | Pass | 1 / 1 |  |  |
-| [`initial-observation-with-threshold.html`](https://wpt.fyi/results/intersection-observer/initial-observation-with-threshold.html) | Pass | 3 / 3 |  |  |
-| [`inline-client-rect.html`](https://wpt.fyi/results/intersection-observer/inline-client-rect.html) | Pass | 3 / 3 |  |  |
-| [`inline-with-block-child-client-rect.html`](https://wpt.fyi/results/intersection-observer/inline-with-block-child-client-rect.html) | Pass | 2 / 2 |  |  |
-| [`intersection-ratio-ib-split.html`](https://wpt.fyi/results/intersection-observer/intersection-ratio-ib-split.html) | Pass | 2 / 2 |  |  |
-| [`intersection-ratio-with-fractional-bounds-2.html`](https://wpt.fyi/results/intersection-observer/intersection-ratio-with-fractional-bounds-2.html) | Pass | 1 / 1 |  |  |
-| [`intersection-ratio-with-fractional-bounds-in-iframe.html`](https://wpt.fyi/results/intersection-observer/intersection-ratio-with-fractional-bounds-in-iframe.html) | Pass | 1 / 1 |  |  |
-| [`intersection-ratio-with-fractional-bounds.html`](https://wpt.fyi/results/intersection-observer/intersection-ratio-with-fractional-bounds.html) | Pass | 1 / 1 |  |  |
-| [`isIntersecting-change-events.html`](https://wpt.fyi/results/intersection-observer/isIntersecting-change-events.html) | Pass | 5 / 5 |  |  |
-| [`isIntersecting-threshold.html`](https://wpt.fyi/results/intersection-observer/isIntersecting-threshold.html) | Pass | 3 / 3 |  |  |
-| [`multicol-2.html`](https://wpt.fyi/results/intersection-observer/multicol-2.html) | Pass | 1 / 1 |  |  |
-| [`multicol.html`](https://wpt.fyi/results/intersection-observer/multicol.html) | Pass | 1 / 1 |  |  |
-| [`multiple-targets.html`](https://wpt.fyi/results/intersection-observer/multiple-targets.html) | Pass | 5 / 5 |  |  |
-| [`multiple-thresholds.html`](https://wpt.fyi/results/intersection-observer/multiple-thresholds.html) | Pass | 10 / 10 |  |  |
-| [`nested-cross-origin-iframe.sub.html`](https://wpt.fyi/results/intersection-observer/nested-cross-origin-iframe.sub.html) | Pass | 1 / 1 |  |  |
-| [`not-in-containing-block-chain.html`](https://wpt.fyi/results/intersection-observer/not-in-containing-block-chain.html) | Pass | 1 / 1 |  |  |
-| [`observe-after-unobserve.html`](https://wpt.fyi/results/intersection-observer/observe-after-unobserve.html) | Pass | 1 / 1 |  |  |
-| [`observer-attributes.html`](https://wpt.fyi/results/intersection-observer/observer-attributes.html) | Pass | 9 / 9 |  |  |
-| [`observer-callback-arguments.html`](https://wpt.fyi/results/intersection-observer/observer-callback-arguments.html) | Pass | 1 / 1 |  |  |
-| [`observer-exceptions.html`](https://wpt.fyi/results/intersection-observer/observer-exceptions.html) | Pass | 9 / 9 |  |  |
-| [`observer-without-js-reference.html`](https://wpt.fyi/results/intersection-observer/observer-without-js-reference.html) | Pass | 3 / 3 |  |  |
-| [`offset-iframe-cross-origin.html`](https://wpt.fyi/results/intersection-observer/offset-iframe-cross-origin.html) | Pass | 1 / 1 |  |  |
-| [`offset-iframe-same-origin.html`](https://wpt.fyi/results/intersection-observer/offset-iframe-same-origin.html) | Pass | 1 / 1 |  |  |
-| [`padding-clip.html`](https://wpt.fyi/results/intersection-observer/padding-clip.html) | Pass | 1 / 1 |  |  |
-| [`reinsert-element.html`](https://wpt.fyi/results/intersection-observer/reinsert-element.html) | Pass | 1 / 1 |  |  |
-| [`remove-element.html`](https://wpt.fyi/results/intersection-observer/remove-element.html) | Pass | 6 / 6 |  |  |
-| [`root-is-table-with-overflow-scroll.html`](https://wpt.fyi/results/intersection-observer/root-is-table-with-overflow-scroll.html) | Pass | 3 / 3 |  |  |
-| [`root-margin-in-same-origin-iframe.html`](https://wpt.fyi/results/intersection-observer/root-margin-in-same-origin-iframe.html) | Pass | 1 / 1 |  |  |
-| [`root-margin-root-element.html`](https://wpt.fyi/results/intersection-observer/root-margin-root-element.html) | Pass | 7 / 7 |  |  |
-| [`root-margin-rounding.html`](https://wpt.fyi/results/intersection-observer/root-margin-rounding.html) | Pass | 1 / 1 |  |  |
-| [`root-margin-scroll-margin-units.html`](https://wpt.fyi/results/intersection-observer/root-margin-scroll-margin-units.html) | Pass | 14 / 14 |  |  |
-| [`root-margin.html`](https://wpt.fyi/results/intersection-observer/root-margin.html) | Pass | 5 / 5 |  |  |
-| [`root-vertical-rl.html`](https://wpt.fyi/results/intersection-observer/root-vertical-rl.html) | Pass | 3 / 3 |  |  |
-| [`rtl-clipped-root.html`](https://wpt.fyi/results/intersection-observer/rtl-clipped-root.html) | Pass | 2 / 2 |  |  |
-| [`same-document-no-root.html`](https://wpt.fyi/results/intersection-observer/same-document-no-root.html) | Pass | 4 / 4 |  |  |
-| [`same-document-root.html`](https://wpt.fyi/results/intersection-observer/same-document-root.html) | Pass | 7 / 7 |  |  |
-| [`same-document-with-document-root.html`](https://wpt.fyi/results/intersection-observer/same-document-with-document-root.html) | Pass | 3 / 3 |  |  |
-| [`same-document-zero-size-target.html`](https://wpt.fyi/results/intersection-observer/same-document-zero-size-target.html) | Pass | 4 / 4 |  |  |
-| [`same-origin-grand-child-iframe.sub.html`](https://wpt.fyi/results/intersection-observer/same-origin-grand-child-iframe.sub.html) | Pass | 1 / 1 |  |  |
-| [`scroll-and-root-margin.html`](https://wpt.fyi/results/intersection-observer/scroll-and-root-margin.html) | Pass | 1 / 1 |  |  |
-| [`scroll-margin-4-val.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-4-val.html) | Pass | 1 / 1 |  |  |
-| [`scroll-margin-clip-path.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-clip-path.html) | Pass | 1 / 1 |  |  |
-| [`scroll-margin-dynamic.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-dynamic.html) | Pass | 2 / 2 |  |  |
-| [`scroll-margin-horizontal.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-horizontal.html) | Pass | 1 / 1 |  |  |
-| [`scroll-margin-iframe.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-iframe.html) | Pass | 2 / 2 |  |  |
-| [`scroll-margin-nested-2.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-nested-2.html) | Pass | 1 / 1 |  |  |
-| [`scroll-margin-nested-3.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-nested-3.html) | Pass | 1 / 1 |  |  |
-| [`scroll-margin-nested.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-nested.html) | Pass | 1 / 1 |  |  |
-| [`scroll-margin-no-intersect.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-no-intersect.html) | Pass | 1 / 1 |  |  |
-| [`scroll-margin-non-scrolling-root.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-non-scrolling-root.html) | Pass | 1 / 1 |  |  |
-| [`scroll-margin-not-contained.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-not-contained.html) | Pass | 1 / 1 |  |  |
-| [`scroll-margin-percent.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-percent.html) | Pass | 1 / 1 |  |  |
-| [`scroll-margin-propagation.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-propagation.html) | Pass | 3 / 3 |  |  |
-| [`scroll-margin-with-border-outline.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-with-border-outline.html) | Pass | 1 / 1 |  |  |
-| [`scroll-margin-zero.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-zero.html) | Pass | 1 / 1 |  |  |
-| [`scroll-margin.html`](https://wpt.fyi/results/intersection-observer/scroll-margin.html) | Pass | 1 / 1 |  |  |
-| [`shadow-content.html`](https://wpt.fyi/results/intersection-observer/shadow-content.html) | Pass | 2 / 2 |  |  |
-| [`slotted-target.html`](https://wpt.fyi/results/intersection-observer/slotted-target.html) | Pass | 1 / 1 |  |  |
-| [`svg-clipped-rect-target.html`](https://wpt.fyi/results/intersection-observer/svg-clipped-rect-target.html) | Pass | 4 / 4 |  |  |
-| [`svg-container-element.html`](https://wpt.fyi/results/intersection-observer/svg-container-element.html) | Pass | 3 / 3 |  |  |
-| [`svg-group-target.html`](https://wpt.fyi/results/intersection-observer/svg-group-target.html) | Pass | 4 / 4 |  |  |
-| [`svg-image.html`](https://wpt.fyi/results/intersection-observer/svg-image.html) | Pass | 3 / 3 |  |  |
-| [`svg-intersection-with-fractional-bounds-2.html`](https://wpt.fyi/results/intersection-observer/svg-intersection-with-fractional-bounds-2.html) | Pass | 6 / 6 |  |  |
-| [`svg-intersection-with-fractional-bounds.html`](https://wpt.fyi/results/intersection-observer/svg-intersection-with-fractional-bounds.html) | Pass | 4 / 4 |  |  |
-| [`svg-overflow-clip-margin-iframe.sub.html`](https://wpt.fyi/results/intersection-observer/svg-overflow-clip-margin-iframe.sub.html) | Pass | 16 / 16 |  |  |
-| [`svg-rect-target.html`](https://wpt.fyi/results/intersection-observer/svg-rect-target.html) | Pass | 4 / 4 |  |  |
-| [`svg-stroke-change.html`](https://wpt.fyi/results/intersection-observer/svg-stroke-change.html) | Pass | 3 / 3 |  |  |
-| [`svg-target-changes-position.html`](https://wpt.fyi/results/intersection-observer/svg-target-changes-position.html) | Pass | 3 / 3 |  |  |
-| [`svg-transformed-rect-target.html`](https://wpt.fyi/results/intersection-observer/svg-transformed-rect-target.html) | Pass | 4 / 4 |  |  |
-| [`svg-viewbox.html`](https://wpt.fyi/results/intersection-observer/svg-viewbox.html) | Pass | 3 / 3 |  |  |
-| [`target-in-detached-document.html`](https://wpt.fyi/results/intersection-observer/target-in-detached-document.html) | Pass | 3 / 3 |  |  |
-| [`target-in-different-window.html`](https://wpt.fyi/results/intersection-observer/target-in-different-window.html) | Pass | 1 / 1 |  |  |
-| [`target-is-root.html`](https://wpt.fyi/results/intersection-observer/target-is-root.html) | Pass | 1 / 1 |  |  |
-| [`text-target.html`](https://wpt.fyi/results/intersection-observer/text-target.html) | Pass | 4 / 4 |  |  |
-| [`thresholds-frozen-array.html`](https://wpt.fyi/results/intersection-observer/thresholds-frozen-array.html) | Pass | 1 / 1 |  |  |
-| [`timestamp.html`](https://wpt.fyi/results/intersection-observer/timestamp.html) | Pass | 3 / 3 |  |  |
-| [`transform-animation.html`](https://wpt.fyi/results/intersection-observer/transform-animation.html) | Pass | 1 / 1 |  |  |
-| [`transformed-iframe-001-cross-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-001-cross-origin.html) | Pass | 3 / 3 |  |  |
-| [`transformed-iframe-001-same-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-001-same-origin.html) | Pass | 3 / 3 |  |  |
-| [`transformed-iframe-002-cross-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-002-cross-origin.html) | Pass | 2 / 2 |  |  |
-| [`transformed-iframe-002-same-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-002-same-origin.html) | Pass | 2 / 2 |  |  |
-| [`transformed-iframe-003-cross-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-003-cross-origin.html) | Pass | 2 / 2 |  |  |
-| [`transformed-iframe-003-same-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-003-same-origin.html) | Pass | 2 / 2 |  |  |
-| [`transformed-iframe-004-cross-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-004-cross-origin.html) | Pass | 2 / 2 |  |  |
-| [`transformed-iframe-004-same-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-004-same-origin.html) | Pass | 2 / 2 |  |  |
-| [`unclipped-root.html`](https://wpt.fyi/results/intersection-observer/unclipped-root.html) | Pass | 3 / 3 |  |  |
-| [`v2/3d-transform-flattened-preserve-3d-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/3d-transform-flattened-preserve-3d-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/3d-transform-occlusion-2.html`](https://wpt.fyi/results/intersection-observer/v2/3d-transform-occlusion-2.html) | Pass | 1 / 1 |  |  |
-| [`v2/3d-transform-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/3d-transform-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/3d-transform-overflow-control-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/3d-transform-overflow-control-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/3d-transform-z-order-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/3d-transform-z-order-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/animated-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/animated-occlusion.html) | Pass | 2 / 2 |  |  |
-| [`v2/animated-opacity.html`](https://wpt.fyi/results/intersection-observer/v2/animated-opacity.html) | Pass | 1 / 1 |  |  |
-| [`v2/blur-filter.html`](https://wpt.fyi/results/intersection-observer/v2/blur-filter.html) | Pass | 3 / 3 |  |  |
-| [`v2/border-radius-shadow-occlusion-replaced.html`](https://wpt.fyi/results/intersection-observer/v2/border-radius-shadow-occlusion-replaced.html) | Pass | 1 / 1 |  |  |
-| [`v2/border-radius-shadow-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/border-radius-shadow-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/border-shape-dynamic-relevant-side-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/border-shape-dynamic-relevant-side-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/border-shape-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/border-shape-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/border-shape-overflow-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/border-shape-overflow-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/box-reflect.html`](https://wpt.fyi/results/intersection-observer/v2/box-reflect.html) | Pass | 2 / 2 |  |  |
-| [`v2/box-shadow.html`](https://wpt.fyi/results/intersection-observer/v2/box-shadow.html) | Pass | 4 / 4 |  |  |
-| [`v2/cross-origin-effects.sub.html`](https://wpt.fyi/results/intersection-observer/v2/cross-origin-effects.sub.html) | Pass | 1 / 1 |  |  |
-| [`v2/cross-origin-occlusion.sub.html`](https://wpt.fyi/results/intersection-observer/v2/cross-origin-occlusion.sub.html) | Pass | 1 / 1 |  |  |
-| [`v2/delay-test.html`](https://wpt.fyi/results/intersection-observer/v2/delay-test.html) | Fail | 0 / 1 | TEST RUNNER | the frames of the virtual clock are exactly 1/60 s apart: the time between two notifications is exactly the delay (100ms), the test expects more |
-| [`v2/delay-without-track-visibility.html`](https://wpt.fyi/results/intersection-observer/v2/delay-without-track-visibility.html) | Pass | 1 / 1 |  |  |
-| [`v2/drop-shadow-filter-vertical-rl.html`](https://wpt.fyi/results/intersection-observer/v2/drop-shadow-filter-vertical-rl.html) | Pass | 3 / 3 |  |  |
-| [`v2/first-line-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/first-line-occlusion.html) | Fail | 3 / 4 | NOT IMPLEMENTED | 1 of 4 subtests: `box-shadow` does not apply to `::first-line` (it is not in the properties that apply to it, https://drafts.csswg.org/css-pseudo-4/#first-line-styling, which lets user agents apply other properties; the test expects the shadow of the first line to occlude the target, as in Chromium): the target stays visible and no notification is queued |
-| [`v2/fragmented-occluder.html`](https://wpt.fyi/results/intersection-observer/v2/fragmented-occluder.html) | Pass | 3 / 3 |  |  |
-| [`v2/gap-decorations-dynamic-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/gap-decorations-dynamic-occlusion.html) | Pass | 4 / 4 |  |  |
-| [`v2/gap-decorations-interior-cap-inset-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/gap-decorations-interior-cap-inset-occlusion.html) | Pass | 4 / 4 |  |  |
-| [`v2/gap-decorations-negative-margin-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/gap-decorations-negative-margin-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/gap-decorations-overflow-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/gap-decorations-overflow-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/gap-decorations-overlap-inset-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/gap-decorations-overlap-inset-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/iframe-target.html`](https://wpt.fyi/results/intersection-observer/v2/iframe-target.html) | Pass | 2 / 2 |  |  |
-| [`v2/inline-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/inline-occlusion.html) | Pass | 4 / 4 |  |  |
-| [`v2/nested-cross-origin.sub.html`](https://wpt.fyi/results/intersection-observer/v2/nested-cross-origin.sub.html) | Pass | 1 / 1 |  |  |
-| [`v2/position-absolute-overflow-visible-and-not-visible.html`](https://wpt.fyi/results/intersection-observer/v2/position-absolute-overflow-visible-and-not-visible.html) | Pass | 1 / 1 |  |  |
-| [`v2/position-relative.html`](https://wpt.fyi/results/intersection-observer/v2/position-relative.html) | Pass | 2 / 2 |  |  |
-| [`v2/scaled-target.html`](https://wpt.fyi/results/intersection-observer/v2/scaled-target.html) | Pass | 1 / 1 |  |  |
-| [`v2/shared-reference-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/shared-reference-filter-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/simple-effects.html`](https://wpt.fyi/results/intersection-observer/v2/simple-effects.html) | Pass | 5 / 5 |  |  |
-| [`v2/simple-occlusion-svg-foreign-object.html`](https://wpt.fyi/results/intersection-observer/v2/simple-occlusion-svg-foreign-object.html) | Pass | 4 / 4 |  |  |
-| [`v2/simple-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/simple-occlusion.html) | Pass | 4 / 4 |  |  |
-| [`v2/svg-drop-shadow-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-drop-shadow-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/svg-foreign-object-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-foreign-object-filter-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/svg-foreign-object-reference-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-foreign-object-reference-filter-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/svg-group-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-group-filter-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/svg-image-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-image-filter-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/svg-reference-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-reference-filter-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/svg-root-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-root-filter-occlusion.html) | Pass | 2 / 2 |  |  |
-| [`v2/svg-shape-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-shape-filter-occlusion.html) | Pass | 1 / 1 |  |  |
-| [`v2/svg-text-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-text-filter-occlusion.html) | Timeout | 1 / 2 | TEST BUG | the second subtest expects a `filter` on a `tspan` element to occlude the target, but the filter property does not apply to the text content child elements (https://drafts.fxtf.org/filter-effects/#FilterProperty applies to the container elements, the graphics elements and `use`): the library does not paint it, so nothing covers the target and the subtest waits for a notification that never comes (the filter on the `text` element occludes) |
-| [`v2/text-editor-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/text-editor-occlusion.html) | Pass | 4 / 4 |  |  |
-| [`v2/text-shadow.html`](https://wpt.fyi/results/intersection-observer/v2/text-shadow.html) | Pass | 4 / 4 |  |  |
-| [`v2/z-index-changes.html`](https://wpt.fyi/results/intersection-observer/v2/z-index-changes.html) | Pass | 1 / 1 |  |  |
-| [`visibility-hidden.html`](https://wpt.fyi/results/intersection-observer/visibility-hidden.html) | Pass | 3 / 3 |  |  |
-| [`zero-area-element-hidden.html`](https://wpt.fyi/results/intersection-observer/zero-area-element-hidden.html) | Pass | 2 / 2 |  |  |
-| [`zero-area-element-visible.html`](https://wpt.fyi/results/intersection-observer/zero-area-element-visible.html) | Pass | 2 / 2 |  |  |
-| [`zoom-scaled-target.html`](https://wpt.fyi/results/intersection-observer/zoom-scaled-target.html) | Pass | 2 / 2 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`animating.html`](https://wpt.fyi/results/intersection-observer/animating.html) | Pass | 1 / 1 | CF |  |  |
+| [`bounding-box.html`](https://wpt.fyi/results/intersection-observer/bounding-box.html) | Pass | 5 / 5 | CFS |  |  |
+| [`callback-cross-realm-report-exception.html`](https://wpt.fyi/results/intersection-observer/callback-cross-realm-report-exception.html) | Pass | 1 / 1 | CFS |  |  |
+| [`client-rect.html`](https://wpt.fyi/results/intersection-observer/client-rect.html) | Pass | 2 / 2 | CFS |  |  |
+| [`clip-path-animation.html`](https://wpt.fyi/results/intersection-observer/clip-path-animation.html) | Pass | 1 / 1 | C |  |  |
+| [`clip-path.html`](https://wpt.fyi/results/intersection-observer/clip-path.html) | Pass | 1 / 1 | C |  |  |
+| [`containing-block.html`](https://wpt.fyi/results/intersection-observer/containing-block.html) | Pass | 5 / 5 | CFS |  |  |
+| [`cross-document-root.html`](https://wpt.fyi/results/intersection-observer/cross-document-root.html) | Pass | 2 / 2 | CFS |  |  |
+| [`cross-origin-iframe.sub.html`](https://wpt.fyi/results/intersection-observer/cross-origin-iframe.sub.html) | Pass | 5 / 5 | CS |  |  |
+| [`cross-origin-tall-iframe.sub.html`](https://wpt.fyi/results/intersection-observer/cross-origin-tall-iframe.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`disconnect.html`](https://wpt.fyi/results/intersection-observer/disconnect.html) | Pass | 3 / 3 | CFS |  |  |
+| [`display-contents.html`](https://wpt.fyi/results/intersection-observer/display-contents.html) | Pass | 1 / 1 | CFS |  |  |
+| [`display-none.html`](https://wpt.fyi/results/intersection-observer/display-none.html) | Pass | 1 / 1 | CFS |  |  |
+| [`document-scrolling-element-root.html`](https://wpt.fyi/results/intersection-observer/document-scrolling-element-root.html) | Pass | 2 / 2 | CFS |  |  |
+| [`edge-inclusive-intersection.html`](https://wpt.fyi/results/intersection-observer/edge-inclusive-intersection.html) | Pass | 5 / 5 | CFS |  |  |
+| [`empty-root-margin.html`](https://wpt.fyi/results/intersection-observer/empty-root-margin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`explicit-root-different-document.html`](https://wpt.fyi/results/intersection-observer/explicit-root-different-document.html) | Pass | 1 / 1 | CFS |  |  |
+| [`fixed-position-child-scroll.html`](https://wpt.fyi/results/intersection-observer/fixed-position-child-scroll.html) | Pass | 3 / 3 | CFS |  |  |
+| [`fixed-position-iframe-scroll.html`](https://wpt.fyi/results/intersection-observer/fixed-position-iframe-scroll.html) | Pass | 3 / 3 | CFS |  |  |
+| [`fixed-position-scroll.html`](https://wpt.fyi/results/intersection-observer/fixed-position-scroll.html) | Pass | 3 / 3 | CFS |  |  |
+| [`grow-height-and-scrolled.html`](https://wpt.fyi/results/intersection-observer/grow-height-and-scrolled.html) | Pass | 3 / 3 | CFS |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/intersection-observer/idlharness.window.js) | Pass | 50 / 50 | none |  |  |
+| [`iframe-no-root-with-wrapping-scroller.html`](https://wpt.fyi/results/intersection-observer/iframe-no-root-with-wrapping-scroller.html) | Pass | 5 / 5 | CFS |  |  |
+| [`iframe-no-root.html`](https://wpt.fyi/results/intersection-observer/iframe-no-root.html) | Pass | 5 / 5 | CFS |  |  |
+| [`iframe-root-with-overflow-propagation.html`](https://wpt.fyi/results/intersection-observer/iframe-root-with-overflow-propagation.html) | Pass | 3 / 3 | CFS |  |  |
+| [`img-lazy-loading-not-blocked-by-img-outside-viewport.html`](https://wpt.fyi/results/intersection-observer/img-lazy-loading-not-blocked-by-img-outside-viewport.html) | Pass | 1 / 1 | CFS |  |  |
+| [`initial-observation-with-threshold.html`](https://wpt.fyi/results/intersection-observer/initial-observation-with-threshold.html) | Pass | 3 / 3 | CFS |  |  |
+| [`inline-client-rect.html`](https://wpt.fyi/results/intersection-observer/inline-client-rect.html) | Pass | 3 / 3 | CS |  |  |
+| [`inline-with-block-child-client-rect.html`](https://wpt.fyi/results/intersection-observer/inline-with-block-child-client-rect.html) | Pass | 2 / 2 | CFS |  |  |
+| [`intersection-ratio-ib-split.html`](https://wpt.fyi/results/intersection-observer/intersection-ratio-ib-split.html) | Pass | 2 / 2 | CFS |  |  |
+| [`intersection-ratio-with-fractional-bounds-2.html`](https://wpt.fyi/results/intersection-observer/intersection-ratio-with-fractional-bounds-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intersection-ratio-with-fractional-bounds-in-iframe.html`](https://wpt.fyi/results/intersection-observer/intersection-ratio-with-fractional-bounds-in-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`intersection-ratio-with-fractional-bounds.html`](https://wpt.fyi/results/intersection-observer/intersection-ratio-with-fractional-bounds.html) | Pass | 1 / 1 | CFS |  |  |
+| [`isIntersecting-change-events.html`](https://wpt.fyi/results/intersection-observer/isIntersecting-change-events.html) | Pass | 5 / 5 | CFS |  |  |
+| [`isIntersecting-threshold.html`](https://wpt.fyi/results/intersection-observer/isIntersecting-threshold.html) | Pass | 3 / 3 | CFS |  |  |
+| [`multicol-2.html`](https://wpt.fyi/results/intersection-observer/multicol-2.html) | Pass | 1 / 1 | FS |  |  |
+| [`multicol.html`](https://wpt.fyi/results/intersection-observer/multicol.html) | Pass | 1 / 1 | FS |  |  |
+| [`multiple-targets.html`](https://wpt.fyi/results/intersection-observer/multiple-targets.html) | Pass | 5 / 5 | CFS |  |  |
+| [`multiple-thresholds.html`](https://wpt.fyi/results/intersection-observer/multiple-thresholds.html) | Pass | 10 / 10 | CFS |  |  |
+| [`nested-cross-origin-iframe.sub.html`](https://wpt.fyi/results/intersection-observer/nested-cross-origin-iframe.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`not-in-containing-block-chain.html`](https://wpt.fyi/results/intersection-observer/not-in-containing-block-chain.html) | Pass | 1 / 1 | CFS |  |  |
+| [`observe-after-unobserve.html`](https://wpt.fyi/results/intersection-observer/observe-after-unobserve.html) | Pass | 1 / 1 | CFS |  |  |
+| [`observer-attributes.html`](https://wpt.fyi/results/intersection-observer/observer-attributes.html) | Pass | 9 / 9 | CFS |  |  |
+| [`observer-callback-arguments.html`](https://wpt.fyi/results/intersection-observer/observer-callback-arguments.html) | Pass | 1 / 1 | CFS |  |  |
+| [`observer-exceptions.html`](https://wpt.fyi/results/intersection-observer/observer-exceptions.html) | Pass | 9 / 9 | CFS |  |  |
+| [`observer-without-js-reference.html`](https://wpt.fyi/results/intersection-observer/observer-without-js-reference.html) | Pass | 3 / 3 | CFS |  |  |
+| [`offset-iframe-cross-origin.html`](https://wpt.fyi/results/intersection-observer/offset-iframe-cross-origin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`offset-iframe-same-origin.html`](https://wpt.fyi/results/intersection-observer/offset-iframe-same-origin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`padding-clip.html`](https://wpt.fyi/results/intersection-observer/padding-clip.html) | Pass | 1 / 1 | CFS |  |  |
+| [`reinsert-element.html`](https://wpt.fyi/results/intersection-observer/reinsert-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`remove-element.html`](https://wpt.fyi/results/intersection-observer/remove-element.html) | Pass | 6 / 6 | CFS |  |  |
+| [`root-is-table-with-overflow-scroll.html`](https://wpt.fyi/results/intersection-observer/root-is-table-with-overflow-scroll.html) | Pass | 3 / 3 | CS |  |  |
+| [`root-margin-in-same-origin-iframe.html`](https://wpt.fyi/results/intersection-observer/root-margin-in-same-origin-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`root-margin-root-element.html`](https://wpt.fyi/results/intersection-observer/root-margin-root-element.html) | Pass | 7 / 7 | CFS |  |  |
+| [`root-margin-rounding.html`](https://wpt.fyi/results/intersection-observer/root-margin-rounding.html) | Pass | 1 / 1 | CFS |  |  |
+| [`root-margin-scroll-margin-units.html`](https://wpt.fyi/results/intersection-observer/root-margin-scroll-margin-units.html) | Pass | 14 / 14 | CS |  |  |
+| [`root-margin.html`](https://wpt.fyi/results/intersection-observer/root-margin.html) | Pass | 5 / 5 | none |  |  |
+| [`root-vertical-rl.html`](https://wpt.fyi/results/intersection-observer/root-vertical-rl.html) | Pass | 3 / 3 | CF |  |  |
+| [`rtl-clipped-root.html`](https://wpt.fyi/results/intersection-observer/rtl-clipped-root.html) | Pass | 2 / 2 | CFS |  |  |
+| [`same-document-no-root.html`](https://wpt.fyi/results/intersection-observer/same-document-no-root.html) | Pass | 4 / 4 | CFS |  |  |
+| [`same-document-root.html`](https://wpt.fyi/results/intersection-observer/same-document-root.html) | Pass | 7 / 7 | CFS |  |  |
+| [`same-document-with-document-root.html`](https://wpt.fyi/results/intersection-observer/same-document-with-document-root.html) | Pass | 3 / 3 | CFS |  |  |
+| [`same-document-zero-size-target.html`](https://wpt.fyi/results/intersection-observer/same-document-zero-size-target.html) | Pass | 4 / 4 | CFS |  |  |
+| [`same-origin-grand-child-iframe.sub.html`](https://wpt.fyi/results/intersection-observer/same-origin-grand-child-iframe.sub.html) | Pass | 1 / 1 | FS |  |  |
+| [`scroll-and-root-margin.html`](https://wpt.fyi/results/intersection-observer/scroll-and-root-margin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-margin-4-val.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-4-val.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-margin-clip-path.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-clip-path.html) | Pass | 1 / 1 | C |  |  |
+| [`scroll-margin-dynamic.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-dynamic.html) | Pass | 2 / 2 | CFS |  |  |
+| [`scroll-margin-horizontal.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-horizontal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-margin-iframe.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-iframe.html) | Pass | 2 / 2 | CFS |  |  |
+| [`scroll-margin-nested-2.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-nested-2.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-margin-nested-3.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-nested-3.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-margin-nested.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-nested.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-margin-no-intersect.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-no-intersect.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-margin-non-scrolling-root.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-non-scrolling-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-margin-not-contained.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-not-contained.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-margin-percent.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-percent.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-margin-propagation.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-propagation.html) | Pass | 3 / 3 | FS |  |  |
+| [`scroll-margin-with-border-outline.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-with-border-outline.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-margin-zero.html`](https://wpt.fyi/results/intersection-observer/scroll-margin-zero.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-margin.html`](https://wpt.fyi/results/intersection-observer/scroll-margin.html) | Pass | 1 / 1 | CFS |  |  |
+| [`shadow-content.html`](https://wpt.fyi/results/intersection-observer/shadow-content.html) | Pass | 2 / 2 | CFS |  |  |
+| [`slotted-target.html`](https://wpt.fyi/results/intersection-observer/slotted-target.html) | Pass | 1 / 1 | CFS |  |  |
+| [`svg-clipped-rect-target.html`](https://wpt.fyi/results/intersection-observer/svg-clipped-rect-target.html) | Pass | 4 / 4 | C |  |  |
+| [`svg-container-element.html`](https://wpt.fyi/results/intersection-observer/svg-container-element.html) | Pass | 3 / 3 | CFS |  |  |
+| [`svg-group-target.html`](https://wpt.fyi/results/intersection-observer/svg-group-target.html) | Pass | 4 / 4 | CFS |  |  |
+| [`svg-image.html`](https://wpt.fyi/results/intersection-observer/svg-image.html) | Pass | 3 / 3 | CFS |  |  |
+| [`svg-intersection-with-fractional-bounds-2.html`](https://wpt.fyi/results/intersection-observer/svg-intersection-with-fractional-bounds-2.html) | Pass | 6 / 6 | CS |  |  |
+| [`svg-intersection-with-fractional-bounds.html`](https://wpt.fyi/results/intersection-observer/svg-intersection-with-fractional-bounds.html) | Pass | 4 / 4 | CS |  |  |
+| [`svg-overflow-clip-margin-iframe.sub.html`](https://wpt.fyi/results/intersection-observer/svg-overflow-clip-margin-iframe.sub.html) | Pass | 16 / 16 | CF |  |  |
+| [`svg-rect-target.html`](https://wpt.fyi/results/intersection-observer/svg-rect-target.html) | Pass | 4 / 4 | CFS |  |  |
+| [`svg-stroke-change.html`](https://wpt.fyi/results/intersection-observer/svg-stroke-change.html) | Pass | 3 / 3 | CFS |  |  |
+| [`svg-target-changes-position.html`](https://wpt.fyi/results/intersection-observer/svg-target-changes-position.html) | Pass | 3 / 3 | CFS |  |  |
+| [`svg-transformed-rect-target.html`](https://wpt.fyi/results/intersection-observer/svg-transformed-rect-target.html) | Pass | 4 / 4 | CFS |  |  |
+| [`svg-viewbox.html`](https://wpt.fyi/results/intersection-observer/svg-viewbox.html) | Pass | 3 / 3 | CFS |  |  |
+| [`target-in-detached-document.html`](https://wpt.fyi/results/intersection-observer/target-in-detached-document.html) | Pass | 3 / 3 | CS |  |  |
+| [`target-in-different-window.html`](https://wpt.fyi/results/intersection-observer/target-in-different-window.html) | Pass | 1 / 1 | C |  |  |
+| [`target-is-root.html`](https://wpt.fyi/results/intersection-observer/target-is-root.html) | Pass | 1 / 1 | CFS |  |  |
+| [`text-target.html`](https://wpt.fyi/results/intersection-observer/text-target.html) | Pass | 4 / 4 | CFS |  |  |
+| [`thresholds-frozen-array.html`](https://wpt.fyi/results/intersection-observer/thresholds-frozen-array.html) | Pass | 1 / 1 | CS |  |  |
+| [`timestamp.html`](https://wpt.fyi/results/intersection-observer/timestamp.html) | Pass | 3 / 3 | CFS |  |  |
+| [`transform-animation.html`](https://wpt.fyi/results/intersection-observer/transform-animation.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transformed-iframe-001-cross-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-001-cross-origin.html) | Pass | 3 / 3 | none |  |  |
+| [`transformed-iframe-001-same-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-001-same-origin.html) | Pass | 3 / 3 | F |  |  |
+| [`transformed-iframe-002-cross-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-002-cross-origin.html) | Pass | 2 / 2 | CFS |  |  |
+| [`transformed-iframe-002-same-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-002-same-origin.html) | Pass | 2 / 2 | CFS |  |  |
+| [`transformed-iframe-003-cross-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-003-cross-origin.html) | Pass | 2 / 2 | CFS |  |  |
+| [`transformed-iframe-003-same-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-003-same-origin.html) | Pass | 2 / 2 | S |  |  |
+| [`transformed-iframe-004-cross-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-004-cross-origin.html) | Pass | 2 / 2 | CFS |  |  |
+| [`transformed-iframe-004-same-origin.html`](https://wpt.fyi/results/intersection-observer/transformed-iframe-004-same-origin.html) | Pass | 2 / 2 | S |  |  |
+| [`unclipped-root.html`](https://wpt.fyi/results/intersection-observer/unclipped-root.html) | Pass | 3 / 3 | CFS |  |  |
+| [`v2/3d-transform-flattened-preserve-3d-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/3d-transform-flattened-preserve-3d-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/3d-transform-occlusion-2.html`](https://wpt.fyi/results/intersection-observer/v2/3d-transform-occlusion-2.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/3d-transform-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/3d-transform-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/3d-transform-overflow-control-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/3d-transform-overflow-control-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/3d-transform-z-order-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/3d-transform-z-order-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/animated-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/animated-occlusion.html) | Pass | 2 / 2 | CFS |  |  |
+| [`v2/animated-opacity.html`](https://wpt.fyi/results/intersection-observer/v2/animated-opacity.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/blur-filter.html`](https://wpt.fyi/results/intersection-observer/v2/blur-filter.html) | Pass | 3 / 3 | none |  |  |
+| [`v2/border-radius-shadow-occlusion-replaced.html`](https://wpt.fyi/results/intersection-observer/v2/border-radius-shadow-occlusion-replaced.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/border-radius-shadow-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/border-radius-shadow-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/border-shape-dynamic-relevant-side-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/border-shape-dynamic-relevant-side-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/border-shape-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/border-shape-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/border-shape-overflow-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/border-shape-overflow-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/box-reflect.html`](https://wpt.fyi/results/intersection-observer/v2/box-reflect.html) | Pass | 2 / 2 | C |  |  |
+| [`v2/box-shadow.html`](https://wpt.fyi/results/intersection-observer/v2/box-shadow.html) | Pass | 4 / 4 | C |  |  |
+| [`v2/cross-origin-effects.sub.html`](https://wpt.fyi/results/intersection-observer/v2/cross-origin-effects.sub.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/cross-origin-occlusion.sub.html`](https://wpt.fyi/results/intersection-observer/v2/cross-origin-occlusion.sub.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/delay-test.html`](https://wpt.fyi/results/intersection-observer/v2/delay-test.html) | Fail | 0 / 1 | C | TEST RUNNER | the frames of the virtual clock are exactly 1/60 s apart: the time between two notifications is exactly the delay (100ms), the test expects more |
+| [`v2/delay-without-track-visibility.html`](https://wpt.fyi/results/intersection-observer/v2/delay-without-track-visibility.html) | Pass | 1 / 1 | CF |  |  |
+| [`v2/drop-shadow-filter-vertical-rl.html`](https://wpt.fyi/results/intersection-observer/v2/drop-shadow-filter-vertical-rl.html) | Pass | 3 / 3 | none |  |  |
+| [`v2/first-line-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/first-line-occlusion.html) | Fail | 3 / 4 | C | NOT IMPLEMENTED | 1 of 4 subtests: `box-shadow` does not apply to `::first-line` (it is not in the properties that apply to it, https://drafts.csswg.org/css-pseudo-4/#first-line-styling, which lets user agents apply other properties; the test expects the shadow of the first line to occlude the target, as in Chromium): the target stays visible and no notification is queued |
+| [`v2/fragmented-occluder.html`](https://wpt.fyi/results/intersection-observer/v2/fragmented-occluder.html) | Pass | 3 / 3 | C |  |  |
+| [`v2/gap-decorations-dynamic-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/gap-decorations-dynamic-occlusion.html) | Pass | 4 / 4 | C |  |  |
+| [`v2/gap-decorations-interior-cap-inset-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/gap-decorations-interior-cap-inset-occlusion.html) | Pass | 4 / 4 | C |  |  |
+| [`v2/gap-decorations-negative-margin-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/gap-decorations-negative-margin-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/gap-decorations-overflow-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/gap-decorations-overflow-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/gap-decorations-overlap-inset-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/gap-decorations-overlap-inset-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/iframe-target.html`](https://wpt.fyi/results/intersection-observer/v2/iframe-target.html) | Pass | 2 / 2 | none |  |  |
+| [`v2/inline-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/inline-occlusion.html) | Pass | 4 / 4 | C |  |  |
+| [`v2/nested-cross-origin.sub.html`](https://wpt.fyi/results/intersection-observer/v2/nested-cross-origin.sub.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/position-absolute-overflow-visible-and-not-visible.html`](https://wpt.fyi/results/intersection-observer/v2/position-absolute-overflow-visible-and-not-visible.html) | Pass | 1 / 1 | CFS |  |  |
+| [`v2/position-relative.html`](https://wpt.fyi/results/intersection-observer/v2/position-relative.html) | Pass | 2 / 2 | C |  |  |
+| [`v2/scaled-target.html`](https://wpt.fyi/results/intersection-observer/v2/scaled-target.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/shared-reference-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/shared-reference-filter-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/simple-effects.html`](https://wpt.fyi/results/intersection-observer/v2/simple-effects.html) | Pass | 5 / 5 | none |  |  |
+| [`v2/simple-occlusion-svg-foreign-object.html`](https://wpt.fyi/results/intersection-observer/v2/simple-occlusion-svg-foreign-object.html) | Pass | 4 / 4 | none |  |  |
+| [`v2/simple-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/simple-occlusion.html) | Pass | 4 / 4 | none |  |  |
+| [`v2/svg-drop-shadow-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-drop-shadow-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/svg-foreign-object-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-foreign-object-filter-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/svg-foreign-object-reference-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-foreign-object-reference-filter-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/svg-group-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-group-filter-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/svg-image-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-image-filter-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/svg-reference-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-reference-filter-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/svg-root-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-root-filter-occlusion.html) | Pass | 2 / 2 | C |  |  |
+| [`v2/svg-shape-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-shape-filter-occlusion.html) | Pass | 1 / 1 | C |  |  |
+| [`v2/svg-text-filter-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/svg-text-filter-occlusion.html) | Timeout | 1 / 2 | C | TEST BUG | the second subtest expects a `filter` on a `tspan` element to occlude the target, but the filter property does not apply to the text content child elements (https://drafts.fxtf.org/filter-effects/#FilterProperty applies to the container elements, the graphics elements and `use`): the library does not paint it, so nothing covers the target and the subtest waits for a notification that never comes (the filter on the `text` element occludes) |
+| [`v2/text-editor-occlusion.html`](https://wpt.fyi/results/intersection-observer/v2/text-editor-occlusion.html) | Pass | 4 / 4 | C |  |  |
+| [`v2/text-shadow.html`](https://wpt.fyi/results/intersection-observer/v2/text-shadow.html) | Pass | 4 / 4 | C |  |  |
+| [`v2/z-index-changes.html`](https://wpt.fyi/results/intersection-observer/v2/z-index-changes.html) | Pass | 1 / 1 | C |  |  |
+| [`visibility-hidden.html`](https://wpt.fyi/results/intersection-observer/visibility-hidden.html) | Pass | 3 / 3 | CFS |  |  |
+| [`zero-area-element-hidden.html`](https://wpt.fyi/results/intersection-observer/zero-area-element-hidden.html) | Pass | 2 / 2 | CFS |  |  |
+| [`zero-area-element-visible.html`](https://wpt.fyi/results/intersection-observer/zero-area-element-visible.html) | Pass | 2 / 2 | CFS |  |  |
+| [`zoom-scaled-target.html`](https://wpt.fyi/results/intersection-observer/zoom-scaled-target.html) | Pass | 2 / 2 | CFS |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`cross-origin-tall-iframe-rendering.sub.html`](https://wpt.fyi/results/intersection-observer/cross-origin-tall-iframe-rendering.sub.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`cross-origin-tall-iframe-rendering.sub.html`](https://wpt.fyi/results/intersection-observer/cross-origin-tall-iframe-rendering.sub.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`hidden-iframe-target-crash.html`](https://wpt.fyi/results/intersection-observer/hidden-iframe-target-crash.html) | Pass | 1 / 1 |  |  |
-| [`transformed-non-invertible-iframe-cross-origin-crash.sub.html`](https://wpt.fyi/results/intersection-observer/transformed-non-invertible-iframe-cross-origin-crash.sub.html) | Pass | 1 / 1 |  |  |
-| [`transformed-non-invertible-iframe-same-origin-crash.html`](https://wpt.fyi/results/intersection-observer/transformed-non-invertible-iframe-same-origin-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`hidden-iframe-target-crash.html`](https://wpt.fyi/results/intersection-observer/hidden-iframe-target-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transformed-non-invertible-iframe-cross-origin-crash.sub.html`](https://wpt.fyi/results/intersection-observer/transformed-non-invertible-iframe-cross-origin-crash.sub.html) | Pass | 1 / 1 | CFS |  |  |
+| [`transformed-non-invertible-iframe-same-origin-crash.html`](https://wpt.fyi/results/intersection-observer/transformed-non-invertible-iframe-same-origin-crash.html) | Pass | 1 / 1 | CFS |  |  |

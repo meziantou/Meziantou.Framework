@@ -19,52 +19,52 @@ description: "The results of the web-platform-tests of html-aam, and why the tes
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2
-- **NOT IMPLEMENTED**: 4
+- **TEST BUG**: 2 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 4 (1 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`accname-computation-by-element/a.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/a.html) | Pass | 6 / 6 |  |  |
-| [`accname-computation-by-element/area.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/area.html) | Fail | 5 / 7 | TEST BUG | the `from title` and `to be empty` subtests: `html-aam-accname-utils.js` sets `alt="Mapped image alt attribute value"` on every tested `<area>` (its special context), so the `alt` of the area itself is its name (HTML-AAM uses `alt` before `title`) |
-| [`accname-computation-by-element/button.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/button.html) | Pass | 9 / 9 |  |  |
-| [`accname-computation-by-element/fieldset.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/fieldset.html) | Pass | 6 / 6 |  |  |
-| [`accname-computation-by-element/figure.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/figure.html) | Pass | 5 / 5 |  |  |
-| [`accname-computation-by-element/iframe.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/iframe.html) | Pass | 5 / 5 |  |  |
-| [`accname-computation-by-element/img.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/img.html) | Pass | 8 / 8 |  |  |
-| [`accname-computation-by-element/input-button-submit-reset.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/input-button-submit-reset.html) | Pass | 23 / 23 |  |  |
-| [`accname-computation-by-element/input-image.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/input-image.html) | Pass | 9 / 9 |  |  |
-| [`accname-computation-by-element/inputs-with-placeholders.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/inputs-with-placeholders.html) | Pass | 80 / 80 |  |  |
-| [`accname-computation-by-element/other-form-elements.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/other-form-elements.html) | Pass | 83 / 83 |  |  |
-| [`accname-computation-by-element/output.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/output.html) | Pass | 7 / 7 |  |  |
-| [`accname-computation-by-element/phrasing-elements.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/phrasing-elements.html) | Pass | 135 / 135 |  |  |
-| [`accname-computation-by-element/section-and-grouping-elements.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/section-and-grouping-elements.html) | Pass | 100 / 100 |  |  |
-| [`accname-computation-by-element/summary.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/summary.html) | Pass | 5 / 5 |  |  |
-| [`accname-computation-by-element/table.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/table.html) | Pass | 6 / 6 |  |  |
-| [`area-role.html`](https://wpt.fyi/results/html-aam/area-role.html) | Pass | 2 / 2 |  |  |
-| [`aside-in-prefixed-article.html`](https://wpt.fyi/results/html-aam/aside-in-prefixed-article.html) | Pass | 1 / 1 |  |  |
-| [`heading/invalid-nesting.html`](https://wpt.fyi/results/html-aam/heading/invalid-nesting.html) | Pass | 16 / 16 |  |  |
-| [`hidden-names.html`](https://wpt.fyi/results/html-aam/hidden-names.html) | Pass | 5 / 5 |  |  |
-| [`names.html`](https://wpt.fyi/results/html-aam/names.html) | Pass | 128 / 128 |  |  |
-| [`roles-contextual.html`](https://wpt.fyi/results/html-aam/roles-contextual.html) | Pass | 38 / 38 |  |  |
-| [`roles-dynamic-switch.window.js`](https://wpt.fyi/results/html-aam/roles-dynamic-switch.window.js) | Fail | 0 / 7 | NOT IMPLEMENTED | the `switch` role of `<input type=checkbox switch>` |
-| [`roles-generic.html`](https://wpt.fyi/results/html-aam/roles-generic.html) | Pass | 12 / 12 |  |  |
-| [`roles.html`](https://wpt.fyi/results/html-aam/roles.html) | Fail | 62 / 63 | NOT IMPLEMENTED | 1 of 63 subtests: the `switch` role of `<input type=checkbox switch>` |
-| [`summary.html`](https://wpt.fyi/results/html-aam/summary.html) | Pass | 3 / 3 |  |  |
-| [`table-roles.html`](https://wpt.fyi/results/html-aam/table-roles.html) | Pass | 7 / 7 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`accname-computation-by-element/a.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/a.html) | Pass | 6 / 6 | CFS |  |  |
+| [`accname-computation-by-element/area.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/area.html) | Fail | 5 / 7 | none | TEST BUG | the `from title` and `to be empty` subtests: `html-aam-accname-utils.js` sets `alt="Mapped image alt attribute value"` on every tested `<area>` (its special context), so the `alt` of the area itself is its name (HTML-AAM uses `alt` before `title`) |
+| [`accname-computation-by-element/button.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/button.html) | Pass | 9 / 9 | CFS |  |  |
+| [`accname-computation-by-element/fieldset.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/fieldset.html) | Pass | 6 / 6 | CFS |  |  |
+| [`accname-computation-by-element/figure.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/figure.html) | Pass | 5 / 5 | CFS |  |  |
+| [`accname-computation-by-element/iframe.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/iframe.html) | Pass | 5 / 5 | CFS |  |  |
+| [`accname-computation-by-element/img.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/img.html) | Pass | 8 / 8 | S |  |  |
+| [`accname-computation-by-element/input-button-submit-reset.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/input-button-submit-reset.html) | Pass | 23 / 23 | CF |  |  |
+| [`accname-computation-by-element/input-image.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/input-image.html) | Pass | 9 / 9 | S |  |  |
+| [`accname-computation-by-element/inputs-with-placeholders.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/inputs-with-placeholders.html) | Pass | 80 / 80 | C |  |  |
+| [`accname-computation-by-element/other-form-elements.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/other-form-elements.html) | Pass | 83 / 83 | none |  |  |
+| [`accname-computation-by-element/output.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/output.html) | Pass | 7 / 7 | CFS |  |  |
+| [`accname-computation-by-element/phrasing-elements.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/phrasing-elements.html) | Pass | 135 / 135 | none |  |  |
+| [`accname-computation-by-element/section-and-grouping-elements.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/section-and-grouping-elements.html) | Pass | 100 / 100 | none |  |  |
+| [`accname-computation-by-element/summary.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/summary.html) | Pass | 5 / 5 | CFS |  |  |
+| [`accname-computation-by-element/table.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/table.html) | Pass | 6 / 6 | CF |  |  |
+| [`area-role.html`](https://wpt.fyi/results/html-aam/area-role.html) | Pass | 2 / 2 | CFS |  |  |
+| [`aside-in-prefixed-article.html`](https://wpt.fyi/results/html-aam/aside-in-prefixed-article.html) | Pass | 1 / 1 | CFS |  |  |
+| [`heading/invalid-nesting.html`](https://wpt.fyi/results/html-aam/heading/invalid-nesting.html) | Pass | 16 / 16 | CFS |  |  |
+| [`hidden-names.html`](https://wpt.fyi/results/html-aam/hidden-names.html) | Pass | 5 / 5 | none |  |  |
+| [`names.html`](https://wpt.fyi/results/html-aam/names.html) | Pass | 128 / 128 | CFS |  |  |
+| [`roles-contextual.html`](https://wpt.fyi/results/html-aam/roles-contextual.html) | Pass | 38 / 38 | none |  |  |
+| [`roles-dynamic-switch.window.js`](https://wpt.fyi/results/html-aam/roles-dynamic-switch.window.js) | Fail | 0 / 7 | S | NOT IMPLEMENTED | the `switch` role of `<input type=checkbox switch>` |
+| [`roles-generic.html`](https://wpt.fyi/results/html-aam/roles-generic.html) | Pass | 12 / 12 | CFS |  |  |
+| [`roles.html`](https://wpt.fyi/results/html-aam/roles.html) | Fail | 62 / 63 | CS | NOT IMPLEMENTED | 1 of 63 subtests: the `switch` role of `<input type=checkbox switch>` |
+| [`summary.html`](https://wpt.fyi/results/html-aam/summary.html) | Pass | 3 / 3 | CFS |  |  |
+| [`table-roles.html`](https://wpt.fyi/results/html-aam/table-roles.html) | Pass | 7 / 7 | CFS |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`accname-computation-by-element/tr-td-th.tentative.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/tr-td-th.tentative.html) | Pass | 30 / 30 |  |  |
-| [`dir-role.tentative.html`](https://wpt.fyi/results/html-aam/dir-role.tentative.html) | Pass | 1 / 1 |  |  |
-| [`figure-name-no-figcaption.tentative.html`](https://wpt.fyi/results/html-aam/figure-name-no-figcaption.tentative.html) | Pass | 9 / 9 |  |  |
-| [`img-src-srcset-roles.tentative.html`](https://wpt.fyi/results/html-aam/img-src-srcset-roles.tentative.html) | Pass | 49 / 49 |  |  |
-| [`optgroup-name.tentative.html`](https://wpt.fyi/results/html-aam/optgroup-name.tentative.html) | Fail | 2 / 4 | NOT IMPLEMENTED | 2 of 4 subtests: the tentative accessible name of an `optgroup` from its first element child `legend` (customizable select), which takes precedence over the `label` attribute: the library only uses the `label` attribute (`Html/Accessibility.cs`) |
-| [`optgroup-role.tentative.html`](https://wpt.fyi/results/html-aam/optgroup-role.tentative.html) | Pass | 1 / 1 |  |  |
-| [`roles-contextual.tentative.html`](https://wpt.fyi/results/html-aam/roles-contextual.tentative.html) | Pass | 4 / 4 |  |  |
-| [`roles-generic.tentative.html`](https://wpt.fyi/results/html-aam/roles-generic.tentative.html) | Pass | 5 / 5 |  |  |
-| [`roles-minimum.tentative.html`](https://wpt.fyi/results/html-aam/roles-minimum.tentative.html) | Fail | 4 / 14 | TEST BUG, NOT IMPLEMENTED | `el-div-popover-attr` expects the role `group` for a popover that is not showing: it is not rendered (`display: none`), so its computed role is `none`, as `html/semantics/popovers/popover-minimum-role.html` expects (the minimum role `group` applies once it is shown); the tentative minimum role `group` of generic elements with attributes such as `autofocus` or `draggable` |
-| [`roles.tentative.html`](https://wpt.fyi/results/html-aam/roles.tentative.html) | Pass | 3 / 3 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`accname-computation-by-element/tr-td-th.tentative.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/tr-td-th.tentative.html) | Pass | 30 / 30 | S |  |  |
+| [`dir-role.tentative.html`](https://wpt.fyi/results/html-aam/dir-role.tentative.html) | Pass | 1 / 1 | C |  |  |
+| [`figure-name-no-figcaption.tentative.html`](https://wpt.fyi/results/html-aam/figure-name-no-figcaption.tentative.html) | Pass | 9 / 9 | S |  |  |
+| [`img-src-srcset-roles.tentative.html`](https://wpt.fyi/results/html-aam/img-src-srcset-roles.tentative.html) | Pass | 49 / 49 | none |  |  |
+| [`optgroup-name.tentative.html`](https://wpt.fyi/results/html-aam/optgroup-name.tentative.html) | Fail | 2 / 4 | F | NOT IMPLEMENTED | 2 of 4 subtests: the tentative accessible name of an `optgroup` from its first element child `legend` (customizable select), which takes precedence over the `label` attribute: the library only uses the `label` attribute (`Html/Accessibility.cs`) |
+| [`optgroup-role.tentative.html`](https://wpt.fyi/results/html-aam/optgroup-role.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`roles-contextual.tentative.html`](https://wpt.fyi/results/html-aam/roles-contextual.tentative.html) | Pass | 4 / 4 | CFS |  |  |
+| [`roles-generic.tentative.html`](https://wpt.fyi/results/html-aam/roles-generic.tentative.html) | Pass | 5 / 5 | none |  |  |
+| [`roles-minimum.tentative.html`](https://wpt.fyi/results/html-aam/roles-minimum.tentative.html) | Fail | 4 / 14 | none | TEST BUG, NOT IMPLEMENTED | `el-div-popover-attr` expects the role `group` for a popover that is not showing: it is not rendered (`display: none`), so its computed role is `none`, as `html/semantics/popovers/popover-minimum-role.html` expects (the minimum role `group` applies once it is shown); the tentative minimum role `group` of generic elements with attributes such as `autofocus` or `draggable` |
+| [`roles.tentative.html`](https://wpt.fyi/results/html-aam/roles.tentative.html) | Pass | 3 / 3 | none |  |  |

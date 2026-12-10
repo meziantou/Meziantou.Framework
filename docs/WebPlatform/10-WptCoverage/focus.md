@@ -19,62 +19,62 @@ description: "The results of the web-platform-tests of focus, and why the tests 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 8
+- **TEST BUG**: 8 (4 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`activeelement-after-calling-window-focus.sub.html`](https://wpt.fyi/results/focus/activeelement-after-calling-window-focus.sub.html) | Pass | 5 / 5 |  |  |
-| [`activeelement-after-focusing-different-site-iframe-contentwindow.html`](https://wpt.fyi/results/focus/activeelement-after-focusing-different-site-iframe-contentwindow.html) | Pass | 3 / 3 |  |  |
-| [`activeelement-after-focusing-different-site-iframe-then-immediately-focusing-back.html`](https://wpt.fyi/results/focus/activeelement-after-focusing-different-site-iframe-then-immediately-focusing-back.html) | Pass | 1 / 1 |  |  |
-| [`activeelement-after-focusing-different-site-iframe.html`](https://wpt.fyi/results/focus/activeelement-after-focusing-different-site-iframe.html) | Pass | 2 / 2 |  |  |
-| [`activeelement-after-focusing-same-site-iframe-contentwindow.html`](https://wpt.fyi/results/focus/activeelement-after-focusing-same-site-iframe-contentwindow.html) | Pass | 2 / 2 |  |  |
-| [`activeelement-after-focusing-same-site-iframe.html`](https://wpt.fyi/results/focus/activeelement-after-focusing-same-site-iframe.html) | Pass | 2 / 2 |  |  |
-| [`activeelement-after-immediately-focusing-different-site-iframe-contentwindow.html`](https://wpt.fyi/results/focus/activeelement-after-immediately-focusing-different-site-iframe-contentwindow.html) | Pass | 1 / 1 |  |  |
-| [`activeelement-after-immediately-focusing-different-site-iframe.html`](https://wpt.fyi/results/focus/activeelement-after-immediately-focusing-different-site-iframe.html) | Pass | 1 / 1 |  |  |
-| [`activeelement-after-immediately-focusing-same-site-iframe-contentwindow.html`](https://wpt.fyi/results/focus/activeelement-after-immediately-focusing-same-site-iframe-contentwindow.html) | Pass | 1 / 1 |  |  |
-| [`activeelement-after-immediately-focusing-same-site-iframe.html`](https://wpt.fyi/results/focus/activeelement-after-immediately-focusing-same-site-iframe.html) | Pass | 1 / 1 |  |  |
-| [`activeelement-after-nested-loses-focus.html`](https://wpt.fyi/results/focus/activeelement-after-nested-loses-focus.html) | Pass | 1 / 1 |  |  |
-| [`ancestor-activeelement-after-child-lose-focus.html`](https://wpt.fyi/results/focus/ancestor-activeelement-after-child-lose-focus.html) | Pass | 1 / 1 |  |  |
-| [`anchor-remove-href.html`](https://wpt.fyi/results/focus/anchor-remove-href.html) | Pass | 1 / 1 |  |  |
-| [`cross-origin-ancestor-activeelement-after-child-lose-focus.sub.html`](https://wpt.fyi/results/focus/cross-origin-ancestor-activeelement-after-child-lose-focus.sub.html) | Error | 1 / 1 | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default |
-| [`focus-already-focused-iframe-deep-different-site.html`](https://wpt.fyi/results/focus/focus-already-focused-iframe-deep-different-site.html) | Timeout | 0 / 0 | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default (the test waits for the focus event of the inner window: it times out) |
-| [`focus-already-focused-iframe-deep-same-site.html`](https://wpt.fyi/results/focus/focus-already-focused-iframe-deep-same-site.html) | Pass | 1 / 1 |  |  |
-| [`focus-already-focused-iframe-different-site.html`](https://wpt.fyi/results/focus/focus-already-focused-iframe-different-site.html) | Timeout | 0 / 0 | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default (the test waits for the focus event of the inner window: it times out) |
-| [`focus-already-focused-iframe-same-site.html`](https://wpt.fyi/results/focus/focus-already-focused-iframe-same-site.html) | Pass | 1 / 1 |  |  |
-| [`focus-centers-element.html`](https://wpt.fyi/results/focus/focus-centers-element.html) | Pass | 1 / 1 |  |  |
-| [`focus-contenteditable-element-in-iframe-scroll-into-view.html`](https://wpt.fyi/results/focus/focus-contenteditable-element-in-iframe-scroll-into-view.html) | Pass | 1 / 1 |  |  |
-| [`focus-double-sync-calls.html`](https://wpt.fyi/results/focus/focus-double-sync-calls.html) | Pass | 1 / 1 |  |  |
-| [`focus-event-after-focusing-iframes.html`](https://wpt.fyi/results/focus/focus-event-after-focusing-iframes.html) | Pass | 2 / 2 |  |  |
-| [`focus-event-after-iframe-gets-focus.html`](https://wpt.fyi/results/focus/focus-event-after-iframe-gets-focus.html) | Fail | 1 / 3 | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default (the two subtests whose iframe is cross-site; the same-site subtest passes) |
-| [`focus-event-after-switching-iframes.sub.html`](https://wpt.fyi/results/focus/focus-event-after-switching-iframes.sub.html) | Pass | 4 / 4 |  |  |
-| [`focus-restoration-in-different-site-iframes-window.html`](https://wpt.fyi/results/focus/focus-restoration-in-different-site-iframes-window.html) | Fail | 0 / 1 | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default |
-| [`focus-restoration-in-different-site-iframes.html`](https://wpt.fyi/results/focus/focus-restoration-in-different-site-iframes.html) | Fail | 0 / 1 | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default |
-| [`focus-restoration-in-same-site-iframes-window.html`](https://wpt.fyi/results/focus/focus-restoration-in-same-site-iframes-window.html) | Pass | 1 / 1 |  |  |
-| [`focus-sync-when-blur.html`](https://wpt.fyi/results/focus/focus-sync-when-blur.html) | Pass | 1 / 1 |  |  |
-| [`hasfocus-different-site.html`](https://wpt.fyi/results/focus/hasfocus-different-site.html) | Timeout | 0 / 0 | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default (the test waits for the focus event of the input of the iframe: it times out) |
-| [`hasfocus-same-site.html`](https://wpt.fyi/results/focus/hasfocus-same-site.html) | Pass | 1 / 1 |  |  |
-| [`iframe-activeelement-after-focusing-out-iframes.html`](https://wpt.fyi/results/focus/iframe-activeelement-after-focusing-out-iframes.html) | Fail | 1 / 2 | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default (the subtest whose iframe is cross-site; the same-site subtest passes) |
-| [`iframe-contentwindow-focus-with-different-site-intermediate-frame.html`](https://wpt.fyi/results/focus/iframe-contentwindow-focus-with-different-site-intermediate-frame.html) | Pass | 1 / 1 |  |  |
-| [`iframe-contentwindow-focus-with-same-as-top-intermediate-frame.html`](https://wpt.fyi/results/focus/iframe-contentwindow-focus-with-same-as-top-intermediate-frame.html) | Pass | 1 / 1 |  |  |
-| [`iframe-focus-with-different-site-intermediate-frame.html`](https://wpt.fyi/results/focus/iframe-focus-with-different-site-intermediate-frame.html) | Pass | 1 / 1 |  |  |
-| [`iframe-focus-with-same-as-top-intermediate-frame.html`](https://wpt.fyi/results/focus/iframe-focus-with-same-as-top-intermediate-frame.html) | Pass | 1 / 1 |  |  |
-| [`iframe-focuses-parent-different-site.html`](https://wpt.fyi/results/focus/iframe-focuses-parent-different-site.html) | Pass | 1 / 1 |  |  |
-| [`iframe-focuses-parent-same-site.html`](https://wpt.fyi/results/focus/iframe-focuses-parent-same-site.html) | Pass | 1 / 1 |  |  |
-| [`nested-focus-within-iframe-focus-event.html`](https://wpt.fyi/results/focus/nested-focus-within-iframe-focus-event.html) | Pass | 1 / 1 |  |  |
-| [`scroll-matches-focus.html`](https://wpt.fyi/results/focus/scroll-matches-focus.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`activeelement-after-calling-window-focus.sub.html`](https://wpt.fyi/results/focus/activeelement-after-calling-window-focus.sub.html) | Pass | 5 / 5 | CF |  |  |
+| [`activeelement-after-focusing-different-site-iframe-contentwindow.html`](https://wpt.fyi/results/focus/activeelement-after-focusing-different-site-iframe-contentwindow.html) | Pass | 3 / 3 | CF |  |  |
+| [`activeelement-after-focusing-different-site-iframe-then-immediately-focusing-back.html`](https://wpt.fyi/results/focus/activeelement-after-focusing-different-site-iframe-then-immediately-focusing-back.html) | Pass | 1 / 1 | CFS |  |  |
+| [`activeelement-after-focusing-different-site-iframe.html`](https://wpt.fyi/results/focus/activeelement-after-focusing-different-site-iframe.html) | Pass | 2 / 2 | CFS |  |  |
+| [`activeelement-after-focusing-same-site-iframe-contentwindow.html`](https://wpt.fyi/results/focus/activeelement-after-focusing-same-site-iframe-contentwindow.html) | Pass | 2 / 2 | CFS |  |  |
+| [`activeelement-after-focusing-same-site-iframe.html`](https://wpt.fyi/results/focus/activeelement-after-focusing-same-site-iframe.html) | Pass | 2 / 2 | CFS |  |  |
+| [`activeelement-after-immediately-focusing-different-site-iframe-contentwindow.html`](https://wpt.fyi/results/focus/activeelement-after-immediately-focusing-different-site-iframe-contentwindow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`activeelement-after-immediately-focusing-different-site-iframe.html`](https://wpt.fyi/results/focus/activeelement-after-immediately-focusing-different-site-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`activeelement-after-immediately-focusing-same-site-iframe-contentwindow.html`](https://wpt.fyi/results/focus/activeelement-after-immediately-focusing-same-site-iframe-contentwindow.html) | Pass | 1 / 1 | CFS |  |  |
+| [`activeelement-after-immediately-focusing-same-site-iframe.html`](https://wpt.fyi/results/focus/activeelement-after-immediately-focusing-same-site-iframe.html) | Pass | 1 / 1 | CFS |  |  |
+| [`activeelement-after-nested-loses-focus.html`](https://wpt.fyi/results/focus/activeelement-after-nested-loses-focus.html) | Pass | 1 / 1 | CFS |  |  |
+| [`ancestor-activeelement-after-child-lose-focus.html`](https://wpt.fyi/results/focus/ancestor-activeelement-after-child-lose-focus.html) | Pass | 1 / 1 | CFS |  |  |
+| [`anchor-remove-href.html`](https://wpt.fyi/results/focus/anchor-remove-href.html) | Pass | 1 / 1 | CFS |  |  |
+| [`cross-origin-ancestor-activeelement-after-child-lose-focus.sub.html`](https://wpt.fyi/results/focus/cross-origin-ancestor-activeelement-after-child-lose-focus.sub.html) | Error | 1 / 1 | CF | TEST BUG | the document of the cross-origin iframe (`www1`: same site, not same origin) calls `focus()` without user activation: the allow focus steps of HTML deny it (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps: the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default |
+| [`focus-already-focused-iframe-deep-different-site.html`](https://wpt.fyi/results/focus/focus-already-focused-iframe-deep-different-site.html) | Timeout | 0 / 0 | CF | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default (the test waits for the focus event of the inner window: it times out) |
+| [`focus-already-focused-iframe-deep-same-site.html`](https://wpt.fyi/results/focus/focus-already-focused-iframe-deep-same-site.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-already-focused-iframe-different-site.html`](https://wpt.fyi/results/focus/focus-already-focused-iframe-different-site.html) | Timeout | 0 / 0 | CF | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default (the test waits for the focus event of the inner window: it times out) |
+| [`focus-already-focused-iframe-same-site.html`](https://wpt.fyi/results/focus/focus-already-focused-iframe-same-site.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-centers-element.html`](https://wpt.fyi/results/focus/focus-centers-element.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-contenteditable-element-in-iframe-scroll-into-view.html`](https://wpt.fyi/results/focus/focus-contenteditable-element-in-iframe-scroll-into-view.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-double-sync-calls.html`](https://wpt.fyi/results/focus/focus-double-sync-calls.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-event-after-focusing-iframes.html`](https://wpt.fyi/results/focus/focus-event-after-focusing-iframes.html) | Pass | 2 / 2 | CFS |  |  |
+| [`focus-event-after-iframe-gets-focus.html`](https://wpt.fyi/results/focus/focus-event-after-iframe-gets-focus.html) | Fail | 1 / 3 | CF | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default (the two subtests whose iframe is cross-site; the same-site subtest passes) |
+| [`focus-event-after-switching-iframes.sub.html`](https://wpt.fyi/results/focus/focus-event-after-switching-iframes.sub.html) | Pass | 4 / 4 | CF |  |  |
+| [`focus-restoration-in-different-site-iframes-window.html`](https://wpt.fyi/results/focus/focus-restoration-in-different-site-iframes-window.html) | Fail | 0 / 1 | none | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default |
+| [`focus-restoration-in-different-site-iframes.html`](https://wpt.fyi/results/focus/focus-restoration-in-different-site-iframes.html) | Fail | 0 / 1 | none | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default |
+| [`focus-restoration-in-same-site-iframes-window.html`](https://wpt.fyi/results/focus/focus-restoration-in-same-site-iframes-window.html) | Pass | 1 / 1 | S |  |  |
+| [`focus-sync-when-blur.html`](https://wpt.fyi/results/focus/focus-sync-when-blur.html) | Pass | 1 / 1 | CF |  |  |
+| [`hasfocus-different-site.html`](https://wpt.fyi/results/focus/hasfocus-different-site.html) | Timeout | 0 / 0 | F | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default (the test waits for the focus event of the input of the iframe: it times out) |
+| [`hasfocus-same-site.html`](https://wpt.fyi/results/focus/hasfocus-same-site.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-activeelement-after-focusing-out-iframes.html`](https://wpt.fyi/results/focus/iframe-activeelement-after-focusing-out-iframes.html) | Fail | 1 / 2 | F | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default (the subtest whose iframe is cross-site; the same-site subtest passes) |
+| [`iframe-contentwindow-focus-with-different-site-intermediate-frame.html`](https://wpt.fyi/results/focus/iframe-contentwindow-focus-with-different-site-intermediate-frame.html) | Pass | 1 / 1 | CF |  |  |
+| [`iframe-contentwindow-focus-with-same-as-top-intermediate-frame.html`](https://wpt.fyi/results/focus/iframe-contentwindow-focus-with-same-as-top-intermediate-frame.html) | Pass | 1 / 1 | CF |  |  |
+| [`iframe-focus-with-different-site-intermediate-frame.html`](https://wpt.fyi/results/focus/iframe-focus-with-different-site-intermediate-frame.html) | Pass | 1 / 1 | CF |  |  |
+| [`iframe-focus-with-same-as-top-intermediate-frame.html`](https://wpt.fyi/results/focus/iframe-focus-with-same-as-top-intermediate-frame.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-focuses-parent-different-site.html`](https://wpt.fyi/results/focus/iframe-focuses-parent-different-site.html) | Pass | 1 / 1 | CFS |  |  |
+| [`iframe-focuses-parent-same-site.html`](https://wpt.fyi/results/focus/iframe-focuses-parent-same-site.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nested-focus-within-iframe-focus-event.html`](https://wpt.fyi/results/focus/nested-focus-within-iframe-focus-event.html) | Pass | 1 / 1 | CS |  |  |
+| [`scroll-matches-focus.html`](https://wpt.fyi/results/focus/scroll-matches-focus.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`focus-large-element-in-overflow-hidden-container.html`](https://wpt.fyi/results/focus/focus-large-element-in-overflow-hidden-container.html) | Pass | 1 / 1 |  |  |
-| [`focus-visible-element-in-overflow-hidden-container.html`](https://wpt.fyi/results/focus/focus-visible-element-in-overflow-hidden-container.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`focus-large-element-in-overflow-hidden-container.html`](https://wpt.fyi/results/focus/focus-large-element-in-overflow-hidden-container.html) | Pass | 1 / 1 | CFS |  |  |
+| [`focus-visible-element-in-overflow-hidden-container.html`](https://wpt.fyi/results/focus/focus-visible-element-in-overflow-hidden-container.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`focus-element-crash.html`](https://wpt.fyi/results/focus/focus-element-crash.html) | Pass | 1 / 1 |  |  |
-| [`synthetic-focus-event-crash.html`](https://wpt.fyi/results/focus/synthetic-focus-event-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`focus-element-crash.html`](https://wpt.fyi/results/focus/focus-element-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`synthetic-focus-event-crash.html`](https://wpt.fyi/results/focus/synthetic-focus-event-crash.html) | Pass | 1 / 1 | CFS |  |  |

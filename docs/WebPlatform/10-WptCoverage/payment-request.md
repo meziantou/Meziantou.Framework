@@ -19,49 +19,49 @@ description: "The results of the web-platform-tests of payment-request, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 1
-- **OUT OF SCOPE**: 2
+- **TEST BUG**: 1 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
+- **OUT OF SCOPE**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`PaymentMethodChangeEvent/methodDetails-attribute.https.html`](https://wpt.fyi/results/payment-request/PaymentMethodChangeEvent/methodDetails-attribute.https.html) | Pass | 2 / 2 |  |  |
-| [`PaymentMethodChangeEvent/methodName-attribute.https.html`](https://wpt.fyi/results/payment-request/PaymentMethodChangeEvent/methodName-attribute.https.html) | Pass | 2 / 2 |  |  |
-| [`PaymentRequestUpdateEvent/constructor.http.html`](https://wpt.fyi/results/payment-request/PaymentRequestUpdateEvent/constructor.http.html) | Pass | 1 / 1 |  |  |
-| [`PaymentRequestUpdateEvent/constructor.https.html`](https://wpt.fyi/results/payment-request/PaymentRequestUpdateEvent/constructor.https.html) | Pass | 3 / 3 |  |  |
-| [`PaymentRequestUpdateEvent/updatewith-method.https.html`](https://wpt.fyi/results/payment-request/PaymentRequestUpdateEvent/updatewith-method.https.html) | Pass | 3 / 3 |  |  |
-| [`constructor_convert_method_data.https.html`](https://wpt.fyi/results/payment-request/constructor_convert_method_data.https.html) | Pass | 3 / 3 |  |  |
-| [`delegate-request.https.sub.html`](https://wpt.fyi/results/payment-request/delegate-request.https.sub.html) | Fail | 3 / 4 | NOT IMPLEMENTED | capability delegation (the `delegate` option of `postMessage()`, https://wicg.github.io/capability-delegation/spec.html): the subframe has no transient activation, so `show()` rejects with a `SecurityError` |
-| [`historical.https.html`](https://wpt.fyi/results/payment-request/historical.https.html) | Pass | 9 / 9 |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/payment-request/idlharness.https.window.js) | Pass | 74 / 74 |  |  |
-| [`onpaymentmethodchange-attribute.https.html`](https://wpt.fyi/results/payment-request/onpaymentmethodchange-attribute.https.html) | Pass | 4 / 4 |  |  |
-| [`payment-is-showing.https.html`](https://wpt.fyi/results/payment-request/payment-is-showing.https.html) | Pass | 3 / 3 |  |  |
-| [`payment-request-abort-method.https.html`](https://wpt.fyi/results/payment-request/payment-request-abort-method.https.html) | Pass | 4 / 4 |  |  |
-| [`payment-request-canmakepayment-method.https.html`](https://wpt.fyi/results/payment-request/payment-request-canmakepayment-method.https.html) | Pass | 6 / 6 |  |  |
-| [`payment-request-constructor-thcrash.https.html`](https://wpt.fyi/results/payment-request/payment-request-constructor-thcrash.https.html) | Pass | 10 / 10 |  |  |
-| [`payment-request-constructor.https.sub.html`](https://wpt.fyi/results/payment-request/payment-request-constructor.https.sub.html) | Pass | 30 / 30 |  |  |
-| [`payment-request-ctor-currency-code-checks.https.sub.html`](https://wpt.fyi/results/payment-request/payment-request-ctor-currency-code-checks.https.sub.html) | Pass | 10 / 10 |  |  |
-| [`payment-request-ctor-pmi-handling.https.sub.html`](https://wpt.fyi/results/payment-request/payment-request-ctor-pmi-handling.https.sub.html) | Pass | 4 / 4 |  |  |
-| [`payment-request-disallowed-when-hidden.https.html`](https://wpt.fyi/results/payment-request/payment-request-disallowed-when-hidden.https.html) | Pass | 1 / 1 |  |  |
-| [`payment-request-id-attribute.https.html`](https://wpt.fyi/results/payment-request/payment-request-id-attribute.https.html) | Pass | 2 / 2 |  |  |
-| [`payment-request-insecure.http.html`](https://wpt.fyi/results/payment-request/payment-request-insecure.http.html) | Pass | 1 / 1 |  |  |
-| [`payment-request-not-exposed.https.worker.js`](https://wpt.fyi/results/payment-request/payment-request-not-exposed.https.worker.js) | Pass | 1 / 1 |  |  |
-| [`payment-request-onshippingaddresschange-attribute.https.html`](https://wpt.fyi/results/payment-request/payment-request-onshippingaddresschange-attribute.https.html) | Pass | 4 / 4 |  |  |
-| [`payment-request-onshippingoptionchange-attribute.https.html`](https://wpt.fyi/results/payment-request/payment-request-onshippingoptionchange-attribute.https.html) | Pass | 4 / 4 |  |  |
-| [`payment-request-shippingAddress-attribute.https.html`](https://wpt.fyi/results/payment-request/payment-request-shippingAddress-attribute.https.html) | Pass | 2 / 2 |  |  |
-| [`payment-request-shippingOption-attribute.https.html`](https://wpt.fyi/results/payment-request/payment-request-shippingOption-attribute.https.html) | Pass | 6 / 6 |  |  |
-| [`payment-request-shippingType-attribute.https.html`](https://wpt.fyi/results/payment-request/payment-request-shippingType-attribute.https.html) | Pass | 3 / 3 |  |  |
-| [`payment-request-show-method.https.html`](https://wpt.fyi/results/payment-request/payment-request-show-method.https.html) | Pass | 4 / 4 |  |  |
-| [`payment-response/onpayerdetailchange-attribute.https.html`](https://wpt.fyi/results/payment-request/payment-response/onpayerdetailchange-attribute.https.html) | Pass | 2 / 2 |  |  |
-| [`rejects_if_not_active.https.html`](https://wpt.fyi/results/payment-request/rejects_if_not_active.https.html) | Fail | 3 / 4 | TEST BUG | the test calls `test_driver.bless()` in an iframe whose parent was navigated away: a document that is not fully active cannot get transient activation, so `show()` rejects with a `SecurityError` (https://w3c.github.io/payment-request/#show-method, step 2) before it checks that the document is fully active (step 4); Chromium fails it too |
-| [`show-consume-activation.https.html`](https://wpt.fyi/results/payment-request/show-consume-activation.https.html) | Pass | 1 / 1 |  |  |
-| [`show-method-optional-promise-rejects.https.html`](https://wpt.fyi/results/payment-request/show-method-optional-promise-rejects.https.html) | Pass | 10 / 10 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`PaymentMethodChangeEvent/methodDetails-attribute.https.html`](https://wpt.fyi/results/payment-request/PaymentMethodChangeEvent/methodDetails-attribute.https.html) | Pass | 2 / 2 | CS |  |  |
+| [`PaymentMethodChangeEvent/methodName-attribute.https.html`](https://wpt.fyi/results/payment-request/PaymentMethodChangeEvent/methodName-attribute.https.html) | Pass | 2 / 2 | CS |  |  |
+| [`PaymentRequestUpdateEvent/constructor.http.html`](https://wpt.fyi/results/payment-request/PaymentRequestUpdateEvent/constructor.http.html) | Pass | 1 / 1 | CFS |  |  |
+| [`PaymentRequestUpdateEvent/constructor.https.html`](https://wpt.fyi/results/payment-request/PaymentRequestUpdateEvent/constructor.https.html) | Pass | 3 / 3 | CS |  |  |
+| [`PaymentRequestUpdateEvent/updatewith-method.https.html`](https://wpt.fyi/results/payment-request/PaymentRequestUpdateEvent/updatewith-method.https.html) | Pass | 3 / 3 | CS |  |  |
+| [`constructor_convert_method_data.https.html`](https://wpt.fyi/results/payment-request/constructor_convert_method_data.https.html) | Pass | 3 / 3 | CS |  |  |
+| [`delegate-request.https.sub.html`](https://wpt.fyi/results/payment-request/delegate-request.https.sub.html) | Fail | 3 / 4 | none | NOT IMPLEMENTED | capability delegation (the `delegate` option of `postMessage()`, https://wicg.github.io/capability-delegation/spec.html): the subframe has no transient activation, so `show()` rejects with a `SecurityError` |
+| [`historical.https.html`](https://wpt.fyi/results/payment-request/historical.https.html) | Pass | 9 / 9 | none |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/payment-request/idlharness.https.window.js) | Pass | 74 / 74 | S |  |  |
+| [`onpaymentmethodchange-attribute.https.html`](https://wpt.fyi/results/payment-request/onpaymentmethodchange-attribute.https.html) | Pass | 4 / 4 | CS |  |  |
+| [`payment-is-showing.https.html`](https://wpt.fyi/results/payment-request/payment-is-showing.https.html) | Pass | 3 / 3 | S |  |  |
+| [`payment-request-abort-method.https.html`](https://wpt.fyi/results/payment-request/payment-request-abort-method.https.html) | Pass | 4 / 4 | S |  |  |
+| [`payment-request-canmakepayment-method.https.html`](https://wpt.fyi/results/payment-request/payment-request-canmakepayment-method.https.html) | Pass | 6 / 6 | S |  |  |
+| [`payment-request-constructor-thcrash.https.html`](https://wpt.fyi/results/payment-request/payment-request-constructor-thcrash.https.html) | Pass | 10 / 10 | CS |  |  |
+| [`payment-request-constructor.https.sub.html`](https://wpt.fyi/results/payment-request/payment-request-constructor.https.sub.html) | Pass | 30 / 30 | CS |  |  |
+| [`payment-request-ctor-currency-code-checks.https.sub.html`](https://wpt.fyi/results/payment-request/payment-request-ctor-currency-code-checks.https.sub.html) | Pass | 10 / 10 | CS |  |  |
+| [`payment-request-ctor-pmi-handling.https.sub.html`](https://wpt.fyi/results/payment-request/payment-request-ctor-pmi-handling.https.sub.html) | Pass | 4 / 4 | S |  |  |
+| [`payment-request-disallowed-when-hidden.https.html`](https://wpt.fyi/results/payment-request/payment-request-disallowed-when-hidden.https.html) | Pass | 1 / 1 | CS |  |  |
+| [`payment-request-id-attribute.https.html`](https://wpt.fyi/results/payment-request/payment-request-id-attribute.https.html) | Pass | 2 / 2 | CS |  |  |
+| [`payment-request-insecure.http.html`](https://wpt.fyi/results/payment-request/payment-request-insecure.http.html) | Pass | 1 / 1 | CFS |  |  |
+| [`payment-request-not-exposed.https.worker.js`](https://wpt.fyi/results/payment-request/payment-request-not-exposed.https.worker.js) | Pass | 1 / 1 | CFS |  |  |
+| [`payment-request-onshippingaddresschange-attribute.https.html`](https://wpt.fyi/results/payment-request/payment-request-onshippingaddresschange-attribute.https.html) | Pass | 4 / 4 | CS |  |  |
+| [`payment-request-onshippingoptionchange-attribute.https.html`](https://wpt.fyi/results/payment-request/payment-request-onshippingoptionchange-attribute.https.html) | Pass | 4 / 4 | CS |  |  |
+| [`payment-request-shippingAddress-attribute.https.html`](https://wpt.fyi/results/payment-request/payment-request-shippingAddress-attribute.https.html) | Pass | 2 / 2 | CS |  |  |
+| [`payment-request-shippingOption-attribute.https.html`](https://wpt.fyi/results/payment-request/payment-request-shippingOption-attribute.https.html) | Pass | 6 / 6 | CS |  |  |
+| [`payment-request-shippingType-attribute.https.html`](https://wpt.fyi/results/payment-request/payment-request-shippingType-attribute.https.html) | Pass | 3 / 3 | CS |  |  |
+| [`payment-request-show-method.https.html`](https://wpt.fyi/results/payment-request/payment-request-show-method.https.html) | Pass | 4 / 4 | S |  |  |
+| [`payment-response/onpayerdetailchange-attribute.https.html`](https://wpt.fyi/results/payment-request/payment-response/onpayerdetailchange-attribute.https.html) | Pass | 2 / 2 | CS |  |  |
+| [`rejects_if_not_active.https.html`](https://wpt.fyi/results/payment-request/rejects_if_not_active.https.html) | Fail | 3 / 4 | S | TEST BUG | the test calls `test_driver.bless()` in an iframe whose parent was navigated away: a document that is not fully active cannot get transient activation, so `show()` rejects with a `SecurityError` (https://w3c.github.io/payment-request/#show-method, step 2) before it checks that the document is fully active (step 4); Chromium fails it too |
+| [`show-consume-activation.https.html`](https://wpt.fyi/results/payment-request/show-consume-activation.https.html) | Pass | 1 / 1 | S |  |  |
+| [`show-method-optional-promise-rejects.https.html`](https://wpt.fyi/results/payment-request/show-method-optional-promise-rejects.https.html) | Pass | 10 / 10 | S |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`payment-request-hasenrolledinstrument-method-protection.tentative.https.html`](https://wpt.fyi/results/payment-request/payment-request-hasenrolledinstrument-method-protection.tentative.https.html) | Fail | 0 / 1 | OUT OF SCOPE | `PaymentRequest.hasEnrolledInstrument()` is a proposal of Chromium that is not in the Payment Request API (it is not in its IDL) |
-| [`payment-request-hasenrolledinstrument-method.tentative.https.html`](https://wpt.fyi/results/payment-request/payment-request-hasenrolledinstrument-method.tentative.https.html) | Fail | 0 / 3 | OUT OF SCOPE | `PaymentRequest.hasEnrolledInstrument()` is a proposal of Chromium that is not in the Payment Request API (it is not in its IDL) |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`payment-request-hasenrolledinstrument-method-protection.tentative.https.html`](https://wpt.fyi/results/payment-request/payment-request-hasenrolledinstrument-method-protection.tentative.https.html) | Fail | 0 / 1 | C | OUT OF SCOPE | `PaymentRequest.hasEnrolledInstrument()` is a proposal of Chromium that is not in the Payment Request API (it is not in its IDL) |
+| [`payment-request-hasenrolledinstrument-method.tentative.https.html`](https://wpt.fyi/results/payment-request/payment-request-hasenrolledinstrument-method.tentative.https.html) | Fail | 0 / 3 | none | OUT OF SCOPE | `PaymentRequest.hasEnrolledInstrument()` is a proposal of Chromium that is not in the Payment Request API (it is not in its IDL) |

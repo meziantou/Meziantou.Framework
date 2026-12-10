@@ -19,84 +19,84 @@ description: "The results of the web-platform-tests of jpegxl, and why the tests
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 5
+- **TEST BUG**: 5 (5 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`alpha-vardct.html`](https://wpt.fyi/results/jpegxl/alpha-vardct.html) | Pass | 1 / 1 |  |  |
-| [`canvas-decode-paths-webgpu.https.html`](https://wpt.fyi/results/jpegxl/canvas-decode-paths-webgpu.https.html) | Fail | 0 / 1 | TEST BUG | the destination texture of `copyExternalImageToTexture()` is created with the `COPY_DST` and `COPY_SRC` usages: the copy requires `RENDER_ATTACHMENT` too (https://gpuweb.github.io/gpuweb/#abstract-opdef-validating-gpucopyexternalimagedestinfo), so it generates a validation error and the texture stays zero |
-| [`css-image-usage.html`](https://wpt.fyi/results/jpegxl/css-image-usage.html) | Pass | 1 / 1 |  |  |
-| [`hdr-pq-intensity-target.html`](https://wpt.fyi/results/jpegxl/hdr-pq-intensity-target.html) | Pass | 2 / 2 |  |  |
-| [`html-img.html`](https://wpt.fyi/results/jpegxl/html-img.html) | Pass | 2 / 2 |  |  |
-| [`html-input-image.html`](https://wpt.fyi/results/jpegxl/html-input-image.html) | Pass | 1 / 1 |  |  |
-| [`html-preload-image.html`](https://wpt.fyi/results/jpegxl/html-preload-image.html) | Pass | 1 / 1 |  |  |
-| [`imagedecoder-animation.https.html`](https://wpt.fyi/results/jpegxl/imagedecoder-animation.https.html) | Pass | 4 / 4 |  |  |
-| [`imagedecoder.https.html`](https://wpt.fyi/results/jpegxl/imagedecoder.https.html) | Pass | 1 / 1 |  |  |
-| [`lossless-jpeg-transcode.html`](https://wpt.fyi/results/jpegxl/lossless-jpeg-transcode.html) | Pass | 1 / 1 |  |  |
-| [`modular-lossy.html`](https://wpt.fyi/results/jpegxl/modular-lossy.html) | Pass | 1 / 1 |  |  |
-| [`svg-image-element.html`](https://wpt.fyi/results/jpegxl/svg-image-element.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`alpha-vardct.html`](https://wpt.fyi/results/jpegxl/alpha-vardct.html) | Pass | 1 / 1 | CFS |  |  |
+| [`canvas-decode-paths-webgpu.https.html`](https://wpt.fyi/results/jpegxl/canvas-decode-paths-webgpu.https.html) | Fail | 0 / 1 | CF | TEST BUG | the destination texture of `copyExternalImageToTexture()` is created with the `COPY_DST` and `COPY_SRC` usages: the copy requires `RENDER_ATTACHMENT` too (https://gpuweb.github.io/gpuweb/#abstract-opdef-validating-gpucopyexternalimagedestinfo), so it generates a validation error and the texture stays zero; Chrome and Firefox pass because the wpt.fyi runners have no WebGPU adapter, and the test returns without assertion when `requestAdapter()` gives null |
+| [`css-image-usage.html`](https://wpt.fyi/results/jpegxl/css-image-usage.html) | Pass | 1 / 1 | CFS |  |  |
+| [`hdr-pq-intensity-target.html`](https://wpt.fyi/results/jpegxl/hdr-pq-intensity-target.html) | Pass | 2 / 2 | C |  |  |
+| [`html-img.html`](https://wpt.fyi/results/jpegxl/html-img.html) | Pass | 2 / 2 | CFS |  |  |
+| [`html-input-image.html`](https://wpt.fyi/results/jpegxl/html-input-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`html-preload-image.html`](https://wpt.fyi/results/jpegxl/html-preload-image.html) | Pass | 1 / 1 | CFS |  |  |
+| [`imagedecoder-animation.https.html`](https://wpt.fyi/results/jpegxl/imagedecoder-animation.https.html) | Pass | 4 / 4 | CF |  |  |
+| [`imagedecoder.https.html`](https://wpt.fyi/results/jpegxl/imagedecoder.https.html) | Pass | 1 / 1 | CFS |  |  |
+| [`lossless-jpeg-transcode.html`](https://wpt.fyi/results/jpegxl/lossless-jpeg-transcode.html) | Pass | 1 / 1 | CFS |  |  |
+| [`modular-lossy.html`](https://wpt.fyi/results/jpegxl/modular-lossy.html) | Pass | 1 / 1 | CFS |  |  |
+| [`svg-image-element.html`](https://wpt.fyi/results/jpegxl/svg-image-element.html) | Pass | 1 / 1 | CFS |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`3x3_jpeg_recompression.html`](https://wpt.fyi/results/jpegxl/3x3_jpeg_recompression.html) | Pass | 1 / 1 |  |  |
-| [`3x3_srgb_lossless.html`](https://wpt.fyi/results/jpegxl/3x3_srgb_lossless.html) | Pass | 1 / 1 |  |  |
-| [`3x3_srgb_lossy.html`](https://wpt.fyi/results/jpegxl/3x3_srgb_lossy.html) | Pass | 1 / 1 |  |  |
-| [`3x3a_srgb_lossless.html`](https://wpt.fyi/results/jpegxl/3x3a_srgb_lossless.html) | Pass | 1 / 1 |  |  |
-| [`3x3a_srgb_lossy.html`](https://wpt.fyi/results/jpegxl/3x3a_srgb_lossy.html) | Pass | 1 / 1 |  |  |
-| [`alpha-decode-reftest.html`](https://wpt.fyi/results/jpegxl/alpha-decode-reftest.html) | Pass | 1 / 1 |  |  |
-| [`alpha-modular-reftest.html`](https://wpt.fyi/results/jpegxl/alpha-modular-reftest.html) | Pass | 1 / 1 |  |  |
-| [`animated-img-timeout.html`](https://wpt.fyi/results/jpegxl/animated-img-timeout.html) | Pass | 1 / 1 |  |  |
-| [`basic-decode-reftest.html`](https://wpt.fyi/results/jpegxl/basic-decode-reftest.html) | Pass | 1 / 1 |  |  |
-| [`bitdepth-10bpc-reftest.html`](https://wpt.fyi/results/jpegxl/bitdepth-10bpc-reftest.html) | Pass | 1 / 1 |  |  |
-| [`bitdepth-12bpc-reftest.html`](https://wpt.fyi/results/jpegxl/bitdepth-12bpc-reftest.html) | Pass | 1 / 1 |  |  |
-| [`bitdepth-16bpc-reftest.html`](https://wpt.fyi/results/jpegxl/bitdepth-16bpc-reftest.html) | Pass | 1 / 1 |  |  |
-| [`bitdepth-8bpc-reftest.html`](https://wpt.fyi/results/jpegxl/bitdepth-8bpc-reftest.html) | Pass | 1 / 1 |  |  |
-| [`canvas-decode-paths.html`](https://wpt.fyi/results/jpegxl/canvas-decode-paths.html) | Pass | 1 / 1 |  |  |
-| [`cmyk-basic-conversion-reftest.html`](https://wpt.fyi/results/jpegxl/cmyk-basic-conversion-reftest.html) | Fail | 0 / 1 | TEST BUG | the reference was converted by skcms, which reads the 16-bit CIELAB values of the version 2 profile of the image as the ones of a version 4 profile: the paper of the reference is (253, 254, 255) instead of white. The colors of the library are within the tolerance of the test (9 levels), but the white pixels are counted as different: 254,212 pixels, while the test allows 232,628 |
-| [`color-management-p3-cicp-reftest.html`](https://wpt.fyi/results/jpegxl/color-management-p3-cicp-reftest.html) | Pass | 1 / 1 |  |  |
-| [`conformance-alpha-premultiplied-reftest.html`](https://wpt.fyi/results/jpegxl/conformance-alpha-premultiplied-reftest.html) | Pass | 1 / 1 |  |  |
-| [`css-background-image.html`](https://wpt.fyi/results/jpegxl/css-background-image.html) | Pass | 1 / 1 |  |  |
-| [`css-before-content.html`](https://wpt.fyi/results/jpegxl/css-before-content.html) | Pass | 1 / 1 |  |  |
-| [`css-image-set.html`](https://wpt.fyi/results/jpegxl/css-image-set.html) | Pass | 1 / 1 |  |  |
-| [`css-list-style-image.html`](https://wpt.fyi/results/jpegxl/css-list-style-image.html) | Pass | 1 / 1 |  |  |
-| [`gray-decode-reftest.html`](https://wpt.fyi/results/jpegxl/gray-decode-reftest.html) | Pass | 1 / 1 |  |  |
-| [`gray-icc-reftest.html`](https://wpt.fyi/results/jpegxl/gray-icc-reftest.html) | Pass | 1 / 1 |  |  |
-| [`green-decode-reftest.html`](https://wpt.fyi/results/jpegxl/green-decode-reftest.html) | Pass | 1 / 1 |  |  |
-| [`hdr-alpha-reftest.html`](https://wpt.fyi/results/jpegxl/hdr-alpha-reftest.html) | Pass | 1 / 1 |  |  |
-| [`html-embed-object-iframe.html`](https://wpt.fyi/results/jpegxl/html-embed-object-iframe.html) | Pass | 1 / 1 |  |  |
-| [`html-video-poster.html`](https://wpt.fyi/results/jpegxl/html-video-poster.html) | Pass | 1 / 1 |  |  |
-| [`icc-uncommon-profile-reftest.html`](https://wpt.fyi/results/jpegxl/icc-uncommon-profile-reftest.html) | Pass | 1 / 1 |  |  |
-| [`jxl-art-basic-reftest.html`](https://wpt.fyi/results/jpegxl/jxl-art-basic-reftest.html) | Pass | 1 / 1 |  |  |
-| [`layers-basic-reftest.html`](https://wpt.fyi/results/jpegxl/layers-basic-reftest.html) | Pass | 1 / 1 |  |  |
-| [`modular-lossless-reftest.html`](https://wpt.fyi/results/jpegxl/modular-lossless-reftest.html) | Pass | 1 / 1 |  |  |
-| [`nonpremultiplied-alpha-grid-reftest.html`](https://wpt.fyi/results/jpegxl/nonpremultiplied-alpha-grid-reftest.html) | Pass | 1 / 1 |  |  |
-| [`nonpremultiplied-gray-alpha-grid-reftest.html`](https://wpt.fyi/results/jpegxl/nonpremultiplied-gray-alpha-grid-reftest.html) | Pass | 1 / 1 |  |  |
-| [`orientation-codestream-vs-exif-reftest.html`](https://wpt.fyi/results/jpegxl/orientation-codestream-vs-exif-reftest.html) | Pass | 1 / 1 |  |  |
-| [`orientation-identity-reftest.html`](https://wpt.fyi/results/jpegxl/orientation-identity-reftest.html) | Pass | 1 / 1 |  |  |
-| [`orientation-rotate-90-ccw-reftest.html`](https://wpt.fyi/results/jpegxl/orientation-rotate-90-ccw-reftest.html) | Pass | 1 / 1 |  |  |
-| [`patches-reftest.html`](https://wpt.fyi/results/jpegxl/patches-reftest.html) | Pass | 1 / 1 |  |  |
-| [`premultiplied-alpha-grid-reftest.html`](https://wpt.fyi/results/jpegxl/premultiplied-alpha-grid-reftest.html) | Pass | 1 / 1 |  |  |
-| [`premultiplied-gray-alpha-grid-reftest.html`](https://wpt.fyi/results/jpegxl/premultiplied-gray-alpha-grid-reftest.html) | Pass | 1 / 1 |  |  |
-| [`progressive-1.html`](https://wpt.fyi/results/jpegxl/progressive-1.html) | Pass | 1 / 1 |  |  |
-| [`progressive-2.html`](https://wpt.fyi/results/jpegxl/progressive-2.html) | Pass | 1 / 1 |  |  |
-| [`progressive-3.html`](https://wpt.fyi/results/jpegxl/progressive-3.html) | Pass | 1 / 1 |  |  |
-| [`progressive-dc-observable-reftest.html`](https://wpt.fyi/results/jpegxl/progressive-dc-observable-reftest.html) | Pass | 1 / 1 |  |  |
-| [`sdr-alpha-reftest.html`](https://wpt.fyi/results/jpegxl/sdr-alpha-reftest.html) | Pass | 1 / 1 |  |  |
-| [`smallest-valid-reftest.html`](https://wpt.fyi/results/jpegxl/smallest-valid-reftest.html) | Pass | 1 / 1 |  |  |
-| [`vardct-large-blocks-reftest.html`](https://wpt.fyi/results/jpegxl/vardct-large-blocks-reftest.html) | Pass | 1 / 1 |  |  |
-| [`vardct-small-blocks-reftest.html`](https://wpt.fyi/results/jpegxl/vardct-small-blocks-reftest.html) | Pass | 1 / 1 |  |  |
-| [`wide-gamut-adobe-rgb.html`](https://wpt.fyi/results/jpegxl/wide-gamut-adobe-rgb.html) | Fail | 0 / 1 | TEST BUG | the references are CSS colors, which match the image only when the colors outside of sRGB are clipped per channel, as in the browsers, while the library CSS gamut maps the CSS colors outside of sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced); the colors of the images are clipped, and are the ones of Chromium 156. The reference of `wide-gamut-rec2020.html` also expects the transfer function of BT.709 for `color(rec2020)`, which is the gamma of 2.4 of BT.1886 in https://drafts.csswg.org/css-color-4/#predefined-rec2020 |
-| [`wide-gamut-display-p3.html`](https://wpt.fyi/results/jpegxl/wide-gamut-display-p3.html) | Fail | 0 / 1 | TEST BUG | the references are CSS colors, which match the image only when the colors outside of sRGB are clipped per channel, as in the browsers, while the library CSS gamut maps the CSS colors outside of sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced); the colors of the images are clipped, and are the ones of Chromium 156. The reference of `wide-gamut-rec2020.html` also expects the transfer function of BT.709 for `color(rec2020)`, which is the gamma of 2.4 of BT.1886 in https://drafts.csswg.org/css-color-4/#predefined-rec2020 |
-| [`wide-gamut-prophoto-rgb.html`](https://wpt.fyi/results/jpegxl/wide-gamut-prophoto-rgb.html) | Pass | 1 / 1 |  |  |
-| [`wide-gamut-rec2020.html`](https://wpt.fyi/results/jpegxl/wide-gamut-rec2020.html) | Fail | 0 / 1 | TEST BUG | the references are CSS colors, which match the image only when the colors outside of sRGB are clipped per channel, as in the browsers, while the library CSS gamut maps the CSS colors outside of sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced); the colors of the images are clipped, and are the ones of Chromium 156. The reference of `wide-gamut-rec2020.html` also expects the transfer function of BT.709 for `color(rec2020)`, which is the gamma of 2.4 of BT.1886 in https://drafts.csswg.org/css-color-4/#predefined-rec2020 |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`3x3_jpeg_recompression.html`](https://wpt.fyi/results/jpegxl/3x3_jpeg_recompression.html) | Pass | 1 / 1 | CFS |  |  |
+| [`3x3_srgb_lossless.html`](https://wpt.fyi/results/jpegxl/3x3_srgb_lossless.html) | Pass | 1 / 1 | CF |  |  |
+| [`3x3_srgb_lossy.html`](https://wpt.fyi/results/jpegxl/3x3_srgb_lossy.html) | Pass | 1 / 1 | CF |  |  |
+| [`3x3a_srgb_lossless.html`](https://wpt.fyi/results/jpegxl/3x3a_srgb_lossless.html) | Pass | 1 / 1 | CF |  |  |
+| [`3x3a_srgb_lossy.html`](https://wpt.fyi/results/jpegxl/3x3a_srgb_lossy.html) | Pass | 1 / 1 | CFS |  |  |
+| [`alpha-decode-reftest.html`](https://wpt.fyi/results/jpegxl/alpha-decode-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`alpha-modular-reftest.html`](https://wpt.fyi/results/jpegxl/alpha-modular-reftest.html) | Pass | 1 / 1 | CF |  |  |
+| [`animated-img-timeout.html`](https://wpt.fyi/results/jpegxl/animated-img-timeout.html) | Pass | 1 / 1 | CF |  |  |
+| [`basic-decode-reftest.html`](https://wpt.fyi/results/jpegxl/basic-decode-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bitdepth-10bpc-reftest.html`](https://wpt.fyi/results/jpegxl/bitdepth-10bpc-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bitdepth-12bpc-reftest.html`](https://wpt.fyi/results/jpegxl/bitdepth-12bpc-reftest.html) | Pass | 1 / 1 | CF |  |  |
+| [`bitdepth-16bpc-reftest.html`](https://wpt.fyi/results/jpegxl/bitdepth-16bpc-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`bitdepth-8bpc-reftest.html`](https://wpt.fyi/results/jpegxl/bitdepth-8bpc-reftest.html) | Pass | 1 / 1 | CF |  |  |
+| [`canvas-decode-paths.html`](https://wpt.fyi/results/jpegxl/canvas-decode-paths.html) | Pass | 1 / 1 | CF |  |  |
+| [`cmyk-basic-conversion-reftest.html`](https://wpt.fyi/results/jpegxl/cmyk-basic-conversion-reftest.html) | Fail | 0 / 1 | CF | TEST BUG | the reference was converted by skcms, which reads the 16-bit CIELAB values of the version 2 profile of the image as the ones of a version 4 profile: the paper of the reference is (253, 254, 255) instead of white. The colors of the library are within the tolerance of the test (9 levels), but the white pixels are counted as different: 254,212 pixels, while the test allows 232,628 |
+| [`color-management-p3-cicp-reftest.html`](https://wpt.fyi/results/jpegxl/color-management-p3-cicp-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`conformance-alpha-premultiplied-reftest.html`](https://wpt.fyi/results/jpegxl/conformance-alpha-premultiplied-reftest.html) | Pass | 1 / 1 | F |  |  |
+| [`css-background-image.html`](https://wpt.fyi/results/jpegxl/css-background-image.html) | Pass | 1 / 1 | CF |  |  |
+| [`css-before-content.html`](https://wpt.fyi/results/jpegxl/css-before-content.html) | Pass | 1 / 1 | CF |  |  |
+| [`css-image-set.html`](https://wpt.fyi/results/jpegxl/css-image-set.html) | Pass | 1 / 1 | CF |  |  |
+| [`css-list-style-image.html`](https://wpt.fyi/results/jpegxl/css-list-style-image.html) | Pass | 1 / 1 | CF |  |  |
+| [`gray-decode-reftest.html`](https://wpt.fyi/results/jpegxl/gray-decode-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`gray-icc-reftest.html`](https://wpt.fyi/results/jpegxl/gray-icc-reftest.html) | Pass | 1 / 1 | CF |  |  |
+| [`green-decode-reftest.html`](https://wpt.fyi/results/jpegxl/green-decode-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`hdr-alpha-reftest.html`](https://wpt.fyi/results/jpegxl/hdr-alpha-reftest.html) | Pass | 1 / 1 | CF |  |  |
+| [`html-embed-object-iframe.html`](https://wpt.fyi/results/jpegxl/html-embed-object-iframe.html) | Pass | 1 / 1 | CF |  |  |
+| [`html-video-poster.html`](https://wpt.fyi/results/jpegxl/html-video-poster.html) | Pass | 1 / 1 | CFS |  |  |
+| [`icc-uncommon-profile-reftest.html`](https://wpt.fyi/results/jpegxl/icc-uncommon-profile-reftest.html) | Pass | 1 / 1 | CF |  |  |
+| [`jxl-art-basic-reftest.html`](https://wpt.fyi/results/jpegxl/jxl-art-basic-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`layers-basic-reftest.html`](https://wpt.fyi/results/jpegxl/layers-basic-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`modular-lossless-reftest.html`](https://wpt.fyi/results/jpegxl/modular-lossless-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nonpremultiplied-alpha-grid-reftest.html`](https://wpt.fyi/results/jpegxl/nonpremultiplied-alpha-grid-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`nonpremultiplied-gray-alpha-grid-reftest.html`](https://wpt.fyi/results/jpegxl/nonpremultiplied-gray-alpha-grid-reftest.html) | Pass | 1 / 1 | CF |  |  |
+| [`orientation-codestream-vs-exif-reftest.html`](https://wpt.fyi/results/jpegxl/orientation-codestream-vs-exif-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orientation-identity-reftest.html`](https://wpt.fyi/results/jpegxl/orientation-identity-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`orientation-rotate-90-ccw-reftest.html`](https://wpt.fyi/results/jpegxl/orientation-rotate-90-ccw-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`patches-reftest.html`](https://wpt.fyi/results/jpegxl/patches-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`premultiplied-alpha-grid-reftest.html`](https://wpt.fyi/results/jpegxl/premultiplied-alpha-grid-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`premultiplied-gray-alpha-grid-reftest.html`](https://wpt.fyi/results/jpegxl/premultiplied-gray-alpha-grid-reftest.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive-1.html`](https://wpt.fyi/results/jpegxl/progressive-1.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive-2.html`](https://wpt.fyi/results/jpegxl/progressive-2.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive-3.html`](https://wpt.fyi/results/jpegxl/progressive-3.html) | Pass | 1 / 1 | CF |  |  |
+| [`progressive-dc-observable-reftest.html`](https://wpt.fyi/results/jpegxl/progressive-dc-observable-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`sdr-alpha-reftest.html`](https://wpt.fyi/results/jpegxl/sdr-alpha-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`smallest-valid-reftest.html`](https://wpt.fyi/results/jpegxl/smallest-valid-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`vardct-large-blocks-reftest.html`](https://wpt.fyi/results/jpegxl/vardct-large-blocks-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`vardct-small-blocks-reftest.html`](https://wpt.fyi/results/jpegxl/vardct-small-blocks-reftest.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wide-gamut-adobe-rgb.html`](https://wpt.fyi/results/jpegxl/wide-gamut-adobe-rgb.html) | Fail | 0 / 1 | CFS | TEST BUG | the references are CSS colors, which match the image only when the colors outside of sRGB are clipped per channel, as in the browsers, while the library CSS gamut maps the CSS colors outside of sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced); the colors of the images are clipped, and are the ones of Chromium 156. The reference of `wide-gamut-rec2020.html` also expects the transfer function of BT.709 for `color(rec2020)`, which is the gamma of 2.4 of BT.1886 in https://drafts.csswg.org/css-color-4/#predefined-rec2020 |
+| [`wide-gamut-display-p3.html`](https://wpt.fyi/results/jpegxl/wide-gamut-display-p3.html) | Fail | 0 / 1 | CFS | TEST BUG | the references are CSS colors, which match the image only when the colors outside of sRGB are clipped per channel, as in the browsers, while the library CSS gamut maps the CSS colors outside of sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced); the colors of the images are clipped, and are the ones of Chromium 156. The reference of `wide-gamut-rec2020.html` also expects the transfer function of BT.709 for `color(rec2020)`, which is the gamma of 2.4 of BT.1886 in https://drafts.csswg.org/css-color-4/#predefined-rec2020 |
+| [`wide-gamut-prophoto-rgb.html`](https://wpt.fyi/results/jpegxl/wide-gamut-prophoto-rgb.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wide-gamut-rec2020.html`](https://wpt.fyi/results/jpegxl/wide-gamut-rec2020.html) | Fail | 0 / 1 | CF | TEST BUG | the references are CSS colors, which match the image only when the colors outside of sRGB are clipped per channel, as in the browsers, while the library CSS gamut maps the CSS colors outside of sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced); the colors of the images are clipped, and are the ones of Chromium 156. The reference of `wide-gamut-rec2020.html` also expects the transfer function of BT.709 for `color(rec2020)`, which is the gamma of 2.4 of BT.1886 in https://drafts.csswg.org/css-color-4/#predefined-rec2020 |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`custom-primaries-icc-overflow-crash.html`](https://wpt.fyi/results/jpegxl/custom-primaries-icc-overflow-crash.html) | Pass | 1 / 1 |  |  |
-| [`incomplete-codestream-trailing-box-crash.html`](https://wpt.fyi/results/jpegxl/incomplete-codestream-trailing-box-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`custom-primaries-icc-overflow-crash.html`](https://wpt.fyi/results/jpegxl/custom-primaries-icc-overflow-crash.html) | Pass | 1 / 1 | CFS |  |  |
+| [`incomplete-codestream-trailing-box-crash.html`](https://wpt.fyi/results/jpegxl/incomplete-codestream-trailing-box-crash.html) | Pass | 1 / 1 | CFS |  |  |

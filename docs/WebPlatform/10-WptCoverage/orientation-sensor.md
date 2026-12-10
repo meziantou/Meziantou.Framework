@@ -17,21 +17,21 @@ description: "The results of the web-platform-tests of orientation-sensor, and w
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`AbsoluteOrientationSensor-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor-disabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`AbsoluteOrientationSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 |  |  |
-| [`AbsoluteOrientationSensor-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor-enabled-by-permissions-policy-attribute.https.html) | Pass | 2 / 2 |  |  |
-| [`AbsoluteOrientationSensor-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor-enabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`AbsoluteOrientationSensor-enabled-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor-enabled-on-self-origin-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`AbsoluteOrientationSensor-iframe-access.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor-iframe-access.https.html) | Pass | 4 / 4 |  |  |
-| [`AbsoluteOrientationSensor.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor.https.html) | Pass | 22 / 22 |  |  |
-| [`OrientationSensor_insecure_context.html`](https://wpt.fyi/results/orientation-sensor/OrientationSensor_insecure_context.html) | Pass | 2 / 2 |  |  |
-| [`RelativeOrientationSensor-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/orientation-sensor/RelativeOrientationSensor-disabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`RelativeOrientationSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/orientation-sensor/RelativeOrientationSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 |  |  |
-| [`RelativeOrientationSensor-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/orientation-sensor/RelativeOrientationSensor-enabled-by-permissions-policy-attribute.https.html) | Pass | 2 / 2 |  |  |
-| [`RelativeOrientationSensor-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/orientation-sensor/RelativeOrientationSensor-enabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`RelativeOrientationSensor-enabled-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/orientation-sensor/RelativeOrientationSensor-enabled-on-self-origin-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`RelativeOrientationSensor-iframe-access.https.html`](https://wpt.fyi/results/orientation-sensor/RelativeOrientationSensor-iframe-access.https.html) | Pass | 4 / 4 |  |  |
-| [`RelativeOrientationSensor.https.html`](https://wpt.fyi/results/orientation-sensor/RelativeOrientationSensor.https.html) | Pass | 22 / 22 |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/orientation-sensor/idlharness.https.window.js) | Pass | 29 / 29 |  |  |
+| Test | Result | Subtests | Passed by | Kind | Description |
+|---|---|--:|---|---|---|
+| [`AbsoluteOrientationSensor-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor-disabled-by-permissions-policy.https.html) | Pass | 3 / 3 | C |  |  |
+| [`AbsoluteOrientationSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 | C |  |  |
+| [`AbsoluteOrientationSensor-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor-enabled-by-permissions-policy-attribute.https.html) | Pass | 2 / 2 | C |  |  |
+| [`AbsoluteOrientationSensor-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor-enabled-by-permissions-policy.https.html) | Pass | 3 / 3 | C |  |  |
+| [`AbsoluteOrientationSensor-enabled-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor-enabled-on-self-origin-by-permissions-policy.https.html) | Pass | 3 / 3 | C |  |  |
+| [`AbsoluteOrientationSensor-iframe-access.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor-iframe-access.https.html) | Pass | 4 / 4 | C |  |  |
+| [`AbsoluteOrientationSensor.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor.https.html) | Pass | 22 / 22 | C |  |  |
+| [`OrientationSensor_insecure_context.html`](https://wpt.fyi/results/orientation-sensor/OrientationSensor_insecure_context.html) | Pass | 2 / 2 | CFS |  |  |
+| [`RelativeOrientationSensor-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/orientation-sensor/RelativeOrientationSensor-disabled-by-permissions-policy.https.html) | Pass | 3 / 3 | C |  |  |
+| [`RelativeOrientationSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/orientation-sensor/RelativeOrientationSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 | C |  |  |
+| [`RelativeOrientationSensor-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/orientation-sensor/RelativeOrientationSensor-enabled-by-permissions-policy-attribute.https.html) | Pass | 2 / 2 | C |  |  |
+| [`RelativeOrientationSensor-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/orientation-sensor/RelativeOrientationSensor-enabled-by-permissions-policy.https.html) | Pass | 3 / 3 | C |  |  |
+| [`RelativeOrientationSensor-enabled-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/orientation-sensor/RelativeOrientationSensor-enabled-on-self-origin-by-permissions-policy.https.html) | Pass | 3 / 3 | C |  |  |
+| [`RelativeOrientationSensor-iframe-access.https.html`](https://wpt.fyi/results/orientation-sensor/RelativeOrientationSensor-iframe-access.https.html) | Pass | 4 / 4 | C |  |  |
+| [`RelativeOrientationSensor.https.html`](https://wpt.fyi/results/orientation-sensor/RelativeOrientationSensor.https.html) | Pass | 22 / 22 | C |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/orientation-sensor/idlharness.https.window.js) | Pass | 29 / 29 | C |  |  |

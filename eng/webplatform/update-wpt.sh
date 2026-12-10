@@ -16,6 +16,9 @@ dotnet test --project tests/Meziantou.Framework.WebPlatform.Tests -c Release --n
 # The expectations are written by a single target framework: the processes of the target frameworks run concurrently
 WPT_UPDATE_EXPECTATIONS=1 dotnet test --project tests/Meziantou.Framework.WebPlatform.Wpt -c Release --no-build --framework net11.0
 dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecUpdate -c Release -- wpt-coverage
+# The results of the browsers on wpt.fyi (shown by the coverage pages)
+dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecUpdate -c Release -- wpt-browsers
+dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecUpdate -c Release -- wpt-coverage
 dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecUpdate -c Release -- wpt-coverage --check || status=1
 git status --short
 exit $status

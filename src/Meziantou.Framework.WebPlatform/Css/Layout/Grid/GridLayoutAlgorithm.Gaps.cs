@@ -379,7 +379,7 @@ internal sealed partial class GridLayoutAlgorithm
 
         // The portions of the gutter: their end, the state of the portion, whether the gutter at their end overlaps the previous
         // one, and the index of a gutter of the stacking axis at their end
-        var segments = new List<(double End, GapSegmentState State, bool ContinuesWindow, int Gutter)>();
+        var segments = new List<(double End, GapSegmentState State, bool ContinuesWindow, int Gutter, int? AlignedGutter)>();
         var beforeIndex = 0;
         var afterIndex = 0;
         while (beforeIndex < beforeGutters.Length && beforeGutters[beforeIndex] <= start)
@@ -415,11 +415,15 @@ internal sealed partial class GridLayoutAlgorithm
             portionStart = offset;
             if (offset >= end)
             {
-                segments.Add((end, state, false, -1));
+                segments.Add((end, state, false, -1, null));
                 break;
             }
 
-            var gutter = beforeIndex < beforeGutters.Length && beforeGutters[beforeIndex] == offset ? firstBeforeGutter + beforeIndex : firstAfterGutter + afterIndex;
+            // (a gutter of each track at the same position: one gap junction, both crossing gaps)
+            var atBefore = beforeIndex < beforeGutters.Length && beforeGutters[beforeIndex] == offset;
+            var atAfter = afterIndex < afterGutters.Length && afterGutters[afterIndex] == offset;
+            var gutter = atBefore ? firstBeforeGutter + beforeIndex : firstAfterGutter + afterIndex;
+            int? alignedGutter = atBefore && atAfter ? firstAfterGutter + afterIndex : null;
 
             while (beforeIndex < beforeGutters.Length && beforeGutters[beforeIndex] == offset)
             {
@@ -431,7 +435,7 @@ internal sealed partial class GridLayoutAlgorithm
                 afterIndex++;
             }
 
-            segments.Add((offset, state, overlaps, gutter));
+            segments.Add((offset, state, overlaps, gutter, alignedGutter));
 
             // The gutters that only touch do not overlap
             var next = NextOffset();
@@ -455,7 +459,9 @@ internal sealed partial class GridLayoutAlgorithm
             }
             else if (!segment.ContinuesWindow)
             {
-                result.Add(GapIntersection.Junction(segment.End, stackGap, segment.Gutter, outgoing));
+                var junction = GapIntersection.Junction(segment.End, stackGap, segment.Gutter, outgoing);
+                junction.AlignedCrossGapIndex = segment.AlignedGutter;
+                result.Add(junction);
             }
             else if (result[^1].Window == GapOverlapWindow.Close)
             {
@@ -519,7 +525,7 @@ internal sealed partial class GridLayoutAlgorithm
                 if (point <= partStart + 1e-9 || point >= portionEnd - 1e-9)
                     continue;
 
-                segments.Add((point, GetState((partStart + point) / 2), false, OccupancyChange));
+                segments.Add((point, GetState((partStart + point) / 2), false, OccupancyChange, null));
                 partStart = point;
             }
 

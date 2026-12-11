@@ -342,6 +342,29 @@ public sealed class GridFormattingContextTests : IDisposable
         Assert.Equal(40, GetRect(document, "h").Width);
     }
 
+    [Theory]
+    [InlineData("", "height: 100px", 100)]
+    [InlineData("height: 100px", "height: 100%", 100)]
+    [InlineData("", "height: 100px; max-height: 50px", 50)]
+    [InlineData("", "height: 100px; min-height: 150px; max-height: 50px", 150)]
+    public void Subgrid_StandaloneAxisIsSizedWithTheDefinitePreferredSizeOfTheSubgrid(string gridStyle, string subgridSize, double expected)
+    {
+        // WPT css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-003-ref.html and -004-ref.html:
+        // the standalone columns of the vertical subgrid (its inline axis, the rows of the grid) are sized with its height (a length,
+        // or a percentage of its grid area once the rows are sized), so the height of its item resolves (100px) and, with its aspect
+        // ratio, the item contributes 100px to the column of the grid. The size is clamped by the minimum and maximum sizes of the
+        // subgrid (the minimum wins)
+        var document = Parse($"""
+            <div id=g style="display: inline-grid; grid-template-columns: max-content; {gridStyle}">
+              <div style="display: grid; writing-mode: vertical-rl; grid-template-rows: subgrid; grid-column: 1; {subgridSize}">
+                <div id=a style="display: grid; height: 100%; aspect-ratio: 1; min-width: 0; justify-self: start"></div>
+              </div>
+            </div>
+            """);
+        Assert.Equal($"{expected}px", GetComputed(document, "g", "grid-template-columns"));
+        Assert.Equal(Rect(0, 0, expected, expected), GetRect(document, "a"));
+    }
+
     [Fact]
     public void ScrollableOverflow_IncludesTheGridAndThePaddingAfterIt()
     {

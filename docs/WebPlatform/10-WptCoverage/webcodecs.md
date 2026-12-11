@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of webcodecs, and why the te
 
 [WPT coverage](01-Overview.md) of the tests of [`webcodecs`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/webcodecs) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 61 | 93 | 0 | 66% |
+| [Stable](#stable-tests) | 3,824 | 4,550 | 0 | 84% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **65** | **97** | **0** | **67%** |
+| **All** | **3,828** | **4,554** | **0** | **84%** |
 
 ## Failure reasons
 

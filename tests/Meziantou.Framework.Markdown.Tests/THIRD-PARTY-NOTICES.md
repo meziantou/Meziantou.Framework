@@ -1,7 +1,8 @@
 # Third-Party Notices
 
-The test project, and the fuzz project that uses its examples as seeds, include third-party test data. The original
-copyright notices and the licenses under which the respective authors made them available are reproduced below.
+The test project, the fuzz project that uses its examples as seeds, and the tests of `Meziantou.Framework.HtmlToMarkdown`
+that round-trip the examples of some extensions, include third-party test data. The original copyright notices and the
+licenses under which the respective authors made them available are reproduced below.
 
 ---
 

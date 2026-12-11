@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of js, and why the tests tha
 
 [WPT coverage](01-Overview.md) of the tests of [`js`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/js) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 17 | 26 | 0 | 65% |
+| [Stable](#stable-tests) | 127 | 160 | 0 | 79% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **17** | **26** | **0** | **65%** |
+| **All** | **127** | **160** | **0** | **79%** |
 
 ## Failure reasons
 

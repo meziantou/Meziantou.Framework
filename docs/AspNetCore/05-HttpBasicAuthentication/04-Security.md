@@ -32,7 +32,10 @@ unthrottled password oracle. See [Account lockout](03-AspNetCoreIdentity.md#acco
 In your own [ValidateCredentials](cref:Meziantou.AspNetCore.Authentication.HttpBasic.HttpBasicAuthenticationOptions.ValidateCredentials) delegate, do not store plain passwords: compare a hash, for instance with
 `PasswordHasher<TUser>` or the key derivation functions of .NET. The handler answers every rejection with the same
 `401 Unauthorized`, so returning `null` for an unknown user and for a wrong password does not tell the client which one
-was wrong.
+was wrong, as long as both take the same time. Hashing makes a wrong password slow: when the user does not exist, hash
+the password anyway, for instance with `PasswordHasher<TUser>.HashPassword`, before returning `null`. Otherwise the
+response time reveals which usernames exist. [AddHttpBasicIdentity\<TUser\>](cref:Meziantou.AspNetCore.Authentication.HttpBasic.HttpBasicAuthenticationIdentityExtensions.AddHttpBasicIdentity) does it for you; see
+[Unknown usernames](03-AspNetCoreIdentity.md#unknown-usernames).
 
 ## Limit the payload
 

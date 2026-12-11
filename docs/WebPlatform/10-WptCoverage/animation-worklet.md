@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of animation-worklet, and wh
 
 [WPT coverage](01-Overview.md) of the tests of [`animation-worklet`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/animation-worklet) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 15 | 23 | 0 | 65% |
+| [Stable](#stable-tests) | 68 | 96 | 0 | 71% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 10 | 15 | 0 | 67% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **25** | **38** | **0** | **66%** |
+| **All** | **78** | **111** | **0** | **70%** |
 
 ## Failure reasons
 

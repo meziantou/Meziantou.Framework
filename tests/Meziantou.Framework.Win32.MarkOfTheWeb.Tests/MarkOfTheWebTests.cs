@@ -384,6 +384,62 @@ public sealed class MarkOfTheWebTests
         }
     }
 
+    // Characters that MemoryExtensions.EnumerateLines, and some editors, treat as a line break. Windows does not,
+    // so a URL can hold them without adding entries to the stream.
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData(0x000B)]
+    [InlineData(0x000C)]
+    [InlineData(0x0085)]
+    [InlineData(0x2028)]
+    [InlineData(0x2029)]
+    public void SetFileZone_UrlsCannotAddEntries_ThroughOtherLineSeparators(int separator)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var hostUrl = "https://example.com/file.txt" + (char)separator + "ReferrerUrl=https://attacker.example/";
+            var referrerUrl = "https://example.com/" + (char)separator + "ZoneId=0";
+            MarkOfTheWeb.SetFileZone(path, UrlZone.Internet, referrerUrl, hostUrl);
+
+            var zoneIdentifier = MarkOfTheWeb.GetFileZoneIdentifier(path);
+            Assert.NotNull(zoneIdentifier);
+            Assert.Equal(UrlZone.Internet, zoneIdentifier.Zone);
+            Assert.Equal(referrerUrl, zoneIdentifier.ReferrerUrl);
+            Assert.Equal(hostUrl, zoneIdentifier.HostUrl);
+            Assert.Equal(UrlZone.Internet, MarkOfTheWeb.GetFileZone(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // ZoneIdentifier.Parse ends a line where Windows does, so GetFileZoneIdentifier reports the entries Windows reads
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData(0x000A, true)]
+    [InlineData(0x000D, true)]
+    [InlineData(0x000B, false)]
+    [InlineData(0x000C, false)]
+    [InlineData(0x0085, false)]
+    [InlineData(0x2028, false)]
+    [InlineData(0x2029, false)]
+    public void GetFileZoneIdentifier_EndsLinesWhereWindowsDoes(int separator, bool endsLine)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var content = "[ZoneTransfer]\r\nHostUrl=https://example.com/file.txt" + (char)separator + "ZoneId=3\r\n";
+            File.WriteAllText(path + ":Zone.Identifier", content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+            Assert.Equal(endsLine, MarkOfTheWeb.GetFileZone(path) is UrlZone.Internet);
+            Assert.Equal(endsLine ? UrlZone.Internet : UrlZone.Invalid, MarkOfTheWeb.GetFileZoneIdentifier(path)!.Zone);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Theory, RunIf(TestOperatingSystems.Windows)]
     [InlineData(UrlZone.Invalid)]
     [InlineData((UrlZone)(-2))]
@@ -632,6 +688,32 @@ public sealed class MarkOfTheWebTests
 
         Assert.Null(zoneIdentifier.ReferrerUrl);
         Assert.Null(zoneIdentifier.HostUrl);
+    }
+
+    [Fact]
+    public void ZoneIdentifier_Parse_EndsLinesAtCarriageReturnsAndLineFeeds()
+    {
+        var zoneIdentifier = ZoneIdentifier.Parse("[ZoneTransfer]\rZoneId=3\r\n\r\nReferrerUrl=https://example.com/page\n\rHostUrl=https://example.com/file.txt");
+
+        Assert.Equal(UrlZone.Internet, zoneIdentifier.Zone);
+        Assert.Equal("https://example.com/page", zoneIdentifier.ReferrerUrl);
+        Assert.Equal("https://example.com/file.txt", zoneIdentifier.HostUrl);
+    }
+
+    [Theory]
+    [InlineData(0x000B)]
+    [InlineData(0x000C)]
+    [InlineData(0x0085)]
+    [InlineData(0x2028)]
+    [InlineData(0x2029)]
+    public void ZoneIdentifier_Parse_DoesNotEndLinesAtOtherLineSeparators(int separator)
+    {
+        var hostUrl = "https://example.com/file.txt" + (char)separator + "ReferrerUrl=https://attacker.example/";
+        var zoneIdentifier = ZoneIdentifier.Parse("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=" + hostUrl + (char)separator + "ZoneId=0\r\n");
+
+        Assert.Equal(UrlZone.Internet, zoneIdentifier.Zone);
+        Assert.Null(zoneIdentifier.ReferrerUrl);
+        Assert.Equal(hostUrl + (char)separator + "ZoneId=0", zoneIdentifier.HostUrl);
     }
 
     [Fact]

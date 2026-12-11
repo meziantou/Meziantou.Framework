@@ -87,6 +87,12 @@ internal struct GapIntersection
     /// <summary>The index of the crossing gap in the gaps of the other direction (the width of its decoration is used by <c>overlap-join</c>), or -1.</summary>
     public int CrossGapIndex;
 
+    /// <summary>
+    /// The index of a second crossing gap at the same position as <see cref="CrossGapIndex"/> (the gutters of the two tracks of a
+    /// grid lanes container that are aligned: one gap junction), or null. <c>overlap-join</c> uses the widest decoration of the two.
+    /// </summary>
+    public int? AlignedCrossGapIndex;
+
     /// <summary>Whether <see cref="CrossBefore"/> and <see cref="CrossAfter"/> are known (the containers whose gaps are aligned: grid, multi-column).</summary>
     public bool HasCrossStates;
 
@@ -266,6 +272,10 @@ internal sealed class GapGeometry
                 {
                     var intersection = source[j];
                     intersection.CrossGapIndex = RemapCrossGapIndex(intersection.CrossGapIndex, rowIndexes);
+                    if (intersection.AlignedCrossGapIndex is { } aligned)
+                    {
+                        intersection.AlignedCrossGapIndex = RemapCrossGapIndex(aligned, rowIndexes);
+                    }
 
                     intersection.Offset = flow.ToOffset(junctionEnd) - (intersection.CrossWidth / 2);
                     isSorted &= intersection.Offset >= intersections[^1].Offset;
@@ -314,6 +324,10 @@ internal sealed class GapGeometry
             for (var j = 0; j < rowIntersections.Length; j++)
             {
                 rowIntersections[j].CrossGapIndex = RemapCrossGapIndex(rowIntersections[j].CrossGapIndex, columnIndexes);
+                if (rowIntersections[j].AlignedCrossGapIndex is { } aligned)
+                {
+                    rowIntersections[j].AlignedCrossGapIndex = RemapCrossGapIndex(aligned, columnIndexes);
+                }
             }
         }
 

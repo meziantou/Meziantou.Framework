@@ -64,12 +64,12 @@ Attribute values can be one character long
 <p><a href="url" title="11">Foo</a></p>
 ````````````````````````````````
 
-Attributes that are not allowed by the filter are removed:
+Attributes that are not allowed by the filter are removed, and a link whose target comes from the attributes gets the `noopener` and `noreferrer` keywords, so the page it opens does not get `window.opener`:
 
 ```````````````````````````````` example
 [Foo](url){title=t target=_blank data-x=1 onclick="alert(1)" style="position:fixed" x-init="alert(1)" href=javascript:alert(1) name=x}
 .
-<p><a href="url" title="t" target="_blank">Foo</a></p>
+<p><a href="url" title="t" target="_blank" rel="noopener noreferrer">Foo</a></p>
 ````````````````````````````````
 
 Attributes that occur immediately before a block element, on a line by themselves, affect that element

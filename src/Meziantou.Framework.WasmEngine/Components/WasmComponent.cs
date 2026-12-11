@@ -26,6 +26,7 @@ public sealed class ComponentCallContext
     {
         Type = type;
         Store = store;
+        StoreDisposedToken = ((ManagedStore)store).Components.DisposedToken;
     }
 
     /// <summary>Gets the type of the function, as the component imports it.</summary>
@@ -36,6 +37,13 @@ public sealed class ComponentCallContext
 
     /// <summary>Gets the token that is cancelled when the component cancels an asynchronous call.</summary>
     public CancellationToken CancellationToken { get; init; }
+
+    /// <summary>
+    /// Gets the token that is cancelled when the store is disposed. The store does not run the continuations of the
+    /// operations of <see cref="RunInBackground"/> once it is disposed: cancel with it the operations that wait, such as
+    /// the write of a socket whose peer does not read, and release with it the resources that outlive the call.
+    /// </summary>
+    public CancellationToken StoreDisposedToken { get; }
 
     /// <summary>
     /// Runs an operation of the host that continues after the call returns, such as a copy between a stream of a component

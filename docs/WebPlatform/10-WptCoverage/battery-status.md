@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of battery-status, and why t
 
 [WPT coverage](01-Overview.md) of the tests of [`battery-status`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/battery-status) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 12 | 17 | 0 | 71% |
+| [Stable](#stable-tests) | 59 | 65 | 0 | 91% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **12** | **17** | **0** | **71%** |
+| **All** | **59** | **65** | **0** | **91%** |
 
 ## Failure reasons
 

@@ -139,6 +139,15 @@ await ProcessWrapper.Create("run.sh")
 ```
 <!-- endref -->
 
+## Batch files on Windows
+
+Windows runs a batch file (`.bat`, `.cmd`) through cmd.exe, which interprets `&`, `|`, `<`, `>`, `^` and `%NAME%` in
+the command line. A bare name can resolve to one: `npm` runs `npm.cmd`. `ProcessWrapper` starts a batch file as
+`cmd.exe /d /e:on /v:off /s /c ""batch file" arguments"` and escapes the arguments for cmd.exe, so an argument such as
+`"&calc.exe` or `%PATH%` reaches the batch file unchanged. An argument that contains a line break or a null character
+cannot be escaped: starting the batch file throws an `ArgumentException`. Starting a batch file that has arguments with
+`UseShellExecute` (set by an interceptor) throws an `InvalidOperationException`.
+
 ## Environment variables
 
 <!-- ref:../../samples/Meziantou.Framework.ProcessWrapper.Samples/ReadmeExamples.cs;region=ProcessWrapper_EnvironmentVariables;format=md-fenced-code-block;dedent=true -->
@@ -291,6 +300,10 @@ await ProcessWrapper.Create("my-command")
     .ExecuteAsync();
 ```
 <!-- endref -->
+
+The line targets (callbacks, `TextWriter`, `ProcessOutputCollection`) buffer a line until its line break. For a process
+that can write a lot of text without a line break, `WithMaxLineLength(n)` splits longer lines into lines of at most `n`
+characters, so the buffered line never holds more than `n` characters. There is no limit by default.
 
 ## Input stream
 

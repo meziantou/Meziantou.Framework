@@ -285,6 +285,45 @@ public sealed class GridLanesLayoutTests : IDisposable
         Assert.Equal(Rect(48, 0, 20, 10), GetRect(document, "b"));
     }
 
+    [Theory]
+    [InlineData("horizontal-tb", "grid-template-rows: subgrid", "", 100)]
+    [InlineData("vertical-rl", "grid-template-columns: subgrid", "", 100)]
+    [InlineData("horizontal-tb", "grid-template-rows: subgrid", "max-width: 60px", 60)]
+    [InlineData("horizontal-tb", "grid-template-rows: subgrid", "min-width: 120px", 120)]
+    public void GridLanesSubgrid_FixedSizeOfTheStackingAxisIsTheContainingBlockOfTheItems(string writingMode, string template, string limit, double expected)
+    {
+        // WPT css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/grid-lanes-subgrid-003.html: the subgrid does not
+        // stretch in its stacking axis (the columns of the grid), but its width is a length: the width of its item resolves against
+        // it (100px, clamped by the minimum and maximum widths), and the item contributes its height (aspect-ratio) to the
+        // max-content row of the grid
+        var document = Parse($"""
+            <div id=g style="display: inline-grid; grid-template-rows: max-content; grid-auto-flow: column">
+              <div id=s style="display: grid-lanes; {template}; grid-row: 1; width: 100px; {limit}; writing-mode: {writingMode}">
+                <div id=a style="width: 100%; aspect-ratio: 1; min-height: 0; min-width: 0; align-self: start; justify-self: start"></div>
+              </div>
+            </div>
+            """);
+        Assert.Equal($"{expected}px", GetComputed(document, "g", "grid-template-rows"));
+        Assert.Equal(Rect(0, 0, expected, expected), GetRect(document, "a"));
+    }
+
+    [Fact]
+    public void GridLanesSubgrid_PercentageSizeOfTheStackingAxisResolvesOnceTheGridAreaIsSized()
+    {
+        // WPT css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-004.html: the height of the
+        // subgrid (its stacking axis, the rows of the grid) is a percentage of its row (100px once the rows are sized): the columns
+        // are sized again with the height of the item (100px) and its aspect ratio
+        var document = Parse("""
+            <div id=g style="display: inline-grid; grid-template-columns: max-content; height: 100px">
+              <div style="display: grid-lanes; grid-template-columns: subgrid; grid-column: 1; grid-row: 1; height: 100%">
+                <div id=a style="height: 100%; aspect-ratio: 1; min-width: 0; justify-self: start"></div>
+              </div>
+            </div>
+            """);
+        Assert.Equal("100px", GetComputed(document, "g", "grid-template-columns"));
+        Assert.Equal(Rect(0, 0, 100, 100), GetRect(document, "a"));
+    }
+
     [Fact]
     public void GridLanesSubgrid_IsStandaloneWithContainment()
     {

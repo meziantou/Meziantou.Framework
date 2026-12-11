@@ -25,6 +25,8 @@
   <ItemGroup>
     <!-- The attributes that generic attributes write by default, as in Meziantou.Framework.Markdown 1.x -->
     <Compile Include="../Meziantou.Framework.HtmlSanitizer/DescriptiveHtmlAttributes.cs" Link="Parsing/DescriptiveHtmlAttributes.cs" />
+    <!-- The keywords that the links get so that the pages they open do not get window.opener, as the sanitizer gives them -->
+    <Compile Include="../Meziantou.Framework.HtmlSanitizer/LinkTypes.cs" Link="Parsing/LinkTypes.cs" />
   </ItemGroup>
 
 </Project>

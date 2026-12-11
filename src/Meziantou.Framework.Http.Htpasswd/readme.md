@@ -2,8 +2,10 @@
 
 This package parses Apache htpasswd files and verifies credentials.
 
-`VerifyCredentials` rejects any password longer than 1024 characters, because the cost of the crypt algorithms
-grows quadratically with the length of the supplied password.
+`VerifyCredentials` rejects any password whose UTF-8 encoding is longer than 255 bytes, the limit of the Apache
+`htpasswd` tool, because the cost of the crypt algorithms grows quadratically with the length of the supplied password.
+It verifies the password of an unknown user against the hash of an entry of the most common kind in the file, and
+ignores the result, so that the response time does not tell which usernames exist.
 
 Supported password formats:
 

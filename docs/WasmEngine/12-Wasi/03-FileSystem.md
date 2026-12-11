@@ -133,8 +133,18 @@ Assert.Equal("Hello from a file", Encoding.UTF8.GetString(output.ToArray()));
 ```
 <!-- endref -->
 
-- [MaxFileSize](cref:Meziantou.Framework.WasmEngine.Wasi.WasiInMemoryFileSystem.MaxFileSize) limits the size of a file:
-  a write beyond fails with `fbig`. Lower it when the program is not trusted: a file holds its bytes in memory.
+- The files hold their bytes in memory, so the file system limits the memory that the program can use:
+  - [MaxSize](cref:Meziantou.Framework.WasmEngine.Wasi.WasiInMemoryFileSystem.MaxSize) limits the bytes of all the
+    files and of the targets of the symbolic links, 256 MiB by default: a write, a truncation or a link beyond fails
+    with `nospc`. The bytes of a file are released when its last name is deleted and its last file descriptor is
+    closed.
+  - [MaxEntryCount](cref:Meziantou.Framework.WasmEngine.Wasi.WasiInMemoryFileSystem.MaxEntryCount) limits the number
+    of files, directories and links, 100,000 by default: a new entry beyond fails with `nospc`.
+  - [MaxFileSize](cref:Meziantou.Framework.WasmEngine.Wasi.WasiInMemoryFileSystem.MaxFileSize) limits the size of a
+    file: a write beyond fails with `fbig`.
+
+  The files that the host adds count in the limits, but the methods of the host never fail because of them. Lower the
+  limits when the program is not trusted.
 - The hard links and the symbolic links are supported.
 
 ## The sandbox
@@ -177,7 +187,14 @@ leave the directory: the operation fails, or acts on the directory that it opene
 On the other platforms (the browser, FreeBSD, the 32-bit processes), the operations use the full paths: each directory
 of a path is checked before the operation, but the check and the operation are not atomic. A process that replaces a
 directory with a link between the two could let the program access the target of the link. Do not give the program a
-directory that untrusted processes can change there.
+directory that untrusted processes can change there. A symbolic link is moved by the `rename` of the platform: moving
+it to another file system (a mount point inside the directory) fails with `xdev`, instead of copying the file that it
+points to.
+
+On Windows, a file that is a reparse point but not a link (a file of OneDrive, a deduplicated file) is opened through
+its file system filter, then checked to be the file that WASI checked before: it is created or truncated only after
+this check, so a process that replaces it with a link in between cannot make WASI create or truncate the target of
+the link.
 
 ## Your own file system
 

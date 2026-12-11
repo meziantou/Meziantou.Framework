@@ -63,8 +63,22 @@ internal sealed class ManagedStore : WasmStore
         s_threadMachine = null;
     }
 
-    /// <summary>Calls the interruption action of the store, while the components wait for the host.</summary>
-    public void CheckComponentInterrupt() => Options.CheckInterrupt?.Invoke();
+    /// <inheritdoc/>
+    public override void CheckInterrupt()
+    {
+        if (Options.CheckInterrupt is not { } checkInterrupt)
+            return;
+
+        try
+        {
+            checkInterrupt();
+        }
+        catch
+        {
+            _runtime.Telemetry.RecordInterruption();
+            throw;
+        }
+    }
 
     public void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 

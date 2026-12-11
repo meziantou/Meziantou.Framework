@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of web-animations, and why t
 
 [WPT coverage](01-Overview.md) of the tests of [`web-animations`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/web-animations) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 129 | 136 | 0 | 95% |
-| [Tentative](#tentative-tests) | 3 | 8 | 0 | 38% |
+| [Stable](#stable-tests) | 4,305 | 4,368 | 0 | 99% |
+| [Tentative](#tentative-tests) | 10 | 23 | 0 | 43% |
 | [Reftests](#reftests) | 18 | 18 | 0 | 100% |
 | [Crash tests](#crash-tests) | 46 | 46 | 0 | 100% |
-| **All** | **196** | **208** | **0** | **94%** |
+| **All** | **4,379** | **4,455** | **0** | **98%** |
 
 ## Failure reasons
 

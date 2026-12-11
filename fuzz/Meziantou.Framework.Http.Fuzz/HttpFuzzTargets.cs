@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
 
@@ -7,8 +9,9 @@ namespace Meziantou.Framework.Http.Fuzz;
 /// A <c>Strict-Transport-Security</c> header that conforms to RFC 6797 must set the policy it describes, and any other
 /// header must leave the policy alone or set one it can describe. The HSTS policies must agree with a dictionary that
 /// models them, and evicting policies must only take hosts off. The preload list must upgrade a host exactly when the
-/// entries it enumerates cover it. The links of a <c>Link</c> header must parse again to the same links once written in
-/// a canonical form.
+/// entries it enumerates cover it. The redirects followed with credentials that are not tied to URIs must stay on the
+/// origin of the first request. The links of a <c>Link</c> header must parse again to the same links once written in a
+/// canonical form.
 /// </summary>
 public static class HttpFuzzTargets
 {
@@ -20,6 +23,13 @@ public static class HttpFuzzTargets
 
     private static readonly string[] PreloadTokens = [".", "..", "com", "org", "net", "dev", "app", "co.uk", "www.", "github", "google", "accounts.", "xn--", "-", "_", "0", "COM", "\u00E9", "!", "amazonaws.com"];
 
+    private static readonly string[] RedirectTokens = ["http://", "https://", "example.com", "other.example", "hsts.example", "EXAMPLE.COM", ":80", ":443", ":8080", "/", "//", "\n", "#", "?", "@", "[::1]", "127.0.0.1", "xn--bcher-kva.example", "b\u00FCcher.example", "%2F", "..", "ftp://"];
+
+    private static readonly HttpStatusCode[] RedirectStatusCodes = [HttpStatusCode.MovedPermanently, HttpStatusCode.Found, HttpStatusCode.SeeOther, HttpStatusCode.TemporaryRedirect, HttpStatusCode.PermanentRedirect, HttpStatusCode.MultipleChoices];
+
+    // Fewer than the MaxAutomaticRedirections of SocketsHttpHandler, so the redirect budget never cuts a chain short
+    private const int MaxRedirectHops = 8;
+
     private static readonly string[] LinkTokens = ["<", ">", ";", ",", "=", "\"", "\\", " ", "\t", "\r\n", "rel", "rel=next", "rel=\"prev\"", "title*=UTF-8''", "anchor", "https://example.com/", "</a>; rel=next"];
 
     // The labels of the hosts of the policy scripts: a few domains, with case variants, and names that are not valid hosts
@@ -30,6 +40,7 @@ public static class HttpFuzzTargets
         new("http-hsts-header", HstsHeader) { Seeds = GetHstsHeaderSeeds, Dictionary = HstsTokens },
         new("http-hsts-policies", HstsPolicies) { Seeds = GetHstsPoliciesSeeds },
         new("http-hsts-preload", HstsPreload) { Seeds = GetHstsPreloadSeeds, Dictionary = PreloadTokens },
+        new("http-hsts-redirect", HstsRedirect) { Seeds = GetHstsRedirectSeeds, Dictionary = RedirectTokens },
         new("http-link-header", LinkHeader) { Seeds = GetLinkHeaderSeeds, Dictionary = LinkTokens },
     ];
 
@@ -94,6 +105,96 @@ public static class HttpFuzzTargets
         using var response = await invoker.SendAsync(request, CancellationToken.None).ConfigureAwait(false);
         return response.Headers.TryGetValues("Strict-Transport-Security", out var values) ? values.First() : null;
     }
+
+    /// <summary>
+    /// Follows a chain of redirects, whose <c>Location</c> headers are the lines of the input after the first one (the
+    /// URI of the request), once with an inner handler that has no credentials and once with one that has. Credentials
+    /// that are not a <see cref="CredentialCache"/> must stop the chain at the first hop to another origin, and the
+    /// redirect response must be returned; a <see cref="CredentialCache"/> must not change the chain. No hop may carry
+    /// the authorization headers of the request.
+    /// </summary>
+    private static void HstsRedirect(ReadOnlySpan<byte> data)
+    {
+        var credentials = (RedirectCredentials)(FuzzInput.ReadByte(ref data) % 4);
+        var statusCode = FuzzInput.Pick(RedirectStatusCodes, FuzzInput.ReadByte(ref data));
+        var lines = FuzzText.Decode(data).Split('\n');
+        if (!Uri.TryCreate(lines[0], UriKind.Absolute, out var start) || (start.Scheme != Uri.UriSchemeHttp && start.Scheme != Uri.UriSchemeHttps))
+        {
+            start = new Uri("http://example.com/start");
+        }
+
+        var locations = lines[1..Math.Min(lines.Length, MaxRedirectHops + 1)];
+        var reference = FollowRedirectsAsync(start, statusCode, locations, credentials: null).GetAwaiter().GetResult();
+        var actual = FollowRedirectsAsync(start, statusCode, locations, credentials).GetAwaiter().GetResult();
+
+        foreach (var run in (ReadOnlySpan<RedirectRun>)[reference, actual])
+        {
+            for (var i = 1; i < run.Requests.Count; i++)
+            {
+                FuzzAssert.False(run.Requests[i].HasAuthorization, $"The hop to '{run.Requests[i].Uri}' carries the authorization headers of the request to '{start}'");
+            }
+        }
+
+        // The hops of the reference run that stay on the origin of the request, which the credentials were offered to
+        var expectedCount = 1;
+        if (credentials is RedirectCredentials.CredentialCache)
+        {
+            expectedCount = reference.Requests.Count;
+        }
+        else
+        {
+            while (expectedCount < reference.Requests.Count && IsSameOrigin(reference.Requests[0].Uri, reference.Requests[expectedCount].Uri))
+            {
+                expectedCount++;
+            }
+        }
+
+        FuzzAssert.Equal(expectedCount, actual.Requests.Count, $"The {credentials} credentials follow {actual.Requests.Count} of the {reference.Requests.Count} requests of the redirects from '{start}'");
+        for (var i = 0; i < expectedCount; i++)
+        {
+            FuzzAssert.True(string.Equals(reference.Requests[i].Uri.AbsoluteUri, actual.Requests[i].Uri.AbsoluteUri, StringComparison.Ordinal), $"The request {i} is sent to '{actual.Requests[i].Uri}' with the {credentials} credentials, and to '{reference.Requests[i].Uri}' without");
+        }
+
+        var expectedStatusCode = expectedCount < reference.Requests.Count ? statusCode : reference.StatusCode;
+        FuzzAssert.Equal(expectedStatusCode, actual.StatusCode, $"The redirects from '{start}' with the {credentials} credentials end with another status code");
+    }
+
+    /// <summary>Sends a request to <paramref name="start"/> whose responses redirect to the locations, and records the requests the inner handler receives.</summary>
+    private static async Task<RedirectRun> FollowRedirectsAsync(Uri start, HttpStatusCode statusCode, string[] locations, RedirectCredentials? credentials)
+    {
+        var policies = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        policies.Add("hsts.example", TimeSpan.FromDays(1), includeSubdomains: true);
+
+        // The redirects never reach the primary handler: the recorder answers them, but the take-over finds it under the recorder
+        var network = new NetworkCredential("user", "password");
+        HttpMessageHandler primary = credentials switch
+        {
+            null => new SocketsHttpHandler(),
+            RedirectCredentials.NetworkCredential => new SocketsHttpHandler { Credentials = network },
+            RedirectCredentials.DefaultCredentials => new HttpClientHandler { UseDefaultCredentials = true },
+            RedirectCredentials.CredentialCache => new SocketsHttpHandler { Credentials = new CredentialCache { { start, "Basic", network } } },
+            _ => new SocketsHttpHandler { AllowAutoRedirect = false, Credentials = network },
+        };
+
+        using var recorder = new RedirectRecorder(statusCode, locations) { InnerHandler = primary };
+        using var handler = credentials is RedirectCredentials.ExplicitRedirections
+            ? new HstsClientHandler(recorder, policies, maxAutomaticRedirections: 50)
+            : new HstsClientHandler(recorder, policies);
+        using var invoker = new HttpMessageInvoker(handler, disposeHandler: false);
+        using var request = new HttpRequestMessage(HttpMethod.Get, start);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "secret");
+        request.Headers.ProxyAuthorization = new AuthenticationHeaderValue("Basic", "proxy-secret");
+        using var response = await invoker.SendAsync(request, CancellationToken.None).ConfigureAwait(false);
+        return new RedirectRun(recorder.Requests, response.StatusCode);
+    }
+
+    // https://datatracker.ietf.org/doc/html/rfc6454#section-4
+    private static bool IsSameOrigin(Uri left, Uri right)
+        => string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase)
+#pragma warning disable MFGS0001 // Both hosts go through the same IDNA mapping, as in the handler, so the comparison does not depend on ICU
+        && string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase)
+#pragma warning restore MFGS0001
+        && left.Port == right.Port;
 
     /// <summary>
     /// Runs a script of operations (add, remove, look up, move the clock forward, clear) on collections of policies, and
@@ -580,6 +681,40 @@ public static class HttpFuzzTargets
         return hosts.Select((host, index) => FuzzSeed.FromText($"host-{index}", host));
     }
 
+    private static IEnumerable<FuzzSeed> GetHstsRedirectSeeds()
+    {
+        string[] chains =
+        [
+            "http://example.com/start\nhttp://other.example/final",
+            "http://example.com/start\nhttps://example.com/final",
+            "http://example.com/start\nhttp://example.com:8080/final",
+            "http://example.com/start\n/final",
+            "http://example.com/start\nhttp://EXAMPLE.com:80/final",
+            "http://example.com/start\nhttp://hsts.example/final",
+            "http://hsts.example/start\nhttp://hsts.example/final",
+            "http://hsts.example/start\nhttps://hsts.example:443/final",
+            "https://example.com/start\nhttp://example.com/final",
+            "http://example.com/start\n/a\n/b\nhttp://other.example/c\n/d",
+            "http://example.com/start\nhttp://other.example/a\nhttp://example.com/b",
+            "http://b\u00FCcher.example/\nhttp://xn--bcher-kva.example/x",
+            "http://example.com/#fragment\n/x",
+            "http://[::1]:8080/\nhttp://[::1]:8080/x\nhttp://127.0.0.1:8080/y",
+            "http://user:password@example.com/\nhttp://other@example.com/x",
+            "http://example.com/start\nftp://example.com/x",
+            "http://example.com/start\n//other.example/x",
+            "http://example.com/start\n",
+            "not a uri\nhttp://other.example/",
+        ];
+
+        for (var i = 0; i < chains.Length; i++)
+        {
+            for (byte credentials = 0; credentials < 4; credentials++)
+            {
+                yield return FuzzSeed.FromText($"redirect-{i}-{credentials}", [credentials, (byte)(i % RedirectStatusCodes.Length)], chains[i]);
+            }
+        }
+    }
+
     private static IEnumerable<FuzzSeed> GetLinkHeaderSeeds()
     {
         string[] headers =
@@ -603,6 +738,37 @@ public static class HttpFuzzTargets
         Unknown,
         Valid,
         Invalid,
+    }
+
+    private enum RedirectCredentials
+    {
+        NetworkCredential,
+        DefaultCredentials,
+        CredentialCache,
+        ExplicitRedirections,
+    }
+
+    private sealed record RedirectRun(List<(Uri Uri, bool HasAuthorization)> Requests, HttpStatusCode StatusCode);
+
+    /// <summary>Answers the requests with redirects to the locations, in order, then with 200, and records them.</summary>
+    private sealed class RedirectRecorder(HttpStatusCode statusCode, string[] locations) : DelegatingHandler
+    {
+        public List<(Uri Uri, bool HasAuthorization)> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add((request.RequestUri!, request.Headers.Authorization is not null || request.Headers.ProxyAuthorization is not null));
+
+            var index = Requests.Count - 1;
+            var response = new HttpResponseMessage(index < locations.Length ? statusCode : HttpStatusCode.OK) { RequestMessage = request };
+            if (index < locations.Length)
+            {
+                // The header is parsed as it is when it comes from the network: an invalid value reads as no Location
+                response.Headers.TryAddWithoutValidation("Location", locations[index]);
+            }
+
+            return Task.FromResult(response);
+        }
     }
 
     /// <summary>A collection that has only the preload list, and the entries the list enumerates, built once.</summary>

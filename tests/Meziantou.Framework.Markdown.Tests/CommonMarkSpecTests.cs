@@ -90,6 +90,21 @@ public sealed class CommonMarkSpecTests
         Assert.Equal(example.Html, html, $"Example {number} ({example.Section})");
     }
 
+    // The tables of GitHub Flavored Markdown, without its other extensions
+    [Theory]
+    [MemberData(nameof(CommonMarkSpec.GfmTableExampleNumbers), MemberType = typeof(CommonMarkSpec))]
+    public void TheTablesExtensionAloneRendersTheHtmlOfTheGfmTables(int number)
+    {
+        var example = CommonMarkSpec.GetGfm(number);
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.Tables };
+
+        var tree = MarkdownSyntaxTree.ParseText(example.Markdown, options);
+
+        Assert.Equal(example.Markdown, tree.GetRoot().ToFullString());
+        Assert.Equal(example.Html, MarkdownHtmlRenderer.ToHtml(tree), $"Example {number} ({example.Section})");
+        CommonMarkSpec.AssertFormattingKeepsTheHtml(example.Markdown, options, $"Example {number} ({example.Section}), with the tables only");
+    }
+
     [Theory]
     [MemberData(nameof(CommonMarkSpec.ExampleNumbers), MemberType = typeof(CommonMarkSpec))]
     public void FormattingKeepsTheHtmlOfTheSpecification(int number)

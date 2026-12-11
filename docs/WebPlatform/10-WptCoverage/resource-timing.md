@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of resource-timing, and why 
 
 [WPT coverage](01-Overview.md) of the tests of [`resource-timing`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/resource-timing) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 119 | 124 | 0 | 96% |
-| [Tentative](#tentative-tests) | 31 | 33 | 0 | 94% |
+| [Stable](#stable-tests) | 1,126 | 1,132 | 0 | 99% |
+| [Tentative](#tentative-tests) | 90 | 92 | 0 | 98% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **150** | **157** | **0** | **96%** |
+| **All** | **1,216** | **1,224** | **0** | **99%** |
 
 ## Failure reasons
 
@@ -156,7 +156,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`delivery-type.tentative.any.js`](https://wpt.fyi/results/resource-timing/delivery-type.tentative.any.js) | Pass | 12 / 12 | C |  |  |
-| [`resource-timing-failed-fetch-web-bundle.tentative.html`](https://wpt.fyi/results/resource-timing/resource-timing-failed-fetch-web-bundle.tentative.html) | Error | 0 / 0 | C | NOT IMPLEMENTED | Web Bundles (`<script type="webbundle">`) |
+| [`resource-timing-failed-fetch-web-bundle.tentative.html`](https://wpt.fyi/results/resource-timing/resource-timing-failed-fetch-web-bundle.tentative.html) | Error | 0 / 1 | C | NOT IMPLEMENTED | Web Bundles (`<script type="webbundle">`) |
 | [`tentative/initiator-url/dedicated-worker-script.html`](https://wpt.fyi/results/resource-timing/tentative/initiator-url/dedicated-worker-script.html) | Pass | 6 / 6 | C |  |  |
 | [`tentative/initiator-url/direct.any.js`](https://wpt.fyi/results/resource-timing/tentative/initiator-url/direct.any.js) | Pass | 4 / 4 | C |  |  |
 | [`tentative/initiator-url/event-handler-overwritten.html`](https://wpt.fyi/results/resource-timing/tentative/initiator-url/event-handler-overwritten.html) | Pass | 1 / 1 | C |  |  |

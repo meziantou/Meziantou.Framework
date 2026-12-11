@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of html-aam, and why the tes
 
 [WPT coverage](01-Overview.md) of the tests of [`html-aam`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/html-aam) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 24 | 27 | 0 | 89% |
-| [Tentative](#tentative-tests) | 8 | 10 | 0 | 80% |
+| [Stable](#stable-tests) | 766 | 776 | 0 | 99% |
+| [Tentative](#tentative-tests) | 108 | 120 | 0 | 90% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **32** | **37** | **0** | **86%** |
+| **All** | **874** | **896** | **0** | **98%** |
 
 ## Failure reasons
 

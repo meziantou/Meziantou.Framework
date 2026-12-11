@@ -81,6 +81,21 @@ internal sealed record ImageDecodeRequest(PixelFormat? PixelFormat, int? FrameLi
     /// <returns>The denominator.</returns>
     /// <exception cref="UnsupportedImageFeatureException"><see cref="ScaleDenominator"/> is larger than <paramref name="maxDenominator"/>.</exception>
     public int GetScaleDenominator(Size size, int maxDenominator, ImageFormat format, string reason)
+        => GetScaleDenominator(maxDenominator, format, reason, denominator => new Size(GetScaledLength(size.Width, denominator), GetScaledLength(size.Height, denominator)));
+
+    /// <summary>
+    /// Gets the scale denominator of an image that a decoder can divide by the powers of two up to
+    /// <paramref name="maxDenominator"/>, for a format whose reduced size is not always <c>ceil(size / denominator)</c>:
+    /// <see cref="ScaleDenominator"/>, or the largest one whose size, as <paramref name="getScaledSize"/> computes it, is
+    /// still at least <see cref="TargetSize"/>.
+    /// </summary>
+    /// <param name="maxDenominator">The largest denominator the decoder supports for this image, a power of two (1 when it supports none).</param>
+    /// <param name="format">The format, for the error.</param>
+    /// <param name="reason">Why the image cannot be divided by a larger denominator, for the error.</param>
+    /// <param name="getScaledSize">Gets the size of the image decoded at a denominator.</param>
+    /// <returns>The denominator.</returns>
+    /// <exception cref="UnsupportedImageFeatureException"><see cref="ScaleDenominator"/> is larger than <paramref name="maxDenominator"/>.</exception>
+    public int GetScaleDenominator(int maxDenominator, ImageFormat format, string reason, Func<int, Size> getScaledSize)
     {
         if (ScaleDenominator > maxDenominator)
             throw CreateUnsupportedScaleException(format, reason);
@@ -89,8 +104,12 @@ internal sealed record ImageDecodeRequest(PixelFormat? PixelFormat, int? FrameLi
             return ScaleDenominator;
 
         var denominator = 1;
-        while (denominator < maxDenominator && GetScaledLength(size.Width, denominator * 2) >= target.Width && GetScaledLength(size.Height, denominator * 2) >= target.Height)
+        while (denominator < maxDenominator)
         {
+            var scaled = getScaledSize(denominator * 2);
+            if (scaled.Width < target.Width || scaled.Height < target.Height)
+                break;
+
             denominator *= 2;
         }
 

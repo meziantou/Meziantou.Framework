@@ -55,6 +55,26 @@ public sealed class WasiOptions
     /// <see cref="WasiInMemoryHttpClient"/> to give them to a handler of the process.
     /// </summary>
     public WasiHttpClient? HttpClient { get; init; }
+
+    /// <summary>
+    /// Gets the maximum size in bytes of the body of a response of <see cref="WasiComponentContext.HandleHttpRequest"/>,
+    /// which reads the whole body in memory: a larger body ends the call with a response with the status 500, and the
+    /// component sees the error <c>HTTP-response-body-size</c>. The default is 64 MiB, and the upper limit is the maximum
+    /// length of a .NET array.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public long MaxHttpResponseBodySize
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = DefaultMaxHttpResponseBodySize;
+
+    /// <summary>The default value of <see cref="MaxHttpResponseBodySize"/>: 64 MiB.</summary>
+    internal const long DefaultMaxHttpResponseBodySize = 64L * 1024 * 1024;
 }
 
 /// <summary>Fills a buffer with random bytes (see <see cref="WasiOptions.RandomSource"/>).</summary>

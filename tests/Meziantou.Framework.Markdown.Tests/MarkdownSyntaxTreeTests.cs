@@ -2170,6 +2170,86 @@ public sealed class MarkdownSyntaxTreeTests
     }
 
     [Fact]
+    public void DoesNotGiveThePagesThatLinksOpenTheOpener()
+    {
+        #region MarkdownHtmlRenderer_LinkTargets
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes };
+
+        // A link that has a target gets noopener and noreferrer: the page it opens cannot navigate yours
+        var html1 = MarkdownConverter.ToHtml("[x](https://example.com){target=_blank rel=opener}", options);
+        Assert.Equal("<p><a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\">x</a></p>\n", html1);
+
+        // The opener keyword is removed from every link, and the other keywords are kept
+        var html2 = MarkdownConverter.ToHtml("[x](https://example.com){rel=\"nofollow opener\"}", options);
+        Assert.Equal("<p><a href=\"https://example.com\" rel=\"nofollow\">x</a></p>\n", html2);
+        #endregion
+    }
+
+    // Browsers imply noopener only for target="_blank" without the opener keyword: a named target gives the page window.opener
+    [Theory]
+    [InlineData("[x](u){target=w}", "<p><a href=\"u\" target=\"w\" rel=\"noopener noreferrer\">x</a></p>\n")]
+    [InlineData("[x](u){target=_blank}", "<p><a href=\"u\" target=\"_blank\" rel=\"noopener noreferrer\">x</a></p>\n")]
+    [InlineData("[x](u){target=_blank rel=opener}", "<p><a href=\"u\" target=\"_blank\" rel=\"noopener noreferrer\">x</a></p>\n")]
+    [InlineData("[x](u){rel=opener target=w}", "<p><a href=\"u\" rel=\"noopener noreferrer\" target=\"w\">x</a></p>\n")]
+    [InlineData("[x](u){REL=OPENER Target=w}", "<p><a href=\"u\" REL=\"noopener noreferrer\" Target=\"w\">x</a></p>\n")]
+    [InlineData("[x](u){target=w rel=noreferrer}", "<p><a href=\"u\" target=\"w\" rel=\"noreferrer noopener\">x</a></p>\n")]
+    [InlineData("[x](u){target=w rel=\"NoOpener NoReferrer\"}", "<p><a href=\"u\" target=\"w\" rel=\"NoOpener NoReferrer\">x</a></p>\n")]
+    [InlineData("[x](u){target=w rel=\"nofollow  ugc\"}", "<p><a href=\"u\" target=\"w\" rel=\"nofollow ugc noopener noreferrer\">x</a></p>\n")]
+    [InlineData("[x](u){target}", "<p><a href=\"u\" target=\"\" rel=\"noopener noreferrer\">x</a></p>\n")]
+    [InlineData("[x](u){target=w target=_self}", "<p><a href=\"u\" target=\"w\" rel=\"noopener noreferrer\">x</a></p>\n")]
+    [InlineData("[x](u \"t\"){target=w}", "<p><a href=\"u\" target=\"w\" title=\"t\" rel=\"noopener noreferrer\">x</a></p>\n")]
+    [InlineData("[x](u){rel=opener}", "<p><a href=\"u\" rel=\"\">x</a></p>\n")]
+    [InlineData("[x](u){rel=\"me\topener\"}", "<p><a href=\"u\" rel=\"me\">x</a></p>\n")]
+    [InlineData("[x](u){rel=\"me openers\"}", "<p><a href=\"u\" rel=\"me openers\">x</a></p>\n")]
+    [InlineData("[x](u){rel=nofollow rel=opener}", "<p><a href=\"u\" rel=\"nofollow\">x</a></p>\n")]
+    [InlineData("[x](u){rel=opener rel=nofollow}", "<p><a href=\"u\" rel=\"\">x</a></p>\n")]
+    [InlineData("[x][a]{target=w}\n\n[a]: u", "<p><a href=\"u\" target=\"w\" rel=\"noopener noreferrer\">x</a></p>\n")]
+    [InlineData("<https://a.b>{target=w}", "<p><a href=\"https://a.b\" target=\"w\" rel=\"noopener noreferrer\">https://a.b</a></p>\n")]
+    [InlineData("<a@b.c>{target=w rel=opener}", "<p><a href=\"mailto:a@b.c\" target=\"w\" rel=\"noopener noreferrer\">a@b.c</a></p>\n")]
+    [InlineData("![x](u){target=w rel=opener}", "<p><img src=\"u\" target=\"w\" rel=\"opener\" alt=\"x\" /></p>\n")]
+    [InlineData("# x {target=w rel=opener}", "<h1 target=\"w\" rel=\"opener\">x</h1>\n")]
+    public void LinksThatHaveATargetDoNotGiveTheOpener(string text, string expected)
+    {
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes };
+
+        Assert.Equal(expected, MarkdownConverter.ToHtml(text, options));
+    }
+
+    // The rel of the options is written as it is, and gets noopener and noreferrer, without opener, when the link has a target
+    [Theory]
+    [InlineData("nofollow", "[x](u)", "<p><a href=\"u\" rel=\"nofollow\">x</a></p>\n")]
+    [InlineData("nofollow", "[x](u){target=w}", "<p><a href=\"u\" target=\"w\" rel=\"nofollow noopener noreferrer\">x</a></p>\n")]
+    [InlineData("nofollow", "[x](u){target=_blank rel=opener}", "<p><a href=\"u\" target=\"_blank\" rel=\"nofollow noopener noreferrer\">x</a></p>\n")]
+    [InlineData("opener nofollow", "[x](u){target=w}", "<p><a href=\"u\" target=\"w\" rel=\"nofollow noopener noreferrer\">x</a></p>\n")]
+    [InlineData("noopener noreferrer", "[x](u){target=w}", "<p><a href=\"u\" target=\"w\" rel=\"noopener noreferrer\">x</a></p>\n")]
+    [InlineData("nofollow", "<a@b.c>{target=w}", "<p><a href=\"mailto:a@b.c\" target=\"w\" rel=\"noopener noreferrer\">a@b.c</a></p>\n")]
+    public void TheRelOfTheOptionsGetsNoOpenerWhenTheLinkHasATarget(string linkRel, string text, string expected)
+    {
+        var parseOptions = new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes };
+        var options = new MarkdownHtmlRendererOptions { LinkRel = linkRel };
+
+        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text, parseOptions), options));
+    }
+
+    // The target that the renderer writes is _blank, for which browsers imply noopener: its links keep the rel of the options
+    [Theory]
+    [InlineData(null, "x https://a.b y", "<p>x <a href=\"https://a.b\" target=\"_blank\">https://a.b</a> y</p>\n")]
+    [InlineData("nofollow", "x https://a.b y", "<p>x <a href=\"https://a.b\" target=\"_blank\" rel=\"nofollow\">https://a.b</a> y</p>\n")]
+    [InlineData(null, "x PROJ-1 y", "<p>x <a href=\"https://example.com/browse/PROJ-1\" target=\"_blank\">PROJ-1</a> y</p>\n")]
+    [InlineData("nofollow", "x PROJ-1 y", "<p>x <a href=\"https://example.com/browse/PROJ-1\" target=\"_blank\" rel=\"nofollow\">PROJ-1</a> y</p>\n")]
+    public void TheLinksThatTheRendererOpensInANewWindowKeepTheRelOfTheOptions(string? linkRel, string text, string expected)
+    {
+        var parseOptions = new MarkdownParseOptions
+        {
+            Extensions = MarkdownExtensions.GenericAttributes | MarkdownExtensions.MarkdigAutolinks | MarkdownExtensions.JiraLinks,
+            AutolinkOptions = new MarkdownAutolinkOptions { OpenInNewWindow = true },
+            JiraLinks = new MarkdownJiraLinkOptions { BaseUrl = "https://example.com" },
+        };
+
+        Assert.Equal(expected, MarkdownConverter.ToHtml(text, parseOptions, new MarkdownHtmlRendererOptions { LinkRel = linkRel }));
+    }
+
+    [Fact]
     public void FiltersTheSchemesOfTheUrls()
     {
         #region MarkdownHtmlRendererOptions_AllowedUrlSchemes

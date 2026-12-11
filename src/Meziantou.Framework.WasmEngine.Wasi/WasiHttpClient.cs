@@ -122,7 +122,14 @@ public sealed class WasiHostHttpClient : WasiHttpClient, IDisposable
         {
             var host = context.DnsEndPoint.Host;
             var addresses = IPAddress.TryParse(host, out var literal) ? [literal] : await Dns.GetHostAddressesAsync(host, connection.Token).ConfigureAwait(false);
-            var allowed = addresses.Select(address => new IPEndPoint(address, context.DnsEndPoint.Port)).Where(endPoint => _options.AddressCheck?.Invoke(endPoint, WasiSocketAddressUse.TcpConnect) != false).ToArray();
+
+            // An IPv4-mapped IPv6 address is the IPv4 address: the check sees the address that the client connects to
+            var allowed = addresses
+                .Select(address => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address)
+                .Distinct()
+                .Select(address => new IPEndPoint(address, context.DnsEndPoint.Port))
+                .Where(endPoint => _options.AddressCheck?.Invoke(endPoint, WasiSocketAddressUse.TcpConnect) != false)
+                .ToArray();
             if (allowed.Length == 0)
                 throw new HttpRequestException(HttpRequestError.ConnectionError, "The address of '" + host + "' is not allowed", new SocketException((int)SocketError.AccessDenied));
 
@@ -132,6 +139,11 @@ public sealed class WasiHostHttpClient : WasiHttpClient, IDisposable
                 var socket = new Socket(endPoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
                 try
                 {
+                    if (endPoint.AddressFamily == AddressFamily.InterNetworkV6)
+                    {
+                        socket.DualMode = false;
+                    }
+
                     await socket.ConnectAsync(endPoint, connection.Token).ConfigureAwait(false);
                     return new NetworkStream(socket, ownsSocket: true);
                 }

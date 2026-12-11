@@ -63,7 +63,13 @@ public sealed partial class HtmlSanitizer
     /// <summary>Gets the set of HTML elements that are allowed in sanitized output. Elements not in this set are unwrapped: the tag is dropped but its content is kept, unless the element is in the BlockedElements set.</summary>
     public ISet<string> ValidElements => _validElements;
 
-    /// <summary>Gets the set of HTML attributes that are allowed in sanitized output. Attributes not in this set will be removed from elements.</summary>
+    /// <summary>
+    /// Gets the set of HTML attributes that are allowed in sanitized output. Attributes not in this set will be removed from
+    /// elements. The <c>opener</c> keyword is removed from the <c>rel</c> attribute of the links (<c>a</c>, <c>area</c> and
+    /// <c>form</c>), every link with an <c>href</c> and every form gets the <c>noopener</c> keyword, and a link that keeps a
+    /// <c>target</c> also gets <c>noreferrer</c>, so the page it opens does not get <c>window.opener</c>, even when the page
+    /// has a <c>base</c> element with a target: the <c>rel</c> attribute is added even when it is not in this set.
+    /// </summary>
     public ISet<string> ValidAttributes => _validAttributes;
 
     /// <summary>Gets the set of prefixes of the HTML attributes that are allowed in sanitized output, in addition to the attributes of <see cref="ValidAttributes"/>. By default, it contains <c>aria-</c>.</summary>
@@ -191,6 +197,8 @@ public sealed partial class HtmlSanitizer
         // copy of the element is created without an "is" value when the attribute is not allowed. The parser only sets
         // the value of an element that has the attribute, so a copy keeps the value only when it keeps the attribute.
         var keepIsValue = IsValidAttribute("is");
+        var keepTarget = IsValidAttribute("target");
+        var keepHref = IsValidAttribute("href");
         List<Element>? leadingNewLineElements = null;
 
         // The copy of the last text that ends with a carriage return
@@ -229,7 +237,7 @@ public sealed partial class HtmlSanitizer
                     break;
 
                 case Element element:
-                    var copy = CopyElement(element, keepIsValue);
+                    var copy = CopyElement(element, keepIsValue, keepTarget, keepHref);
                     parent.AppendChild(copy);
                     if (IgnoresLeadingNewLine(copy))
                     {
@@ -301,9 +309,20 @@ public sealed partial class HtmlSanitizer
     // The copy gets the attributes that are allowed, in one pass: removing the other ones one by one, or reading the
     // attributes by name, would be quadratic in the number of attributes. The attributes are read by index: the attribute
     // nodes (Element.Attributes) are not created, and the parser accepts attribute names that SetAttribute rejects.
-    private Element CopyElement(Element element, bool keepIsValue)
+    private Element CopyElement(Element element, bool keepIsValue, bool keepTarget, bool keepHref)
     {
         var copy = element.CloneWithoutAttributes(keepIsValue);
+
+        // A page that a link opens in another window gets window.opener, which lets it navigate the page of the link to
+        // a copy of it (reverse tabnabbing), unless the link has the noopener or noreferrer keyword. A browser implies
+        // noopener for target="_blank" only, and the opener keyword undoes it. A link without a target opens a window
+        // too when the page has a base element with a target. So the opener keyword is removed from every link, every
+        // link (a form, or an element with an href) gets noopener, and a link that keeps a target also gets noreferrer,
+        // even when rel is not allowed.
+        var isLink = IsLink(element);
+        var hasTarget = isLink && keepTarget && element.GetAttributeValue("target") is not null;
+        var needsNoOpener = hasTarget || (isLink && (element.LocalName is "form" || (keepHref && element.GetAttributeValue("href") is not null)));
+        var hasRel = false;
         for (var i = 0; i < element.AttributeCount; i++)
         {
             var name = element.GetAttributeQualifiedName(i);
@@ -326,11 +345,26 @@ public sealed partial class HtmlSanitizer
                 value = "";
             }
 
+            if (isLink && name is "rel")
+            {
+                value = LinkTypes.GetSafeValue(value, needsNoOpener, hasTarget);
+                hasRel = true;
+            }
+
             copy.AppendAttribute(element.GetAttributeLocalName(i), element.GetAttributeNamespace(i), element.GetAttributePrefix(i), value);
+        }
+
+        if (needsNoOpener && !hasRel)
+        {
+            copy.AppendAttribute("rel", @namespace: null, prefix: null, hasTarget ? "noopener noreferrer" : "noopener");
         }
 
         return copy;
     }
+
+    // The links, and the forms, whose rel attribute decides whether the page they open gets window.opener
+    // (https://html.spec.whatwg.org/multipage/links.html#get-an-element's-noopener)
+    private static bool IsLink(Element element) => element.NamespaceUri == HtmlNamespace && element.LocalName is "a" or "area" or "form";
 
     // A character reference such as "&#13;" decodes to a carriage return, which the serializer writes as is. A browser
     // normalizes the newlines of the markup it reads (https://html.spec.whatwg.org/multipage/parsing.html#preprocessing-the-input-stream,

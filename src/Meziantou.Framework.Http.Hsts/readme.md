@@ -101,7 +101,28 @@ using var client = new HttpClient(new HstsClientHandler(inner, policies), dispos
 ```
 <!-- endref -->
 
-The rules match `SocketsHttpHandler`: a redirect from HTTPS to HTTP is never followed, `300`, `301` and `302` turn a POST into a GET, `303` turns any method other than GET and HEAD into a GET, `307` and `308` keep the method and the body, the `Authorization` header is cleared, and the fragment of the original request carries over to a `Location` that has none.
+The rules match `SocketsHttpHandler`: a redirect from HTTPS to HTTP is never followed, `300`, `301` and `302` turn a POST into a GET, `303` turns any method other than GET and HEAD into a GET, `307` and `308` keep the method and the body, the `Authorization` and `Proxy-Authorization` headers are cleared, and the fragment of the original request carries over to a `Location` that has none.
+
+### Redirects and credentials
+
+When the inner `SocketsHttpHandler` or `HttpClientHandler` has `Credentials` that are not a `CredentialCache`, or `UseDefaultCredentials` set, it answers the authentication challenge of any host with them. So `HstsClientHandler` does not follow a redirect to another origin (scheme, host and port): it returns the redirect response. A redirect to the same origin is followed. `SocketsHttpHandler` follows such redirects without the credentials when it follows them itself, but nothing lets `HstsClientHandler` turn them off for one request.
+
+A `CredentialCache` ties each credential to a URI prefix, so the redirects are followed and the inner handler only answers the challenges of the URIs it lists:
+
+<!-- ref:../../samples/Meziantou.Framework.Http.HstsSample/ReadmeExamples.cs;region=HstsClientHandler_CredentialCache;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The inner handler only answers the challenges of the URIs under https://intranet.example.com/,
+// so HstsClientHandler follows the redirects to other origins too
+var credentials = new CredentialCache
+{
+    { new Uri("https://intranet.example.com/"), "Negotiate", CredentialCache.DefaultNetworkCredentials },
+};
+var inner = new SocketsHttpHandler { Credentials = credentials };
+using var client = new HttpClient(new HstsClientHandler(inner, policies), disposeHandler: true);
+```
+<!-- endref -->
+
+`HstsClientHandler` cannot see the credentials of an inner handler of another type. With `maxAutomaticRedirections`, it follows the redirects to every origin, and such a handler answers the challenges of the redirect targets with its credentials.
 
 ## Dependency injection
 

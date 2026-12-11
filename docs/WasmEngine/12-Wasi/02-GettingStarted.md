@@ -103,5 +103,7 @@ When you call the exports of the instance yourself, catch the `WasiExitException
 ## Limits
 
 The engine limits the stack, the memories and the time of the program (see
-[Limits, interruption and compilation](../06-LimitsAndInterruption.md)). A program that sleeps in `poll_oneoff` is not
-interrupted while it sleeps.
+[Limits, interruption and compilation](../06-LimitsAndInterruption.md)). A program that sleeps in `poll_oneoff` is
+interrupted too: the sleep calls the
+[CheckInterrupt](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.CheckInterrupt) action of the store at least
+every 50 milliseconds, and the exception of the action is thrown by the call into WebAssembly, as when the code runs.

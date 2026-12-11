@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of selection, and why the te
 
 [WPT coverage](01-Overview.md) of the tests of [`selection`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/selection) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 93 | 98 | 0 | 95% |
-| [Tentative](#tentative-tests) | 26 | 34 | 0 | 76% |
-| [Reftests](#reftests) | 20 | 20 | 0 | 100% |
+| [Stable](#stable-tests) | 34,073 | 34,089 | 0 | 99.9% |
+| [Tentative](#tentative-tests) | 384 | 428 | 0 | 90% |
+| [Reftests](#reftests) | 25 | 25 | 0 | 100% |
 | [Crash tests](#crash-tests) | 38 | 39 | 0 | 97% |
-| **All** | **177** | **191** | **0** | **93%** |
+| **All** | **34,520** | **34,581** | **0** | **99.8%** |
 
 ## Failure reasons
 

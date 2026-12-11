@@ -163,6 +163,20 @@ public sealed class GapDecorationsTests : IDisposable
     }
 
     [Fact]
+    public void GridLanes_OverlapJoinUsesTheWidestRuleOfTheGuttersAtAJunction()
+    {
+        // WPT css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join-multi-width.html: the gutters of the two tracks
+        // before the spanning item are at the same position (one gap junction), with rules of 4px (first gutter of the first
+        // track) and 12px (second gutter of the second track): the column rule is extended by half the widest one
+        var document = Parse("""
+            <div id=c style='display: grid-lanes; grid-template-columns: 80px 80px; gap: 20px; width: 180px; column-rule: 8px solid; row-rule-width: 4px, 12px; row-rule-style: solid; column-rule-inset-junction-end: overlap-join'>
+              <div style='grid-column: 1; height: 60px'></div><div style='grid-column: 2; height: 20px'></div><div style='grid-column: 2; height: 20px'></div><div style='grid-column: 1 / -1; height: 60px'></div>
+            </div>
+            """);
+        Assert.Equal([Rect(86, 0, 8, 76)], GetDecorations(document)[0].Where(rect => rect.Width == 8).ToList());
+    }
+
+    [Fact]
     public void Fragmentation_TheGapAtABreakDisappears()
     {
         // The break is in the row gap: the second row starts the second column, no row rule is painted, and the column rule runs to

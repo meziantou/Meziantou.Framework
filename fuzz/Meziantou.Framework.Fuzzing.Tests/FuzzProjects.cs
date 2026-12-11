@@ -82,6 +82,7 @@ internal static class FuzzProjects
         ("Meziantou.Framework.WebPlatform.Fuzz", WebPlatform.Fuzz.WebPlatformFuzzTargets.All),
         ("Meziantou.Framework.WebPlatform.JavaScript.Fuzz", WebPlatform.JavaScript.Fuzz.WebPlatformJavaScriptFuzzTargets.All),
         ("Meziantou.Framework.WebTransport.Fuzz", WebTransport.Fuzz.WebTransportFuzzTargets.All),
+        ("Meziantou.Framework.Win32.MarkOfTheWeb.Fuzz", Win32.MarkOfTheWebFuzz.MarkOfTheWebFuzzTargets.All),
         ("Meziantou.Framework.Yaml.Fuzz", Yaml.Fuzz.YamlFuzzTargets.All),
     ];
 

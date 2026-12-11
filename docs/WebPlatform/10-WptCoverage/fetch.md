@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of fetch, and why the tests 
 
 [WPT coverage](01-Overview.md) of the tests of [`fetch`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/fetch) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 382 | 410 | 1 | 93% |
-| [Tentative](#tentative-tests) | 48 | 79 | 0 | 61% |
+| [Stable](#stable-tests) | 10,372 | 10,462 | 1 | 99% |
+| [Tentative](#tentative-tests) | 760 | 1,026 | 0 | 74% |
 | [Reftests](#reftests) | 10 | 11 | 0 | 91% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **444** | **504** | **1** | **88%** |
+| **All** | **11,146** | **11,503** | **1** | **97%** |
 
 ## Failure reasons
 
@@ -507,7 +507,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`metadata/generated/header-link.https.sub.tentative.html`](https://wpt.fyi/results/fetch/metadata/generated/header-link.https.sub.tentative.html) | Pass | 1 / 1 | F |  |  |
 | [`orb/tentative/compressed-image-sniffing.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/compressed-image-sniffing.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`orb/tentative/content-range.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/content-range.sub.any.js) | Fail | 2 / 4 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses (a no-cors range response not starting at 0 is not blocked) |
-| [`orb/tentative/hls.html`](https://wpt.fyi/results/fetch/orb/tentative/hls.html) | Precondition failed | 0 / 0 | FS | NOT IMPLEMENTED | HTTP Live Streaming: the media backend of the tests does not play `application/vnd.apple.mpegurl` (the precondition of the test fails) |
+| [`orb/tentative/hls.html`](https://wpt.fyi/results/fetch/orb/tentative/hls.html) | Precondition failed | 0 / 1 | FS | NOT IMPLEMENTED | HTTP Live Streaming: the media backend of the tests does not play `application/vnd.apple.mpegurl` (the precondition of the test fails) |
 | [`orb/tentative/img-mime-types-coverage.tentative.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/img-mime-types-coverage.tentative.sub.html) | Fail | 18 / 64 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses: the `<img>` of a cross-origin response whose MIME type is not an image, a script, a style sheet or a media type (with `X-Content-Type-Options: nosniff`) loads instead of firing `error` |
 | [`orb/tentative/known-mime-type.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/known-mime-type.sub.any.js) | Error | 36 / 51 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses |
 | [`orb/tentative/nosniff.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/nosniff.sub.any.js) | Fail | 15 / 21 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses |

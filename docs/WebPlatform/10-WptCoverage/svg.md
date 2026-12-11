@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of svg, and why the tests th
 
 [WPT coverage](01-Overview.md) of the tests of [`svg`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/svg) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 771 | 780 | 0 | 99% |
-| [Tentative](#tentative-tests) | 45 | 47 | 0 | 96% |
+| [Stable](#stable-tests) | 15,779 | 15,804 | 0 | 99.8% |
+| [Tentative](#tentative-tests) | 114 | 119 | 0 | 96% |
 | [Reftests](#reftests) | 682 | 725 | 0 | 94% |
 | [Crash tests](#crash-tests) | 57 | 57 | 0 | 100% |
-| **All** | **1,555** | **1,609** | **0** | **97%** |
+| **All** | **16,632** | **16,705** | **0** | **99.5%** |
 
 ## Failure reasons
 

@@ -82,15 +82,7 @@ public sealed class MarkdownRoundTrippingTests
         #endregion
     }
 
-    private static bool ShouldSkip(MarkdownSpecTestCase testCase)
-    {
-        // CommonMark.md contains the full CommonMark spec. We test those separately
-        // in CommonMarkSpecTests. Skip the duplicate here to avoid 600+ duplicate tests.
-        if (testCase.FileName == "CommonMark.md")
-            return true;
-
-        return SkippedExamples.ContainsKey((testCase.FileName, testCase.Example));
-    }
+    private static bool ShouldSkip(MarkdownSpecTestCase testCase) => SkippedExamples.ContainsKey((testCase.FileName, testCase.Example));
 
     private static readonly Dictionary<(string FileName, int Example), string> SkippedExamples = new()
     {

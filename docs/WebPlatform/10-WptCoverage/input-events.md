@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of input-events, and why the
 
 [WPT coverage](01-Overview.md) of the tests of [`input-events`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/input-events) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 16 | 18 | 0 | 89% |
-| [Tentative](#tentative-tests) | 0 | 9 | 0 | 0% |
+| [Stable](#stable-tests) | 347 | 359 | 0 | 97% |
+| [Tentative](#tentative-tests) | 2,541 | 3,007 | 0 | 85% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **17** | **28** | **0** | **61%** |
+| **All** | **2,889** | **3,367** | **0** | **86%** |
 
 ## Failure reasons
 

@@ -59,6 +59,15 @@ streams in the background, while the component runs.
 
 A component can ask for 64 MiB of random bytes in one call (`get-random-bytes`): a larger request traps.
 
+The waits of the clocks are interrupted as the running code: a component of WASI 0.2 that blocks on a pollable of
+`monotonic-clock` (`block` or `poll`), and a component of WASI 0.3 that waits with `wait-until` or `wait-for`, call the
+[CheckInterrupt](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.CheckInterrupt) action of their store at least
+every 50 milliseconds (see [Limits, interruption and compilation](../06-LimitsAndInterruption.md)).
+
+The errors of the streams of WASI 0.2 (`wasi:io/error`) give the component the code of the error and the type of the
+.NET exception, such as `insufficient-space (IOException)`, from `to-debug-string`: never the message of the exception,
+which can contain the paths of the files of the host.
+
 ## What is not supported
 
 - `wasi:sockets` and `wasi:http` of WASI 0.2: a component that imports them cannot be instantiated (a

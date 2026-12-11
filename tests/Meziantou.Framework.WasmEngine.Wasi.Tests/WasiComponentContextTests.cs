@@ -1,7 +1,10 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Meziantou.Framework.WasmEngine.Components;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WasmEngine.Wasi.Tests;
 
@@ -95,6 +98,65 @@ public sealed class WasiComponentContextTests
 
         Assert.Equal(0, WasiComponentContext.Run(instance));
         Assert.Equal("Hello, WASI!\n", Encoding.UTF8.GetString(output.ToArray()));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Preview2_LongSleepIsInterruptedByTheStore(bool clockThatNeverAdvances, bool exceptionOfWasi)
+    {
+        // The component blocks on a pollable of the monotonic clock for a minute: only the interruption action of the store
+        // ends the wait sooner
+        using var runtime = new WasmRuntime();
+        var component = runtime.CompileComponent(WasmRuntime.WatToWasm("""
+            (component
+              (import "wasi:io/poll@0.2.12" (instance $poll
+                (export "pollable" (type $pollable (sub resource)))
+                (export "[method]pollable.block" (func (param "self" (borrow $pollable))))))
+              (alias export $poll "pollable" (type $pollable))
+              (import "wasi:clocks/monotonic-clock@0.2.12" (instance $clock
+                (alias outer 1 $pollable (type $pollable))
+                (export "subscribe-duration" (func (param "when" u64) (result (own $pollable))))))
+
+              (core func $subscribe (canon lower (func $clock "subscribe-duration")))
+              (core func $block (canon lower (func $poll "[method]pollable.block")))
+              (core func $drop (canon resource.drop $pollable))
+              (core module $Main
+                (import "clock" "subscribe-duration" (func $subscribe (param i64) (result i32)))
+                (import "poll" "block" (func $block (param i32)))
+                (import "poll" "drop" (func $drop (param i32)))
+                (func (export "run") (result i32)
+                  (local $pollable i32)
+                  (local.set $pollable (call $subscribe (i64.const 60000000000)))
+                  (call $block (local.get $pollable))
+                  (call $drop (local.get $pollable))
+                  (i32.const 0)))
+              (core instance $main (instantiate $Main
+                (with "clock" (instance (export "subscribe-duration" (func $subscribe))))
+                (with "poll" (instance (export "block" (func $block)) (export "drop" (func $drop))))))
+              (type $run-result (result))
+              (func $run (result $run-result) (canon lift (core func $main "run")))
+              (instance $run-instance (export "run" (func $run)))
+              (export "wasi:cli/run@0.2.12" (instance $run-instance)))
+            """));
+
+        var wasi = new WasiComponentContext(new WasiOptions { TimeProvider = clockThatNeverAdvances ? new FakeTimeProvider() : TimeProvider.System });
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = () => WasiContextTests.ThrowIfInterrupted(exceptionOfWasi, cancellation.Token) });
+        var instance = store.InstantiateComponent(component, wasi.DefineImports());
+
+        var stopwatch = Stopwatch.StartNew();
+        if (exceptionOfWasi)
+        {
+            Assert.Throws<IOException>(() => WasiComponentContext.Run(instance));
+        }
+        else
+        {
+            Assert.Throws<OperationCanceledException>(() => WasiComponentContext.Run(instance));
+        }
+
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30));
     }
 
     [Fact]
@@ -396,6 +458,109 @@ public sealed class WasiComponentContextTests
     }
 
     [Fact]
+    public async Task Sockets_DisposingTheStoreClosesASocketWhoseSendWaitsForThePeer()
+    {
+        // The component connects to the host and sends 64 KiB: the network holds them, and the send waits for the host to
+        // read them, which it does not do before the store is disposed
+        using var runtime = new WasmRuntime();
+        var component = runtime.CompileComponent(WasmRuntime.WatToWasm("""
+            (component
+              (import "wasi:sockets/types@0.3.2" (instance $types
+                (export "tcp-socket" (type $tcp-socket (sub resource)))
+                (type $error-code (variant (case "access-denied") (case "invalid-state") (case "connection-refused")))
+                (export "error-code" (type $error-code-export (eq $error-code)))
+                (type $family (enum "ipv4" "ipv6"))
+                (export "ip-address-family" (type $family-export (eq $family)))
+                (type $ipv4-socket-address (record (field "port" u16) (field "address" (tuple u8 u8 u8 u8))))
+                (export "ipv4-socket-address" (type $ipv4-socket-address-export (eq $ipv4-socket-address)))
+                (type $ipv6-socket-address (record (field "port" u16) (field "flow-info" u32) (field "address" (tuple u16 u16 u16 u16 u16 u16 u16 u16)) (field "scope-id" u32)))
+                (export "ipv6-socket-address" (type $ipv6-socket-address-export (eq $ipv6-socket-address)))
+                (type $ip-socket-address (variant (case "ipv4" $ipv4-socket-address-export) (case "ipv6" $ipv6-socket-address-export)))
+                (export "ip-socket-address" (type $ip-socket-address-export (eq $ip-socket-address)))
+                (export "[static]tcp-socket.create" (func (param "address-family" $family-export) (result (result (own $tcp-socket) (error $error-code-export)))))
+                (export "[method]tcp-socket.connect" (func async (param "self" (borrow $tcp-socket)) (param "remote-address" $ip-socket-address-export) (result (result (error $error-code-export)))))
+                (export "[method]tcp-socket.send" (func (param "self" (borrow $tcp-socket)) (param "data" (stream u8)) (result (future (result (error $error-code-export))))))))
+              (alias export $types "tcp-socket" (type $tcp-socket))
+              (type $bytes (stream u8))
+              (core module $Memory (memory (export "memory") 2))
+              (core instance $memory (instantiate $Memory))
+              (core func $create (canon lower (func $types "[static]tcp-socket.create") (memory (core memory $memory "memory"))))
+              (core func $connect (canon lower (func $types "[method]tcp-socket.connect") (memory (core memory $memory "memory"))))
+              (core func $send (canon lower (func $types "[method]tcp-socket.send")))
+              (core func $stream-new (canon stream.new $bytes))
+              (core func $stream-write (canon stream.write $bytes (memory (core memory $memory "memory"))))
+              (core module $Main
+                (import "memory" "memory" (memory 2))
+                (import "host" "create" (func $create (param i32 i32)))
+                (import "host" "connect" (func $connect (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32)))
+                (import "host" "send" (func $send (param i32 i32) (result i32)))
+                (import "host" "stream.new" (func $stream-new (result i64)))
+                (import "host" "stream.write" (func $stream-write (param i32 i32 i32) (result i32)))
+                (func (export "run") (result i32)
+                  (local $socket i32)
+                  (local $ends i64)
+                  (local $writable i32)
+                  (local $written i32)
+                  (local $result i32)
+                  ;; The result of create is at 0: ok (0) and the handle of the socket at 4
+                  (call $create (i32.const 0) (i32.const 0))
+                  (if (i32.load8_u (i32.const 0)) (then unreachable))
+                  (local.set $socket (i32.load (i32.const 4)))
+                  ;; Connect to 127.0.0.1:8080 (the case ipv4, and the unused slots of the case ipv6): the result is at 16
+                  (call $connect (local.get $socket)
+                    (i32.const 0) (i32.const 8080) (i32.const 127) (i32.const 0) (i32.const 0) (i32.const 1)
+                    (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                    (i32.const 16))
+                  (if (i32.load8_u (i32.const 16)) (then unreachable))
+                  (local.set $ends (call $stream-new))
+                  (local.set $writable (i32.wrap_i64 (i64.shr_u (local.get $ends) (i64.const 32))))
+                  (drop (call $send (local.get $socket) (i32.wrap_i64 (local.get $ends))))
+                  ;; 64 KiB at 65536: each write completes when the host takes the bytes
+                  (block $done
+                    (loop $write
+                      (br_if $done (i32.ge_u (local.get $written) (i32.const 65536)))
+                      (local.set $result (call $stream-write (local.get $writable) (i32.add (i32.const 65536) (local.get $written)) (i32.sub (i32.const 65536) (local.get $written))))
+                      (if (i32.and (local.get $result) (i32.const 0xf)) (then unreachable))
+                      (local.set $written (i32.add (local.get $written) (i32.shr_u (local.get $result) (i32.const 4))))
+                      (br $write)))
+                  (i32.const 0)))
+              (core instance $main (instantiate $Main
+                (with "memory" (instance $memory))
+                (with "host" (instance
+                  (export "create" (func $create))
+                  (export "connect" (func $connect))
+                  (export "send" (func $send))
+                  (export "stream.new" (func $stream-new))
+                  (export "stream.write" (func $stream-write))))))
+              (type $run-result (result))
+              (func $run async (result $run-result) (canon lift (core func $main "run")))
+              (instance $run-instance (export "run" (func $run)))
+              (export "wasi:cli/run@0.3.2" (instance $run-instance)))
+            """));
+
+        var network = new WasiInMemoryNetwork();
+        using var listener = network.Listen(new IPEndPoint(IPAddress.Loopback, 8080));
+        var wasi = new WasiComponentContext(new WasiOptions { Network = network });
+        var store = runtime.CreateStore();
+        var instance = store.InstantiateComponent(component, wasi.DefineImports());
+        Assert.Equal(0, WasiComponentContext.Run(instance));
+        await using var server = await listener.AcceptAsync();
+
+        // Once the store is disposed, the socket of the component is closed: the host reads the data, and then the end of
+        // the connection, instead of waiting for the rest of a send that does not continue
+        store.Dispose();
+        var buffer = new byte[4096];
+        var total = 0;
+        int read;
+        while ((read = await server.ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(30))) > 0)
+        {
+            total += read;
+        }
+
+        Assert.Equal(65536, total);
+    }
+
+    [Fact]
     public async Task InMemoryNetwork_Datagrams()
     {
         var network = new WasiInMemoryNetwork();
@@ -421,6 +586,46 @@ public sealed class WasiComponentContextTests
 
         Assert.Equal([IPAddress.Loopback, IPAddress.IPv6Loopback], await network.ResolveAddressesAsync("LOCALHOST", CancellationToken.None));
         Assert.Equal(SocketError.HostNotFound, (await Assert.ThrowsAsync<SocketException>(async () => await network.ResolveAddressesAsync("example.com", CancellationToken.None))).SocketErrorCode);
+    }
+
+    [Fact]
+    public async Task InMemoryNetwork_LimitsTheQueues()
+    {
+        // A connection beyond the backlog of a listener is refused, as on a machine
+        var network = new WasiInMemoryNetwork();
+        using var listener = network.CreateTcpSocket(AddressFamily.InterNetwork);
+        listener.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        listener.Listen(2);
+        using var first = network.CreateTcpSocket(AddressFamily.InterNetwork);
+        await first.ConnectAsync(listener.LocalEndPoint!, CancellationToken.None);
+        using var second = network.CreateTcpSocket(AddressFamily.InterNetwork);
+        await second.ConnectAsync(listener.LocalEndPoint!, CancellationToken.None);
+        using var refused = network.CreateTcpSocket(AddressFamily.InterNetwork);
+        Assert.Equal(SocketError.ConnectionRefused, (await Assert.ThrowsAsync<SocketException>(async () => await refused.ConnectAsync(listener.LocalEndPoint!, CancellationToken.None))).SocketErrorCode);
+        Assert.Null(refused.RemoteEndPoint);
+
+        // Once the listener accepts a connection, another one fits in the queue
+        using var accepted = await listener.AcceptAsync(CancellationToken.None);
+        using var third = network.CreateTcpSocket(AddressFamily.InterNetwork);
+        await third.ConnectAsync(listener.LocalEndPoint!, CancellationToken.None);
+
+        // A datagram that does not fit in the receive buffer of its destination is lost, as on a network: each datagram
+        // uses 256 bytes in addition to its data
+        using var receiver = network.CreateUdpSocket(AddressFamily.InterNetwork);
+        receiver.ReceiveBufferSize = 1000;
+        receiver.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        using var sender = network.CreateUdpSocket(AddressFamily.InterNetwork);
+        await sender.SendToAsync(new byte[600], receiver.LocalEndPoint!, CancellationToken.None);
+        await sender.SendToAsync(new byte[100], receiver.LocalEndPoint!, CancellationToken.None);
+        var buffer = new byte[65536];
+        Assert.Equal(600, (await receiver.ReceiveFromAsync(buffer, CancellationToken.None)).Length);
+
+        // An empty queue accepts a datagram, even when it is larger than the buffer
+        await sender.SendToAsync(new byte[5000], receiver.LocalEndPoint!, CancellationToken.None);
+        await sender.SendToAsync(new byte[1], receiver.LocalEndPoint!, CancellationToken.None);
+        Assert.Equal(5000, (await receiver.ReceiveFromAsync(buffer, CancellationToken.None)).Length);
+        await sender.SendToAsync(new byte[3], receiver.LocalEndPoint!, CancellationToken.None);
+        Assert.Equal(3, (await receiver.ReceiveFromAsync(buffer, CancellationToken.None)).Length);
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -517,6 +722,166 @@ public sealed class WasiComponentContextTests
         Assert.Empty(await second.Content.ReadAsByteArrayAsync());
     }
 
+    /// <summary>
+    /// A component of the world wasi:http/service: its handler responds with a body of <paramref name="chunks"/> chunks
+    /// of 16 bytes (or until the host drops the body), and the field content-length when it is not null.
+    /// </summary>
+    private static string HttpBodyComponent(int chunks, string? contentLength) => $$"""
+        (component
+          (import "wasi:http/types@0.3.2" (instance $types
+            (export "fields" (type $fields (sub resource)))
+            (export "request" (type $request (sub resource)))
+            (export "response" (type $response (sub resource)))
+            (type $error-code (variant (case "internal-error" (option string)) (case "HTTP-response-body-size" (option u64))))
+            (export "error-code" (type $error-code-export (eq $error-code)))
+            (type $header-error (variant (case "invalid-syntax") (case "forbidden") (case "immutable")))
+            (export "header-error" (type $header-error-export (eq $header-error)))
+            (export "[constructor]fields" (func (result (own $fields))))
+            (export "[method]fields.append" (func (param "self" (borrow $fields)) (param "name" string) (param "value" (list u8)) (result (result (error $header-error-export)))))
+            (export "[static]response.new" (func (param "headers" (own $fields)) (param "contents" (option (stream u8)))
+              (param "trailers" (future (result (option (own $fields)) (error $error-code-export))))
+              (result (tuple (own $response) (future (result (error $error-code-export)))))))))
+          (alias export $types "fields" (type $fields))
+          (alias export $types "request" (type $request))
+          (alias export $types "response" (type $response))
+          (alias export $types "error-code" (type $error-code))
+          (type $trailers (future (result (option (own $fields)) (error $error-code))))
+          (type $bytes (stream u8))
+          (type $handle-result (result (own $response) (error $error-code)))
+          (core module $Memory (memory (export "memory") 1))
+          (core instance $memory (instantiate $Memory))
+          (core func $fields-new (canon lower (func $types "[constructor]fields")))
+          (core func $fields-append (canon lower (func $types "[method]fields.append") (memory (core memory $memory "memory"))))
+          (core func $response-new (canon lower (func $types "[static]response.new") (memory (core memory $memory "memory"))))
+          (core func $request-drop (canon resource.drop $request))
+          (core func $body-new (canon stream.new $bytes))
+          (core func $body-write (canon stream.write $bytes (memory (core memory $memory "memory"))))
+          (core func $body-drop (canon stream.drop-writable $bytes))
+          (core func $trailers-new (canon future.new $trailers))
+          (core func $trailers-write (canon future.write $trailers async (memory (core memory $memory "memory"))))
+          (core func $task-return (canon task.return (result $handle-result) (memory (core memory $memory "memory"))))
+          (core module $M
+            (import "" "memory" (memory 1))
+            (import "" "fields-new" (func $fields-new (result i32)))
+            (import "" "fields-append" (func $fields-append (param i32 i32 i32 i32 i32 i32)))
+            (import "" "response-new" (func $response-new (param i32 i32 i32 i32 i32)))
+            (import "" "request-drop" (func $request-drop (param i32)))
+            (import "" "body-new" (func $body-new (result i64)))
+            (import "" "body-write" (func $body-write (param i32 i32 i32) (result i32)))
+            (import "" "body-drop" (func $body-drop (param i32)))
+            (import "" "trailers-new" (func $trailers-new (result i64)))
+            (import "" "trailers-write" (func $trailers-write (param i32 i32) (result i32)))
+            (import "" "task-return" (func $task-return (param i32 i32 i32 i64 i32)))
+            (data (i32.const 64) "0123456789abcdef")
+            (data (i32.const 128) "content-length")
+            (data (i32.const 160) "{{contentLength}}")
+            (func (export "handle") (param $request i32)
+              (local $body i64)
+              (local $trailers i64)
+              (local $fields i32)
+              (local $i i32)
+              (call $request-drop (local.get $request))
+              (local.set $body (call $body-new))
+              (local.set $trailers (call $trailers-new))
+              ;; The trailers are ok(none) (zeros at 256): the write completes when the host reads them
+              (drop (call $trailers-write (i32.wrap_i64 (i64.shr_u (local.get $trailers) (i64.const 32))) (i32.const 256)))
+              (local.set $fields (call $fields-new))
+              (if (i32.const {{(contentLength is null ? 0 : 1)}})
+                (then (call $fields-append (local.get $fields) (i32.const 128) (i32.const 14) (i32.const 160) (i32.const {{contentLength?.Length ?? 0}}) (i32.const 32))))
+              ;; The response with the readable end of the body: its handle and the future of its transmission are at 16
+              (call $response-new (local.get $fields) (i32.const 1) (i32.wrap_i64 (local.get $body)) (i32.wrap_i64 (local.get $trailers)) (i32.const 16))
+              (call $task-return (i32.const 0) (i32.load (i32.const 16)) (i32.const 0) (i64.const 0) (i32.const 0))
+              ;; The chunks of the body: each write completes when the host reads it, or reports that it dropped the body
+              (block $done
+                (loop $write
+                  (br_if $done (i32.ge_u (local.get $i) (i32.const {{chunks}})))
+                  (br_if $done (i32.and (call $body-write (i32.wrap_i64 (i64.shr_u (local.get $body) (i64.const 32))) (i32.const 64) (i32.const 16)) (i32.const 0xf)))
+                  (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                  (br $write)))
+              (call $body-drop (i32.wrap_i64 (i64.shr_u (local.get $body) (i64.const 32))))))
+          (core instance $m (instantiate $M (with "" (instance
+            (export "memory" (memory $memory "memory"))
+            (export "fields-new" (func $fields-new))
+            (export "fields-append" (func $fields-append))
+            (export "response-new" (func $response-new))
+            (export "request-drop" (func $request-drop))
+            (export "body-new" (func $body-new))
+            (export "body-write" (func $body-write))
+            (export "body-drop" (func $body-drop))
+            (export "trailers-new" (func $trailers-new))
+            (export "trailers-write" (func $trailers-write))
+            (export "task-return" (func $task-return))))))
+          (func $handle async (param "request" (own $request)) (result $handle-result) (canon lift (core func $m "handle") async (memory (core memory $memory "memory"))))
+          (instance $handler (export "handle" (func $handle)))
+          (export "wasi:http/handler@0.3.2" (instance $handler)))
+        """;
+
+    [Theory]
+    [InlineData("GET", 3, null, HttpStatusCode.OK, 48)]
+    [InlineData("GET", 62, null, HttpStatusCode.OK, 992)]
+    [InlineData("GET", 63, null, HttpStatusCode.InternalServerError, 0)]
+    [InlineData("GET", 1000, null, HttpStatusCode.InternalServerError, 0)]
+    [InlineData("GET", 3, "48", HttpStatusCode.OK, 48)]
+    [InlineData("GET", 3, "47", HttpStatusCode.InternalServerError, 0)]
+    [InlineData("GET", 3, "49", HttpStatusCode.InternalServerError, 0)]
+    [InlineData("GET", 3, "4x", HttpStatusCode.InternalServerError, 0)]
+    [InlineData("GET", 0, "-0", HttpStatusCode.InternalServerError, 0)]
+    [InlineData("HEAD", 0, "48", HttpStatusCode.OK, 0)]
+    [InlineData("HEAD", 3, "48", HttpStatusCode.InternalServerError, 0)]
+    public async Task HttpService_ResponseBodyIsLimitedAndMatchesItsContentLength(string method, int chunks, string? contentLength, HttpStatusCode expectedStatus, int expectedLength)
+    {
+        Assert.Equal(64L * 1024 * 1024, new WasiOptions().MaxHttpResponseBodySize);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasiOptions { MaxHttpResponseBodySize = -1 });
+
+        // The body is read in memory: a larger body, or a body whose length is not its content-length, is an error 500
+        using var runtime = new WasmRuntime();
+        var component = runtime.CompileComponent(WasmRuntime.WatToWasm(HttpBodyComponent(chunks, contentLength)));
+        var wasi = new WasiComponentContext(new WasiOptions { MaxHttpResponseBodySize = 1000 });
+        using var store = runtime.CreateStore();
+        var instance = store.InstantiateComponent(component, wasi.DefineImports());
+        using var request = new HttpRequestMessage(new HttpMethod(method), "http://localhost/");
+        using var response = wasi.HandleHttpRequest(instance, request);
+        Assert.Equal(expectedStatus, response.StatusCode);
+        Assert.HasCount(expectedLength, await response.Content.ReadAsByteArrayAsync());
+        if (expectedStatus == HttpStatusCode.OK && contentLength is not null)
+        {
+            Assert.Equal(long.Parse(contentLength, System.Globalization.CultureInfo.InvariantCulture), response.Content.Headers.ContentLength);
+        }
+    }
+
+    [Theory]
+    [InlineData("0", 0L)]
+    [InlineData("48", 48L)]
+    [InlineData(" 48\t", 48L)]
+    [InlineData("999999999999999999", 999999999999999999L)]
+    [InlineData("1000000000000000000", null)]
+    [InlineData("", null)]
+    [InlineData("-1", null)]
+    [InlineData("+1", null)]
+    [InlineData("4 8", null)]
+    [InlineData("48, 48", null)]
+    [InlineData("0x10", null)]
+    public void HttpSyntax_ContentLength(string value, long? expected)
+    {
+        var valid = Components.WasiHttpSyntax.TryParseContentLength(Encoding.ASCII.GetBytes(value), out var length);
+        Assert.Equal(expected is not null, valid);
+        if (expected is { } expectedLength)
+        {
+            Assert.Equal(expectedLength, length);
+        }
+    }
+
+    [Fact]
+    public void Preview2_ErrorDebugStringHasNoDetailOfTheHost()
+    {
+        // The message of an exception of the host can contain the path of a file on the disk
+        var debugString = Components.WasiPreview2.GetDebugString(new IOException("Disk full : /home/user/secret/data.bin"));
+        Assert.DoesNotContain("secret", debugString, StringComparison.Ordinal);
+        Assert.EndsWith("(IOException)", debugString, StringComparison.Ordinal);
+        Assert.Equal("access (UnauthorizedAccessException)", Components.WasiPreview2.GetDebugString(new UnauthorizedAccessException("Access to the path '/home/user/secret' is denied.")));
+        Assert.Equal("insufficient-space (WasiException)", Components.WasiPreview2.GetDebugString(new WasiException(WasiErrno.NoSpace)));
+    }
+
     [Fact]
     public void HttpService_WithoutHandler()
     {
@@ -581,6 +946,20 @@ public sealed class WasiComponentContextTests
         // The address check runs on the addresses of the connections: a name of a denied address fails
         using var loopbackOnly = new WasiHostHttpClient(new WasiHostHttpClientOptions { RequestCheck = WasiHostHttpClientOptions.AllowAll, AddressCheck = (endPoint, use) => false });
         await Assert.ThrowsAsync<HttpRequestException>(() => loopbackOnly.SendAsync(new HttpRequestMessage(HttpMethod.Get, "http://127.0.0.1:1/"), CancellationToken.None));
+
+        // An IPv4-mapped IPv6 address is checked as the IPv4 address that the client connects to
+        var checkedEndPoints = new ConcurrentQueue<IPEndPoint>();
+        using var mapped = new WasiHostHttpClient(new WasiHostHttpClientOptions
+        {
+            RequestCheck = WasiHostHttpClientOptions.AllowAll,
+            AddressCheck = (endPoint, use) =>
+            {
+                checkedEndPoints.Enqueue(endPoint);
+                return false;
+            },
+        });
+        await Assert.ThrowsAsync<HttpRequestException>(() => mapped.SendAsync(new HttpRequestMessage(HttpMethod.Get, "http://[::ffff:127.0.0.1]:1/"), CancellationToken.None));
+        Assert.Equal(new IPEndPoint(IPAddress.Loopback, 1), Assert.Single(checkedEndPoints));
     }
 
     [Theory]

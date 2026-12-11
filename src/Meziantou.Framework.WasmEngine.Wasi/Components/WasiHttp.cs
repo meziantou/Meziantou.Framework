@@ -22,14 +22,16 @@ internal sealed class WasiHttp
     };
 
     private readonly WasiHttpClient? _client;
+    private readonly long _maxResponseBodySize;
     private readonly ComponentResourceType _fields = new("fields");
     private readonly ComponentResourceType _request = new("request", resource => DisposeUnconsumed(((Request)resource.Representation!).Body));
     private readonly ComponentResourceType _response = new("response", resource => DisposeUnconsumed(((Response)resource.Representation!).Body));
     private readonly ComponentResourceType _requestOptions = new("request-options");
 
-    public WasiHttp(WasiHttpClient? client)
+    public WasiHttp(WasiHttpClient? client, long maxResponseBodySize)
     {
         _client = client;
+        _maxResponseBodySize = maxResponseBodySize;
     }
 
     /// <summary>
@@ -818,7 +820,16 @@ internal sealed class WasiHttp
             return new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new ByteArrayContent([]) };
 
         var response = Get<Response>(result.Payload!.Value);
-        var (body, trailers) = await ReadBodyAsync(response.Body, cancellationToken).ConfigureAwait(true);
+        var (body, trailers) = await ReadBodyAsync(response.Body, _maxResponseBodySize, cancellationToken).ConfigureAwait(true);
+
+        // The body is larger than the limit, or does not have the length that the component declared: the response that
+        // the server of the host would send could not be read by its client
+        if (body is null || !HasValidContentLength(response.Headers, body.Length, request.Method, response.StatusCode))
+        {
+            response.Transmission?.Write(ComponentValue.Error(ComponentValue.FromCase("HTTP-response-body-size", body is null ? ComponentValue.NoneValue : ComponentValue.Some(ComponentValue.FromU64((ulong)body.Length)))));
+            return new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new ByteArrayContent([]) };
+        }
+
         response.Transmission?.Write(ComponentValue.Ok());
 
         var message = new HttpResponseMessage((HttpStatusCode)response.StatusCode) { Content = new ByteArrayContent(body) };
@@ -834,23 +845,76 @@ internal sealed class WasiHttp
         return message;
     }
 
-    /// <summary>Reads a body: its bytes and its trailers.</summary>
-    private static async Task<(byte[] Body, Fields? Trailers)> ReadBodyAsync(Body body, CancellationToken cancellationToken)
+    /// <summary>
+    /// Whether the <c>content-length</c> fields of a response, if any, give the length of its body. The response to a
+    /// <c>HEAD</c> request, and a response 304 (Not Modified), have no body: their length is the one of the body that a
+    /// <c>GET</c> request would receive.
+    /// </summary>
+    internal static bool HasValidContentLength(IEnumerable<(string Name, byte[] Value)> fields, long bodyLength, HttpMethod method, int statusCode)
+    {
+        long? declared = null;
+        foreach (var (name, value) in fields)
+        {
+            if (!string.Equals(name, "content-length", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (!WasiHttpSyntax.TryParseContentLength(value, out var length) || (declared is { } previous && previous != length))
+                return false;
+
+            declared = length;
+        }
+
+        if (declared is null)
+            return true;
+
+        if (method == HttpMethod.Head || statusCode == (int)HttpStatusCode.NotModified)
+            return bodyLength == 0;
+
+        return declared == bodyLength;
+    }
+
+    private static bool HasValidContentLength(Fields fields, long bodyLength, HttpMethod method, int statusCode) => HasValidContentLength(fields.Entries, bodyLength, method, statusCode);
+
+    /// <summary>Reads a body: its bytes and its trailers, or a null body when it is larger than <paramref name="maxSize"/> (the body is then dropped).</summary>
+    private static async Task<(byte[]? Body, Fields? Trailers)> ReadBodyAsync(Body body, long maxSize, CancellationToken cancellationToken)
     {
         body.IsConsumed = true;
-        if (body.HostContent is { } content)
-            return (await content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(true), body.HostTrailers?.Invoke() is { } hostTrailers ? ToFields(hostTrailers, isImmutable: true) : null);
-
         using var output = new MemoryStream();
+        var buffer = new byte[BufferSize];
+        if (body.HostContent is { } content)
+        {
+            // The stream is disposed when the body is too large: the connection of a response of a server is closed
+            var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(true);
+            await using (stream.ConfigureAwait(true))
+            {
+                int read;
+                while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(true)) > 0)
+                {
+                    if (read > maxSize - output.Length)
+                        return (null, null);
+
+                    output.Write(buffer, 0, read);
+                }
+            }
+
+            return (output.ToArray(), body.HostTrailers?.Invoke() is { } hostTrailers ? ToFields(hostTrailers, isImmutable: true) : null);
+        }
+
         if (body.Contents is { } contents)
         {
             using var reader = contents.AsStreamReader();
-            var buffer = new byte[BufferSize];
             while (true)
             {
                 var read = await reader.ReadAsync(buffer, cancellationToken).ConfigureAwait(true);
                 if (read == 0 && reader.IsCompleted)
                     break;
+
+                if (read > maxSize - output.Length)
+                {
+                    // The reader is dropped, so that the component stops writing, and so are the trailers
+                    body.Trailers?.AsFutureReader().Dispose();
+                    return (null, null);
+                }
 
                 output.Write(buffer, 0, read);
             }

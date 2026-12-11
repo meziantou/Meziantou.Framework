@@ -260,7 +260,9 @@ namespace Meziantou.Framework.WasmEngine.Wasi
     public sealed class WasiInMemoryFileSystem : Meziantou.Framework.WasmEngine.Wasi.WasiFileSystem
     {
         public override bool IsReadOnly { get => throw null; }
+        public int MaxEntryCount { get => throw null; init { } }
         public long MaxFileSize { get => throw null; init { } }
+        public long MaxSize { get => throw null; init { } }
         public System.TimeProvider TimeProvider { get => throw null; init { } }
         public WasiInMemoryFileSystem(bool isReadOnly = false) { }
         public void AddDirectory(string path) { }
@@ -318,6 +320,7 @@ namespace Meziantou.Framework.WasmEngine.Wasi
         public System.Collections.Generic.IList<string> Arguments { get => throw null; init { } }
         public System.Collections.Generic.IDictionary<string, string> EnvironmentVariables { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.Wasi.WasiHttpClient? HttpClient { get => throw null; init { } }
+        public long MaxHttpResponseBodySize { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.Wasi.WasiNetwork? Network { get => throw null; init { } }
         public System.Collections.Generic.IList<Meziantou.Framework.WasmEngine.Wasi.WasiPreopenedDirectory> PreopenedDirectories { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.Wasi.WasiRandomSource? RandomSource { get => throw null; init { } }

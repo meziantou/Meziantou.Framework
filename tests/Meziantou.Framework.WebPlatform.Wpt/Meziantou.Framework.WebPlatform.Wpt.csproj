@@ -46,6 +46,10 @@
   <ItemGroup>
     <!-- The IDL model of tools/Meziantou.Framework.WebPlatform.SpecGen, used by IdlCoverageTests -->
     <Compile Include="..\..\tools\Meziantou.Framework.WebPlatform.SpecGen\IdlModel.cs" Link="Idl\IdlModel.cs" />
+    <!-- The generator of the WPT coverage pages of tools/Meziantou.Framework.WebPlatform.SpecUpdate, used by WptCoverageTests -->
+    <Compile Include="..\..\tools\Meziantou.Framework.WebPlatform.SpecUpdate\WptCoverage.cs" Link="Coverage\WptCoverage.cs" />
+    <Compile Include="..\..\tools\Meziantou.Framework.WebPlatform.SpecUpdate\WptManifest.cs" Link="Coverage\WptManifest.cs" />
+    <Compile Include="..\..\tools\Meziantou.Framework.WebPlatform.SpecUpdate\WptBrowsers.cs" Link="Coverage\WptBrowsers.cs" />
   </ItemGroup>
   <ItemGroup>
     <!--

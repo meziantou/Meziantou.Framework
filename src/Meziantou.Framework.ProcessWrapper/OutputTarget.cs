@@ -71,6 +71,11 @@ public abstract class OutputTarget
     {
     }
 
+    /// <summary>Sets the maximum number of characters of a line that the line targets dispatch, or <see langword="null"/> for no limit.</summary>
+    internal virtual void SetMaxLineLength(int? maxLineLength)
+    {
+    }
+
     internal virtual OutputTarget ForOutputType(ProcessOutputType outputType) => this;
 
     private sealed class StreamOutputTarget(Stream stream) : OutputTarget
@@ -208,6 +213,7 @@ public abstract class OutputTarget
         private Decoder _decoder = Encoding.UTF8.GetDecoder();
         private readonly StringBuilder _lineBuilder = new();
         private bool _lastCharacterWasCarriageReturn;
+        private int _maxLineLength = int.MaxValue;
 
         public override void Write(ReadOnlySpan<byte> write)
         {
@@ -270,6 +276,18 @@ public abstract class OutputTarget
             }
         }
 
+        internal override void SetMaxLineLength(int? maxLineLength)
+        {
+            lock (_syncObject)
+            {
+                // Like the encoding, the limit is set before the process starts. Starting a new line keeps the buffered
+                // line no longer than the limit, which AppendToLine relies on.
+                _maxLineLength = maxLineLength ?? int.MaxValue;
+                _lineBuilder.Clear();
+                _lastCharacterWasCarriageReturn = false;
+            }
+        }
+
         protected abstract void HandleLine(string line);
 
         private void DispatchLines(ReadOnlySpan<char> chars)
@@ -291,7 +309,7 @@ public abstract class OutputTarget
                 var index = chars.IndexOfAny('\r', '\n');
                 if (index < 0)
                 {
-                    _lineBuilder.Append(chars);
+                    AppendToLine(chars);
                     return;
                 }
 
@@ -308,18 +326,55 @@ public abstract class OutputTarget
 
         private void DispatchLine(ReadOnlySpan<char> lineEnd)
         {
-            string line;
-            if (_lineBuilder.Length == 0)
+            if (_lineBuilder.Length == 0 && lineEnd.Length <= _maxLineLength)
             {
-                line = new string(lineEnd);
-            }
-            else
-            {
-                _lineBuilder.Append(lineEnd);
-                line = _lineBuilder.ToString();
-                _lineBuilder.Clear();
+                HandleLine(new string(lineEnd));
+                return;
             }
 
+            AppendToLine(lineEnd);
+            DispatchBufferedLine();
+        }
+
+        // A process can write any amount of text without a line break. Without a limit, the line is buffered until the
+        // next line break or the end of the output. With a limit, the first characters of a longer line are dispatched
+        // as a line as soon as the line exceeds the limit, so the buffer never holds more than the limit.
+        private void AppendToLine(ReadOnlySpan<char> chars)
+        {
+            // The buffered line is never longer than the limit. Compare without adding the lengths, which can overflow
+            // when there is no limit.
+            while (chars.Length > _maxLineLength - _lineBuilder.Length)
+            {
+                var count = _maxLineLength - _lineBuilder.Length;
+
+                // Keep the two halves of a surrogate pair on the same line, unless a line cannot hold them both
+                if (_maxLineLength > 1 && char.IsLowSurrogate(chars[count]) && char.IsHighSurrogate(count > 0 ? chars[count - 1] : _lineBuilder[^1]))
+                {
+                    if (count == 0)
+                    {
+                        var highSurrogate = _lineBuilder[^1];
+                        _lineBuilder.Length--;
+                        DispatchBufferedLine();
+                        _lineBuilder.Append(highSurrogate);
+                        continue;
+                    }
+
+                    count--;
+                }
+
+                _lineBuilder.Append(chars[..count]);
+                chars = chars[count..];
+                DispatchBufferedLine();
+            }
+
+            _lineBuilder.Append(chars);
+        }
+
+        private void DispatchBufferedLine()
+        {
+            // The builder is cleared before the handler runs: the handler can write to this target
+            var line = _lineBuilder.ToString();
+            _lineBuilder.Clear();
             HandleLine(line);
         }
     }

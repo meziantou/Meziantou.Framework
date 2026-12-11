@@ -2468,13 +2468,16 @@ algorithm (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs)
   rows come from its parent gives them to its nested subgrids before it sizes its columns). The standalone axis of a subgrid
   is also sized when the subgrid is created, before the parent sizes the subgridded axis: the contributions of its items to
   the tracks of the parent depend on it (the orthogonal items of a subgrid, the items of an orthogonal subgrid). It is sized
-  with the block size of the subgrid when it is a length, else with the size of its grid area when the parent knows it (a
+  with the size of the subgrid in that axis when it is a length (its block size, or the inline size of an orthogonal subgrid),
+  else with the size of its grid area when the parent knows it (a
   stretched subgrid in tracks with a definite max track sizing function, the content box of a grid lanes container in its
   stacking axis; not less than the min-content size of its columns when its automatic minimum size applies), else under a
   max-content constraint ([§12.1](https://drafts.csswg.org/css-grid-2/#algo-grid-sizing): "assume the available space that it
   would have if any row with a definite max track sizing function had that size and all other rows were infinite"); an item
   measured before the columns of its subgrid are known is laid out in its max-content inline size. The parent sizes its
-  columns again when the contribution of an item of a subgrid changed once its rows are known. A subgrid is
+  columns again when the contribution of an item of a subgrid changed once its rows are known: the standalone axis of a subgrid
+  is then sized with the size of its grid area, or with its preferred size when it is a length or a percentage (of the grid
+  area), clamped by its minimum and maximum sizes. A subgrid is
   stretched in its subgridded axes (its alignment and its sizes are ignored) and its `justify-content`/`align-content` do not apply
   there. The resolved value of a subgridded track list is `subgrid` with the names of its lines. For the absolutely positioned
   boxes of a subgrid, the lines at the edges of a subgridded axis are the edges of its content box.
@@ -2564,7 +2567,8 @@ aliases of `flex-start`/`flex-end`.
   of the subgrid (`AddLanesHoistedItems`, `GridSizingItem.IsHypothetical`: it takes no part in the baseline alignment of the
   parent) with the extra margins of the edge of the subgrid where they are the largest (both edges when it spans the subgrid).
   The containing block of the items in the stacking axis, while the parent measures them, is the content box of the subgrid
-  when it fills a grid area of a known size. The tracks of the subgridded axis are not in the scrollable overflow of the
+  when it fills a grid area of a known size, or when its preferred size in that axis is a length (or a percentage, once the
+  grid area is known). The tracks of the subgridded axis are not in the scrollable overflow of the
   subgrid (they include its extra margins: its borders, paddings and scrollbar gutters), as in a grid.
 - **Fragmentation in the stacking axis** ([§7.1](https://drafts.csswg.org/css-grid-3/#fragmentation): "Each grid axis track is
   fragmented independently in the stacking axis [...] A grid item that is pushed, however, is placed again by the next grid
@@ -3601,7 +3605,8 @@ the properties: the decorations take no space.
   insets: the cap insets at the bounds of the gap and at the points where the occupancy of a gap of a grid lanes container
   changes (with a percentage basis of 0), and, when the rules are painted `between` the items, at the junctions where the
   crossing gap has no decoration, as in Blink; the junction insets elsewhere; `overlap-join` extends the segment by half
-  the junction plus half the width of the crossing rule when this rule paints (only half the junction for the gaps between the flex lines and the rows
+  the junction plus half the width of the crossing rule when this rule paints (the widest of the two when the gutters of the
+  two tracks of a grid lanes container are at the same position; only half the junction for the gaps between the flex lines and the rows
   of columns, which the crossing gaps abut). The rectangle of a decoration is centered on the gap, as wide as the rule.
 - **Painting**: `Painter.PaintGapDecorations` paints them just above the border of the container (`BorderPainter.PaintRule`:
   `inset`/`outset` as `ridge`/`groove`), the column decorations first unless `rule-overlap: column-over-row`; in a scroll container

@@ -513,6 +513,23 @@ public sealed class ObjectMethodExecutorTests
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await asyncExecutor.ExecuteAsync(new Test(), []));
     }
 
+    [Theory]
+    [InlineData(nameof(Test.FaultedTask))]
+    [InlineData(nameof(Test.FaultedTaskInt32))]
+    [InlineData(nameof(Test.FaultedTaskString))]
+    [InlineData(nameof(Test.FaultedValueTask))]
+    [InlineData(nameof(Test.FaultedValueTaskInt32))]
+    [InlineData(nameof(Test.FaultedValueTaskString))]
+    [InlineData(nameof(Test.FaultedAfterYieldTaskInt32))]
+    [InlineData(nameof(Test.FaultedAfterYieldValueTaskInt32))]
+    public async Task TrimAotCompatible_AwaitingAFaultedTaskThrowsTheOriginalException(string methodName)
+    {
+        var executor = ObjectMethodExecutor.CreateTrimAotCompatible(typeof(Test).GetMethod(methodName)!);
+        Assert.True(executor.IsMethodAsync);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () => await executor.ExecuteAsync(new Test(), []));
+        Assert.Equal("faulted", exception.Message);
+    }
+
     [Fact]
     public void TrimAotCompatible_MutatingStructMethod_AppliesMutationToBoxedInstance()
     {
@@ -602,6 +619,30 @@ public sealed class ObjectMethodExecutorTests
         public int Throw() => throw new InvalidOperationException();
 
         public Task<int> ThrowAsync() => throw new InvalidOperationException();
+
+        public Task FaultedTask() => Task.FromException(new InvalidOperationException("faulted"));
+
+        public Task<int> FaultedTaskInt32() => Task.FromException<int>(new InvalidOperationException("faulted"));
+
+        public Task<string> FaultedTaskString() => Task.FromException<string>(new InvalidOperationException("faulted"));
+
+        public ValueTask FaultedValueTask() => ValueTask.FromException(new InvalidOperationException("faulted"));
+
+        public ValueTask<int> FaultedValueTaskInt32() => ValueTask.FromException<int>(new InvalidOperationException("faulted"));
+
+        public ValueTask<string> FaultedValueTaskString() => ValueTask.FromException<string>(new InvalidOperationException("faulted"));
+
+        public async Task<int> FaultedAfterYieldTaskInt32()
+        {
+            await Task.Yield();
+            throw new InvalidOperationException("faulted");
+        }
+
+        public async ValueTask<int> FaultedAfterYieldValueTaskInt32()
+        {
+            await Task.Yield();
+            throw new InvalidOperationException("faulted");
+        }
 
         public NotifyOnlyAwaitable NotifyOnlyAwaitable() => new();
 

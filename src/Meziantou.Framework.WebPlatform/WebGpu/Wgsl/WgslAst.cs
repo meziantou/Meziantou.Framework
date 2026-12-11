@@ -365,6 +365,12 @@ internal abstract class WgslExpression : WgslNode
     /// <summary>The expression is an override-expression (its value is known at pipeline creation).</summary>
     public bool IsOverride { get; set; }
 
+    /// <summary>
+    /// The constant of the expression is, or is computed from, the placeholder value of a short-circuited operand whose evaluation
+    /// failed (see <c>WgslChecker.CreateShortCircuitedPlaceholder</c>): the checks of its value do not apply.
+    /// </summary>
+    public bool HasPlaceholderValue { get; set; }
+
     /// <summary>The depth of the tree of the expression (1 for a leaf): the passes over the expressions recurse that deep.</summary>
     public int Depth { get; set; } = 1;
 }

@@ -414,6 +414,10 @@ internal static partial class WgslBuiltins
             // The id of the invocation: a const-expression in [0, 128) (in [0, 4) for a quad)
             var id = call.Arguments[1];
             var count = name == "quadBroadcast" ? 4 : 128;
+            // (the value of a short-circuited operand whose evaluation failed is invented: it is not checked)
+            if (id.HasPlaceholderValue)
+                return;
+
             if (id.Constant is not WgslScalarConst value)
             {
                 diagnostics.Fail(id.Offset, id.Length, $"the id of {name}() must be a const-expression");
@@ -433,6 +437,10 @@ internal static partial class WgslBuiltins
         {
             var argument = call.Arguments[i];
             var parameterType = target.ParameterTypes[i];
+
+            // The value of a short-circuited operand whose evaluation failed is invented: it is not checked
+            if (argument.HasPlaceholderValue)
+                continue;
 
             // The offset of the sampling functions: a const-expression in [-8, 7]
             if (i == target.OffsetIndex && argument.Constant is null)

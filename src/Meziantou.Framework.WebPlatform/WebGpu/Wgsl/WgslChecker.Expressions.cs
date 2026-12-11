@@ -94,7 +94,7 @@ internal sealed partial class WgslChecker
                 return null;
             }
 
-            return GetShortCircuitedValue(target);
+            return CreateShortCircuitedPlaceholder(node, target);
         }
     }
 
@@ -103,15 +103,25 @@ internal sealed partial class WgslChecker
     /// (https://gpuweb.github.io/gpuweb/wgsl/#logical-expr), but it is still a const-expression, so it gets a placeholder value.
     /// Without a value, its abstract operands would not be concretized, and the code generated for it would use abstract types.
     /// </summary>
-    private static WgslConst? GetShortCircuitedValue(WgslType? type) => type switch
+    private WgslConst? CreateShortCircuitedPlaceholder(WgslNode node, WgslType? type)
     {
-        WgslScalarType or WgslVectorType or WgslMatrixType or WgslArrayType { Count: not null } or WgslStructType => WgslConst.Zero(type),
-        _ => null,
-    };
+        if (type is not (WgslScalarType or WgslVectorType or WgslMatrixType or WgslArrayType { Count: not null } or WgslStructType))
+            return null;
+
+        // The value is invented: the checks of the values (bounds of an index, shift amount, ...) do not apply to it
+        _placeholderCount++;
+        if (node is WgslExpression expression)
+        {
+            expression.HasPlaceholderValue = true;
+        }
+
+        return WgslConst.Zero(type);
+    }
 
     /// <summary>Checks an expression; returns its type (a reference type for a memory view).</summary>
     internal WgslType CheckExpression(WgslExpression expression)
     {
+        var placeholderCount = _placeholderCount;
         var type = expression switch
         {
             WgslLiteralExpression literal => CheckLiteral(literal),
@@ -124,6 +134,12 @@ internal sealed partial class WgslChecker
             WgslBinaryExpression binary => CheckBinary(binary),
             _ => throw new InvalidOperationException("Unknown expression"),
         };
+
+        // A constant computed in a subtree that created a placeholder can depend on it
+        if (_placeholderCount != placeholderCount)
+        {
+            expression.HasPlaceholderValue = true;
+        }
 
         expression.Type = type;
         return type;
@@ -320,7 +336,7 @@ internal sealed partial class WgslChecker
         // A component of a swizzle view (https://gpuweb.github.io/gpuweb/wgsl/#swizzle-view-expr)
         if (baseType is WgslSwizzleViewType view)
         {
-            if (expression.Index.Constant is WgslScalarConst viewIndex && (viewIndex.Int < 0 || viewIndex.Int >= view.ValueType.Size))
+            if (expression.Index is { Constant: WgslScalarConst viewIndex, HasPlaceholderValue: false } && (viewIndex.Int < 0 || viewIndex.Int >= view.ValueType.Size))
             {
                 _diagnostics.Fail(expression.Index.Offset, expression.Index.Length, $"the index {viewIndex.Int} is out of bounds [0, {view.ValueType.Size - 1}]");
             }
@@ -354,15 +370,18 @@ internal sealed partial class WgslChecker
 
         if (expression.Index.Constant is WgslScalarConst index)
         {
-            if (index.Int < 0 || (count is { } n && index.Int >= n))
+            var isOutOfBounds = index.Int < 0 || (count is { } n && index.Int >= n);
+            if (isOutOfBounds && !expression.Index.HasPlaceholderValue)
             {
                 _diagnostics.Fail(expression.Index.Offset, expression.Index.Length, $"the index {index.Int} is out of bounds{(count is { } c ? $" [0, {c - 1}]" : "")}");
             }
 
             if (!isReference && expression.Base.Constant is { } baseConstant)
             {
-                expression.Constant = baseConstant.GetElement((int)index.Int);
-                return expression.Constant.Type;
+                // An index computed from a placeholder value can be out of bounds: the element is a placeholder too
+                expression.Constant = isOutOfBounds && expression.Index.HasPlaceholderValue ? CreateShortCircuitedPlaceholder(expression, element) : baseConstant.GetElement((int)index.Int);
+                if (expression.Constant is not null)
+                    return expression.Constant.Type;
             }
         }
 
@@ -651,7 +670,7 @@ internal sealed partial class WgslChecker
                 return null;
             }
 
-            return GetShortCircuitedValue(type);
+            return CreateShortCircuitedPlaceholder(node, type);
         }
     }
 
@@ -814,7 +833,7 @@ internal sealed partial class WgslChecker
         }
 
         // A const shift amount must be less than the bit width of a concrete type
-        if (!leftType.IsAbstract && expression.Right.Constant is { } amount)
+        if (!leftType.IsAbstract && expression.Right is { Constant: { } amount, HasPlaceholderValue: false })
         {
             var values = amount is WgslCompositeConst composite ? composite.Elements : [amount];
             foreach (var value in values)

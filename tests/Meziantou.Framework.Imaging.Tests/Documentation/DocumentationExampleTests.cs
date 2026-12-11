@@ -994,6 +994,67 @@ public sealed class DocumentationExampleTests : IDisposable
     }
 
     [Fact]
+    public void TrimCropsTheFileInPlace()
+    {
+        // A 20x16 white image with near-white noise (within 4%) and a 4x3 red block at (6, 5)
+        var white = new Rgba32(255, 255, 255);
+        var input = GetPath("scan.png");
+        using (var source = new Image<Rgba32>(20, 16, white))
+        {
+            source.Frames[0][3, 1] = new Rgba32(248, 248, 248);
+            source.Frames[0][17, 14] = new Rgba32(250, 252, 249);
+            for (var y = 5; y < 8; y++)
+            {
+                for (var x = 6; x < 10; x++)
+                {
+                    source.Frames[0][x, y] = Red;
+                }
+            }
+
+            source.Save(input);
+        }
+
+        Assert.True(Examples.Trim(input));
+        using (var trimmed = Image.Load<Rgba32>(input))
+        {
+            Assert.Equal(new Size(4, 3), trimmed.Size);
+            Assert.Equal(Red, trimmed.Frames[0][0, 0]);
+            Assert.Equal(Red, trimmed.Frames[0][3, 2]);
+        }
+
+        // Every pixel differs from its neighbors by more than the fuzz: nothing to trim, the file is not rewritten
+        var gradient = GetPath("gradient.png");
+        using (var source = new Image<Rgba32>(6, 5))
+        {
+            for (var y = 0; y < 5; y++)
+            {
+                for (var x = 0; x < 6; x++)
+                {
+                    source.Frames[0][x, y] = new Rgba32((byte)(x * 40), (byte)(y * 40), 0);
+                }
+            }
+
+            source.Save(gradient);
+        }
+
+        var bytes = File.ReadAllBytes(gradient);
+        Assert.False(Examples.Trim(gradient));
+        Assert.Equal(bytes, File.ReadAllBytes(gradient));
+
+        // An image that is all background becomes a single transparent pixel
+        var blank = GetPath("blank-scan.png");
+        using (var source = new Image<Rgba32>(8, 8, white))
+        {
+            source.Save(blank);
+        }
+
+        Assert.True(Examples.Trim(blank));
+        using var single = Image.Load<Rgba32>(blank);
+        Assert.Equal(new Size(1, 1), single.Size);
+        Assert.Equal(default, single.Frames[0][0, 0]);
+    }
+
+    [Fact]
     public void SharpenAndDetectEdgesApplyTheMatricesAsWritten()
     {
         // A 5x5 opaque gray image (100) with a brighter pixel (200) in the middle

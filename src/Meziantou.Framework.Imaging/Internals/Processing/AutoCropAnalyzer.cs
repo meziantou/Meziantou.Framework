@@ -3,6 +3,10 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
+// The trim (AccumulateTrim, TrimTest) is ported from ImageMagick 7.1.2-35 (ImageMagick License, see THIRD-PARTY-NOTICES.md):
+// GetImageBoundingBox of MagickCore/attribute.c, TrimImage and CropImage of MagickCore/transform.c,
+// IsFuzzyEquivalencePixelInfo of MagickCore/pixel.c and MagickSafeSignificantError of MagickCore/statistic-private.h.
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -61,6 +65,12 @@ internal sealed class AutoCropAnalyzer
     private long _weighedFrames;
     private uint _max;
 
+    // The ImageMagick-style trim: the background is the top-left pixel of the first frame; the bounds are the union of the
+    // trim rectangles of the frames, and a frame whose trim is empty adds nothing
+    private readonly double? _fuzz;
+    private bool _hasCorner;
+    private bool _hasTrimmedFrame;
+
     // The floating-point formats: the border colors are keyed by their point of the 8-bit grid, which can be outside
     // [0, 255], and the background is kept as it is stored (allocated by the first floating-point frame only)
     private bool _isFloatingPoint;
@@ -70,10 +80,11 @@ internal sealed class AutoCropAnalyzer
     private double _floatMomentX;
     private double _floatMomentY;
 
-    /// <summary>Starts the first border pass, over the whole canvas.</summary>
+    /// <summary>Starts the first border pass, over the whole canvas, or the corner pass of a trim.</summary>
     /// <param name="canvas">The canvas size.</param>
     /// <param name="colorThreshold">The color threshold, from 1 to 255.</param>
-    public AutoCropAnalyzer(Size canvas, int colorThreshold)
+    /// <param name="fuzz">The fuzz of a trim, from 0 to 1, or <see langword="null"/> for the border detection.</param>
+    public AutoCropAnalyzer(Size canvas, int colorThreshold, double? fuzz = null)
     {
         Debug.Assert(!canvas.IsEmpty);
         Debug.Assert(colorThreshold is >= 1 and <= byte.MaxValue);
@@ -83,10 +94,16 @@ internal sealed class AutoCropAnalyzer
         _keys = new uint[colorThreshold];
         _counts = new long[colorThreshold];
         _exemplars = new Rgba64[colorThreshold];
+        if (fuzz is not null)
+        {
+            _fuzz = fuzz;
+            _phase = Phase.Corner;
+        }
     }
 
     private enum Phase
     {
+        Corner,
         Border,
         Bounds,
         Weights,
@@ -134,8 +151,6 @@ internal sealed class AutoCropAnalyzer
 
         var bucket = _isFloatingPoint ? GetBucket(_floatKeys![best]) : GetBucket(_keys[best]);
         return bucketThreshold is { } threshold && (double)_buckets[bucket] / _borderPixels >= threshold;
-
-        static ushort ToUInt16(float value) => (ushort)PixelConverter.ToIntegerSample(value <= 0 ? 0 : value >= 1 ? 1 : value, ushort.MaxValue);
     }
 
     /// <summary>
@@ -159,7 +174,7 @@ internal sealed class AutoCropAnalyzer
     /// <summary>Starts the bounds pass: the union, over all frames, of the pixels of the analysis rectangle that are not background.</summary>
     public void BeginBoundsPass()
     {
-        Debug.Assert(_phase == Phase.Border);
+        Debug.Assert(_phase == Phase.Border || (_phase == Phase.Corner && _hasCorner));
         _phase = Phase.Bounds;
         _minX = int.MaxValue;
         _minY = int.MaxValue;
@@ -169,10 +184,19 @@ internal sealed class AutoCropAnalyzer
 
     /// <summary>Gets the content box found by the bounds pass.</summary>
     /// <param name="bounds">The content box.</param>
-    /// <returns><see langword="true"/> if there is content and its box is at least <see cref="MinimumContentSize"/> pixels wide and high.</returns>
+    /// <returns>
+    /// <see langword="true"/> if there is content and its box is at least <see cref="MinimumContentSize"/> pixels wide and
+    /// high. A trim always succeeds: its box is empty when the trim of every frame is empty.
+    /// </returns>
     public bool TryGetBounds(out Rectangle bounds)
     {
         Debug.Assert(_phase == Phase.Bounds);
+        if (_fuzz is not null)
+        {
+            bounds = _hasTrimmedFrame ? Rectangle.FromLTRB(_minX, _minY, _maxX + 1, _maxY + 1) : Rectangle.Empty;
+            return true;
+        }
+
         if (_maxX < 0)
         {
             bounds = default;
@@ -217,6 +241,12 @@ internal sealed class AutoCropAnalyzer
         _isFloatingPoint = PixelConverter.IsFloat<TPixel>();
         switch (_phase)
         {
+            case Phase.Corner:
+                ReadCorner<TPixel>(lease);
+                break;
+            case Phase.Bounds when _fuzz is { } fuzz:
+                AccumulateTrim<TPixel>(lease, fuzz, cancellationToken);
+                break;
             case Phase.Border:
                 AccumulateBorder<TPixel>(lease, cancellationToken);
                 break;
@@ -234,6 +264,130 @@ internal sealed class AutoCropAnalyzer
                 break;
         }
     }
+
+    /// <summary>
+    /// Reads the background of a trim: the top-left pixel of the first frame (transparent black when fully transparent).
+    /// The next frames of the pass are ignored.
+    /// </summary>
+    private void ReadCorner<TPixel>(scoped in PixelLease lease)
+        where TPixel : unmanaged
+    {
+        if (_hasCorner)
+            return;
+
+        _hasCorner = true;
+        ref var pixel = ref lease.GetRow<TPixel>(0)[0];
+        if (PixelConverter.IsFloat<TPixel>())
+        {
+            ReadFloatingPointPixel(ref pixel, out var fr, out var fg, out var fb, out var fa);
+            var background = new RgbaFloat((float)fr, (float)fg, (float)fb, (float)fa);
+            FloatingPointBackgroundColor = background;
+            BackgroundColor = new Rgba64(ToUInt16(background.R), ToUInt16(background.G), ToUInt16(background.B), ToUInt16(background.A));
+            return;
+        }
+
+        ReadPixel(ref pixel, out var r, out var g, out var b, out var a);
+        BackgroundColor = Is16Bit<TPixel>()
+            ? new Rgba64((ushort)r, (ushort)g, (ushort)b, (ushort)a)
+            : new Rgba64(PixelConverter.To16Bit(r), PixelConverter.To16Bit(g), PixelConverter.To16Bit(b), PixelConverter.To16Bit(a));
+    }
+
+    /// <summary>
+    /// The trim of one frame, as <c>TrimImage</c> computes it (<c>GetImageBoundingBox</c>, then
+    /// <c>CropImage</c>), added to the union of the frames:
+    /// <list type="bullet">
+    /// <item>The targets are the four corners: the left and top bounds are the first column and row of a pixel that is not
+    /// equivalent to the top-left one, the right bound the last column of a pixel not equivalent to the top-right one, the
+    /// bottom bound the last row of a pixel not equivalent to the bottom-left one; a pixel left of the right bound found so
+    /// far, below the bottom bound and not equivalent to the bottom-right one moves the right bound to its column and the
+    /// bottom bound to its row. Rows are scanned top to bottom and each starts from the bounds of the previous rows.</item>
+    /// <item>The right and bottom bounds start at 0 (1 for a single column or row), and a bound of 0 is an empty trim.</item>
+    /// <item>When the left bound is past the right one, or the top bound past the bottom one, the trim crops the raw
+    /// bounds (left, top, right, bottom read as x, y, width, height); otherwise the box between the bounds. The crop is
+    /// clamped to the canvas, and a crop outside the canvas leaves the frame unchanged (its whole canvas is kept).</item>
+    /// </list>
+    /// </summary>
+    private void AccumulateTrim<TPixel>(scoped in PixelLease lease, double fuzz, CancellationToken cancellationToken)
+        where TPixel : unmanaged
+    {
+        var width = _canvas.Width;
+        var height = _canvas.Height;
+        var test = new TrimTest(fuzz, PixelFormats.HasAlpha(PixelFormats.GetPixelFormat<TPixel>()));
+        var topLeft = TrimTest.Read(ref lease.GetRow<TPixel>(0)[0]);
+        var topRight = TrimTest.Read(ref lease.GetRow<TPixel>(0)[width - 1]);
+        var bottomLeft = TrimTest.Read(ref lease.GetRow<TPixel>(height - 1)[0]);
+        var bottomRight = TrimTest.Read(ref lease.GetRow<TPixel>(height - 1)[width - 1]);
+        long left = width;
+        long top = height;
+        long right = width == 1 ? 1 : 0;
+        long bottom = height == 1 ? 1 : 0;
+        for (var y = 0; y < height; y++)
+        {
+            if (y % ProcessingKernels.RowsPerCancellationCheck == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var row = lease.GetRow<TPixel>(y);
+            var (rowLeft, rowTop, rowRight, rowBottom) = (left, top, right, bottom);
+            for (var x = 0; x < width; x++)
+            {
+                var pixel = TrimTest.Read(ref row[x]);
+                if (x < rowLeft && !test.IsEquivalent(pixel, topLeft))
+                {
+                    rowLeft = x;
+                }
+
+                if (x > rowRight && !test.IsEquivalent(pixel, topRight))
+                {
+                    rowRight = x;
+                }
+
+                if (y < rowTop && !test.IsEquivalent(pixel, topLeft))
+                {
+                    rowTop = y;
+                }
+
+                if (y > rowBottom && !test.IsEquivalent(pixel, bottomLeft))
+                {
+                    rowBottom = y;
+                }
+
+                if (x < rowRight && y > rowBottom && !test.IsEquivalent(pixel, bottomRight))
+                {
+                    rowRight = x;
+                    rowBottom = y;
+                }
+            }
+
+            left = Math.Min(left, rowLeft);
+            top = Math.Min(top, rowTop);
+            right = Math.Max(right, rowRight);
+            bottom = Math.Max(bottom, rowBottom);
+        }
+
+        if (right == 0 || bottom == 0)
+            return;
+
+        // The crop rectangle: the raw bounds when they are crossed, clamped to the canvas
+        var (cropWidth, cropHeight) = left > right || top > bottom ? (right, bottom) : (right - left + 1, bottom - top + 1);
+        var cropLeft = Math.Max(left, 0);
+        var cropTop = Math.Max(top, 0);
+        var cropRight = Math.Min(left + cropWidth, width);
+        var cropBottom = Math.Min(top + cropHeight, height);
+        if (cropRight <= cropLeft || cropBottom <= cropTop)
+        {
+            (cropLeft, cropTop, cropRight, cropBottom) = (0, 0, width, height);
+        }
+
+        _hasTrimmedFrame = true;
+        _minX = (int)Math.Min(_minX, cropLeft);
+        _minY = (int)Math.Min(_minY, cropTop);
+        _maxX = (int)Math.Max(_maxX, cropRight - 1);
+        _maxY = (int)Math.Max(_maxY, cropBottom - 1);
+    }
+
+    private static ushort ToUInt16(float value) => (ushort)PixelConverter.ToIntegerSample(value <= 0 ? 0 : value >= 1 ? 1 : value, ushort.MaxValue);
 
     /// <summary>
     /// Gets the luma bucket of a floating-point border color, as <see cref="GetBucket(uint)"/> does for 8-bit colors: the
@@ -552,6 +706,91 @@ internal sealed class AutoCropAnalyzer
         /// <summary>Gets a value indicating whether a pixel is background: color difference at most the threshold, alpha difference below it.</summary>
         bool Matches<TPixel>(ref TPixel pixel)
             where TPixel : unmanaged;
+    }
+
+    /// <summary>A pixel as the trim reads it: its samples on the 16-bit scale (Q16), as doubles.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct TrimSample(double R, double G, double B, double A);
+
+    /// <summary>
+    /// The equivalence of a pixel and a target (<c>IsFuzzyEquivalencePixelInfo</c>), with the fuzz on the
+    /// 16-bit scale (<c>fuzz * 65535</c>) carried by both pixels: the squared distances are compared with
+    /// <c>2 fuzz²</c> (alpha), then <c>6 fuzz²</c> (three times the squared alpha difference plus the squared color
+    /// differences multiplied by the product of the alphas), each with a relative tolerance of 1e-12.
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct TrimTest
+    {
+        // MagickEpsilon and QuantumScale
+        private const double Epsilon = 1e-12;
+        private const double QuantumScale = 1.0 / 65535.0;
+
+        private readonly double _fuzz;
+        private readonly bool _hasAlpha;
+
+        public TrimTest(double fuzz, bool hasAlpha)
+        {
+            var quantumFuzz = fuzz * 65535.0;
+            _fuzz = (quantumFuzz * quantumFuzz) + (quantumFuzz * quantumFuzz);
+            _hasAlpha = hasAlpha;
+        }
+
+        /// <summary>Reads a pixel on the 16-bit scale: 8-bit samples are multiplied by 257, floating-point ones by 65535.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static TrimSample Read<TPixel>(ref TPixel pixel)
+            where TPixel : unmanaged
+        {
+            if (PixelConverter.IsFloat<TPixel>())
+            {
+                ReadFloatingPointPixel(ref pixel, out var fr, out var fg, out var fb, out var fa);
+                return new(fr * 65535.0, fg * 65535.0, fb * 65535.0, fa * 65535.0);
+            }
+
+            ReadPixel(ref pixel, out var r, out var g, out var b, out var a);
+            var scale = Is16Bit<TPixel>() ? 1.0 : 257.0;
+            return new(r * scale, g * scale, b * scale, a * scale);
+        }
+
+        /// <summary>Gets a value indicating whether a pixel is equivalent to a target.</summary>
+        public bool IsEquivalent(in TrimSample pixel, in TrimSample target)
+        {
+            var fuzz = _fuzz;
+            var scale = 1.0;
+            var distance = 0.0;
+            double difference;
+            if (_hasAlpha)
+            {
+                difference = pixel.A - target.A;
+                distance = difference * difference;
+                if (IsSignificant(distance, fuzz))
+                    return false;
+
+                // A transparent pixel or target has no color
+                scale = QuantumScale * pixel.A;
+                scale *= QuantumScale * target.A;
+                if (scale <= Epsilon)
+                    return true;
+            }
+
+            distance *= 3.0;
+            fuzz *= 3.0;
+            difference = pixel.R - target.R;
+            distance += difference * difference * scale;
+            if (IsSignificant(distance, fuzz))
+                return false;
+
+            difference = pixel.G - target.G;
+            distance += difference * difference * scale;
+            if (IsSignificant(distance, fuzz))
+                return false;
+
+            difference = pixel.B - target.B;
+            distance += difference * difference * scale;
+            return !IsSignificant(distance, fuzz);
+        }
+
+        // MagickSafeSignificantError
+        private static bool IsSignificant(double error, double fuzz) => error > (fuzz > 0.0 ? fuzz : Epsilon) * (1.0 + Epsilon);
     }
 
     /// <summary>The color of a floating-point border pixel on the 8-bit grid (the key of the table of border colors).</summary>

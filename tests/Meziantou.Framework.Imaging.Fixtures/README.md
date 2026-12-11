@@ -2672,6 +2672,11 @@ public void Decode(string id)
   box, the background and the cropped or enlarged pixels exactly with `TestHarness/AutoCrop/ReferenceAutoCrop`, an
   independent implementation of the auto-crop contract (plain loops over every pixel, linear color lists, exact
   `BigInteger` weights). No processed reference files are stored.
+  The fuzzy trim (`AutoCropOptions.Fuzz`) is checked against `Processing.Tests/FuzzyTrim/trim-cases.txt`:
+  what the command-line `-fuzz F% -trim` of the `Meziantou.Prebuilt` package keeps of 536 handwritten and random PAM
+  images (8-bit and 16-bit, gray and color, with and without alpha), computed by the `trim` generator of the corpus generator
+  (`dotnet run --project tools/Meziantou.Framework.Imaging.CorpusGenerator -- trim`, see
+  [Regenerating the corpus](#regenerating-the-corpus)).
 - Resize tests (`Processing.Tests/Conformance/ResizeGoldenTests`) also import every frame and poster and compare the resized pixels
   with `TestHarness/Resampling/ReferenceResampler`, an independent high-precision implementation of the resize contract
   (exact rational geometry, decimal kernels and

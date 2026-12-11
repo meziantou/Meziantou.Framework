@@ -13,6 +13,9 @@
   <ItemGroup>
     <!-- The expected values of ColorValueReferenceTests, and the scripts that compute them -->
     <EmbeddedResource Include="ColorValues/*.json;ColorValues/*.txt" LogicalName="ColorValues/%(Filename)%(Extension)" />
+
+    <!-- The expected results of AutoCropGoldenTests.FuzzyTrim, computed by the trim generator of tools/Meziantou.Framework.Imaging.CorpusGenerator -->
+    <EmbeddedResource Include="FuzzyTrim/*.txt" LogicalName="FuzzyTrim/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <Import Project="..\Meziantou.Framework.Imaging.Tests.Shared\Imaging.Tests.Shared.props" />

@@ -105,6 +105,7 @@ namespace Meziantou.Framework.Imaging
         public double? BucketThreshold { get => throw null; init { } }
         public int ColorThreshold { get => throw null; init { } }
         public static Meziantou.Framework.Imaging.AutoCropOptions Default { get => throw null; }
+        public double? Fuzz { get => throw null; init { } }
         public Meziantou.Framework.Imaging.AutoCropPaddingMode PaddingMode { get => throw null; init { } }
         public int PaddingX { get => throw null; init { } }
         public int PaddingY { get => throw null; init { } }

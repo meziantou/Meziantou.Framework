@@ -1029,6 +1029,231 @@ public sealed class AutoCropTests
     }
 
     // -----------------------------------------------------------------------------------------------------------------
+    // ImageMagick-style trim (AutoCropOptions.Fuzz)
+    // -----------------------------------------------------------------------------------------------------------------
+
+    [Theory]
+    [MemberData(nameof(AllFormats))]
+    public void Trim_ContentBoxIsDetectedForEveryPixelType(PixelFormat format)
+    {
+        switch (format)
+        {
+            case PixelFormat.Rgba32: CheckTrim<Rgba32>(); break;
+            case PixelFormat.Bgra32: CheckTrim<Bgra32>(); break;
+            case PixelFormat.Rgb24: CheckTrim<Rgb24>(); break;
+            case PixelFormat.Rgba64: CheckTrim<Rgba64>(); break;
+            case PixelFormat.Gray8: CheckTrim<Gray8>(); break;
+            case PixelFormat.Gray16: CheckTrim<Gray16>(); break;
+            case PixelFormat.La16: CheckTrim<La16>(); break;
+            case PixelFormat.La32: CheckTrim<La32>(); break;
+            case PixelFormat.Rgb48: CheckTrim<Rgb48>(); break;
+            case PixelFormat.A8: CheckTrim<A8>(); break;
+            case PixelFormat.RgbaFloat: CheckTrim<RgbaFloat>(); break;
+            case PixelFormat.RgbaHalf: CheckTrim<RgbaHalf>(); break;
+            case PixelFormat.Argb32: CheckTrim<Argb32>(); break;
+            case PixelFormat.Abgr32: CheckTrim<Abgr32>(); break;
+            case PixelFormat.Bgr565: CheckTrim<Bgr565>(); break;
+            case PixelFormat.Rgba1010102: CheckTrim<Rgba1010102>(); break;
+            case PixelFormat.GrayFloat: CheckTrim<GrayFloat>(); break;
+            case PixelFormat.GrayHalf: CheckTrim<GrayHalf>(); break;
+            case PixelFormat.LaFloat: CheckTrim<LaFloat>(); break;
+            case PixelFormat.LaHalf: CheckTrim<LaHalf>(); break;
+            default: throw new ArgumentOutOfRangeException(nameof(format));
+        }
+    }
+
+    private static void CheckTrim<TPixel>()
+        where TPixel : unmanaged
+    {
+        // ',' is at most 5/255 from '.' in every sample (1/31 and 1/63 for Bgr565: a root mean square of 0.028), within a
+        // fuzz of 4%; 'X' is far from it
+        using var image = Draw<TPixel>(Framed);
+        var options = new AutoCropOptions { Fuzz = 0.04 };
+        var analysis = image.AnalyzeAutoCrop(options, Ct);
+        Assert.True(analysis.Success);
+        Assert.Equal(new Rectangle(2, 1, 4, 4), analysis.Bounds);
+        Assert.Equal(Ink<TPixel>('.'), analysis.BackgroundColor);
+        Assert.Equal(ExpectedBackground<TPixel>(), Widened(analysis));
+
+        Assert.True(image.AutoCrop(options, Ct));
+        AssertRows(image.Frames[0], "XXXX", "X,,X", "X,,X", "XXXX");
+
+        // The background is now the top-left 'X': only the ',' pixels are content
+        Assert.True(image.AutoCrop(options, Ct));
+        AssertRows(image.Frames[0], ",,", ",,");
+    }
+
+    [Fact]
+    public void Trim_CropsANoisyBorderThatTheBorderDetectionRejects()
+    {
+        // The border has 11 distinct levels, from 195 to 205: too many for a color threshold of 10, before and after the
+        // retry (half the threshold, no inset for 8 pixels). Every level is within 5/255 of the top-left pixel (200)
+        int[] noise = [200, 195, 196, 197, 198, 199, 201, 202, 203, 204, 205];
+        var rows = GrayCanvas(8, 6, 200);
+        for (var x = 0; x < 8; x++)
+        {
+            rows[0][x] = noise[x];
+            rows[5][x] = noise[(x + 3) % noise.Length];
+        }
+
+        for (var y = 1; y < 5; y++)
+        {
+            rows[y][0] = noise[(y + 5) % noise.Length];
+            rows[y][7] = noise[(y + 8) % noise.Length];
+        }
+
+        rows[2][3] = 100;
+        rows[3][5] = 100;
+        using var image = Gray(rows);
+
+        Assert.False(image.AnalyzeAutoCrop(new AutoCropOptions { ColorThreshold = 10 }, Ct).Success);
+
+        var analysis = image.AnalyzeAutoCrop(new AutoCropOptions { Fuzz = 0.04 }, Ct);
+        Assert.True(analysis.Success);
+        Assert.Equal(new Gray8(200), analysis.BackgroundColor);
+        Assert.Equal(new Rectangle(3, 2, 3, 2), analysis.Bounds);
+    }
+
+    [Theory]
+    [InlineData(241, false)] // |d| = 14/255 <= sqrt(2) * 10/255 = 14.14/255
+    [InlineData(240, true)] // 15/255
+    [InlineData(255, false)]
+    public void Trim_GrayPixelIsBackgroundUpToTheFuzzTimesSquareRootOfTwo(int level, bool isContent)
+    {
+        // For gray pixels the three color differences are equal: 3 d^2 <= 6 fuzz^2 (both pixels carry the fuzz)
+        foreach (var sixteenBit in (bool[])[false, true])
+        {
+            using Image image = sixteenBit ? new Image<Gray16>(5, 5, new Gray16(65535)) : new Image<Gray8>(5, 5, new Gray8(255));
+            if (image is Image<Gray16> gray16)
+            {
+                gray16.Frames[0][3, 2] = new Gray16((ushort)(level * 257));
+            }
+            else
+            {
+                ((Image<Gray8>)image).Frames[0][3, 2] = new Gray8((byte)level);
+            }
+
+            var analysis = image.AnalyzeAutoCrop(new AutoCropOptions { Fuzz = 10 / 255d }, Ct);
+            Assert.True(analysis.Success);
+            Assert.Equal(isContent ? new Rectangle(3, 2, 1, 1) : Rectangle.Empty, analysis.Bounds);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.06, false)] // 30/255 = 0.118 <= 0.06 * sqrt(6) = 0.147
+    [InlineData(0.04, true)] // 0.118 > 0.04 * sqrt(6) = 0.098
+    public void Trim_ColorDistanceIsTheSumOfTheSquaresOfTheChannels(double fuzz, bool isContent)
+    {
+        using var image = new Image<Rgb24>(4, 4, new Rgb24(255, 255, 255));
+        image.Frames[0][1, 2] = new Rgb24(225, 255, 255);
+        var analysis = image.AnalyzeAutoCrop(new AutoCropOptions { Fuzz = fuzz }, Ct);
+        Assert.Equal(isContent ? new Rectangle(1, 2, 1, 1) : Rectangle.Empty, analysis.Bounds);
+    }
+
+    [Fact]
+    public void Trim_FuzzZeroKeepsEveryDifferentPixel()
+    {
+        using var image = new Image<Rgba64>(5, 4, new Rgba64(1000, 2000, 3000));
+        image.Frames[0][4, 3] = new Rgba64(1000, 2000, 3001);
+        var options = new AutoCropOptions { Fuzz = 0 };
+        Assert.Equal(new Rectangle(4, 3, 1, 1), image.AnalyzeAutoCrop(options, Ct).Bounds);
+
+        // A uniform image becomes a single transparent black pixel, as ImageMagick makes it
+        image.Frames[0][4, 3] = new Rgba64(1000, 2000, 3000);
+        var analysis = image.AnalyzeAutoCrop(options, Ct);
+        Assert.True(analysis.Success);
+        Assert.Equal(Rectangle.Empty, analysis.Bounds);
+        Assert.True(image.AutoCrop(options, Ct));
+        Assert.Equal(new Size(1, 1), image.Size);
+        Assert.Equal(new Rgba64(0, 0, 0, 0), image.Frames[0][0, 0]);
+    }
+
+    [Fact]
+    public void Trim_UniformImageWithoutAlphaBecomesASingleBlackPixel()
+    {
+        using var image = new Image<Rgb24>(3, 2, new Rgb24(200, 100, 50));
+        Assert.True(image.AutoCrop(new AutoCropOptions { Fuzz = 0.04 }, Ct));
+        Assert.Equal(new Size(1, 1), image.Size);
+        Assert.Equal(new Rgb24(0, 0, 0), image.Frames[0][0, 0]);
+    }
+
+    [Fact]
+    public void Trim_ColorsOfTransparentPixelsAreWeightedByAlpha()
+    {
+        // Background: transparent. A hidden red and a red of alpha 5 (dA = 5/255 <= 0.04, the product of alphas is 0) are
+        // background; a red of alpha 20 (dA = 20/255 > 0.04) is content
+        using var image = new Image<Rgba32>(6, 5, new Rgba32(0, 0, 0, 0));
+        image.Frames[0][1, 1] = new Rgba32(255, 0, 0, 0);
+        image.Frames[0][4, 1] = new Rgba32(255, 0, 0, 5);
+        image.Frames[0][2, 3] = new Rgba32(255, 0, 0, 20);
+        var analysis = image.AnalyzeAutoCrop(new AutoCropOptions { Fuzz = 0.04 }, Ct);
+        Assert.Equal(new Rectangle(2, 3, 1, 1), analysis.Bounds);
+        Assert.Equal(new Rgba32(0, 0, 0, 0), analysis.BackgroundColor);
+    }
+
+    [Fact]
+    public void Trim_EachEdgeIsComparedWithItsCorner()
+    {
+        // The left and top bounds come from the top-left pixel, the right bound from the top-right one, the bottom bound
+        // from the bottom-left one. A red right column is the color of the top-right corner: it is trimmed
+        var white = new Rgba32(255, 255, 255);
+        var red = new Rgba32(255, 0, 0);
+        using var image = new Image<Rgba32>(8, 6, white);
+        image.Frames[0][3, 2] = new Rgba32(0, 0, 0);
+        Fill(image.Frames[0], new Rectangle(7, 0, 1, 6), red);
+        var options = new AutoCropOptions { Fuzz = 0.04 };
+        Assert.Equal(new Rectangle(3, 0, 4, 6), image.AnalyzeAutoCrop(options, Ct).Bounds);
+
+        // A red bottom row is not the color of the bottom-left corner: it is kept, and starts the content on the left
+        Fill(image.Frames[0], new Rectangle(7, 0, 1, 6), white);
+        Fill(image.Frames[0], new Rectangle(0, 5, 8, 1), red);
+        Assert.Equal(new Rectangle(0, 2, 8, 3), image.AnalyzeAutoCrop(options, Ct).Bounds);
+    }
+
+    [Fact]
+    public void Trim_ABoundOfZeroIsAnEmptyTrim()
+    {
+        // As ImageMagick computes it: a top-left pixel of another color puts every bound at 0, and a bound of 0 means that
+        // there is nothing to keep
+        using var image = new Image<Rgba32>(6, 4, new Rgba32(255, 255, 255));
+        image.Frames[0][0, 0] = new Rgba32(0, 0, 0);
+        Assert.Equal(Rectangle.Empty, image.AnalyzeAutoCrop(new AutoCropOptions { Fuzz = 0.04 }, Ct).Bounds);
+
+        // Whereas a bottom-right pixel of another color is the content
+        image.Frames[0][0, 0] = new Rgba32(255, 255, 255);
+        image.Frames[0][5, 3] = new Rgba32(0, 0, 0);
+        Assert.Equal(new Rectangle(5, 3, 1, 1), image.AnalyzeAutoCrop(new AutoCropOptions { Fuzz = 0.04 }, Ct).Bounds);
+    }
+
+    [Fact]
+    public void Trim_ContentBoxIsTheUnionOfTheTrimOfEveryFrame()
+    {
+        // Frame 0: (2, 2). Frame 1: (4, 3), then also its top-left pixel: its left and top bounds are those of the first
+        // white pixels, 0, and its right and bottom bounds those of (4, 3)
+        using var image = new Image<Rgba32>(6, 5, new Rgba32(255, 255, 255));
+        var black = new Rgba32(0, 0, 0);
+        image.Frames[0][2, 2] = black;
+        var second = image.AppendFrame(image.Frames[0]);
+        second[2, 2] = new Rgba32(255, 255, 255);
+        second[4, 3] = black;
+        var options = new AutoCropOptions { Fuzz = 0.04 };
+        Assert.Equal(new Rectangle(2, 2, 3, 2), image.AnalyzeAutoCrop(options, Ct).Bounds);
+
+        second[0, 0] = black;
+        Assert.Equal(new Rectangle(0, 0, 5, 4), image.AnalyzeAutoCrop(options, Ct).Bounds);
+    }
+
+    [Fact]
+    public void Trim_PaddingIsKept()
+    {
+        using var image = new Image<Gray8>(7, 7, new Gray8(255));
+        image.Frames[0][3, 2] = new Gray8(0);
+        Assert.True(image.AutoCrop(new AutoCropOptions { Fuzz = 0.04, PaddingX = 1, PaddingY = 2, PaddingMode = AutoCropPaddingMode.Contain }, Ct));
+        Assert.Equal(new Size(3, 5), image.Size);
+        Assert.Equal(new Gray8(0), image.Frames[0][1, 2]);
+    }
+
+    // -----------------------------------------------------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------------------------------------------------
 

@@ -94,6 +94,28 @@ internal static class Examples
     }
     #endregion
 
+    /// <summary>Trims the borders of an image file with a fuzz of 4% and saves it in place.</summary>
+    #region Imaging_Trim
+    public static bool Trim(string path)
+    {
+        // The most memory the library may allocate for this image and the operations on it: 8 GiB
+        var configuration = new ImageConfiguration
+        {
+            Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 8L * 1024 * 1024 * 1024 },
+        };
+
+        using var image = Image.Load(path, new ImageDecodeOptions { Configuration = configuration });
+
+        // The edges are trimmed while they match their corners within 4%. An image that is all background becomes a
+        // single transparent pixel
+        if (!image.AutoCrop(new AutoCropOptions { Fuzz = 0.04 }))
+            return false; // nothing to trim
+
+        image.Save(path);
+        return true;
+    }
+    #endregion
+
     /// <summary>Convolution matrices: a sharpening matrix on a copy, then edge detection with the alpha of the pixels kept.</summary>
     #region Imaging_Convolve
     public static void SharpenAndDetectEdges(string inputPath, string sharpenedPath, string edgesPath)

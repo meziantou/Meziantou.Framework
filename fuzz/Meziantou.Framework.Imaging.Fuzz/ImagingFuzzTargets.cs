@@ -92,6 +92,7 @@ public static partial class ImagingFuzzTargets
         new("imaging-jxl-truncated", JpegXlTruncatedTarget) { Seeds = GetJpegXlTruncatedSeeds, Dictionary = JpegXlLayerTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-jxl-optimized-animation", JpegXlOptimizedAnimationTarget) { Seeds = GetJpegXlOptimizedAnimationSeeds, Dictionary = Tokens },
         new("imaging-threshold", ThresholdTarget) { Seeds = GetThresholdSeeds, Dictionary = Tokens },
+        new("imaging-trim", TrimTarget) { Seeds = GetTrimSeeds, Dictionary = Tokens },
         new("imaging-numeric-range", NumericRangeTarget) { Seeds = GetNumericRangeSeeds, Dictionary = Tokens },
         new("imaging-css-color", CssColorTarget) { Seeds = GetCssColorSeeds, Dictionary = CssColorTokens },
         new("imaging-exif-edit", ExifEditTarget) { Seeds = GetExifEditSeeds, Dictionary = ExifEditTokens },

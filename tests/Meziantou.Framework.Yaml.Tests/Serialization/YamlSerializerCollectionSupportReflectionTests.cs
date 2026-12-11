@@ -101,7 +101,8 @@ public sealed class YamlSerializerCollectionSupportReflectionTests
     {
         var yaml = "Tags:\n- a\n";
 
-        Assert.Throws<InvalidOperationException>(() => YamlSerializer.Deserialize<PopulateReadOnlySetPayload>(yaml));
+        var exception = Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<PopulateReadOnlySetPayload>(yaml));
+        Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
 
     [Fact]

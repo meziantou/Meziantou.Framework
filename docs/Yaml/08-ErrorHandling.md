@@ -34,12 +34,20 @@ Assert.Equal("line 1, column 5", Validate("Id: [1"));
   text.
 - [SyntaxErrorException](cref:Meziantou.Framework.Yaml.SyntaxErrorException) and [SemanticErrorException](cref:Meziantou.Framework.Yaml.SemanticErrorException) derive from [YamlException](cref:Meziantou.Framework.Yaml.YamlException) and report YAML that is not valid,
   such as an unclosed `[` or an unsupported `%YAML` version. Catch [YamlException](cref:Meziantou.Framework.Yaml.YamlException) to handle every error of the content.
-- An exception thrown by a [callback](03-Serialization/06-ReadingBehavior.md#run-code-around-serialization) is wrapped
-  in a [YamlException](cref:Meziantou.Framework.Yaml.YamlException).
+- An exception thrown while a value is read, by the `Read` method of a [custom converter](03-Serialization/07-CustomConverters.md),
+  a [callback](03-Serialization/06-ReadingBehavior.md#run-code-around-serialization) or a setter, is wrapped in a
+  [YamlException](cref:Meziantou.Framework.Yaml.YamlException) at the position of the value, whether the value is a member, an element of a collection or the
+  root value, with reflection and with the source generator alike. The original exception is the
+  [InnerException](cref:System.Exception.InnerException), and [TryDeserialize](#read-without-exceptions) returns `false`. A converter can throw a
+  [YamlException](cref:Meziantou.Framework.Yaml.YamlException) itself to choose the message and the position.
 
 Other exceptions report a problem in your code rather than in the YAML, and are not meant to be caught: a
 `NotSupportedException` for a type that cannot be serialized, an `InvalidOperationException` for an invalid
-configuration of your types, such as two members with the same key.
+configuration of your types, such as two members with the same key. A `NotSupportedException` and an `IOException`,
+a failure of the `TextReader` or `Stream` you read from, propagate unchanged even when a converter throws them. An
+invalid configuration found while a value is read, such as a value type member without a setter marked to be
+populated, is wrapped like the other exceptions thrown while reading: catch the
+[YamlException](cref:Meziantou.Framework.Yaml.YamlException) and look at its [InnerException](cref:System.Exception.InnerException).
 
 ## Name the file in the messages
 

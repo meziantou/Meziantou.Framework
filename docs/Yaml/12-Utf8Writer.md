@@ -94,7 +94,9 @@ Any node can be a key. A collection key, and a scalar key longer than 1000 bytes
 ## Tag directives and comments
 
 [WriteTagDirective](cref:Meziantou.Framework.Yaml.Utf8YamlWriter.WriteTagDirective) declares a `%TAG` directive for the next document: the tags that start with its prefix
-are written with its handle, so `tag:example.com,2000:point` becomes `!e!point`. A directive is also the only way to
+are written with its handle, so `tag:example.com,2000:point` becomes `!e!point`. The handle is `!`, `!!`, or a name
+between two `!` made of ASCII letters, digits and `-`, as YAML 1.2.2 requires: `!e_1!` throws an `ArgumentException`,
+and the reader rejects it too. A directive is also the only way to
 write a tag that is neither a local tag nor a URI, such as the `y-light` of `%TAG !y! y-`. The writer writes the `---`
 that follows the directives, and a directive written after the root node of a document ends it with `...` and applies
 to the next one.

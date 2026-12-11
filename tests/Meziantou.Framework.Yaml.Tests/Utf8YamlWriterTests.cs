@@ -405,7 +405,8 @@ public sealed class Utf8YamlWriterTests
         using var writer = new Utf8YamlWriter(new ArrayBufferWriter<byte>());
         Assert.Throws<ArgumentException>(() => writer.WriteTagDirective("e", "tag:e:"));
         Assert.Throws<ArgumentException>(() => writer.WriteTagDirective("!e e!", "tag:e:"));
-        writer.WriteTagDirective("!e_1!", "tag:e1:");
+        Assert.Throws<ArgumentException>(() => writer.WriteTagDirective("!e_1!", "tag:e1:"));
+        writer.WriteTagDirective("!e-1!", "tag:e1:");
         Assert.Throws<ArgumentException>(() => writer.WriteTagDirective("!e!", ""));
         writer.WriteTagDirective("!e!", "tag:e:");
         Assert.Throws<InvalidOperationException>(() => writer.WriteTagDirective("!e!", "tag:f:"));

@@ -77,6 +77,29 @@ public sealed class YamlWriterTests
         }
     }
 
+    [Theory]
+    [InlineData(false, YamlSchemaKind.Core)]
+    [InlineData(true, YamlSchemaKind.Core)]
+    [InlineData(false, YamlSchemaKind.Failsafe)]
+    [InlineData(true, YamlSchemaKind.Failsafe)]
+    public void String_ThatReadsAsLargeInteger_RoundTripsAsString(bool useSchema, YamlSchemaKind schema)
+    {
+        var options = new YamlSerializerOptions { UseSchema = useSchema, Schema = schema };
+        foreach (var text in new[] { "0b" + new string('1', 65), "-0x10000000000000000", "0x_1_0000_0000_0000_0000", "0o7777777777777777777777777", "123456789012345678901234567890", "18446744073709551615", "0xFFFFFFFFFFFFFFFF" })
+        {
+            var yaml = YamlSerializer.Serialize<object>(text, options);
+            Assert.Equal(text, YamlSerializer.Deserialize<object>(yaml, options));
+
+            var listYaml = YamlSerializer.Serialize(new List<object> { text }, options);
+            var list = Assert.IsType<List<object?>>(YamlSerializer.Deserialize<object>(listYaml, options));
+            Assert.Equal(text, Assert.Single(list));
+
+            var keyYaml = YamlSerializer.Serialize(new Dictionary<object, int> { [text] = 1 }, options);
+            var map = Assert.IsType<Dictionary<object, object?>>(YamlSerializer.Deserialize<object>(keyYaml, options));
+            Assert.Equal(text, Assert.Single(map).Key);
+        }
+    }
+
     [Fact]
     public void PropertyName_WithDash_IsQuoted()
     {

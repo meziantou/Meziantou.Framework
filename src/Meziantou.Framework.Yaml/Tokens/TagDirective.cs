@@ -23,7 +23,7 @@ public partial class TagDirective : Token
     {
     }
 
-    [GeneratedRegex(@"^!([0-9A-Za-z_\-]*!)?$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: -1)]
+    [GeneratedRegex(@"^!([0-9A-Za-z\-]*!)?$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: -1)]
     private static partial Regex TagHandleValidator { get; }
 
     /// <summary>
@@ -43,7 +43,7 @@ public partial class TagDirective : Token
 
         if (!TagHandleValidator.IsMatch(handle))
         {
-            throw new ArgumentException("Tag handle must start and end with '!' and contain alphanumerical characters only.", nameof(handle));
+            throw new ArgumentException("Tag handle must start and end with '!' and contain only letters, digits or '-'.", nameof(handle));
         }
 
         Handle = handle;

@@ -275,6 +275,8 @@ public class YamlSyntaxTreeTests
     [InlineData("{a\n: b}", "StreamStart 0..0|FlowMappingStart 0..1 {|Scalar 1..2 a|Value 3..4 :|Scalar 5..6 b|FlowMappingEnd 6..7 }|StreamEnd 7..7")]
     [InlineData("[a: b]", "StreamStart 0..0|FlowSequenceStart 0..1 [|Key 1..1|Scalar 1..2 a|Value 2..3 :|Scalar 4..5 b|FlowSequenceEnd 5..6 ]|StreamEnd 6..6")]
     [InlineData("%YAML 1.2\n--- a\n...\n", "StreamStart 0..0|VersionDirective 0..9 %YAML 1.2|DocumentStart 10..13 ---|Scalar 14..15 a|DocumentEnd 16..19 ...|StreamEnd 20..20")]
+    [InlineData("%TAG !e! tag:e:\n--- a\n", "StreamStart 0..0|TagDirective 0..15 %TAG !e! tag:e:|DocumentStart 16..19 ---|Scalar 20..21 a|StreamEnd 22..22")]
+    [InlineData("%FOO  bar#baz\tqux # c\n--- a\n", "StreamStart 0..0|ReservedDirective 0..17 %FOO  bar#baz\tqux|DocumentStart 22..25 ---|Scalar 26..27 a|StreamEnd 28..28")]
     [InlineData("a: |\n  x\nb: 1\n", "StreamStart 0..0|BlockMappingStart 0..0|Key 0..0|Scalar 0..1 a|Value 1..2 :|Scalar 3..8 |\\n  x|Key 9..9|Scalar 9..10 b|Value 10..11 :|Scalar 12..13 1|BlockEnd 14..14|StreamEnd 14..14")]
     [InlineData("a:\n- b\n- c\n", "StreamStart 0..0|BlockMappingStart 0..0|Key 0..0|Scalar 0..1 a|Value 1..2 :|BlockEntry 3..4 -|Scalar 5..6 b|BlockEntry 7..8 -|Scalar 9..10 c|BlockEnd 11..11|StreamEnd 11..11")]
     [InlineData("- &x a: *x\n- ? b\n  : c\n", "StreamStart 0..0|BlockSequenceStart 0..0|BlockEntry 0..1 -|BlockMappingStart 2..2|Key 2..2|Anchor 2..4 &x|Scalar 5..6 a|Value 6..7 :|AnchorAlias 8..10 *x|BlockEnd 11..11|BlockEntry 11..12 -|BlockMappingStart 13..13|Key 13..14 ?|Scalar 15..16 b|Value 19..20 :|Scalar 21..22 c|BlockEnd 23..23|BlockEnd 23..23|StreamEnd 23..23")]

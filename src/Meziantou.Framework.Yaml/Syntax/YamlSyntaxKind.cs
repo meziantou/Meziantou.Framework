@@ -77,4 +77,11 @@ public enum YamlSyntaxKind
 
     /// <summary>Tag directive token.</summary>
     TagDirective,
+
+    /// <summary>
+    /// Reserved directive token: a directive other than <c>%YAML</c> and <c>%TAG</c>, such as <c>%FOO bar</c>, which the
+    /// parser ignores.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1700:Do not name enum values 'Reserved'", Justification = "A reserved directive of the YAML specification, a token the tree reports, not a placeholder for future use")]
+    ReservedDirective,
 }

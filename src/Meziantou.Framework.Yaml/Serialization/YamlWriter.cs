@@ -2565,9 +2565,12 @@ public sealed class YamlWriter : YamlReaderWriterBase
         if (!char.IsWhiteSpace(value[0]) && Options.Schema is not YamlSchemaKind.Extended && value.ContainsAnyExcept(NumberCharacters))
             return false;
 
+        // Without the schema, an integer beyond the range of long, such as "0x10000000000000000" or a long "0b" number, is
+        // read as a ulong or a BigInteger, whatever the schema: the double parser does not read the base prefixes
         return YamlScalar.TryParseBool(value, out _) ||
                YamlScalar.TryParseInt64(value, out _) ||
                YamlScalar.TryParseDouble(value, out _) ||
+               YamlScalar.TryParseBigInteger(value, out _) ||
                YamlScalar.ResolvesToNonString(value, Options.Schema) ||
                IsNamedFloatingPointLiteral(value);
     }

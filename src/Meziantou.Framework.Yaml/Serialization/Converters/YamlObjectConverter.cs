@@ -1478,8 +1478,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         var derivedTypeResolved = reader.IsCurrentNodeDerivedTypeResolved;
 
         // The discriminator is consumed here, so the selected type does not see it as one of its own entries.
-        var buffered = YamlReader.BufferCurrentNodeToStringAndRemoveDiscriminator(
-            reader,
+        var bufferedReader = reader.BufferCurrentNodeAndRemoveDiscriminator(
             polymorphism.AcceptsPropertyDiscriminator ? polymorphism.DiscriminatorPropertyName : null,
             removeTag: polymorphism.AcceptsTagDiscriminator,
             out var discriminatorValue);
@@ -1529,11 +1528,10 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
         // A registered classifier selects a derived type from the payload itself. It never overrides an explicit
         // discriminator or tag, so it only runs once those have failed to resolve a type.
-        targetType ??= YamlTypeClassification.ClassifyBufferedNode(reader, buffered, GetClassifierContext(polymorphism));
+        targetType ??= YamlTypeClassification.ClassifyBufferedNode(bufferedReader, GetClassifierContext(polymorphism));
 
         targetType ??= polymorphism.DefaultDerivedType ?? typeof(T);
 
-        var bufferedReader = reader.CreateReader(buffered);
         if (!bufferedReader.Read())
         {
             return default;

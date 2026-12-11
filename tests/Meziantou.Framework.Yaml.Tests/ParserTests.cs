@@ -604,6 +604,8 @@ public class ParserTests : ParserTestHelper
     [InlineData("&a[b]")]
     [InlineData("[&a[b]]")]
     [InlineData("[!t{a: b}]")]
+    [InlineData("%TAG !a_b! tag:example.org,2026:\n---\n!a_b!value x")]
+    [InlineData("--- !a_b!value x")]
     public void SpecificationEdgeCases_ThrowYamlException(string yaml)
     {
         using var reader = new StringReader(yaml);

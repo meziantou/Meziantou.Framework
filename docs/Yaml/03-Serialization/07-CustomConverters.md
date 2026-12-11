@@ -59,7 +59,9 @@ Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Room>("Target: war
   `TokenType` tells which token the reader is on ([Scalar](cref:Meziantou.Framework.Yaml.Serialization.YamlTokenType.Scalar), [StartMapping](cref:Meziantou.Framework.Yaml.Serialization.YamlTokenType.StartMapping), [StartSequence](cref:Meziantou.Framework.Yaml.Serialization.YamlTokenType.StartSequence), …), and [Tag](cref:Meziantou.Framework.Yaml.Serialization.YamlReader.Tag), [Anchor](cref:Meziantou.Framework.Yaml.Serialization.YamlReader.Anchor)
   and [Alias](cref:Meziantou.Framework.Yaml.Serialization.YamlReader.Alias) give its properties.
 - Report invalid content with a [YamlException](cref:Meziantou.Framework.Yaml.YamlException), built with `reader.SourceName`, `reader.Start` and `reader.End`, so
-  that the message gives the [position of the error](../08-ErrorHandling.md).
+  that the message gives the [position of the error](../08-ErrorHandling.md). Another exception thrown by `Read`, such as the
+  `FormatException` of a parser, reaches the caller as a [YamlException](cref:Meziantou.Framework.Yaml.YamlException) at the position of the value, which wraps it,
+  except a `NotSupportedException` or an `IOException`.
 - [Write](cref:Meziantou.Framework.Yaml.Serialization.YamlConverter{T}.Write) uses the [YamlWriter](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter): [WriteString](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteString), [WriteScalar](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteScalar) (with an overload for each built-in type),
   [WriteNullValue](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteNullValue), [WriteStartMapping](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteStartMapping), [WritePropertyName](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WritePropertyName), [WriteEndMapping](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteEndMapping), [WriteStartSequence](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteStartSequence),
   [WriteEndSequence](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteEndSequence), [WriteTag](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteTag), [WriteAnchor](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteAnchor) and [WriteAlias](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteAlias).
@@ -228,6 +230,10 @@ private sealed class BoxConverter<T> : YamlConverter<Box<T>?> // used for Box<in
 To handle a family of types with a converter created for each type, derive from [YamlConverterFactory](cref:Meziantou.Framework.Yaml.Serialization.YamlConverterFactory): [CanConvert](cref:Meziantou.Framework.Yaml.Serialization.YamlConverter.CanConvert)
 tells whether the factory handles a type, and [CreateConverter](cref:Meziantou.Framework.Yaml.Serialization.YamlConverterFactory.CreateConverter) returns the converter for it. Add the factory to
 [YamlSerializerOptions.Converters](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.Converters).
+
+A source-generated context creates the converters of its factories when it is created, or when its metadata is first
+used. [CreateConverter](cref:Meziantou.Framework.Yaml.Serialization.YamlConverterFactory.CreateConverter) can still ask the
+[TypeInfoResolver](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.TypeInfoResolver) of the options it receives for the metadata of a type, including a type of that context.
 
 ## Populate existing values
 

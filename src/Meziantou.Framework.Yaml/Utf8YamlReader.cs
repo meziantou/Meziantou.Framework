@@ -35,7 +35,8 @@ public ref struct Utf8YamlReader
     private static readonly SearchValues<byte> SingleQuotedScanStops = SearchValues.Create([.. "'\r\n"u8, .. ValidatedBytes(quoted: true)]);
     private static readonly SearchValues<byte> LineScanStops = SearchValues.Create([.. "\r\n"u8, .. ValidatedBytes(quoted: false)]);
     private static readonly SearchValues<byte> NameScanStops = SearchValues.Create([.. " \t\r\n,[]{}"u8, .. ValidatedBytes(quoted: false)]);
-    private static readonly SearchValues<byte> WordCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"u8);
+    // ns-word-char: a letter, a digit or '-', not '_'
+    private static readonly SearchValues<byte> WordCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"u8);
     private static readonly SearchValues<byte> TagCharacters =SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_#;/?:@&=+$.~*'()%"u8);
     private static readonly SearchValues<byte> VerbatimTagCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_#;/?:@&=+$.~*'()%,![]"u8);
 
@@ -2306,9 +2307,9 @@ public ref struct Utf8YamlReader
             return contentStart + length + 1;
         }
 
-        // The handle: '!', '!!' or '!word!'
+        // The handle: '!', '!!' or '!word!', where a word is made of letters, digits and '-' (ns-word-char)
         var p = start + 1;
-        while (p < buffer.Length && (char.IsAsciiLetterOrDigit((char)buffer[p]) || buffer[p] is (byte)'-' or (byte)'_'))
+        while (p < buffer.Length && (char.IsAsciiLetterOrDigit((char)buffer[p]) || buffer[p] is (byte)'-'))
         {
             p++;
         }

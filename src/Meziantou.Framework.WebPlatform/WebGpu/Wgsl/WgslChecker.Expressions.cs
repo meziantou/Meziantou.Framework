@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Wgsl;
 
@@ -118,9 +119,14 @@ internal sealed partial class WgslChecker
         return WgslConst.Zero(type);
     }
 
+    private WgslType CheckExpressionOnNewStack(WgslExpression expression) => StackGuard.RunOnNewStack(() => CheckExpression(expression));
+
     /// <summary>Checks an expression; returns its type (a reference type for a memory view).</summary>
     internal WgslType CheckExpression(WgslExpression expression)
     {
+        if (!StackGuard.HasSufficientStack)
+            return CheckExpressionOnNewStack(expression);
+
         var placeholderCount = _placeholderCount;
         var type = expression switch
         {
@@ -1223,6 +1229,7 @@ internal sealed partial class WgslChecker
         if (name == "array")
         {
             var element = CommonTypeOf(call, argumentTypes);
+            CheckTypeNesting(call, element);
             return new WgslArrayType(element, argumentTypes.Length);
         }
 

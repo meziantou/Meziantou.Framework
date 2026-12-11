@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Wgsl;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Html;
@@ -246,6 +247,108 @@ public sealed class WgslTests
         thread.Start();
         thread.Join();
         Assert.Equal((float)(WgslParser.MaxExpressionDepth - 3), BitConverter.ToSingle(data!, 0));
+    }
+
+    public static TheoryData<string, float> GetDeepShaders()
+    {
+        const string Output = "@group(0) @binding(0) var<storage, read_write> out: array<f32>;\n";
+        const string Main = "@compute @workgroup_size(1) fn main() ";
+        const int ChainLength = 3000;
+        return new()
+        {
+            // The deepest chain of operators
+            { Output + Main + "{ out[0] = out[1]" + Repeat(" + 1", WgslParser.MaxExpressionDepth - 3) + "; }", WgslParser.MaxExpressionDepth - 3 },
+
+            // The deepest chain of swizzles of a value and of a memory view
+            { Output + Main + "{ let v = vec2f(out[1] + 1); out[0] = v" + Repeat(".xy", WgslParser.MaxExpressionDepth - 3) + ".x; }", 1 },
+            { Output + Main + "{ var v = vec2f(out[1] + 1); out[0] = v" + Repeat(".xy", WgslParser.MaxExpressionDepth - 3) + ".x; }", 1 },
+
+            // Nested parentheses, unary operators and calls, in nested statements
+            { Output + Main + Repeat("{ if out[1] == 0 ", 60) + "{ out[0] = " + Repeat("(", 120) + "out[1] + 1" + Repeat(")", 120) + "; }" + Repeat(" }", 60), 1 },
+            { Output + Main + "{ " + Repeat("loop { ", 60) + "out[0] = " + Repeat("- ", 120) + "(out[1] + 1); " + Repeat("break; }", 60) + " }", 1 },
+            { Output + Main + "{ out[0] = " + Repeat("abs(", 60) + "out[1] + 1" + Repeat(")", 60) + "; }", 1 },
+
+            // The declarations that depend on the next one are not nested, and their number is not limited
+            { string.Concat(Enumerable.Range(0, ChainLength).Select(i => $"const c{i} = c{i + 1} + 1;\n")) + $"const c{ChainLength} = 0;\n" + Output + Main + "{ out[0] = out[1] + c0; }", ChainLength },
+            { string.Concat(Enumerable.Range(0, ChainLength).Select(i => $"alias T{i} = T{i + 1};\n")) + $"alias T{ChainLength} = f32;\n" + Output + Main + "{ out[0] = out[1] + T0(1); }", 1 },
+            { string.Concat(Enumerable.Range(0, ChainLength).Select(i => $"fn call{i}(v: f32) -> f32 {{ return call{i + 1}(v) + 1; }}\n")) + $"fn call{ChainLength}(v: f32) -> f32 {{ return v; }}\n" + Output + Main + "{ out[0] = call0(out[1]); }", ChainLength },
+        };
+
+        static string Repeat(string value, int count) => string.Concat(Enumerable.Repeat(value, count));
+    }
+
+    [Theory]
+    [MemberData(nameof(GetDeepShaders))]
+    public void Execute_DeepShaderOnANearlyExhaustedStack(string source, float expected)
+    {
+        // A script can create a shader module at the bottom of a deep recursion
+        byte[]? data = null;
+        RunOnANearlyExhaustedStack(() => data = Execute(source, 8));
+        Assert.Equal(expected, BitConverter.ToSingle(data!, 0));
+    }
+
+    [Fact]
+    public void ValidateFunctions_DeepOverrideExpressionOnANearlyExhaustedStack()
+    {
+        var operands = string.Concat(Enumerable.Repeat(" + 1", WgslParser.MaxExpressionDepth - 3));
+        var module = CompileOk($"override a = 1i; override b = a{operands}; var<private> p: i32; @compute @workgroup_size(1) fn main() {{ p = a{operands}; p = p{operands}; p = p / (b{operands}); }}");
+        var entryPoint = module.FindEntryPoint(name: null, WgslShaderStage.Compute)!;
+        (WgslOverrideValues? Values, string? Error) result = default;
+        string? error = "not validated";
+        RunOnANearlyExhaustedStack(() =>
+        {
+            result = WgslOverrideValues.Resolve(module.Unit!, [], used: null);
+            error = result.Values!.ValidateFunctions(entryPoint);
+        });
+        Assert.Null(result.Error);
+        Assert.Null(error);
+        var declaration = module.Unit!.Declarations.OfType<WgslValueDeclaration>().Single(declaration => declaration.Name == "b");
+        Assert.Equal(WgslParser.MaxExpressionDepth - 2, ((WgslScalarConst)result.Values!.Get(declaration)!).Int);
+    }
+
+    private static void RunOnANearlyExhaustedStack(Action action)
+    {
+        Exception? exception = null;
+        var thread = new Thread(() => Recurse(() => exception = Record.Exception(action)), maxStackSize: 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(exception);
+
+        static void Recurse(Action action)
+        {
+            if (StackGuard.HasSufficientStack)
+            {
+                Recurse(action);
+
+                // The recursive call must not be optimized to a tail call, which does not use the stack
+                GC.KeepAlive(action);
+            }
+            else
+            {
+                action();
+            }
+        }
+    }
+
+    [Fact]
+    public void Compile_TypeNesting()
+    {
+        // The nested types are declared with aliases and structures, so that the nesting of the expressions does not limit them
+        var arrays = Compile(GetNestedTypes(count: 254, static i => $"alias T{i} = array<T{i - 1}, 1>;", "v"));
+        Assert.True(arrays.Success);
+        Assert.Equal(WgslChecker.MaxTypeNesting, arrays.Unit!.Declarations.OfType<WgslVariableDeclaration>().Single().StoreType!.NestingDepth);
+
+        Assert.True(Compile(GetNestedTypes(count: 254, static i => $"struct T{i} {{ a: T{i - 1} }}", "v")).Success);
+        Assert.Equal("the nesting of the type is too deep", CompileError(GetNestedTypes(count: 255, static i => $"alias T{i} = array<T{i - 1}, 1>;", "v")).Text);
+        Assert.Equal("the nesting of the type is too deep", CompileError(GetNestedTypes(count: 20_000, static i => $"alias T{i} = array<T{i - 1}, 1>;", "v")).Text);
+        Assert.Equal("the nesting of the type is too deep", CompileError(GetNestedTypes(count: 20_000, static i => $"struct T{i} {{ a: T{i - 1} }}", "v")).Text);
+
+        // The type of a constructor without template arguments is inferred
+        var constants = "const c0 = array(1f);\n" + string.Concat(Enumerable.Range(1, 20_000).Select(static i => $"const c{i} = array(c{i - 1});\n"));
+        Assert.Equal("the nesting of the type is too deep", CompileError(constants).Text);
+
+        static string GetNestedTypes(int count, Func<int, string> declare, string variable)
+            => "alias T0 = array<f32, 1>;\n" + string.Join('\n', Enumerable.Range(1, count).Select(declare)) + $"\nvar<private> {variable}: T{count};\n@compute @workgroup_size(1) fn main() {{ {variable} = {variable}; }}";
     }
 
     [Fact]

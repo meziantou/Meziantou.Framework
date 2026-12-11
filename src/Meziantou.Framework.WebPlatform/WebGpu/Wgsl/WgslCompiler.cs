@@ -1,4 +1,6 @@
 #pragma warning disable MA0048 // File name must match type name: the compiler and its result
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Wgsl;
 
 /// <summary>A compiled WGSL module: the checked syntax tree and the messages of the compilation.</summary>
@@ -64,6 +66,11 @@ internal static class WgslCompiler
         catch (WgslCompileException)
         {
             // The error is in the diagnostics
+        }
+        catch (InsufficientExecutionStackException)
+        {
+            // A browser application cannot continue the recursion on another stack
+            diagnostics.Error(0, 0, "the shader is too complex");
         }
 
         return new WgslModule(diagnostics, unit);

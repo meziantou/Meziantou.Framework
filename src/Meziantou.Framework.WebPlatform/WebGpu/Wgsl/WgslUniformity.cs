@@ -1,4 +1,6 @@
 #pragma warning disable MA0048 // File name must match type name: the uniformity analysis and its function tags
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Wgsl;
 
 /// <summary>The uniformity tags of a function (https://gpuweb.github.io/gpuweb/wgsl/#function-tags).</summary>
@@ -401,8 +403,13 @@ internal sealed class WgslUniformity
         return cf;
     }
 
+    private int StatementOnNewStack(WgslStatement statement, int cf) => StackGuard.RunOnNewStack(() => Statement(statement, cf));
+
     private int Statement(WgslStatement statement, int cf)
     {
+        if (!StackGuard.HasSufficientStack)
+            return StatementOnNewStack(statement, cf);
+
         if (statement is WgslCompoundStatement compound)
             return Compound(compound, cf);
 
@@ -836,8 +843,13 @@ internal sealed class WgslUniformity
 
     // ---- Expressions
 
+    private (int Cf, int Value) ValueOnNewStack(WgslExpression expression, int cf) => StackGuard.RunOnNewStack(() => Value(expression, cf));
+
     private (int Cf, int Value) Value(WgslExpression expression, int cf)
     {
+        if (!StackGuard.HasSufficientStack)
+            return ValueOnNewStack(expression, cf);
+
         if (expression.Constant is not null || expression.IsOverride)
             return (cf, cf);
 
@@ -909,9 +921,14 @@ internal sealed class WgslUniformity
         }
     }
 
+    private (int Cf, Location Reference) ReferenceOnNewStack(WgslExpression expression, int cf) => StackGuard.RunOnNewStack(() => Reference(expression, cf));
+
     /// <summary>The memory location of a reference expression (a variable, a member or an element of a variable, a dereference).</summary>
     private (int Cf, Location Reference) Reference(WgslExpression expression, int cf)
     {
+        if (!StackGuard.HasSufficientStack)
+            return ReferenceOnNewStack(expression, cf);
+
         switch (expression)
         {
             case WgslParenthesizedExpression parenthesized:

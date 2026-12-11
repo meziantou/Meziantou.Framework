@@ -155,3 +155,5 @@ The [WPT coverage](../10-WptCoverage/webgpu.md) gives the results of the WebGPU 
   `MetadataMediaBackend` decodes no frame, so the external textures and the copies of its videos are black.
 - The precision of the floating-point operations is the one of .NET: the results of the transcendental functions may
   differ in the last bits from a GPU, within the accuracy that WGSL allows.
+- The compiler rejects the shaders whose statements or expressions are nested more than 127 times, whose expression trees
+  (such as `a + b + c + ...`) are deeper than 1024, or whose types nest more than 255 arrays and structures.

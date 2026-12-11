@@ -67,6 +67,9 @@ internal abstract class WgslType : IEquatable<WgslType>
     /// <summary>Whether the type is abstract or contains an abstract type.</summary>
     public virtual bool IsAbstract => false;
 
+    /// <summary>The number of arrays and structures nested in the type, itself included.</summary>
+    public virtual int NestingDepth => 0;
+
     /// <summary>The scalar type of a scalar, vector or matrix, or null.</summary>
     public virtual WgslScalarType? ScalarType => null;
 
@@ -226,9 +229,12 @@ internal sealed class WgslArrayType : WgslType
         Element = element;
         Count = count;
         OverrideCount = overrideCount;
+        NestingDepth = element.NestingDepth + 1;
     }
 
     public WgslType Element { get; }
+
+    public override int NestingDepth { get; }
 
     /// <summary>The element count, or null for a runtime-sized array or an array sized by an override expression.</summary>
     public int? Count { get; }
@@ -303,6 +309,7 @@ internal sealed class WgslStructMember
 internal sealed class WgslStructType(string name, bool isBuiltin = false) : WgslType
 {
     private int _componentCount = -1;
+    private int _nestingDepth = 1;
 
     public override string Name { get; } = name;
 
@@ -316,6 +323,14 @@ internal sealed class WgslStructType(string name, bool isBuiltin = false) : Wgsl
     public int Size { get; set; }
 
     public WgslStructDeclaration? Declaration { get; init; }
+
+    public override int NestingDepth => _nestingDepth;
+
+    public void AddMember(WgslStructMember member)
+    {
+        Members.Add(member);
+        _nestingDepth = Math.Max(_nestingDepth, member.Type.NestingDepth + 1);
+    }
 
     public override int ComponentCount
     {

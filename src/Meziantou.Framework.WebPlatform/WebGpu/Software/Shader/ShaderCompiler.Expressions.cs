@@ -1,15 +1,29 @@
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Wgsl;
 
 namespace Meziantou.Framework.WebPlatform.WebGpu;
 
 internal sealed partial class ShaderCompiler
 {
+    private ShaderValue CompileValueOnNewStack(WgslExpression expression) => StackGuard.RunOnNewStack(() => CompileValue(expression));
+
     /// <summary>Compiles an expression to the register of its value (a memory view is loaded).</summary>
     private ShaderValue CompileValue(WgslExpression expression)
     {
         if (expression.Constant is { } constant)
             return AddConstant(Concretize(constant));
 
+        if (!StackGuard.HasSufficientStack)
+            return CompileValueOnNewStack(expression);
+
+        var guardsStack = EnterNesting();
+        var value = CompileValueCore(expression);
+        LeaveNesting();
+        return guardsStack && value.Evaluate is { } evaluate ? value with { Evaluate = GuardStack(evaluate) } : value;
+    }
+
+    private ShaderValue CompileValueCore(WgslExpression expression)
+    {
         if (expression.Type is WgslReferenceType reference)
         {
             if (reference.AddressSpace == WgslAddressSpace.Handle)
@@ -73,8 +87,21 @@ internal sealed partial class ShaderCompiler
 
     // ---- Memory views
 
+    private ShaderValue CompileReferenceOnNewStack(WgslExpression expression) => StackGuard.RunOnNewStack(() => CompileReference(expression));
+
     /// <summary>Compiles a memory view to a pointer register (the root and the byte offset).</summary>
     private ShaderValue CompileReference(WgslExpression expression)
+    {
+        if (!StackGuard.HasSufficientStack)
+            return CompileReferenceOnNewStack(expression);
+
+        var guardsStack = EnterNesting();
+        var pointer = CompileReferenceCore(expression);
+        LeaveNesting();
+        return guardsStack && pointer.Evaluate is { } evaluate ? pointer with { Evaluate = GuardStack(evaluate) } : pointer;
+    }
+
+    private ShaderValue CompileReferenceCore(WgslExpression expression)
     {
         switch (expression)
         {

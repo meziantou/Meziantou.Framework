@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Wgsl;
 
 /// <summary>
@@ -60,8 +62,21 @@ internal sealed class WgslAliasAnalysis
         _functions[function] = new FunctionAccesses(parameters, globals);
     }
 
+    private void VisitStatementOnNewStack(WgslStatement? statement)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            VisitStatement(statement);
+            return true;
+        });
+
     private void VisitStatement(WgslStatement? statement)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            VisitStatementOnNewStack(statement);
+            return;
+        }
+
         switch (statement)
         {
             case WgslCompoundStatement compound:
@@ -147,9 +162,22 @@ internal sealed class WgslAliasAnalysis
         }
     }
 
+    private void VisitValueOnNewStack(WgslExpression expression)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            VisitValue(expression);
+            return true;
+        });
+
     /// <summary>Visits an expression whose value is used: a memory view is loaded (the load rule).</summary>
     private void VisitValue(WgslExpression expression)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            VisitValueOnNewStack(expression);
+            return;
+        }
+
         if (expression.Type is WgslReferenceType or WgslSwizzleViewType)
         {
             Mark(expression, Access.Read);
@@ -197,9 +225,22 @@ internal sealed class WgslAliasAnalysis
         }
     }
 
+    private void VisitViewOnNewStack(WgslExpression expression)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            VisitView(expression);
+            return true;
+        });
+
     /// <summary>Visits an expression whose memory view is used without being loaded or stored (the operand of <c>&amp;</c>, the base of an access).</summary>
     private void VisitView(WgslExpression expression)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            VisitViewOnNewStack(expression);
+            return;
+        }
+
         if (expression.Type is WgslReferenceType or WgslSwizzleViewType)
         {
             VisitViewOperands(expression);

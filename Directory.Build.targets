@@ -1,5 +1,12 @@
 <Project>
 
+  <!-- Meziantou.NET.Sdk enables the NuGet audit unconditionally, so a job that must not report it sets SkipNuGetAudit. CI
+       reports it only in the run_analyzers job: the result depends on the package graph and on when nuget.org publishes
+       an advisory, not on the OS or on the tests, and a failing restore would stop every build_and_test job from testing -->
+  <PropertyGroup Condition="'$(SkipNuGetAudit)' == 'true'">
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+
   <!-- Trimming is not supported on the older targets, so a multi-targeting project can set IsTrimmable unconditionally -->
   <PropertyGroup Condition="'$(TargetFramework)' != '' AND '$(IsTrimmable)' == 'true' AND !$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
     <IsTrimmable>false</IsTrimmable>

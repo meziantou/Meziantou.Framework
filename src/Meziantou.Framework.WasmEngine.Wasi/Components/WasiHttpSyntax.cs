@@ -177,5 +177,24 @@ internal static class WasiHttpSyntax
     /// <summary>Whether a status code is a status of HTTP (100 to 599).</summary>
     public static bool IsValidStatusCode(int statusCode) => statusCode is >= 100 and <= 599;
 
+    /// <summary>Parses the value of a <c>content-length</c> field: digits (<c>1*DIGIT</c>), with optional spaces and tabs around them.</summary>
+    public static bool TryParseContentLength(ReadOnlySpan<byte> value, out long length)
+    {
+        length = 0;
+        value = value.Trim(" \t"u8);
+        if (value.IsEmpty || value.Length > 18)
+            return false;
+
+        foreach (var b in value)
+        {
+            if (!char.IsAsciiDigit((char)b))
+                return false;
+
+            length = (length * 10) + (b - '0');
+        }
+
+        return true;
+    }
+
     private static bool IsUnreservedOrSubDelimiter(char c) => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~' or '!' or '$' or '&' or '\'' or '(' or ')' or '*' or '+' or ',' or ';' or '=';
 }

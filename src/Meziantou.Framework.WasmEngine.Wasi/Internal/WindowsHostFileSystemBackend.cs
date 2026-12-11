@@ -296,6 +296,9 @@ internal sealed partial class WindowsHostFileSystemBackend : HostFileSystemBacke
         }
     }
 
+    /// <summary>Called between the check of the existing entry and its opening by <see cref="OpenFile"/>: the tests replace the entry there, as another process could.</summary>
+    internal Action<string>? BetweenOpenings { get; init; }
+
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The returned object owns the handle, which is disposed on failure")]
     public override Stream OpenFile(HostDirectory directory, string name, FileMode mode, FileAccess access)
     {
@@ -303,6 +306,7 @@ internal sealed partial class WindowsHostFileSystemBackend : HostFileSystemBacke
         // OneDrive, a deduplicated file) is opened through its file system filter, then checked to be the same file
         var followReparsePoint = false;
         ulong index = 0;
+        uint volume = 0;
         using (var existing = TryOpen(directory, name, ReadAttributes | Synchronize, FileOpen, SynchronousIo | OpenReparsePoint, out var status))
         {
             if (existing is null)
@@ -320,10 +324,13 @@ internal sealed partial class WindowsHostFileSystemBackend : HostFileSystemBacke
                     throw new WasiException(WasiErrno.IsDirectory);
 
                 followReparsePoint = tag != 0;
-                index = Query(existing).Index;
+                var information = Query(existing);
+                index = information.Index;
+                volume = information.Volume;
             }
         }
 
+        BetweenOpenings?.Invoke(name);
         var read = access.HasFlag(FileAccess.Read);
         var write = access.HasFlag(FileAccess.Write);
         var disposition = mode switch
@@ -336,13 +343,43 @@ internal sealed partial class WindowsHostFileSystemBackend : HostFileSystemBacke
         };
 
         // A file that is only read is opened for writing too when it is truncated
-        var desiredAccess = Synchronize | ReadAttributes | (read ? GenericRead : 0) | (write || disposition is FileOverwrite or FileOverwriteIf ? GenericWrite : 0);
-        var handle = Open(directory, name, desiredAccess, disposition, NonDirectoryFile | SynchronousIo | (followReparsePoint ? 0 : OpenReparsePoint), AttributeNormal);
+        var truncate = disposition is FileOverwrite or FileOverwriteIf;
+        var desiredAccess = Synchronize | ReadAttributes | (read ? GenericRead : 0) | (write || truncate ? GenericWrite : 0);
+        SafeFileHandle? handle = null;
+        if (followReparsePoint)
+        {
+            if (disposition == FileCreate)
+                throw new WasiException(WasiErrno.Exists);
+
+            // The opening that follows the reparse point opens an existing file, without truncating it: another process can
+            // replace the entry with a link between the two openings, whose target must not be created or truncated. The
+            // file is truncated once it is checked to be the file that the first opening checked
+            handle = TryOpen(directory, name, desiredAccess, FileOpen, NonDirectoryFile | SynchronousIo, out var status);
+            if (handle is null && (!IsMissing(status) || disposition is FileOpen or FileOverwrite))
+                throw Error(status);
+        }
+
         try
         {
-            // Another process replaced the file with a link between the two openings
-            if (IsLink(GetReparseTag(handle, out _)) || (followReparsePoint && Query(handle).Index != index))
-                throw new WasiException(WasiErrno.NotCapable);
+            if (handle is not null)
+            {
+                var information = Query(handle);
+                if (information.Index != index || information.Volume != volume)
+                    throw new WasiException(WasiErrno.NotCapable);
+
+                if (truncate)
+                {
+                    RandomAccess.SetLength(handle, 0);
+                }
+            }
+            else
+            {
+                // The entry is not a reparse point, or was deleted between the two openings: it is opened or created
+                // without following a link, and another process that puts a link in its place makes the opening fail
+                handle = Open(directory, name, desiredAccess, disposition, NonDirectoryFile | SynchronousIo | OpenReparsePoint, AttributeNormal);
+                if (IsLink(GetReparseTag(handle, out _)))
+                    throw new WasiException(WasiErrno.NotCapable);
+            }
 
             var stream = new FileStream(handle, access, bufferSize: 0);
             if (mode == FileMode.Append)
@@ -354,7 +391,7 @@ internal sealed partial class WindowsHostFileSystemBackend : HostFileSystemBacke
         }
         catch
         {
-            handle.Dispose();
+            handle?.Dispose();
             throw;
         }
     }

@@ -45,7 +45,8 @@ internal sealed class WasiPreview2
     {
         public abstract bool Ready();
 
-        public abstract void Block();
+        /// <summary>Waits until the pollable is ready: the wait checks the interruption of <paramref name="store"/>.</summary>
+        public abstract void Block(WasmStore store);
     }
 
     private sealed class ReadyPollable : Pollable
@@ -54,7 +55,7 @@ internal sealed class WasiPreview2
 
         public override bool Ready() => true;
 
-        public override void Block()
+        public override void Block(WasmStore store)
         {
         }
     }
@@ -65,7 +66,7 @@ internal sealed class WasiPreview2
 
         public override bool Ready() => state.MonotonicNow() >= deadline;
 
-        public override void Block() => state.SleepUntil(deadline);
+        public override void Block(WasmStore store) => state.SleepUntil(deadline, store);
     }
 
     /// <summary>An input stream: a .NET stream, read until its end (a null stream is empty).</summary>
@@ -170,21 +171,27 @@ internal sealed class WasiPreview2
         }
     }
 
+    /// <summary>
+    /// Describes an error of a stream for the component: its error code and the type of the exception. The message of the
+    /// exception is not given, as it can contain details of the host, such as the path of a file on the disk.
+    /// </summary>
+    internal static string GetDebugString(Exception exception) => WasiComponentFiles.GetErrorCode(WasiComponentFiles.GetErrno(exception)) + " (" + exception.GetType().Name + ")";
+
     private void DefineIo(ComponentImports imports)
     {
         imports.Define(Name("wasi:io/error"), new ComponentImports()
             .Define("error", _error)
-            .Define("[method]error.to-debug-string", Function((context, arguments) => String(Get<Exception>(arguments[0]).Message))));
+            .Define("[method]error.to-debug-string", Function((context, arguments) => String(GetDebugString(Get<Exception>(arguments[0]))))));
 
         imports.Define(Name("wasi:io/poll"), new ComponentImports()
             .Define("pollable", _pollable)
             .Define("[method]pollable.ready", Function((context, arguments) => ComponentValue.FromBool(Get<Pollable>(arguments[0]).Ready())))
             .Define("[method]pollable.block", Function((context, arguments) =>
             {
-                Get<Pollable>(arguments[0]).Block();
+                Get<Pollable>(arguments[0]).Block(context.Store);
                 return null;
             }))
-            .Define("poll", Function((context, arguments) => Poll(arguments[0]))));
+            .Define("poll", Function((context, arguments) => Poll(arguments[0], context.Store))));
 
         imports.Define(Name("wasi:io/streams"), new ComponentImports()
             .Define("input-stream", _inputStream)
@@ -206,7 +213,7 @@ internal sealed class WasiPreview2
             .Define("[method]output-stream.blocking-splice", Function((context, arguments) => Splice(arguments))));
     }
 
-    private static ComponentValue Poll(ComponentValue pollables)
+    private static ComponentValue Poll(ComponentValue pollables, WasmStore store)
     {
         var items = pollables.AsList().Select(Get<Pollable>).ToArray();
         if (items.Length == 0)
@@ -230,11 +237,11 @@ internal sealed class WasiPreview2
             var earliest = items.OfType<DeadlinePollable>().MinBy(pollable => pollable.Deadline);
             if (earliest is null)
             {
-                items[0].Block();
+                items[0].Block(store);
                 continue;
             }
 
-            earliest.Block();
+            earliest.Block(store);
         }
     }
 

@@ -51,6 +51,7 @@ public sealed class WasmStoreOptions
     /// Gets the action called periodically while WebAssembly code of the store runs (see
     /// <see cref="WasmRuntimeOptions.InterruptionCheckInterval"/>): it throws to interrupt the code, and the exception is
     /// thrown by the call into WebAssembly (e.g. a timeout, or <see cref="CancellationToken.ThrowIfCancellationRequested"/>).
+    /// The host functions that wait call it too (<see cref="WasmStore.CheckInterrupt"/>).
     /// </summary>
     public Action? CheckInterrupt { get; init; }
 

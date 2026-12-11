@@ -592,6 +592,16 @@ public abstract class WasmStore : IDisposable
         return Instantiate(module, values);
     }
 
+    /// <summary>
+    /// Calls the interruption action of the store (<see cref="WasmStoreOptions.CheckInterrupt"/>), as the running code
+    /// does periodically. A host function that waits, such as a sleep, calls it while it waits, so that the host interrupts
+    /// it as it interrupts the running code: the exception of the action is thrown by the call into WebAssembly.
+    /// </summary>
+    /// <remarks>The method does nothing when the store has no interruption action.</remarks>
+    public virtual void CheckInterrupt()
+    {
+    }
+
     /// <summary>Instantiates a module without imports (module_instantiate).</summary>
     /// <param name="module">A module of the runtime of the store.</param>
     /// <exception cref="WasmLinkException">The module has imports.</exception>

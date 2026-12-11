@@ -279,17 +279,33 @@ internal sealed class WasiSockets
 
     /// <summary>
     /// A TCP socket: the handle of the component and the streams of its data and of its connections share the socket,
-    /// which is closed when the last of them is dropped.
+    /// which is closed when the last of them is dropped, or when the store is disposed.
     /// </summary>
-    private sealed class TcpSocket(WasiTcpSocket socket, AddressFamily family, TcpState state)
+    private sealed class TcpSocket
     {
+        private readonly CancellationTokenRegistration _storeDisposed;
         private int _references = 1;
 
-        public WasiTcpSocket Socket { get; } = socket;
+        /// <param name="socket">The socket of the network.</param>
+        /// <param name="family">The address family.</param>
+        /// <param name="state">The state of the socket.</param>
+        /// <param name="storeDisposed">
+        /// The token cancelled when the store is disposed: the socket is closed then, even while an operation waits for the
+        /// peer, such as a send that the peer does not read (the store does not run the continuations of the operations).
+        /// </param>
+        public TcpSocket(WasiTcpSocket socket, AddressFamily family, TcpState state, CancellationToken storeDisposed)
+        {
+            Socket = socket;
+            Family = family;
+            State = state;
+            _storeDisposed = storeDisposed.Register(static socket => ((WasiTcpSocket)socket!).Dispose(), socket);
+        }
 
-        public AddressFamily Family { get; } = family;
+        public WasiTcpSocket Socket { get; }
 
-        public TcpState State { get; set; } = state;
+        public AddressFamily Family { get; }
+
+        public TcpState State { get; set; }
 
         public bool IsSending { get; set; }
 
@@ -323,6 +339,7 @@ internal sealed class WasiSockets
             if (--_references == 0)
             {
                 State = TcpState.Closed;
+                _storeDisposed.Dispose();
                 Socket.Dispose();
             }
         }
@@ -345,7 +362,7 @@ internal sealed class WasiSockets
             .Define("[static]tcp-socket.create", Sync((context, arguments) => Result(() =>
             {
                 var family = GetFamily(arguments[0]);
-                return Resource(_tcpSocket, new TcpSocket(Network.CreateTcpSocket(family), family, TcpState.Unbound));
+                return Resource(_tcpSocket, new TcpSocket(Network.CreateTcpSocket(family), family, TcpState.Unbound, context.StoreDisposedToken));
             })))
             .Define("[method]tcp-socket.bind", Sync((context, arguments) => Unit(() =>
             {
@@ -472,10 +489,10 @@ internal sealed class WasiSockets
                         continue;
                     }
 
-                    var value = Resource(_tcpSocket, new TcpSocket(accepted, socket.Family, TcpState.Connected));
-                    if (await writer.WriteAsync([value]).ConfigureAwait(true) == 0)
+                    var connection = new TcpSocket(accepted, socket.Family, TcpState.Connected, context.StoreDisposedToken);
+                    if (await writer.WriteAsync([Resource(_tcpSocket, connection)]).ConfigureAwait(true) == 0)
                     {
-                        accepted.Dispose();
+                        connection.Release();
                     }
                 }
             }
@@ -522,7 +539,8 @@ internal sealed class WasiSockets
 
                     if (read > 0)
                     {
-                        await socket.Socket.SendAsync(buffer.AsMemory(0, read), CancellationToken.None).ConfigureAwait(true);
+                        // The store stops the send when it is disposed: a peer that does not read cannot keep the socket open
+                        await socket.Socket.SendAsync(buffer.AsMemory(0, read), context.StoreDisposedToken).ConfigureAwait(true);
                     }
                 }
 
@@ -603,17 +621,31 @@ internal sealed class WasiSockets
     // UDP
     // ------------------------------------------------------------------------------------------------------------
 
-    private sealed class UdpSocket(WasiUdpSocket socket, AddressFamily family) : IDisposable
+    /// <summary>A UDP socket: it is closed when the component drops it, or when the store is disposed.</summary>
+    private sealed class UdpSocket : IDisposable
     {
-        public WasiUdpSocket Socket { get; } = socket;
+        private readonly CancellationTokenRegistration _storeDisposed;
 
-        public AddressFamily Family { get; } = family;
+        public UdpSocket(WasiUdpSocket socket, AddressFamily family, CancellationToken storeDisposed)
+        {
+            Socket = socket;
+            Family = family;
+            _storeDisposed = storeDisposed.Register(static socket => ((WasiUdpSocket)socket!).Dispose(), socket);
+        }
+
+        public WasiUdpSocket Socket { get; }
+
+        public AddressFamily Family { get; }
 
         public bool IsBound { get; set; }
 
         public IPEndPoint? RemoteEndPoint { get; set; }
 
-        public void Dispose() => Socket.Dispose();
+        public void Dispose()
+        {
+            _storeDisposed.Dispose();
+            Socket.Dispose();
+        }
     }
 
     private static UdpSocket Udp(ComponentValue value) => Get<UdpSocket>(value);
@@ -624,7 +656,7 @@ internal sealed class WasiSockets
             .Define("[static]udp-socket.create", Sync((context, arguments) => Result(() =>
             {
                 var family = GetFamily(arguments[0]);
-                return Resource(_udpSocket, new UdpSocket(Network.CreateUdpSocket(family), family));
+                return Resource(_udpSocket, new UdpSocket(Network.CreateUdpSocket(family), family, context.StoreDisposedToken));
             })))
             .Define("[method]udp-socket.bind", Sync((context, arguments) => Unit(() =>
             {

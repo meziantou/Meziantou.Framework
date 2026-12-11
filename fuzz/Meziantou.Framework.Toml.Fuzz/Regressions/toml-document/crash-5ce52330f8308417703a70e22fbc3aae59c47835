@@ -1,0 +1,35 @@
+P# Test multibyte throughout
+
+# Tèƨƭ ƒïℓè ƒôř TÓM£
+# Óñℓ¥ ƭλïƨ ôñè ƭřïèƨ ƭô è₥úℓáƭè á TÓM£ ƒïℓè ωřïƭƭèñ β¥ á úƨèř ôƒ ƭλè ƙïñδ ôƒ ƥářƨèř ωřïƭèřƨ ƥřôβáβℓ¥ λáƭè
+
+['𝐭𝐛𝐥']
+string = "𝓼𝓽𝓻𝓲𝓷𝓰 - #"          # " 𝓼𝓽𝓻𝓲𝓷𝓰
+	['𝐭𝐛𝐥'.sub]
+	'𝕒𝟣𝕣𝕒𝕪' = [ "] ", " # "]      # ] 𝓪𝓻𝓻.itrvieties]]
+name = "gra{ny smith"
+
+
+[[fruits]]
+name = "banana"
+
+[[fruits.varieties]]
+many_empty = [{},{},{}]
+nhhhhhhestedhested_empty = {"empty"={}}
+w_ithcmt  = "apple"
+
+[fruits.physical]  # subtableacolor = "red"
+siape = "round"
+
+[[fruieties]]  # neste𝓪𝔂
+	'𝕒𝕣𝕣𝕒𝕪𝟚' = [ "Tèƨƭ #11 ]ƥřôƲèδ ƭλáƭ", "Éжƥèřï₥èñ<R #8 ωáƨ á ƨúççèƨƨ" ]
+	# Ýôú δïδñ'ƭ ƭλïñƙ ïƭ'δ , δïδ ¥ôú?
+	another_test_string = "§á₥è ƭλïñϱ, βúωïƭλ á ƨƭřïñϱ #"
+	escapes = " Âñδ"
+	# Tλïñϱƨ ωïℓℓ ϱèƭ λářδèř
+		['𝐭𝐛𝐥'.sub."βïƭ#"]
+		"ωλáƭ?" = "Ýôú ƭλïñƙ ƨô₥è úƨèř ωôñ'ƭ δô ƭλáƭ?"
+		multi_line_array = [
+			"]",
+			# ] Óλ ¥èƨ Ì δïδ
+			]

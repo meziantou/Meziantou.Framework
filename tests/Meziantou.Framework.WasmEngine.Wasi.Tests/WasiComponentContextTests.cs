@@ -101,9 +101,10 @@ public sealed class WasiComponentContextTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Preview2_LongSleepIsInterruptedByTheStore(bool clockThatNeverAdvances)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Preview2_LongSleepIsInterruptedByTheStore(bool clockThatNeverAdvances, bool exceptionOfWasi)
     {
         // The component blocks on a pollable of the monotonic clock for a minute: only the interruption action of the store
         // ends the wait sooner
@@ -142,11 +143,19 @@ public sealed class WasiComponentContextTests
 
         var wasi = new WasiComponentContext(new WasiOptions { TimeProvider = clockThatNeverAdvances ? new FakeTimeProvider() : TimeProvider.System });
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-        using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = cancellation.Token.ThrowIfCancellationRequested });
+        using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = () => WasiContextTests.ThrowIfInterrupted(exceptionOfWasi, cancellation.Token) });
         var instance = store.InstantiateComponent(component, wasi.DefineImports());
 
         var stopwatch = Stopwatch.StartNew();
-        Assert.Throws<OperationCanceledException>(() => WasiComponentContext.Run(instance));
+        if (exceptionOfWasi)
+        {
+            Assert.Throws<IOException>(() => WasiComponentContext.Run(instance));
+        }
+        else
+        {
+            Assert.Throws<OperationCanceledException>(() => WasiComponentContext.Run(instance));
+        }
+
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30));
     }
 

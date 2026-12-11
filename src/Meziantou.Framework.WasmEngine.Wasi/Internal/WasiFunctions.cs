@@ -166,9 +166,18 @@ internal sealed partial class WasiFunctions(WasiImplementation implementation)
     [WasmImport(Module, "poll_oneoff")]
     public int PollOneoff(WasmCaller caller, uint subscriptions, uint events, uint count, uint eventCount)
     {
-        // The sleep checks the interruption of the store of the module
+        // The sleep checks the interruption of the store of the module: the exception of the interruption action is thrown
+        // as is, never converted to an error code
         var store = caller.Store;
-        return Call(caller, memory => implementation.PollOneoff(memory, subscriptions, events, count, eventCount, store));
+        try
+        {
+            return Call(caller, memory => implementation.PollOneoff(memory, subscriptions, events, count, eventCount, store));
+        }
+        catch (WasiSleep.InterruptedException ex)
+        {
+            ex.Interruption.Throw();
+            throw;
+        }
     }
 
     [WasmImport(Module, "proc_exit")]

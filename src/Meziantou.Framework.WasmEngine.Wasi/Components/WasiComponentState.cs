@@ -149,7 +149,15 @@ internal sealed class WasiComponentState
             if (OperatingSystem.IsBrowser())
                 throw new PlatformNotSupportedException("The clocks cannot block on the browser");
 
-            Internal.WasiSleep.Wait(delay, TimeProvider, store);
+            try
+            {
+                Internal.WasiSleep.Wait(delay, TimeProvider, store);
+            }
+            catch (Internal.WasiSleep.InterruptedException ex)
+            {
+                ex.Interruption.Throw();
+                throw;
+            }
         }
     }
 

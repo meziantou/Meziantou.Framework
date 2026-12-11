@@ -262,9 +262,10 @@ public sealed class WasiContextTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Run_LongSleep_IsInterruptedByTheStore(bool clockThatNeverAdvances)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Run_LongSleep_IsInterruptedByTheStore(bool clockThatNeverAdvances, bool exceptionOfWasi)
     {
         // poll_oneoff waits a minute on the monotonic clock: only the interruption action of the store ends the wait sooner
         using var runtime = new WasmRuntime();
@@ -281,12 +282,32 @@ public sealed class WasiContextTests
 
         using var wasi = new WasiContext(new WasiOptions { TimeProvider = clockThatNeverAdvances ? new FakeTimeProvider() : TimeProvider.System });
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-        using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = cancellation.Token.ThrowIfCancellationRequested });
+        using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = () => ThrowIfInterrupted(exceptionOfWasi, cancellation.Token) });
         var instance = store.Instantiate(module, wasi.DefineImports(store));
 
+        // The exception of the action stops the program, even an exception that WASI converts to an error code
         var stopwatch = Stopwatch.StartNew();
-        Assert.Throws<OperationCanceledException>(() => wasi.Run(instance));
+        if (exceptionOfWasi)
+        {
+            Assert.Throws<IOException>(() => wasi.Run(instance));
+        }
+        else
+        {
+            Assert.Throws<OperationCanceledException>(() => wasi.Run(instance));
+        }
+
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30));
+    }
+
+    internal static void ThrowIfInterrupted(bool exceptionOfWasi, CancellationToken cancellationToken)
+    {
+        if (!cancellationToken.IsCancellationRequested)
+            return;
+
+        if (exceptionOfWasi)
+            throw new IOException("Interrupted");
+
+        throw new OperationCanceledException(cancellationToken);
     }
 
     [Fact]

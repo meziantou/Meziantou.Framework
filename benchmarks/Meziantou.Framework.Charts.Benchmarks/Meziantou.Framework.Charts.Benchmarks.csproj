@@ -1,0 +1,21 @@
+<Project Sdk="Meziantou.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Meziantou.Framework.Charts/Meziantou.Framework.Charts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The countries of Natural Earth at 1:110m, the data of the map tests of Meziantou.Framework.Charts -->
+    <None Include="../../tests/Meziantou.Framework.Charts.Tests/TestData/countries-110m.geojson" Link="TestData/countries-110m.geojson" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

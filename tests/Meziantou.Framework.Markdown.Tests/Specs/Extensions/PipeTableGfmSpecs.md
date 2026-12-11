@@ -6,7 +6,7 @@ This section describes the different extensions supported:
 
 These tests exercise `Configure("gfm-pipetables")`, equivalent to
 `UsePipeTables(new PipeTableOptions { UseGfmRules = true })`.
-The official specification examples are in `GfmTableSpecs.md`.
+The official specification examples are in `GfmExtensions.md`.
 
 A pipe table is detected when:
 

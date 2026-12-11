@@ -19,11 +19,13 @@ internal static class CommonMarkSpec
 
     public static TheoryData<int> GfmExampleNumbers() => GetNumbers(GfmExamples);
 
+    public static TheoryData<int> GfmTableExampleNumbers() => GetNumbers(GfmExamples.Where(example => example.Section == "Tables (extension)"));
+
     public static Example Get(int number) => Examples[number - 1];
 
     public static Example GetGfm(int number) => GfmExamples[number - 1];
 
-    private static TheoryData<int> GetNumbers(IReadOnlyList<Example> examples)
+    private static TheoryData<int> GetNumbers(IEnumerable<Example> examples)
     {
         var data = new TheoryData<int>();
         foreach (var example in examples)

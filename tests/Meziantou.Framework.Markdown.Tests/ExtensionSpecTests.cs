@@ -12,7 +12,6 @@ public sealed class ExtensionSpecTests
         ("AlertBlockSpecs.md", "alerts|advanced"),
         ("PipeTableSpecs.md", "pipetables|advanced"),
         ("PipeTableGfmSpecs.md", "gfm-pipetables"),
-        ("GfmTableSpecs.md", "gfm-pipetables"),
         ("FootnotesSpecs.md", "footnotes|advanced"),
         ("GenericAttributesSpecs.md", "attributes|advanced"),
         ("EmphasisExtraSpecs.md", "emphasisextras|advanced"),

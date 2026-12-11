@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of html/cross-origin-embedde
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 71 | 77 | 0 | 92% |
+| [Stable](#stable-tests) | 72 | 77 | 0 | 94% |
 | [Tentative](#tentative-tests) | 0 | 3 | 0 | 0% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **71** | **80** | **0** | **89%** |
+| **All** | **72** | **80** | **0** | **90%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 2 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 6 (0 passed by two browsers or more)
 
@@ -81,7 +80,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`none.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none.https.html) | Pass | 4 / 4 | CFS |  |  |
 | [`report-only-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/report-only-require-corp.https.html) | Pass | 4 / 4 | CFS |  |  |
 | [`reporting-cached-and-service-worker-responses.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-cached-and-service-worker-responses.https.html) | Fail | 11 / 12 | S | NOT IMPLEMENTED | 1 subtest (`still loading with CORS once`): the partially available state of the image requests (https://html.spec.whatwg.org/multipage/images.html#img-inc): the dimensions of an image are known only when its whole body is received, so `naturalWidth` is 0 while a slow image is loading and the test sees the image complete |
-| [`reporting-navigation.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-navigation.https.html) | Fail | 22 / 30 | S | BUG | 8 subtests (`with empty frame: true`): the `url` of a report of a document whose URL is not an HTTP(S) URL (here the `about:blank` document of the intermediate frame) is its scheme (`about`), as the CSP algorithm that strips a URL for use in reports returns (https://w3c.github.io/webappsec-csp/#strip-url-for-use-in-reports), while a report has the URL of the document without its credentials and its fragment (https://w3c.github.io/reporting/#generate-a-report, steps 3-4) |
+| [`reporting-navigation.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-navigation.https.html) | Pass | 30 / 30 | S |  |  |
 | [`reporting-report-to-must-be-string.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-report-to-must-be-string.https.window.js) | Pass | 4 / 4 | CS |  |  |
 | [`reporting-subresource-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-subresource-corp.https.html) | Pass | 26 / 26 | none |  |  |
 | [`reporting-to-document-reporting-endpoint.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-to-document-reporting-endpoint.https.window.js) | Pass | 3 / 3 | CS |  |  |

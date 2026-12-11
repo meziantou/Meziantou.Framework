@@ -41,4 +41,5 @@ nodes: [Id](cref:Meziantou.Framework.Markdown.MarkdownGenericAttributesSyntax.Id
 By default, the renderer only writes the attributes that describe the content, such as `title`, `lang` or `aria-*`:
 event handlers, URL attributes, `style` or `data-*` can run script when the Markdown is not trusted.
 [MarkdownHtmlRendererOptions.AttributeFilter](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.AttributeFilter)
-changes this. See [Security](../07-Security.md).
+changes this. The `opener` keyword is removed from the `rel` of a link, and a link with a `target` gets the `noopener`
+and `noreferrer` keywords, so the page it opens cannot navigate yours. See [Security](../07-Security.md).

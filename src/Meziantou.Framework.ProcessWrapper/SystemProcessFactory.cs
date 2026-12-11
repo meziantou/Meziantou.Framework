@@ -53,7 +53,12 @@ public sealed class SystemProcessFactory : IProcessFactory
 
         public Encoding ErrorEncoding => Process.StandardError.CurrentEncoding;
 
-        public bool Start() => Process.Start();
+        public bool Start()
+        {
+            // Windows runs a batch file through cmd.exe, which would interpret the metacharacters of the arguments
+            WindowsBatchFile.ApplyTo(Process.StartInfo);
+            return Process.Start();
+        }
 
         public Task WaitForExitAsync(CancellationToken cancellationToken) => Process.WaitForExitAsync(cancellationToken);
 

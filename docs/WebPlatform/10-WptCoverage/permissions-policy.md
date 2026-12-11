@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of permissions-policy, and w
 
 [WPT coverage](01-Overview.md) of the tests of [`permissions-policy`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/permissions-policy) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 78 | 94 | 0 | 83% |
-| [Tentative](#tentative-tests) | 15 | 25 | 0 | 60% |
+| [Stable](#stable-tests) | 591 | 611 | 0 | 97% |
+| [Tentative](#tentative-tests) | 34 | 59 | 0 | 58% |
 | [Reftests](#reftests) | 0 | 1 | 0 | 0% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **93** | **120** | **0** | **78%** |
+| **All** | **625** | **671** | **0** | **93%** |
 
 ## Failure reasons
 

@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of merchant-validation, and 
 
 [WPT coverage](01-Overview.md) of the tests of [`merchant-validation`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/merchant-validation) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 0 | 1 | 0 | 0% |
-| [Tentative](#tentative-tests) | 1 | 3 | 0 | 33% |
+| [Stable](#stable-tests) | 0 | 4 | 0 | 0% |
+| [Tentative](#tentative-tests) | 1 | 13 | 0 | 8% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **1** | **4** | **0** | **25%** |
+| **All** | **1** | **17** | **0** | **6%** |
 
 ## Failure reasons
 

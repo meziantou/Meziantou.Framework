@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of webgl, and why the tests 
 
 [WPT coverage](01-Overview.md) of the tests of [`webgl`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/webgl) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 24 | 25 | 0 | 96% |
+| [Stable](#stable-tests) | 4,289 | 4,295 | 0 | 99.8% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 2 | 2 | 0 | 100% |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **27** | **28** | **0** | **96%** |
+| **All** | **4,292** | **4,298** | **0** | **99.8%** |
 
 ## Failure reasons
 

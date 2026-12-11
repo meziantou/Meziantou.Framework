@@ -25,7 +25,7 @@ sanitizer.ValidAttributes.Remove("target");
 sanitizer.UriAttributes.Add("data-url");
 
 var result = sanitizer.SanitizeHtmlFragment("<a data-custom='value' target='_blank' href='https://example.com'>link</a>");
-Assert.Equal("<a data-custom=\"value\" href=\"https://example.com\">link</a>", result);
+Assert.Equal("<a data-custom=\"value\" href=\"https://example.com\" rel=\"noopener\">link</a>", result);
 ```
 <!-- endref -->
 

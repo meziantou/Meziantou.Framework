@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of scroll-animations, and wh
 
 [WPT coverage](01-Overview.md) of the tests of [`scroll-animations`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/scroll-animations) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 150 | 154 | 0 | 97% |
-| [Tentative](#tentative-tests) | 41 | 79 | 0 | 52% |
+| [Stable](#stable-tests) | 1,054 | 1,066 | 0 | 99% |
+| [Tentative](#tentative-tests) | 983 | 1,107 | 0 | 89% |
 | [Reftests](#reftests) | 32 | 37 | 0 | 86% |
 | [Crash tests](#crash-tests) | 23 | 23 | 0 | 100% |
-| **All** | **246** | **293** | **0** | **84%** |
+| **All** | **2,092** | **2,233** | **0** | **94%** |
 
 ## Failure reasons
 

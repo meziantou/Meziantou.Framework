@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of infrastructure, and why t
 
 [WPT coverage](01-Overview.md) of the tests of [`infrastructure`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/infrastructure) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 87 | 106 | 0 | 82% |
+| [Stable](#stable-tests) | 243 | 269 | 0 | 90% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 38 | 61 | 0 | 62% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **129** | **171** | **0** | **75%** |
+| **All** | **285** | **334** | **0** | **85%** |
 
 ## Failure reasons
 
@@ -40,10 +40,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`expected-fail/timeout.html`](https://wpt.fyi/results/infrastructure/expected-fail/timeout.html) | Timeout | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`expected-fail/uncaught-exception-following-subtest.html`](https://wpt.fyi/results/infrastructure/expected-fail/uncaught-exception-following-subtest.html) | Error | 1 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`expected-fail/uncaught-exception-single-test.html`](https://wpt.fyi/results/infrastructure/expected-fail/uncaught-exception-single-test.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
-| [`expected-fail/uncaught-exception.html`](https://wpt.fyi/results/infrastructure/expected-fail/uncaught-exception.html) | Error | 0 / 0 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
+| [`expected-fail/uncaught-exception.html`](https://wpt.fyi/results/infrastructure/expected-fail/uncaught-exception.html) | Error | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`expected-fail/unhandled-rejection-following-subtest.html`](https://wpt.fyi/results/infrastructure/expected-fail/unhandled-rejection-following-subtest.html) | Error | 1 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`expected-fail/unhandled-rejection-single-test.html`](https://wpt.fyi/results/infrastructure/expected-fail/unhandled-rejection-single-test.html) | Fail | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
-| [`expected-fail/unhandled-rejection.html`](https://wpt.fyi/results/infrastructure/expected-fail/unhandled-rejection.html) | Error | 0 / 0 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
+| [`expected-fail/unhandled-rejection.html`](https://wpt.fyi/results/infrastructure/expected-fail/unhandled-rejection.html) | Error | 0 / 1 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`expected-fail/user-prompt.html`](https://wpt.fyi/results/infrastructure/expected-fail/user-prompt.html) | Pass | 6 / 6 | none |  |  |
 | [`expected-fail/window-onload-test.html`](https://wpt.fyi/results/infrastructure/expected-fail/window-onload-test.html) | Fail | 1 / 6 | none | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`server/context.any.js`](https://wpt.fyi/results/infrastructure/server/context.any.js) | Pass | 5 / 5 | CFS |  |  |

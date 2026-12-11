@@ -170,6 +170,48 @@ public sealed class WasmComponentTests
         #endregion
     }
 
+    [Fact]
+    public void StoreDisposedToken_IsCancelledWhenTheStoreIsDisposed()
+    {
+        using var runtime = new WasmRuntime();
+        var component = runtime.CompileComponent(WasmRuntime.WatToWasm("""
+            (component
+              (import "start" (func $start))
+              (core func $start-core (canon lower (func $start)))
+              (core module $M
+                (import "host" "start" (func $start))
+                (func (export "run") (call $start)))
+              (core instance $m (instantiate $M (with "host" (instance (export "start" (func $start-core))))))
+              (func (export "run") (canon lift (core func $m "run"))))
+            """));
+
+        // The function of the host keeps a resource after the call, and releases it when the store is disposed
+        var storeDisposed = CancellationToken.None;
+        var released = false;
+        var imports = new ComponentImports().Define("start", ComponentFunction.FromCallback((context, arguments) =>
+        {
+            storeDisposed = context.StoreDisposedToken;
+            _ = storeDisposed.Register(() => released = true);
+            return null;
+        }));
+
+        var store = runtime.CreateStore();
+        var instance = store.InstantiateComponent(component, imports);
+        instance.GetFunction("run")!.Call();
+        Assert.True(storeDisposed.CanBeCanceled);
+        Assert.False(storeDisposed.IsCancellationRequested);
+        Assert.False(released);
+
+        store.Dispose();
+        Assert.True(storeDisposed.IsCancellationRequested);
+        Assert.True(released);
+
+        // A registration after the disposal runs at once
+        var late = false;
+        _ = storeDisposed.Register(() => late = true);
+        Assert.True(late);
+    }
+
     /// <summary>
     /// A component whose export echo calls the import echo of the host with its arguments: the values go from .NET to the
     /// memory of the component (lift), back to .NET (lower), and back to the component and to .NET with the result.

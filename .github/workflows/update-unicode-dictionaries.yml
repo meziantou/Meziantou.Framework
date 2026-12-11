@@ -75,7 +75,8 @@ jobs:
             }
 
             # The branch is reused every week, so update the pull request when one is already open
-            $openPr = gh pr list --head $branch --state open --json number --jq '.[0].number // empty'
+            # --head also matches the pull requests from forks that use the same branch name
+            $openPr = gh pr list --head $branch --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty'
             if ($openPr) {
               gh pr edit $openPr --title $title --body $body
               if ($testsPassed) {

@@ -96,7 +96,9 @@ the first error. [TomlDocumentOptions](cref:Meziantou.Framework.Toml.TomlDocumen
   document comes from a user.
 
 [GetSourceSpan](cref:Meziantou.Framework.Toml.TomlElement.GetSourceSpan) returns where an element is in the document, and
-[GetRawText](cref:Meziantou.Framework.Toml.TomlElement.GetRawText) its text as written.
+[GetRawText](cref:Meziantou.Framework.Toml.TomlElement.GetRawText) its text as written. The offsets and columns of the
+span count UTF-16 code units, and its end is the last code unit of the element: the low surrogate when the element ends with
+a character outside the BMP, such as an emoji in the comment of a table header. So the span covers the raw text.
 
 ## Write the document
 

@@ -347,13 +347,10 @@ if (updated)
         Thread.Sleep(10000);
 
         Console.WriteLine("Listing existing pull requests");
-        var openPrJson = RunAndCapture("gh", ["pr", "list", "--repo", "meziantou/meziantou.framework", "--head", "generated/bump-package-versions", "--json", "number"]);
-
-        // Simple JSON parsing — look for "number": <digits>
-        var numberMatch = Regex.Match(openPrJson, @"""number""\s*:\s*(?<number>\d+)", RegexOptions.NonBacktracking | RegexOptions.ExplicitCapture);
-        if (numberMatch.Success)
+        // --head also matches the pull requests from forks that use the same branch name
+        var prNumber = RunAndCapture("gh", ["pr", "list", "--repo", "meziantou/meziantou.framework", "--head", "generated/bump-package-versions", "--state", "open", "--json", "number,isCrossRepository", "--jq", "[.[] | select(.isCrossRepository | not)][0].number // empty"]).Trim();
+        if (prNumber.Length > 0)
         {
-            var prNumber = numberMatch.Groups["number"].Value;
             Console.WriteLine($"Editing existing pull request {prNumber}");
             RunProcess("gh", ["pr", "edit", prNumber, "--title", "Bump package versions", "--body", prBody]);
         }

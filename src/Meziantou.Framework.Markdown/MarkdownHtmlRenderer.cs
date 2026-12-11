@@ -2181,21 +2181,16 @@ public static class MarkdownHtmlRenderer
                     Markup.Append("<a href=\"");
                     AppendAttributeEscaped(NormalizeUrl(autolink.Destination));
                     Markup.Append('"');
+                    ParsedAttributes? autolinkAttributes = null;
+                    _ = _attributes?.TryGetValue(autolink, out autolinkAttributes);
                     if (autolink.IsMarkdigAutolink && options.AutolinkOptions.OpenInNewWindow)
                     {
                         // Markdig sets the target before the generic attributes
-                        ParsedAttributes? autolinkAttributes = null;
-                        _ = _attributes?.TryGetValue(autolink, out autolinkAttributes);
-                        AppendAttributes(autolink, new ParsedAttributes(autolinkAttributes?.Id, autolinkAttributes?.Classes ?? [], [new("target", "_blank"), .. (autolinkAttributes?.Properties ?? []).Where(property => !string.Equals(property.Key, "target", StringComparison.Ordinal))]), renderedAttributes: GetLinkAttributes(title: null, rel: autolink.IsExtended || !autolink.IsEmail));
+                        AppendLinkAttributes(autolink, new ParsedAttributes(autolinkAttributes?.Id, autolinkAttributes?.Classes ?? [], [new("target", "_blank"), .. (autolinkAttributes?.Properties ?? []).Where(property => !string.Equals(property.Key, "target", StringComparison.Ordinal))]), title: null, optionsRel: autolink.IsExtended || !autolink.IsEmail, rendererTarget: true);
                     }
                     else
                     {
-                        AppendAttributes(autolink, renderedAttributes: GetLinkAttributes(title: null, rel: autolink.IsExtended || !autolink.IsEmail));
-                    }
-
-                    if (autolink.IsExtended || !autolink.IsEmail)
-                    {
-                        AppendRel();
+                        AppendLinkAttributes(autolink, autolinkAttributes, title: null, optionsRel: autolink.IsExtended || !autolink.IsEmail);
                     }
 
                     Markup.Append('>');
@@ -2216,8 +2211,7 @@ public static class MarkdownHtmlRenderer
                         attributes = new ParsedAttributes(attributes?.Id, attributes?.Classes ?? [], [new("target", "_blank"), .. (attributes?.Properties ?? []).Where(property => !string.Equals(property.Key, "target", StringComparison.Ordinal))]);
                     }
 
-                    AppendAttributes(jira, attributes, renderedAttributes: GetLinkAttributes(title: null, rel: true));
-                    AppendRel();
+                    AppendLinkAttributes(jira, attributes, title: null, optionsRel: true, rendererTarget: options.JiraLinks.OpenInNewWindow);
                     Markup.Append('>');
                     AppendEscaped(jira.ReferenceToken.Text);
                     Markup.Append("</a>");
@@ -2305,9 +2299,9 @@ public static class MarkdownHtmlRenderer
                     Markup.Append("<a href=\"");
                     AppendAttributeEscaped(NormalizeUrl(rendererOptions.IdPrefix is { Length: > 0 } idPrefix && link.Heading is { Identifier: { } headingId } ? "#" + idPrefix + headingId : link.Destination));
                     Markup.Append('"');
-                    AppendAttributes(link, renderedAttributes: GetLinkAttributes(title, rel: true));
-                    AppendTitle(title);
-                    AppendRel();
+                    ParsedAttributes? attributes = null;
+                    _ = _attributes?.TryGetValue(link, out attributes);
+                    AppendLinkAttributes(link, attributes, title, optionsRel: true);
                     Markup.Append('>');
                     // The text is between the opening bracket and the closing one
                     WriteInlines(link.ChildNodesAndTokens(), start: 1, end: link.CloseIndex);
@@ -2317,13 +2311,59 @@ public static class MarkdownHtmlRenderer
             }
         }
 
-        private void AppendRel()
+        // The generic attributes of a link, its title, and its rel: the one of the options when the link has one, otherwise the one of
+        // the generic attributes. A page that a link opens in another window gets window.opener, which lets it navigate the page of
+        // the link to a copy of it (reverse tabnabbing), unless the link has the noopener or noreferrer keyword. A browser implies
+        // noopener for target="_blank" only, and the opener keyword undoes it: the opener keyword is removed from the rel of the
+        // generic attributes, and a link whose target comes from the generic attributes gets noopener and noreferrer, even when the
+        // filter does not allow rel. The target that the renderer writes is _blank, and the rel of the options is otherwise kept.
+        private void AppendLinkAttributes(SyntaxNode link, ParsedAttributes? attributes, string? title, bool optionsRel, bool rendererTarget = false)
         {
-            if (!string.IsNullOrWhiteSpace(rendererOptions.LinkRel))
+            optionsRel = optionsRel && !string.IsNullOrWhiteSpace(rendererOptions.LinkRel);
+
+            // A browser reads the first attribute of each name, as AppendAttributes writes them
+            var hasTarget = false;
+            var relIndex = -1;
+            if (attributes is not null)
+            {
+                var properties = attributes.Properties;
+                for (var i = 0; i < properties.Count; i++)
+                {
+                    var name = properties[i].Key;
+                    if (name.Equals("target", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasTarget |= !rendererTarget;
+                    }
+                    else if (relIndex < 0 && name.Equals("rel", StringComparison.OrdinalIgnoreCase))
+                    {
+                        relIndex = i;
+                    }
+                }
+
+                if (!optionsRel && relIndex >= 0)
+                {
+                    var rel = properties[relIndex];
+                    var value = rel.Value ?? "";
+                    var safeValue = Sanitizers.LinkTypes.GetSafeValue(value, addNoOpener: hasTarget, addNoReferrer: hasTarget);
+                    if (!ReferenceEquals(safeValue, value))
+                    {
+                        attributes = attributes with { Properties = [.. properties] };
+                        attributes.Properties[relIndex] = new(rel.Key, safeValue);
+                    }
+                }
+            }
+
+            AppendAttributes(link, attributes, renderedAttributes: GetLinkAttributes(title, optionsRel));
+            AppendTitle(title);
+            if (optionsRel)
             {
                 Markup.Append(" rel=\"");
-                AppendAttributeEscaped(rendererOptions.LinkRel);
+                AppendAttributeEscaped(hasTarget ? Sanitizers.LinkTypes.GetSafeValue(rendererOptions.LinkRel!, addNoOpener: true, addNoReferrer: true) : rendererOptions.LinkRel!);
                 Markup.Append('"');
+            }
+            else if (hasTarget && relIndex < 0)
+            {
+                Markup.Append(" rel=\"noopener noreferrer\"");
             }
         }
 
@@ -2339,9 +2379,8 @@ public static class MarkdownHtmlRenderer
         private static readonly string[] LinkAttributesWithTitleAndRel = ["href", "title", "rel"];
 
         // The attributes of a link: its title when it has one, and the rel of the options when the link has one
-        private string[] GetLinkAttributes(string? title, bool rel)
+        private static string[] GetLinkAttributes(string? title, bool rel)
         {
-            rel = rel && !string.IsNullOrWhiteSpace(rendererOptions.LinkRel);
             return (string.IsNullOrEmpty(title), rel) switch
             {
                 (true, false) => LinkAttributes,

@@ -73,7 +73,15 @@ internal sealed class Jpeg2000Decoder : Jpeg2000DecodeObserver
         if (_request.IsScaled)
         {
             var levels = Jpeg2000TileCoding.Resolve(siz, structure.MainHeader, tile: null, structure.Capabilities).Styles.Min(style => style.DecompositionLevels);
-            var denominator = _request.GetScaleDenominator(structure.Size, 1 << Math.Min(levels, 30), ImageFormat.Jpeg2000, string.Create(CultureInfo.InvariantCulture, $"the codestream has {levels} decomposition levels"));
+
+            // The image is reduced on the reference grid: a reduced length is ceil(x1 / 2^r) - ceil(x0 / 2^r) (ITU-T T.800,
+            // B.5), which is one less than ceil(width / 2^r) for some offsets. TargetSize is compared with this size
+            var grid = new Jpeg2000Area(siz.XOffset, siz.YOffset, siz.XSize, siz.YSize);
+            var denominator = _request.GetScaleDenominator(1 << Math.Min(levels, 30), ImageFormat.Jpeg2000, string.Create(CultureInfo.InvariantCulture, $"the codestream has {levels} decomposition levels"), scale =>
+            {
+                var reduced = grid.Reduce(System.Numerics.BitOperations.Log2((uint)scale));
+                return new Size((int)(reduced.X1 - reduced.X0), (int)(reduced.Y1 - reduced.Y0));
+            });
             _reduction = System.Numerics.BitOperations.Log2((uint)denominator);
         }
 

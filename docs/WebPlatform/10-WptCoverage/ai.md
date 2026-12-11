@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of ai, and why the tests tha
 
 [WPT coverage](01-Overview.md) of the tests of [`ai`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/ai) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 0 | 11 | 0 | 0% |
-| [Tentative](#tentative-tests) | 0 | 188 | 0 | 0% |
+| [Stable](#stable-tests) | 1 | 62 | 0 | 2% |
+| [Tentative](#tentative-tests) | 0 | 487 | 0 | 0% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **1** | **200** | **0** | **0.5%** |
+| **All** | **2** | **550** | **0** | **0.4%** |
 
 ## Failure reasons
 
@@ -55,7 +55,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`language-model/language-model-destroy.tentative.https.window.js`](https://wpt.fyi/results/ai/language-model/language-model-destroy.tentative.https.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | built-in AI APIs (Prompt, Summarizer, Translator, Language Detector...) |
 | [`language-model/language-model-from-detached-iframe.tentative.https.window.js`](https://wpt.fyi/results/ai/language-model/language-model-from-detached-iframe.tentative.https.window.js) | Fail | 0 / 1 | C | NOT IMPLEMENTED | built-in AI APIs (Prompt, Summarizer, Translator, Language Detector...) |
 | [`language-model/language-model-iframe.tentative.https.html`](https://wpt.fyi/results/ai/language-model/language-model-iframe.tentative.https.html) | Fail | 0 / 6 | none | NOT IMPLEMENTED | built-in AI APIs (Prompt, Summarizer, Translator, Language Detector...) |
-| [`language-model/language-model-params.tentative.https.window.js`](https://wpt.fyi/results/ai/language-model/language-model-params.tentative.https.window.js) | Error | 0 / 0 | none | NOT IMPLEMENTED | built-in AI APIs (Prompt, Summarizer, Translator, Language Detector...) |
+| [`language-model/language-model-params.tentative.https.window.js`](https://wpt.fyi/results/ai/language-model/language-model-params.tentative.https.window.js) | Error | 0 / 1 | none | NOT IMPLEMENTED | built-in AI APIs (Prompt, Summarizer, Translator, Language Detector...) |
 | [`language-model/language-model-quota-exceeded.tentative.https.window.js`](https://wpt.fyi/results/ai/language-model/language-model-quota-exceeded.tentative.https.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | built-in AI APIs (Prompt, Summarizer, Translator, Language Detector...) |
 | [`language-model/language-model-thinking-effort.tentative.https.window.js`](https://wpt.fyi/results/ai/language-model/language-model-thinking-effort.tentative.https.window.js) | Fail | 0 / 6 | none | NOT IMPLEMENTED | built-in AI APIs (Prompt, Summarizer, Translator, Language Detector...) |
 | [`language-model/language-model-tool-use.tentative.https.window.js`](https://wpt.fyi/results/ai/language-model/language-model-tool-use.tentative.https.window.js) | Fail | 0 / 45 | none | NOT IMPLEMENTED | built-in AI APIs (Prompt, Summarizer, Translator, Language Detector...) |

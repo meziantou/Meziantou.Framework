@@ -22,13 +22,15 @@ Assert.True(isMalware);
 ```
 <!-- endref -->
 
-Byte buffers are supported too, such as the content of an uploaded file:
+`IsMalware` does not report the content that an administrator policy blocks on the machine. Before using content, such as an uploaded file or a script, call `Scan` and check the result with `ShouldBlock`, which covers both malware and administrator policies. Byte buffers are supported too:
 
-<!-- ref:../../tests/Meziantou.Framework.Win32.AmsiTests/AmsiContextTests.cs;region=AmsiContext_IsMalwareBuffer;format=md-fenced-code-block;dedent=true -->
+<!-- ref:../../tests/Meziantou.Framework.Win32.AmsiTests/AmsiContextTests.cs;region=AmsiContext_ScanBuffer;format=md-fenced-code-block;dedent=true -->
 ```csharp
 var payload = Encoding.ASCII.GetBytes(@"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
-Assert.True(context.IsMalware(payload, "document.txt"));
-Assert.False(context.IsMalware([0, 0, 0, 0], "document.bin"));
+
+// ShouldBlock covers malware and the content that an administrator policy blocks
+Assert.True(context.Scan(payload, "document.txt").ShouldBlock());
+Assert.False(context.Scan([0, 0, 0, 0], "document.bin").ShouldBlock());
 ```
 <!-- endref -->
 
@@ -41,17 +43,17 @@ string[] fragments = ["Write-Host 'Hello'", @"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-
 using var context = AmsiContext.Create("MyApplication");
 using var session = context.CreateSession();
 
-var detected = false;
+var blocked = false;
 foreach (var fragment in fragments)
 {
-    if (session.IsMalware(fragment, "script.ps1"))
+    if (session.Scan(fragment, "script.ps1").ShouldBlock())
     {
-        detected = true;
+        blocked = true;
         break;
     }
 }
 
-Assert.True(detected);
+Assert.True(blocked);
 ```
 <!-- endref -->
 

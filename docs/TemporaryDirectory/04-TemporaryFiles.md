@@ -31,7 +31,9 @@ using var atPath = TemporaryFile.Create(FullPath.Combine(Path.GetTempPath(), $"c
 - The generated names contain the UTC date and time and a GUID, so they are unique.
 - A relative path can contain folders, such as `data/input.csv`: they are created in the unique folder, and deleted
   with it.
-- On Linux and macOS, only the current user can read and write the file.
+- On Linux and macOS, only the current user can read and write the file. The `MezTF` folder is checked as the root
+  folder of a temporary folder is: [Create](cref:Meziantou.Framework.TemporaryFile.Create) throws an `UnauthorizedAccessException` when it belongs to another user or is a
+  symbolic link (see [the shared root folder](03-TemporaryDirectories.md#the-shared-root-folder-on-linux)).
 
 ## Choose the file name
 

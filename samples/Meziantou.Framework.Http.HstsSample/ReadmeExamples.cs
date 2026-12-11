@@ -1,5 +1,7 @@
 #pragma warning disable CA2000 // Dispose objects before losing scope
 #pragma warning disable CA2234 // Pass system uri objects instead of strings
+using System.Net;
+
 namespace Meziantou.Framework.Http.HstsSample;
 
 /// <summary>The examples of src/Meziantou.Framework.Http.Hsts/readme.md. They send real requests, so they are compiled but not run.</summary>
@@ -38,6 +40,20 @@ public static class ReadmeExamples
         #region HstsClientHandler_NoRedirects
         // HstsClientHandler does not follow redirects either: the 3xx response is returned as is
         var inner = new SocketsHttpHandler { AllowAutoRedirect = false };
+        using var client = new HttpClient(new HstsClientHandler(inner, policies), disposeHandler: true);
+        #endregion
+    }
+
+    public static void ScopedCredentials(HstsDomainPolicyCollection policies)
+    {
+        #region HstsClientHandler_CredentialCache
+        // The inner handler only answers the challenges of the URIs under https://intranet.example.com/,
+        // so HstsClientHandler follows the redirects to other origins too
+        var credentials = new CredentialCache
+        {
+            { new Uri("https://intranet.example.com/"), "Negotiate", CredentialCache.DefaultNetworkCredentials },
+        };
+        var inner = new SocketsHttpHandler { Credentials = credentials };
         using var client = new HttpClient(new HstsClientHandler(inner, policies), disposeHandler: true);
         #endregion
     }

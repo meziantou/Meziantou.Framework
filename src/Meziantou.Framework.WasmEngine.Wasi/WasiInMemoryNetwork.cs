@@ -21,6 +21,11 @@ namespace Meziantou.Framework.WasmEngine.Wasi;
 /// <para>
 /// The names are the <see cref="HostNames"/>: <c>localhost</c> is the loopback addresses.
 /// </para>
+/// <para>
+/// The queues are limited as on a machine: a connection to a listening socket whose queue of pending connections is full
+/// (its backlog, at most 4096) is refused, and a datagram that does not fit in the receive buffer of its destination
+/// (<see cref="WasiUdpSocket.ReceiveBufferSize"/>, at most 4 MiB) is lost.
+/// </para>
 /// </remarks>
 /// <example>
 /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.WasmEngine.Wasi.Tests/WasiComponentContextTests.cs" ref:region="WasiNetwork_InMemoryNetwork" ref:dedent="true">
@@ -42,6 +47,15 @@ namespace Meziantou.Framework.WasmEngine.Wasi;
 public sealed class WasiInMemoryNetwork : WasiNetwork
 {
     private const int FirstEphemeralPort = 49152;
+
+    /// <summary>The largest queue of pending connections of a listening socket (as <c>SOMAXCONN</c> on Linux).</summary>
+    internal const int MaxListenBacklog = 4096;
+
+    /// <summary>The largest receive buffer of a UDP socket, in bytes.</summary>
+    internal const int MaxReceiveBufferSize = 4 * 1024 * 1024;
+
+    /// <summary>The bytes that a datagram uses in the receive buffer in addition to its data, so that the empty datagrams count.</summary>
+    internal const int DatagramOverhead = 256;
 
     private readonly Lock _lock = new();
     private readonly List<InMemoryTcpSocket> _tcpSockets = [];
@@ -285,18 +299,27 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
             var toClient = new BytePipe();
             server._receive = toServer;
             server._send = toClient;
+
+            // The queue of the pending connections is full, or the listener is closed
+            if (!listener._pending!.Writer.TryWrite(server))
+            {
+                server.Dispose();
+                throw new SocketException((int)SocketError.ConnectionRefused);
+            }
+
             _send = toServer;
             _receive = toClient;
             Peer = remoteEndPoint;
-            if (!listener._pending!.Writer.TryWrite(server))
-                throw new SocketException((int)SocketError.ConnectionRefused);
-
             return ValueTask.CompletedTask;
         }
 
         public override void Listen(int backlog)
         {
-            _pending = Channel.CreateUnbounded<InMemoryTcpSocket>();
+            // The connections beyond the backlog are refused (Linux also bounds the backlog with SOMAXCONN)
+            _pending = Channel.CreateBounded<InMemoryTcpSocket>(new BoundedChannelOptions(Math.Clamp(backlog, 1, MaxListenBacklog))
+            {
+                FullMode = BoundedChannelFullMode.Wait,
+            });
         }
 
         public override async ValueTask<WasiTcpSocket> AcceptAsync(CancellationToken cancellationToken)
@@ -349,6 +372,7 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
         private const int MaxDatagramSize = 65507;
 
         private readonly Channel<(byte[] Data, IPEndPoint Source)> _datagrams = Channel.CreateUnbounded<(byte[], IPEndPoint)>();
+        private int _queuedBytes;
         private IPEndPoint? _remoteEndPoint;
         private IPAddress? _boundAddress;
         private bool _registered;
@@ -419,8 +443,27 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
                 destination = network._udpSockets.Find(socket => Matches(socket.BoundEndPoint!, remoteEndPoint));
             }
 
-            destination?._datagrams.Writer.TryWrite((datagram.ToArray(), source));
+            destination?.Enqueue(datagram.Span, source);
             return ValueTask.CompletedTask;
+        }
+
+        /// <summary>Queues a datagram, or drops it when the receive buffer is full, as on a network.</summary>
+        private void Enqueue(ReadOnlySpan<byte> datagram, IPEndPoint source)
+        {
+            // An empty queue accepts a datagram, even when it is larger than the buffer
+            var size = datagram.Length + DatagramOverhead;
+            var limit = Math.Clamp(ReceiveBufferSize, 0, MaxReceiveBufferSize);
+            var queued = Interlocked.Add(ref _queuedBytes, size);
+            if (queued != size && queued > limit)
+            {
+                Interlocked.Add(ref _queuedBytes, -size);
+                return;
+            }
+
+            if (!_datagrams.Writer.TryWrite((datagram.ToArray(), source)))
+            {
+                Interlocked.Add(ref _queuedBytes, -size);
+            }
         }
 
         public override async ValueTask<(int Length, IPEndPoint RemoteEndPoint)> ReceiveFromAsync(Memory<byte> buffer, CancellationToken cancellationToken)
@@ -436,6 +479,8 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
                 {
                     throw new SocketException((int)SocketError.OperationAborted);
                 }
+
+                Interlocked.Add(ref _queuedBytes, -(datagram.Data.Length + DatagramOverhead));
 
                 if (_remoteEndPoint is not null && !_remoteEndPoint.Equals(datagram.Source))
                     continue;

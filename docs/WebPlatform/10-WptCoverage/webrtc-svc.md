@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of webrtc-svc, and why the t
 
 [WPT coverage](01-Overview.md) of the tests of [`webrtc-svc`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/webrtc-svc) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 0 | 5 | 0 | 0% |
+| [Stable](#stable-tests) | 2 | 67 | 0 | 3% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **0** | **5** | **0** | **0%** |
+| **All** | **2** | **67** | **0** | **3%** |
 
 ## Failure reasons
 

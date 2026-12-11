@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of proximity, and why the te
 
 [WPT coverage](01-Overview.md) of the tests of [`proximity`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/proximity) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2 | 4 | 0 | 50% |
+| [Stable](#stable-tests) | 17 | 19 | 0 | 89% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **2** | **4** | **0** | **50%** |
+| **All** | **17** | **19** | **0** | **89%** |
 
 ## Failure reasons
 
@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`ProximitySensor-iframe-access.https.html`](https://wpt.fyi/results/proximity/ProximitySensor-iframe-access.https.html) | Error | 0 / 0 | none | TEST BUG | calls `run_generic_sensor_iframe_tests()` with the name of the sensor instead of the sensor data object that the current helpers expect, so `validate_sensor_data()` throws a `TypeError` |
-| [`ProximitySensor.https.html`](https://wpt.fyi/results/proximity/ProximitySensor.https.html) | Error | 0 / 0 | none | TEST BUG | calls `runGenericSensorTests()` with the arguments of a former version of the helpers and an undefined `verifyProximitySensorReading` function: the page throws a `ReferenceError` |
+| [`ProximitySensor-iframe-access.https.html`](https://wpt.fyi/results/proximity/ProximitySensor-iframe-access.https.html) | Error | 0 / 1 | none | TEST BUG | calls `run_generic_sensor_iframe_tests()` with the name of the sensor instead of the sensor data object that the current helpers expect, so `validate_sensor_data()` throws a `TypeError` |
+| [`ProximitySensor.https.html`](https://wpt.fyi/results/proximity/ProximitySensor.https.html) | Error | 0 / 1 | none | TEST BUG | calls `runGenericSensorTests()` with the arguments of a former version of the helpers and an undefined `verifyProximitySensorReading` function: the page throws a `ReferenceError` |
 | [`ProximitySensor_insecure_context.html`](https://wpt.fyi/results/proximity/ProximitySensor_insecure_context.html) | Pass | 1 / 1 | CFS |  |  |
 | [`idlharness.https.window.js`](https://wpt.fyi/results/proximity/idlharness.https.window.js) | Pass | 16 / 16 | none |  |  |

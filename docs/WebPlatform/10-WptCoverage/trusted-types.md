@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of trusted-types, and why th
 
 [WPT coverage](01-Overview.md) of the tests of [`trusted-types`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/trusted-types) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 225 | 226 | 0 | 99.5% |
-| [Tentative](#tentative-tests) | 8 | 9 | 0 | 89% |
+| [Stable](#stable-tests) | 2,783 | 2,785 | 0 | 99.9% |
+| [Tentative](#tentative-tests) | 1,010 | 1,031 | 0 | 98% |
 | [Reftests](#reftests) | 1 | 1 | 0 | 100% |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **235** | **237** | **0** | **99%** |
+| **All** | **3,795** | **3,818** | **0** | **99%** |
 
 ## Failure reasons
 

@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of intersection-observer, an
 
 [WPT coverage](01-Overview.md) of the tests of [`intersection-observer`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/intersection-observer) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 161 | 164 | 0 | 98% |
+| [Stable](#stable-tests) | 456 | 459 | 0 | 99% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 1 | 1 | 0 | 100% |
 | [Crash tests](#crash-tests) | 3 | 3 | 0 | 100% |
-| **All** | **165** | **168** | **0** | **98%** |
+| **All** | **460** | **463** | **0** | **99%** |
 
 ## Failure reasons
 

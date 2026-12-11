@@ -90,9 +90,10 @@ allows. It complements the sanitizer, it does not replace it.
 
 Pass the HTML of untrusted Markdown through an HTML sanitizer, such as
 [Meziantou.Framework.HtmlSanitizer](../HtmlSanitizer/01-Introduction.md), to remove the unsafe elements, URLs and
-attributes. The sanitizer never adds attributes: set
-[LinkRel](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.LinkRel), such as `nofollow ugc`, on the
-renderer.
+attributes. The only keywords the sanitizer adds are `noopener`, on every link, and `noreferrer`, on the links that
+have a `target`, so the pages that the links open do not get `window.opener`, even when your page has a `base`
+element with a `target`. For others, such as `nofollow ugc`, set
+[LinkRel](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.LinkRel) on the renderer.
 
 `Meziantou.Framework.HtmlSanitizer` removes the MathML elements and keeps their text: for untrusted Markdown, write the
 formulas as [LaTeX](cref:Meziantou.Framework.Markdown.MarkdownMathRendering.Latex), the default. An author can make
@@ -117,9 +118,36 @@ The filter and the sanitizer still let some attributes through. With the default
 
 - **Classes.** The value of `class` is not checked: `{.fixed-top .modal}` uses the classes of your stylesheets to cover
   or restyle the page.
-- **`target` and `rel`.** Both are allowed: `{target=_blank}` opens a link in a new window, and, when the renderer
-  writes no `rel`, `{rel=opener}` gives the opened page access to yours. Set
-  [LinkRel](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.LinkRel), which generic attributes cannot
-  replace.
+- **`target`.** It is allowed: `{target=_blank}` opens a link in a new window. The page it opens does not get access to
+  yours, as described below.
 - **Identifiers.** The sanitizer removes `id` by default. If you allow it, an identifier such as `{#__proto__}` or the
   name of a global variable can be confused with the objects of your scripts.
+
+A page that a link opens in another window gets `window.opener`, which lets it navigate your page to a copy of it
+(reverse tabnabbing), unless the link has the `noopener` or `noreferrer` keyword in its `rel`. Browsers imply
+`noopener` only for `target="_blank"`, and the `opener` keyword undoes it. So the renderer removes the `opener` keyword
+from the `rel` of the generic attributes, and a link whose `target` comes from the generic attributes gets `noopener`
+and `noreferrer`, even when your filter does not allow `rel`. They are added to the `rel` of
+[LinkRel](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.LinkRel) when the link has it, without its
+`opener` keyword. The other keywords are kept, and a `rel` that is already safe is written as it is:
+
+<!-- ref:../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownHtmlRenderer_LinkTargets;format=md-fenced-code-block;dedent=true -->
+```csharp
+var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes };
+
+// A link that has a target gets noopener and noreferrer: the page it opens cannot navigate yours
+var html1 = MarkdownConverter.ToHtml("[x](https://example.com){target=_blank rel=opener}", options);
+Assert.Equal("<p><a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\">x</a></p>\n", html1);
+
+// The opener keyword is removed from every link, and the other keywords are kept
+var html2 = MarkdownConverter.ToHtml("[x](https://example.com){rel=\"nofollow opener\"}", options);
+Assert.Equal("<p><a href=\"https://example.com\" rel=\"nofollow\">x</a></p>\n", html2);
+```
+<!-- endref -->
+
+The links that the renderer opens in a new window, the
+[MarkdigAutolinks](cref:Meziantou.Framework.Markdown.MarkdownExtensions.MarkdigAutolinks) and the
+[JiraLinks](cref:Meziantou.Framework.Markdown.MarkdownExtensions.JiraLinks) with `OpenInNewWindow`, have
+`target="_blank"`, for which browsers imply `noopener`, and keep the `rel` of `LinkRel` as it is. A node renderer that
+writes its own link with [WriteAttributes](cref:Meziantou.Framework.Markdown.MarkdownHtmlWriter.WriteAttributes) writes
+the generic attributes as they are.

@@ -31,15 +31,15 @@ any scheme that is not in the list.
 var sanitizer = new HtmlSanitizer();
 
 // Relative URLs and the allowed schemes are kept
-Assert.Equal("""<a href="/account/settings">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='/account/settings'>x</a>"));
-Assert.Equal("""<a href="mailto:user@example.com">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='mailto:user@example.com'>x</a>"));
+Assert.Equal("""<a href="/account/settings" rel="noopener">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='/account/settings'>x</a>"));
+Assert.Equal("""<a href="mailto:user@example.com" rel="noopener">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='mailto:user@example.com'>x</a>"));
 
 // data: URLs are kept only for base64-encoded images, videos and audio
 Assert.Equal("""<img src="data:image/png;base64,iVBORw0KGgo=">""", sanitizer.SanitizeHtmlFragment("<img src='data:image/png;base64,iVBORw0KGgo='>"));
 Assert.Equal("""<img src="">""", sanitizer.SanitizeHtmlFragment("<img src='data:image/svg+xml;base64,PHN2Zz4='>"));
 
 // Any other scheme empties the attribute, and the element is kept
-Assert.Equal("""<a href="">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='vbscript:msgbox(1)'>x</a>"));
+Assert.Equal("""<a href="" rel="noopener">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='vbscript:msgbox(1)'>x</a>"));
 ```
 <!-- endref -->
 
@@ -51,8 +51,8 @@ a URL:
 var sanitizer = new HtmlSanitizer();
 
 // The value is validated once decoded, as the browser reads it
-Assert.Equal("""<a href="">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='java&#115;cript:alert(1)'>x</a>"));
-Assert.Equal("""<a href="https://example.com/?a=1&amp;b=2">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='https://example.com/?a=1&amp;b=2'>x</a>"));
+Assert.Equal("""<a href="" rel="noopener">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='java&#115;cript:alert(1)'>x</a>"));
+Assert.Equal("""<a href="https://example.com/?a=1&amp;b=2" rel="noopener">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='https://example.com/?a=1&amp;b=2'>x</a>"));
 ```
 <!-- endref -->
 

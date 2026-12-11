@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of webidl, and why the tests
 
 [WPT coverage](01-Overview.md) of the tests of [`webidl`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/webidl) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 44 | 46 | 0 | 96% |
+| [Stable](#stable-tests) | 827 | 830 | 0 | 99.6% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **44** | **46** | **0** | **96%** |
+| **All** | **827** | **830** | **0** | **99.6%** |
 
 ## Failure reasons
 

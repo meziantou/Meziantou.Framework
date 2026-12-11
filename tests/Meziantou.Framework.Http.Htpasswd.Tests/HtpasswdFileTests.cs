@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using Meziantou.Framework.Hashing;
 
@@ -246,24 +247,56 @@ public sealed class HtpasswdFileTests
         Assert.False(htpasswd.VerifyCredentials("alice", "password"));
     }
 
-    [Fact]
-    public void VerifyCredentials_ShouldAcceptAPasswordAtTheMaximumLength()
+    public static TheoryData<string> PasswordsOf255Bytes => new()
     {
-        var password = new string('a', 1024);
-        var hash = Bcrypt.HashPassword(password, workFactor: Bcrypt.MinWorkFactor, version: BcryptVersion.Revision2Y);
-        var htpasswd = HtpasswdFile.Parse($"alice:{hash}");
+        new string('a', 255),
+        new string('é', 127) + "a",
+        new string('€', 85),
+        string.Concat(Enumerable.Repeat("🔒", 63)) + "abc",
+    };
+
+    public static TheoryData<string> PasswordsLongerThan255Bytes => new()
+    {
+        new string('a', 256),
+        new string('é', 128),
+        new string('€', 86),
+        string.Concat(Enumerable.Repeat("🔒", 63)) + "abcd",
+        new string('a', 1025),
+    };
+
+    [Theory]
+    [MemberData(nameof(PasswordsOf255Bytes))]
+    public void VerifyCredentials_ShouldAcceptAPasswordOf255Bytes(string password)
+    {
+        var bcrypt = Bcrypt.HashPassword(password, workFactor: Bcrypt.MinWorkFactor, version: BcryptVersion.Revision2Y);
+        var htpasswd = HtpasswdFile.Parse($"alice:{bcrypt}\nbob:{{SHA}}{ComputeSha1(password)}");
 
         Assert.True(htpasswd.VerifyCredentials("alice", password));
+        Assert.True(htpasswd.VerifyCredentials("bob", password));
+        Assert.True(htpasswd.VerifyCredentials("bob".AsSpan(), password.AsSpan()));
+    }
+
+    [Theory]
+    [MemberData(nameof(PasswordsLongerThan255Bytes))]
+    public void VerifyCredentials_ShouldRejectAPasswordLongerThan255Bytes(string password)
+    {
+        var bcrypt = Bcrypt.HashPassword(password, workFactor: Bcrypt.MinWorkFactor, version: BcryptVersion.Revision2Y);
+        var htpasswd = HtpasswdFile.Parse($"alice:{bcrypt}\nbob:{{SHA}}{ComputeSha1(password)}\ncarol:{password}", allowPlaintextPasswords: true);
+
+        Assert.False(htpasswd.VerifyCredentials("alice", password));
+        Assert.False(htpasswd.VerifyCredentials("bob", password));
+        Assert.False(htpasswd.VerifyCredentials("bob".AsSpan(), password.AsSpan()));
+        Assert.False(htpasswd.VerifyCredentials("carol", password));
     }
 
     [Fact]
-    public void VerifyCredentials_ShouldRejectAPasswordAboveTheMaximumLength()
+    public void VerifyCredentials_ShouldCountAnUnpairedSurrogateAsTheThreeBytesOfTheReplacementCharacter()
     {
-        var password = new string('a', 1025);
-        var hash = Bcrypt.HashPassword(password, workFactor: Bcrypt.MinWorkFactor, version: BcryptVersion.Revision2Y);
-        var htpasswd = HtpasswdFile.Parse($"alice:{hash}");
+        var password = new string('a', 252) + (char)0xD800;
+        var htpasswd = HtpasswdFile.Parse($"alice:{{SHA}}{ComputeSha1(password)}");
 
-        Assert.False(htpasswd.VerifyCredentials("alice", password));
+        Assert.True(htpasswd.VerifyCredentials("alice", password));
+        Assert.False(htpasswd.VerifyCredentials("alice", "a" + password));
     }
 
     [Fact]
@@ -278,18 +311,13 @@ public sealed class HtpasswdFileTests
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
+    [InlineData(100)]
+    [InlineData(254)]
     [InlineData(255)]
-    [InlineData(256)]
-    [InlineData(257)]
-    [InlineData(300)]
-    [InlineData(1024)]
-    public void VerifyCredentials_ShouldValidateSha1Hash_WhateverThePasswordLength(int length)
+    public void VerifyCredentials_ShouldValidateSha1Hash_UpToTheMaximumPasswordLength(int length)
     {
         var password = new string('a', length);
-#pragma warning disable CA5350 // SHA1 is required to build the htpasswd {SHA} format
-        var hash = Convert.ToBase64String(SHA1.HashData(Encoding.UTF8.GetBytes(password)));
-#pragma warning restore CA5350
-        var htpasswd = HtpasswdFile.Parse($"alice:{{SHA}}{hash}");
+        var htpasswd = HtpasswdFile.Parse($"alice:{{SHA}}{ComputeSha1(password)}");
 
         Assert.True(htpasswd.VerifyCredentials("alice", password));
         Assert.False(htpasswd.VerifyCredentials("alice", password + "b"));
@@ -357,26 +385,28 @@ public sealed class HtpasswdFileTests
     }
 
     // Hashes computed by "openssl passwd" (OpenSSL 4.1) with the scheme, the salt and the rounds of each hash. OpenSSL
-    // truncates a password to 256 bytes and computes no SHA-crypt hash of an empty password: the hashes marked as computed
-    // by the previous implementation of HtpasswdFile come from the version that allocated an array per round.
+    // computes no SHA-crypt hash of an empty password or with an empty salt: the hashes marked as computed by the previous
+    // implementation of HtpasswdFile come from the version that allocated an array per round, and the ones marked as
+    // computed by the reference implementation from a port of the code of the SHA-crypt specification, which gives the
+    // hashes of OpenSSL for the other passwords.
     public static TheoryData<string, string> CryptHashes => new()
     {
         { "$apr1$abcdefgh$L.PT565ESX4Tp2bqNs7Ie.", "" },
         { "$apr1$$qjtLUZpoiD4RwXIYf4qVb0", "password" },
         { "$apr1$./09AZaz$ZdyZcGMHpgUWWLPbfqbKQ1", "mot de passe 🔒 日本語" },
-        { "$apr1$longpass$LfAU8/oslCOrA.EytM1o4/", new string('é', 300) }, // Previous implementation: 600 bytes
+        { "$apr1$longpass$KCGe9vjas5kc42pEODWJa.", new string('é', 127) + "a" }, // 255 bytes
         { "$1$abcdefgh$M55TzYaaccxVGbptZWaxX/", "" },
         { "$1$./09AZaz$2Ryi4F10GRM5pyUUK2Nmk1", "mot de passe 🔒 日本語" },
-        { "$1$$3pJEpTV9Tjy9t2OEcetUQ.", new string('a', 300) }, // Previous implementation: 300 bytes
+        { "$1$$BY2Uw9Me1SgdYJBZZKqIA/", new string('a', 255) },
         { "$5$saltstring$5B8vYYiY.CVt1RlTTf8KbXBH3hsxY/GNooZaBBGWEc5", "Hello world!" },
         { "$5$toolongsaltstrin$1rCYqQLcQrKSqJ/EjeZW5zGuSDG32E6lJWH9HJ1dyA9", "mot de passe 🔒 日本語" },
         { "$5$rounds=1000$abc$sP9FmVrTEqPcRDE7OxGDY0efugGF1dtCtqYcUsX9wmD", "" }, // Previous implementation: empty password
-        { "$5$rounds=12345$./09AZazxyz$YX4BvF.SxzQaSs4SpB2K0n6Fv71nRgP5XDpYu3PEfU5", new string('a', 300) }, // Previous implementation: 300 bytes
-        { "$5$$FFhlXna1M2ME0f9v8oSxa1.bKG0TSudj7d1X663Lvz9", new string('é', 300) }, // Previous implementation: 600 bytes
+        { "$5$rounds=12345$./09AZazxyz$sfpsqUvacXu8Bs27lHgpYWLFsRopIUDBY8CwAQjZ9sB", new string('a', 255) },
+        { "$5$$NU1Y6JGRc9zA1UQhwTBsw94I3b3fiKTJnfFUTadZHg4", string.Concat(Enumerable.Repeat("🔒", 63)) + "abc" }, // Reference implementation: empty salt, 255 bytes
         { "$6$abcdefghijklmnop$6.vC8ffobuN7AxcHvesxeeksF2DXFfpYyFt3PFU8pYpEQPhWFSN7hwaUQRfHg/LkfB3jIPEitUcU7ZTqjaQUp1", "" }, // Previous implementation: empty password
         { "$6$rounds=1000$s$jbtx4dcK0e5AMq/AAIkoaVjEzclHg3e.8hSTCrMOo7ApYcDthinXT7L8zYmcFAwRLh6k6cm7OG4HPORJ5C8aR1", "mot de passe 🔒 日本語" },
-        { "$6$rounds=7777$$MxNMGA.WNrgAPY.r3EzZAcp606Vkw23EN/KHvE0lA3DUg5HCOnCx8AL4QdITNmQ4AtvRO9Vd6okYVLAEtecYg/", new string('a', 300) }, // Previous implementation: 300 bytes
-        { "$6$toolongsaltstrin$yDBJfrIWgkauZZCJ8LSKlfVvuGqvdAXH38jMMOvkwOoWQh0lxN5xy3svUCcQDVZs3WNZPKg0o/is9JKmUCWIK0", new string('é', 300) }, // Previous implementation: 600 bytes
+        { "$6$rounds=7777$$uYdQYwXPeeiU7Y4AlisSuOAm32gwfyD5KwJ5o5KkCKDSrZki2dJzZDAJu1Yrm3GKNnEqj45UHPgqpyniQXIr0.", new string('a', 255) }, // Reference implementation: empty salt
+        { "$6$toolongsaltstrin$prk0YgqFlMOADDFobyh.eMJmYZ5cjXQzlZmCLPlnIX1ggzgngkgA21ZWbDc9754/snaVEEf64IvANiLzl1uzS1", new string('é', 127) + "a" }, // 255 bytes
     };
 
     [Theory]
@@ -388,6 +418,28 @@ public sealed class HtpasswdFileTests
         Assert.True(htpasswd.VerifyCredentials("alice", password));
         Assert.True(htpasswd.VerifyCredentials("alice".AsSpan(), password.AsSpan()));
         Assert.False(htpasswd.VerifyCredentials("alice", password + "x"));
+    }
+
+    // Hashes of passwords longer than 255 bytes, computed by the version of HtpasswdFile that verified passwords of up to
+    // 1024 characters: each one matches its password, so only the length of the password rejects it
+    public static TheoryData<string, string> CryptHashesOfPasswordsLongerThan255Bytes => new()
+    {
+        { "$apr1$longpass$LfAU8/oslCOrA.EytM1o4/", new string('é', 300) },
+        { "$1$$3pJEpTV9Tjy9t2OEcetUQ.", new string('a', 300) },
+        { "$5$rounds=12345$./09AZazxyz$YX4BvF.SxzQaSs4SpB2K0n6Fv71nRgP5XDpYu3PEfU5", new string('a', 300) },
+        { "$5$$FFhlXna1M2ME0f9v8oSxa1.bKG0TSudj7d1X663Lvz9", new string('é', 300) },
+        { "$6$rounds=7777$$MxNMGA.WNrgAPY.r3EzZAcp606Vkw23EN/KHvE0lA3DUg5HCOnCx8AL4QdITNmQ4AtvRO9Vd6okYVLAEtecYg/", new string('a', 300) },
+        { "$6$toolongsaltstrin$yDBJfrIWgkauZZCJ8LSKlfVvuGqvdAXH38jMMOvkwOoWQh0lxN5xy3svUCcQDVZs3WNZPKg0o/is9JKmUCWIK0", new string('é', 300) },
+    };
+
+    [Theory]
+    [MemberData(nameof(CryptHashesOfPasswordsLongerThan255Bytes))]
+    public void VerifyCredentials_ShouldRejectACryptHashOfAPasswordLongerThan255Bytes(string hash, string password)
+    {
+        var htpasswd = HtpasswdFile.Parse("alice:" + hash);
+
+        Assert.False(htpasswd.VerifyCredentials("alice", password));
+        Assert.False(htpasswd.VerifyCredentials("alice".AsSpan(), password.AsSpan()));
     }
 
     [Theory]
@@ -494,5 +546,120 @@ public sealed class HtpasswdFileTests
         Assert.True(htpasswd.VerifyCredentials("alice".AsSpan(), "password".AsSpan()));
         Assert.False(htpasswd.VerifyCredentials("alice".AsSpan(), "invalid".AsSpan()));
         Assert.False(htpasswd.VerifyCredentials("unknown".AsSpan(), "password".AsSpan()));
+    }
+
+    [Fact]
+    public void VerifyCredentials_ShouldRejectAnUnknownUser_WhenThePasswordMatchesTheHashItIsVerifiedAgainst()
+    {
+        var htpasswd = HtpasswdFile.Parse("alice:$apr1$salt1234$k3J5yKYW6TlGmTytnkXbQ0");
+
+        Assert.Equal("$apr1$salt1234$k3J5yKYW6TlGmTytnkXbQ0", htpasswd.UnknownUserPasswordHash);
+        Assert.True(htpasswd.VerifyCredentials("alice", "password"));
+        Assert.False(htpasswd.VerifyCredentials("bob", "password"));
+        Assert.False(htpasswd.VerifyCredentials("bob".AsSpan(), "password".AsSpan()));
+    }
+
+    [Fact]
+    public void VerifyCredentials_ShouldTakeAboutAsLongToRejectAnUnknownUserAsAWrongPassword()
+    {
+        // Each verification computes 100,000 rounds of SHA-256, which takes milliseconds, while looking up a username takes
+        // less than a microsecond
+        var htpasswd = HtpasswdFile.Parse("alice:$5$rounds=100000$saltstring$" + new string('.', 43));
+
+        var wrongPassword = GetShortestDuration(() => htpasswd.VerifyCredentials("alice", "password"));
+        var unknownUser = GetShortestDuration(() => htpasswd.VerifyCredentials("bob", "password"));
+
+        Assert.True(unknownUser * 10 > wrongPassword, $"Rejecting an unknown user took {unknownUser}, and rejecting a wrong password {wrongPassword}");
+
+        static TimeSpan GetShortestDuration(Func<bool> verify)
+        {
+            var shortest = TimeSpan.MaxValue;
+            for (var i = 0; i < 3; i++)
+            {
+                var stopwatch = Stopwatch.StartNew();
+                Assert.False(verify());
+                if (stopwatch.Elapsed < shortest)
+                {
+                    shortest = stopwatch.Elapsed;
+                }
+            }
+
+            return shortest;
+        }
+    }
+
+    public static TheoryData<string, string?> UnknownUserPasswordHashes => new()
+    {
+        // The most common kind of hash
+        {
+            """
+            alice:$2y$10$bXuOalpYagnenorrJU65m.z5VzYstr4rBZl2WUHNwhGjItODNoDrG
+            bob:$apr1$salt1234$k3J5yKYW6TlGmTytnkXbQ0
+            carol:$apr1$salt1234$k3J5yKYW6TlGmTytnkXbQ0
+            """,
+            "$apr1$salt1234$k3J5yKYW6TlGmTytnkXbQ0"
+        },
+
+        // SHA-crypt hashes of different rounds have different costs, while $apr1$ and $1$ hashes have the same
+        {
+            """
+            alice:$5$rounds=1000$abc$sP9FmVrTEqPcRDE7OxGDY0efugGF1dtCtqYcUsX9wmD
+            bob:$5$rounds=12345$./09AZazxyz$sfpsqUvacXu8Bs27lHgpYWLFsRopIUDBY8CwAQjZ9sB
+            carol:$5$rounds=12345$./09AZazxyz$sfpsqUvacXu8Bs27lHgpYWLFsRopIUDBY8CwAQjZ9sB
+            dave:$apr1$salt1234$k3J5yKYW6TlGmTytnkXbQ0
+            erin:$1$salt1234$HJCsv4hSeVLHo3hVyl4nh0
+            frank:$1$salt1234$HJCsv4hSeVLHo3hVyl4nh0
+            """,
+            "$1$salt1234$HJCsv4hSeVLHo3hVyl4nh0"
+        },
+
+        // SHA-256 crypt and SHA-512 crypt hashes have different costs
+        {
+            """
+            alice:$5$rounds=1000$abc$sP9FmVrTEqPcRDE7OxGDY0efugGF1dtCtqYcUsX9wmD
+            bob:$6$rounds=1000$s$jbtx4dcK0e5AMq/AAIkoaVjEzclHg3e.8hSTCrMOo7ApYcDthinXT7L8zYmcFAwRLh6k6cm7OG4HPORJ5C8aR1
+            carol:$6$rounds=1000$s$jbtx4dcK0e5AMq/AAIkoaVjEzclHg3e.8hSTCrMOo7ApYcDthinXT7L8zYmcFAwRLh6k6cm7OG4HPORJ5C8aR1
+            """,
+            "$6$rounds=1000$s$jbtx4dcK0e5AMq/AAIkoaVjEzclHg3e.8hSTCrMOo7ApYcDthinXT7L8zYmcFAwRLh6k6cm7OG4HPORJ5C8aR1"
+        },
+
+        // Most entries are verified without hashing the password: plaintext, an unrecognized format, a malformed hash
+        {
+            """
+            alice:{SHA}W6ph5Mm5Pz8GgiULbPgzG37mj9g=
+            bob:password
+            carol:$5$rounds=999$toolongsaltstrin$Un/5jzAHMgOGZ5.mWJpuVolil07guHPvOW8mGRcvxa5
+            """,
+            null
+        },
+        { "alice:{SHA}W6ph5Mm5Pz8GgiULbPgzG37mj9g=", "{SHA}W6ph5Mm5Pz8GgiULbPgzG37mj9g=" },
+        { "alice:password", null },
+        { "", null },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnknownUserPasswordHashes))]
+    public void UnknownUserPasswordHash_ShouldBeAHashOfTheMostCommonKindAndCost(string content, string? expected)
+    {
+        var htpasswd = HtpasswdFile.Parse(content, allowPlaintextPasswords: true);
+
+        Assert.Equal(expected, htpasswd.UnknownUserPasswordHash);
+    }
+
+    [Fact]
+    public void UnknownUserPasswordHash_ShouldBeABcryptHashOfTheMostCommonWorkFactor()
+    {
+        var hash4 = Bcrypt.HashPassword("password", workFactor: 4, version: BcryptVersion.Revision2Y);
+        var hash5 = Bcrypt.HashPassword("password", workFactor: 5, version: BcryptVersion.Revision2B);
+        var htpasswd = HtpasswdFile.Parse($"alice:{hash4}\nbob:{hash5}\ncarol:{hash5}");
+
+        Assert.Equal(hash5, htpasswd.UnknownUserPasswordHash);
+    }
+
+    private static string ComputeSha1(string password)
+    {
+#pragma warning disable CA5350 // SHA1 is required to build the htpasswd {SHA} format
+        return Convert.ToBase64String(SHA1.HashData(Encoding.UTF8.GetBytes(password)));
+#pragma warning restore CA5350
     }
 }

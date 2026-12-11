@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of webauthn, and why the tes
 
 [WPT coverage](01-Overview.md) of the tests of [`webauthn`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/webauthn) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 47 | 54 | 0 | 87% |
-| [Tentative](#tentative-tests) | 1 | 2 | 0 | 50% |
+| [Stable](#stable-tests) | 417 | 434 | 0 | 96% |
+| [Tentative](#tentative-tests) | 1 | 3 | 0 | 33% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **48** | **56** | **0** | **86%** |
+| **All** | **418** | **437** | **0** | **96%** |
 
 ## Failure reasons
 
@@ -42,7 +42,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`createcredential-hints.https.html`](https://wpt.fyi/results/webauthn/createcredential-hints.https.html) | Pass | 8 / 8 | CFS |  |  |
 | [`createcredential-large-blob-not-supported.https.html`](https://wpt.fyi/results/webauthn/createcredential-large-blob-not-supported.https.html) | Pass | 6 / 6 | C |  |  |
 | [`createcredential-large-blob-supported.https.html`](https://wpt.fyi/results/webauthn/createcredential-large-blob-supported.https.html) | Pass | 4 / 4 | C |  |  |
-| [`createcredential-minpinlength.https.html`](https://wpt.fyi/results/webauthn/createcredential-minpinlength.https.html) | Error | 0 / 0 | CF | NOT IMPLEMENTED | the `minPinLength` extension of CTAP 2.1, which WebAuthn Level 3 does not define: the virtual authenticators do not support it, so `test_driver.add_virtual_authenticator()` fails with an `unsupported operation` error |
+| [`createcredential-minpinlength.https.html`](https://wpt.fyi/results/webauthn/createcredential-minpinlength.https.html) | Error | 0 / 1 | CF | NOT IMPLEMENTED | the `minPinLength` extension of CTAP 2.1, which WebAuthn Level 3 does not define: the virtual authenticators do not support it, so `test_driver.add_virtual_authenticator()` fails with an `unsupported operation` error |
 | [`createcredential-nested-frame.https.html`](https://wpt.fyi/results/webauthn/createcredential-nested-frame.https.html) | Fail | 2 / 5 | C | TEST BUG | the three subtests that create the credential with a script of the frame pass an empty `user.id`, which [[Create]] rejects with a TypeError (the user handle has 1 to 64 bytes, https://w3c.github.io/webauthn/#sctn-createCredential: "If the length of pkOptions.user.id is not between 1 and 64 bytes (inclusive) then throw a TypeError"). Chrome and Firefox pass because they do not check the length of `user.id`; Safari fails with a NotAllowedError (the document is not focused) |
 | [`createcredential-passing.https.html`](https://wpt.fyi/results/webauthn/createcredential-passing.https.html) | Pass | 50 / 50 | CF |  |  |
 | [`createcredential-prf.https.html`](https://wpt.fyi/results/webauthn/createcredential-prf.https.html) | Pass | 4 / 4 | C |  |  |

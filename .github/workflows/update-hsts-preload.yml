@@ -62,7 +62,8 @@ jobs:
             $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             # No backticks in the string: pwsh treats them as escape characters inside double quotes
             $body = "Update HSTS preload list`n`nReview the host names added and removed in preload-hosts.txt; the preload.bin resource holds the same data in the encoded form the library reads.`n`nCreated by: $runUrl"
-            $openPr = gh pr list --head update-hsts-preload --state open --json number --jq '.[0].number // empty'
+            # --head also matches the pull requests from forks that use the same branch name
+            $openPr = gh pr list --head update-hsts-preload --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty'
             if ($openPr) {
               gh pr edit $openPr --title "Update HSTS preload list" --body $body
             } else {

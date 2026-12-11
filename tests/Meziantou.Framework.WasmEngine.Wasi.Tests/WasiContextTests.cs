@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Text;
 using Meziantou.Framework.WasmEngine.Wasi.Internal;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WasmEngine.Wasi.Tests;
 
@@ -257,6 +259,55 @@ public sealed class WasiContextTests
 
         Assert.Equal(0, wasi.Run(instance));
         Assert.Equal("OK", Encoding.UTF8.GetString(output.ToArray()));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Run_LongSleep_IsInterruptedByTheStore(bool clockThatNeverAdvances, bool exceptionOfWasi)
+    {
+        // poll_oneoff waits a minute on the monotonic clock: only the interruption action of the store ends the wait sooner
+        using var runtime = new WasmRuntime();
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "wasi_snapshot_preview1" "poll_oneoff" (func $poll_oneoff (param i32 i32 i32 i32) (result i32)))
+              (memory (export "memory") 1)
+              (func (export "_start")
+                ;; A subscription at 0: a relative timeout on the monotonic clock (1)
+                (i32.store (i32.const 16) (i32.const 1))
+                (i64.store (i32.const 24) (i64.const 60000000000))
+                (drop (call $poll_oneoff (i32.const 0) (i32.const 64) (i32.const 1) (i32.const 128)))))
+            """));
+
+        using var wasi = new WasiContext(new WasiOptions { TimeProvider = clockThatNeverAdvances ? new FakeTimeProvider() : TimeProvider.System });
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = () => ThrowIfInterrupted(exceptionOfWasi, cancellation.Token) });
+        var instance = store.Instantiate(module, wasi.DefineImports(store));
+
+        // The exception of the action stops the program, even an exception that WASI converts to an error code
+        var stopwatch = Stopwatch.StartNew();
+        if (exceptionOfWasi)
+        {
+            Assert.Throws<IOException>(() => wasi.Run(instance));
+        }
+        else
+        {
+            Assert.Throws<OperationCanceledException>(() => wasi.Run(instance));
+        }
+
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30));
+    }
+
+    internal static void ThrowIfInterrupted(bool exceptionOfWasi, CancellationToken cancellationToken)
+    {
+        if (!cancellationToken.IsCancellationRequested)
+            return;
+
+        if (exceptionOfWasi)
+            throw new IOException("Interrupted");
+
+        throw new OperationCanceledException(cancellationToken);
     }
 
     [Fact]

@@ -977,6 +977,36 @@ public sealed class Jpeg2000DecoderTests
     }
 
     /// <summary>
+    /// An image that does not start at the origin of the reference grid is reduced on the grid: a reduced length is
+    /// <c>ceil(x1 / 2^r) - ceil(x0 / 2^r)</c> (B-14), one less than <c>ceil(width / 2^r)</c> for some offsets. A target
+    /// size is compared with this size, so the decoded image is never smaller than the target.
+    /// </summary>
+    [Fact]
+    public void ATargetSizeAccountsForTheOffsetOfTheImageOnTheReferenceGrid()
+    {
+        // The image and its only tile are moved by one sample: the SIZ fields follow SOC, the marker, its length and Rsiz
+        // (Xsiz, Ysiz, XOsiz, YOsiz, XTsiz, YTsiz, XTOsiz, YTOsiz)
+        var data = EncodeImage(33, 17, new Jpeg2000Encoder { Compression = Jpeg2000Compression.Lossless }, seed: 1);
+        var siz = data.AsSpan().IndexOf((ReadOnlySpan<byte>)[0xFF, 0x4F, 0xFF, 0x51]) + 8;
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz), 34);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz + 4), 18);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz + 8), 1);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz + 12), 1);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz + 24), 1);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz + 28), 1);
+        using var full = Image.Load(data);
+        Assert.Equal((33, 17), (full.Width, full.Height));
+
+        // At 1/4, the image is 8x4 (ceil(34 / 4) - 1, ceil(18 / 4) - 1): too small for 5x5, the image is decoded at 1/2
+        using var quarter = Image.Load(data, new ImageDecodeOptions { ScaleDenominator = 4 });
+        Assert.Equal((8, 4), (quarter.Width, quarter.Height));
+        using var thumbnail = Image.Load(data, new ImageDecodeOptions { TargetSize = new Size(5, 5) });
+        Assert.Equal((16, 8), (thumbnail.Width, thumbnail.Height));
+        using var smaller = Image.Load(data, new ImageDecodeOptions { TargetSize = new Size(5, 4) });
+        Assert.Equal((8, 4), (smaller.Width, smaller.Height));
+    }
+
+    /// <summary>
     /// A region is decoded from the tiles it meets and the code-blocks that reach it, and only the samples it needs are
     /// rebuilt: its samples are those of a full decode, at every scale, with one worker or several, on the edges of the
     /// image and of the tiles, whatever the number of decomposition levels.

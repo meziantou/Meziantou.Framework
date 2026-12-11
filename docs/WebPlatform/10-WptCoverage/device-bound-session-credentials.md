@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of device-bound-session-cred
 
 [WPT coverage](01-Overview.md) of the tests of [`device-bound-session-credentials`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/device-bound-session-credentials) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 0 | 27 | 0 | 0% |
-| [Tentative](#tentative-tests) | 0 | 7 | 0 | 0% |
+| [Stable](#stable-tests) | 0 | 57 | 0 | 0% |
+| [Tentative](#tentative-tests) | 1 | 17 | 0 | 6% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **0** | **34** | **0** | **0%** |
+| **All** | **1** | **74** | **0** | **1%** |
 
 ## Failure reasons
 

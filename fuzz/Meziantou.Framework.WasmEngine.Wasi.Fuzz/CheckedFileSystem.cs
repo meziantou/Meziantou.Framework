@@ -102,10 +102,12 @@ internal sealed class CheckedFileSystem : WasiFileSystem
 /// <summary>A clock whose timers expire at once: <c>poll_oneoff</c> does not wait.</summary>
 internal sealed class InstantTimeProvider : TimeProvider
 {
-    public static InstantTimeProvider Instance { get; } = new();
+    /// <summary>The number of timers created: one for each sleep.</summary>
+    public int TimerCount { get; private set; }
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
+        TimerCount++;
         callback(state);
         return new CompletedTimer();
     }

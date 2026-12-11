@@ -52,6 +52,10 @@ Assert.Equal(42u, result?.AsU32());
 - [RunInBackground](cref:Meziantou.Framework.WasmEngine.Components.ComponentCallContext.RunInBackground) runs an
   operation that continues after the function returns, such as a copy between a stream of the component and a .NET
   stream: the store waits for it when the components wait.
+- [StoreDisposedToken](cref:Meziantou.Framework.WasmEngine.Components.ComponentCallContext.StoreDisposedToken) is
+  cancelled when the store is disposed. The continuations of the operations of `RunInBackground` do not run after
+  that: cancel with it the operations that wait, such as the write of a socket whose peer does not read, and release
+  with it the resources that outlive the call.
 
 A component whose tasks all wait for something that will never happen traps (`deadlock detected`).
 

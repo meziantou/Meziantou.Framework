@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of font-access, and why the 
 
 [WPT coverage](01-Overview.md) of the tests of [`font-access`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/font-access) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1 | 6 | 0 | 17% |
-| [Tentative](#tentative-tests) | 0 | 6 | 0 | 0% |
+| [Stable](#stable-tests) | 6 | 14 | 0 | 43% |
+| [Tentative](#tentative-tests) | 0 | 24 | 0 | 0% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **1** | **12** | **0** | **8%** |
+| **All** | **6** | **38** | **0** | **16%** |
 
 ## Failure reasons
 

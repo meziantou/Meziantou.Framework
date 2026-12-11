@@ -85,6 +85,13 @@ Assert.Equal(HttpStatusCode.Created, response.StatusCode);
   handles the requests of a store one at a time, for instance from a queue.
 - The body of the response is read before the method returns, with its trailers
   ([TrailingHeaders](https://learn.microsoft.com/dotnet/api/system.net.http.httpresponsemessage.trailingheaders)).
+  It is in memory: [MaxHttpResponseBodySize](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.MaxHttpResponseBodySize)
+  limits its size, 64 MiB by default, including a body that the component forwards from another server. A larger body
+  is a response with the status 500, and the component receives the error `HTTP-response-body-size`.
+- A body whose length is not the `content-length` header of the response (or a `content-length` that is not a number)
+  is a response with the status 500 too, and the component receives `HTTP-response-body-size`. The response to a
+  `HEAD` request, and a response with the status 304, have an empty body: their `content-length` describes the body of
+  a `GET` request.
 - An error of the handler is a response with the status 500. A trap throws a
   [WasmTrapException](cref:Meziantou.Framework.WasmEngine.WasmTrapException): the store cannot be used anymore.
 

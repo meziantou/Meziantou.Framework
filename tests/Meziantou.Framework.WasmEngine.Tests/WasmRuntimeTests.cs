@@ -295,6 +295,70 @@ public sealed class WasmRuntimeTests
     }
 
     [Fact]
+    public void Documentation_InterruptionOfHostFunctions()
+    {
+        #region WasmEngine_InterruptionOfHostFunctions
+        using var runtime = new WasmRuntime();
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "host" "wait" (func $wait))
+              (func (export "run") (call $wait)))
+            """));
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = cancellation.Token.ThrowIfCancellationRequested,
+        });
+
+        // A host function that waits calls CheckInterrupt while it waits: the exception of the action stops the code
+        var wait = store.CreateFunction(new WasmFunctionType([], []), (caller, arguments, results) =>
+        {
+            while (true)
+            {
+                caller.Store.CheckInterrupt();
+                Thread.Sleep(10);
+            }
+        });
+        var run = store.Instantiate(module, [wait]).GetFunction("run")!;
+        Assert.Throws<OperationCanceledException>(() => run.Call());
+        #endregion
+    }
+
+    [Fact]
+    public void Interruption_CheckInterrupt_CallsTheActionOfTheStore()
+    {
+        using var meterFactory = new TestMeterFactory();
+        using var collector = new MetricCollector(meterFactory);
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { MeterFactory = meterFactory });
+
+        // Without an action, CheckInterrupt does nothing
+        using var store = runtime.CreateStore();
+        store.CheckInterrupt();
+
+        var calls = 0;
+        var interrupt = false;
+        using var interrupted = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = () =>
+            {
+                calls++;
+                if (interrupt)
+                    throw new OperationCanceledException();
+            },
+        });
+        interrupted.CheckInterrupt();
+        Assert.Equal(1, calls);
+        Assert.Equal(0, collector.Sum(WasmEngineTelemetry.InterruptionsName));
+
+        // The exception of the action is thrown, and counted as an interruption
+        interrupt = true;
+        Assert.Throws<OperationCanceledException>(interrupted.CheckInterrupt);
+        Assert.Equal(2, calls);
+        Assert.Equal(1, collector.Sum(WasmEngineTelemetry.InterruptionsName));
+    }
+
+    [Fact]
     public void Documentation_Compilation()
     {
         #region WasmEngine_Compilation

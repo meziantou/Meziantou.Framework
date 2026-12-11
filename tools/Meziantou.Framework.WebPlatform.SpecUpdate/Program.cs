@@ -445,7 +445,7 @@ async Task<bool> GenerateWptCoverageAsync(bool check)
         File.WriteAllText(path, content);
     }
 
-    Console.WriteLine($"Wrote {WptCoverage.OutputDirectory}/{WptCoverage.IndexPath} and {result.Pages.Count(p => p.Key.EndsWith(".md", StringComparison.Ordinal)) - 1} section pages ({result.MissingReasons.Count} tests without reason)");
+    Console.WriteLine($"Wrote {result.Pages.Count(p => p.Key.EndsWith(".md", StringComparison.Ordinal))} pages in {WptCoverage.OutputDirectory} ({result.MissingReasons.Count} tests without reason)");
     return result.InvalidReasons.Count == 0;
 }
 

@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of media-source, and why the
 
 [WPT coverage](01-Overview.md) of the tests of [`media-source`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/media-source) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 86 | 94 | 0 | 91% |
+| [Stable](#stable-tests) | 761 | 770 | 0 | 99% |
 | [Tentative](#tentative-tests) | 0 | 3 | 0 | 0% |
 | [Reftests](#reftests) | 0 | 1 | 0 | 0% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **86** | **98** | **0** | **88%** |
+| **All** | **761** | **774** | **0** | **98%** |
 
 ## Failure reasons
 
@@ -127,9 +127,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`mse-for-webcodecs/tentative/mediasource-encrypted-webcodecs-appendencodedchunks-play.https.html`](https://wpt.fyi/results/media-source/mse-for-webcodecs/tentative/mediasource-encrypted-webcodecs-appendencodedchunks-play.https.html) | Error | 0 / 0 | C | NOT IMPLEMENTED | WebCodecs (`SourceBuffer.appendEncodedChunks()`, `addSourceBuffer()` with a decoder configuration, `EncodedVideoChunk`): the tentative MSE for WebCodecs extension |
-| [`mse-for-webcodecs/tentative/mediasource-webcodecs-addsourcebuffer.html`](https://wpt.fyi/results/media-source/mse-for-webcodecs/tentative/mediasource-webcodecs-addsourcebuffer.html) | Error | 0 / 0 | C | NOT IMPLEMENTED | WebCodecs (`SourceBuffer.appendEncodedChunks()`, `addSourceBuffer()` with a decoder configuration, `EncodedVideoChunk`): the tentative MSE for WebCodecs extension |
-| [`mse-for-webcodecs/tentative/mediasource-webcodecs-appendencodedchunks-play.html`](https://wpt.fyi/results/media-source/mse-for-webcodecs/tentative/mediasource-webcodecs-appendencodedchunks-play.html) | Error | 0 / 0 | C | NOT IMPLEMENTED | WebCodecs (`SourceBuffer.appendEncodedChunks()`, `addSourceBuffer()` with a decoder configuration, `EncodedVideoChunk`): the tentative MSE for WebCodecs extension |
+| [`mse-for-webcodecs/tentative/mediasource-encrypted-webcodecs-appendencodedchunks-play.https.html`](https://wpt.fyi/results/media-source/mse-for-webcodecs/tentative/mediasource-encrypted-webcodecs-appendencodedchunks-play.https.html) | Error | 0 / 1 | C | NOT IMPLEMENTED | WebCodecs (`SourceBuffer.appendEncodedChunks()`, `addSourceBuffer()` with a decoder configuration, `EncodedVideoChunk`): the tentative MSE for WebCodecs extension |
+| [`mse-for-webcodecs/tentative/mediasource-webcodecs-addsourcebuffer.html`](https://wpt.fyi/results/media-source/mse-for-webcodecs/tentative/mediasource-webcodecs-addsourcebuffer.html) | Error | 0 / 1 | C | NOT IMPLEMENTED | WebCodecs (`SourceBuffer.appendEncodedChunks()`, `addSourceBuffer()` with a decoder configuration, `EncodedVideoChunk`): the tentative MSE for WebCodecs extension |
+| [`mse-for-webcodecs/tentative/mediasource-webcodecs-appendencodedchunks-play.html`](https://wpt.fyi/results/media-source/mse-for-webcodecs/tentative/mediasource-webcodecs-appendencodedchunks-play.html) | Error | 0 / 1 | C | NOT IMPLEMENTED | WebCodecs (`SourceBuffer.appendEncodedChunks()`, `addSourceBuffer()` with a decoder configuration, `EncodedVideoChunk`): the tentative MSE for WebCodecs extension |
 
 ## Reftests
 

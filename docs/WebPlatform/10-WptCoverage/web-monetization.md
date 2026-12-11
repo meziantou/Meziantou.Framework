@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of web-monetization, and why
 
 [WPT coverage](01-Overview.md) of the tests of [`web-monetization`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/web-monetization) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | Stable | 0 | 0 | 0 | – |
-| [Tentative](#tentative-tests) | 0 | 1 | 0 | 0% |
+| [Tentative](#tentative-tests) | 3 | 5 | 0 | 60% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **0** | **1** | **0** | **0%** |
+| **All** | **3** | **5** | **0** | **60%** |
 
 ## Failure reasons
 

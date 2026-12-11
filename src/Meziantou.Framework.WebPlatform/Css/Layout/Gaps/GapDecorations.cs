@@ -138,20 +138,27 @@ internal static class GapDecorations
                 if (gap.IsMain && kind is GapContainerKind.Flex or GapContainerKind.MultiColumn)
                     return -extent;
 
-                if (intersection.CrossGapIndex >= 0 && intersection.CrossGapIndex < crossGaps.Length)
+                // (the gutters of the two tracks of a grid lanes container at the same position are one junction: the widest of their
+                // decorations: WPT css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join-multi-width.html)
+                var crossWidth = GetCrossRuleWidth(intersection.CrossGapIndex);
+                if (intersection.AlignedCrossGapIndex is { } aligned)
                 {
-                    var crossGap = crossGaps[intersection.CrossGapIndex];
-                    var crossCount = Math.Max(1, crossGap.ValueCount);
-                    var crossIndex = Math.Clamp(crossGap.ValueIndex, 0, crossCount - 1);
-
-                    // The used width of a rule that is not painted is 0
-                    if (crossRule.Styles.Get(crossIndex, crossCount) is not (BorderStyle.None or BorderStyle.Hidden))
-                    {
-                        extent += crossRule.Widths.Get(crossIndex, crossCount) / 2;
-                    }
+                    crossWidth = Math.Max(crossWidth, GetCrossRuleWidth(aligned));
                 }
 
-                return -extent;
+                return -(extent + (crossWidth / 2));
+            }
+
+            // The used width of the decoration of a crossing gap (0 when it is not painted)
+            double GetCrossRuleWidth(int crossGapIndex)
+            {
+                if (crossGapIndex < 0 || crossGapIndex >= crossGaps.Length)
+                    return 0;
+
+                var crossGap = crossGaps[crossGapIndex];
+                var crossCount = Math.Max(1, crossGap.ValueCount);
+                var crossIndex = Math.Clamp(crossGap.ValueIndex, 0, crossCount - 1);
+                return crossRule.Styles.Get(crossIndex, crossCount) is BorderStyle.None or BorderStyle.Hidden ? 0 : crossRule.Widths.Get(crossIndex, crossCount);
             }
         }
     }

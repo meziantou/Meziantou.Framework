@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of web-locks, and why the te
 
 [WPT coverage](01-Overview.md) of the tests of [`web-locks`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/web-locks) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 22 | 23 | 0 | 96% |
-| [Tentative](#tentative-tests) | 6 | 7 | 0 | 86% |
+| [Stable](#stable-tests) | 384 | 385 | 0 | 99.7% |
+| [Tentative](#tentative-tests) | 19 | 22 | 0 | 86% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 5 | 5 | 0 | 100% |
-| **All** | **33** | **35** | **0** | **94%** |
+| **All** | **408** | **412** | **0** | **99%** |
 
 ## Failure reasons
 

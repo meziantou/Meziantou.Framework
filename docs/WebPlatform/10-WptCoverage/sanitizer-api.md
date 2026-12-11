@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of sanitizer-api, and why th
 
 [WPT coverage](01-Overview.md) of the tests of [`sanitizer-api`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/sanitizer-api) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 46 | 48 | 0 | 96% |
-| [Tentative](#tentative-tests) | 1 | 1 | 0 | 100% |
+| [Stable](#stable-tests) | 3,824 | 3,829 | 0 | 99.8% |
+| [Tentative](#tentative-tests) | 10 | 10 | 0 | 100% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **47** | **49** | **0** | **96%** |
+| **All** | **3,834** | **3,839** | **0** | **99.8%** |
 
 ## Failure reasons
 

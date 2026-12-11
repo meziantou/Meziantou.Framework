@@ -1,11 +1,16 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Text;
 using Meziantou.Framework.WasmEngine.Wasi.Internal;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Win32.SafeHandles;
 
 namespace Meziantou.Framework.WasmEngine.Wasi.Tests;
 
-public sealed class WasiImplementationTests
+public sealed partial class WasiImplementationTests
 {
     private const ushort Create = WasiRights.OpenCreate;
     private const ushort Directory = WasiRights.OpenDirectory;
@@ -825,6 +830,37 @@ public sealed class WasiImplementationTests
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(2), files.FileSystem.GetStat("link")!.Value.LastWriteTime);
     }
 
+    [Theory]
+    [MemberData(nameof(HostFileSystems))]
+    public void HostFileSystem_MoveMovesTheSymbolicLinkNotItsTarget(string kind)
+    {
+        using var files = new TestFileSystem(kind);
+        if (!files.SupportsSymbolicLinks)
+        {
+            global::Xunit.Assert.Skip("This machine does not allow creating symbolic links");
+        }
+
+        // An absolute link of the host to a file outside of the directory: a move must never copy the file it points to
+        var root = ((WasiHostFileSystem)files.FileSystem).RootDirectory;
+        var secret = Path.Join(Path.GetDirectoryName(root)!, "secret.txt");
+        File.CreateSymbolicLink(Path.Join(root, "escape"), secret);
+        File.WriteAllText(Path.Join(root, "existing.txt"), "existing");
+        System.IO.Directory.CreateDirectory(Path.Join(root, "d"));
+
+        Assert.Equal(WasiErrno.Exists, Assert.Throws<WasiException>(() => files.FileSystem.Move("escape", "existing.txt")).Errno);
+        files.FileSystem.Move("escape", "d/moved");
+        Assert.Null(files.FileSystem.GetStat("escape"));
+        Assert.Equal(WasiFileType.SymbolicLink, files.FileSystem.GetStat("d/moved")?.Type);
+        Assert.Equal(secret, new FileInfo(Path.Join(root, "d", "moved")).LinkTarget);
+
+        files.FileSystem.Replace("d/moved", "existing.txt");
+        Assert.Null(files.FileSystem.GetStat("d/moved"));
+        Assert.Equal(WasiFileType.SymbolicLink, files.FileSystem.GetStat("existing.txt")?.Type);
+        Assert.Equal(secret, new FileInfo(Path.Join(root, "existing.txt")).LinkTarget);
+        Assert.Equal("secret", File.ReadAllText(secret));
+        Assert.Equal(1UL, new WasiHostFileSystem(Path.GetDirectoryName(root)!).GetStat("secret.txt")!.Value.LinkCount);
+    }
+
     [Fact]
     public void HostFileSystemBackend_OpenDirectoryKeepsItsDirectoryWhenAnotherProcessReplacesIt()
     {
@@ -867,6 +903,154 @@ public sealed class WasiImplementationTests
         Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => backend.OpenDirectory(root, "a")).Errno);
         Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => backend.OpenFile(root, "a", FileMode.Open, FileAccess.Read)).Errno);
         Assert.Equal(WasiFileType.SymbolicLink, backend.GetStat(root, "a")?.Type);
+    }
+
+    [Theory]
+    [InlineData(FileMode.Open, "hard-link")]
+    [InlineData(FileMode.OpenOrCreate, "hard-link")]
+    [InlineData(FileMode.Create, "hard-link")]
+    [InlineData(FileMode.Truncate, "hard-link")]
+    [InlineData(FileMode.Create, "symbolic-link")]
+    [InlineData(FileMode.Truncate, "symbolic-link")]
+    [InlineData(FileMode.OpenOrCreate, "missing-target")]
+    [InlineData(FileMode.Create, "missing-target")]
+    public void WindowsHostFileSystemBackend_ReparsePointReplacedBetweenTheOpeningsIsNotChanged(FileMode mode, string replacement)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            global::Xunit.Assert.Skip("The reparse points of the files are a feature of Windows");
+        }
+
+        if (replacement != "hard-link" && !CanCreateSymbolicLinks.Value)
+        {
+            global::Xunit.Assert.Skip("This machine does not allow creating symbolic links");
+        }
+
+        using var directory = TemporaryDirectory.Create();
+        var secret = directory.CreateTextFile("secret.txt", "secret");
+        var rootPath = directory.CreateDirectory("root");
+        var file = Path.Join(rootPath, "file.txt");
+        CreateReparsePointThatIsNotALink(file);
+
+        // The file is a reparse point that is not a link (a deduplicated file, a file of OneDrive): the backend opens it
+        // through its file system filter. Another process replaces it with a link to a file outside of the directory
+        // between the check and the opening
+        var backend = new WindowsHostFileSystemBackend
+        {
+            BetweenOpenings = name =>
+            {
+                File.Delete(file);
+                switch (replacement)
+                {
+                    case "hard-link":
+                        new WasiHostFileSystem(directory.FullPath).CreateHardLink("root/file.txt", "secret.txt");
+                        break;
+                    case "symbolic-link":
+                        File.CreateSymbolicLink(file, secret);
+                        break;
+                    default:
+                        File.CreateSymbolicLink(file, directory.GetFullPath("created.txt"));
+                        break;
+                }
+            },
+        };
+
+        using var root = backend.OpenRoot(rootPath);
+        if (mode == FileMode.Create && replacement == "missing-target")
+        {
+            // The link to a missing file is opened without following it: overwriting it replaces the link with an empty
+            // file of the directory
+            using var stream = backend.OpenFile(root, "file.txt", mode, FileAccess.Write);
+            Assert.Equal(WasiFileType.RegularFile, backend.GetStat(root, "file.txt")?.Type);
+        }
+        else
+        {
+            Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => backend.OpenFile(root, "file.txt", mode, mode == FileMode.Open ? FileAccess.Read : FileAccess.Write)).Errno);
+        }
+
+        Assert.Equal("secret", File.ReadAllText(secret));
+        Assert.False(File.Exists(directory.GetFullPath("created.txt")));
+    }
+
+    [Theory]
+    [InlineData(FileMode.Open)]
+    [InlineData(FileMode.OpenOrCreate)]
+    [InlineData(FileMode.Create)]
+    [InlineData(FileMode.Truncate)]
+    [InlineData(FileMode.Append)]
+    public void WindowsHostFileSystemBackend_OpensTheReparsePointsThatAreNotLinksThroughTheirFilter(FileMode mode)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            global::Xunit.Assert.Skip("The reparse points of the files are a feature of Windows");
+        }
+
+        using var directory = TemporaryDirectory.Create();
+        var rootPath = directory.CreateDirectory("root");
+        var file = Path.Join(rootPath, "file.txt");
+        CreateReparsePointThatIsNotALink(file);
+        CreateReparsePointThatIsNotALink(Path.Join(rootPath, "other.txt"));
+
+        // The file system filter of the reparse point is not installed: the test removes the reparse point between the
+        // check and the opening, so that the second opening, which follows the reparse point, opens the same file
+        var backend = new WindowsHostFileSystemBackend
+        {
+            BetweenOpenings = name =>
+            {
+                if (name != "file.txt")
+                    return;
+
+                using var process = Process.Start(new ProcessStartInfo("fsutil.exe", ["reparsepoint", "delete", file]) { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true })!;
+                process.StandardOutput.ReadToEnd();
+                process.WaitForExit();
+                Assert.Equal(0, process.ExitCode);
+            },
+        };
+
+        using var root = backend.OpenRoot(rootPath);
+        Assert.Equal(WasiErrno.Exists, Assert.Throws<WasiException>(() => backend.OpenFile(root, "other.txt", FileMode.CreateNew, FileAccess.Write)).Errno);
+        using (var stream = backend.OpenFile(root, "file.txt", mode, mode == FileMode.Open ? FileAccess.Read : FileAccess.Write))
+        {
+            Assert.Equal(mode is FileMode.Create or FileMode.Truncate ? 0L : 7L, stream.Length);
+            if (stream.CanWrite)
+            {
+                stream.Write("new"u8);
+            }
+        }
+
+        Assert.Equal(mode switch { FileMode.Open => "content", FileMode.OpenOrCreate => "newtent", FileMode.Append => "contentnew", _ => "new" }, File.ReadAllText(file));
+    }
+
+    /// <summary>Creates a file with the reparse point of a deduplicated file (<c>IO_REPARSE_TAG_DEDUP</c>), which is not a name surrogate.</summary>
+    [SupportedOSPlatform("windows")]
+    private static void CreateReparsePointThatIsNotALink(string path)
+    {
+        File.WriteAllText(path, "content");
+        using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.ReadWrite);
+
+        // REPARSE_DATA_BUFFER: ReparseTag, ReparseDataLength, Reserved, then 8 bytes of data
+        var buffer = new byte[16];
+        BinaryPrimitives.WriteUInt32LittleEndian(buffer, 0x80000013);
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(4), 8);
+        Assert.True(NativeMethods.DeviceIoControl(handle, 0x000900A4, buffer, buffer.Length, 0, 0, out _, 0), "FSCTL_SET_REPARSE_POINT failed: " + Marshal.GetLastPInvokeError());
+        Assert.True(File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint));
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static partial class NativeMethods
+    {
+#if NET11_0_OR_GREATER
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static safe partial bool DeviceIoControl(SafeFileHandle handle, uint controlCode, byte[] input, int inputSize, nint output, int outputSize, out int bytesReturned, nint overlapped);
+#else
+        [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [SuppressMessage("Interoperability", "SYSLIB1054:Use 'LibraryImportAttribute' instead of 'DllImportAttribute' to generate P/Invoke marshalling code at compile time", Justification = "The code generated by the LibraryImport generator of .NET 10 does not compile under the updated memory safety rules")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static safe extern bool DeviceIoControl(SafeFileHandle handle, uint controlCode, byte[] input, int inputSize, nint output, int outputSize, out int bytesReturned, nint overlapped);
+#endif
     }
 
     [Fact]
@@ -950,5 +1134,79 @@ public sealed class WasiImplementationTests
         Assert.Equal(1u, harness.Write(fd, "1"));
         Assert.Equal(WasiErrno.FileTooLarge, harness.TryWrite(fd, "2", out _));
         Assert.Equal(WasiErrno.FileTooLarge, WasiHarness.Call(() => harness.Wasi.FdFilestatSetSize(fd, 9)));
+    }
+
+    [Fact]
+    public void InMemoryFileSystem_LimitsTheMemoryOfTheModule()
+    {
+        Assert.Equal(256L * 1024 * 1024, new WasiInMemoryFileSystem().MaxSize);
+        Assert.Equal(100_000, new WasiInMemoryFileSystem().MaxEntryCount);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasiInMemoryFileSystem { MaxSize = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasiInMemoryFileSystem { MaxEntryCount = -1 });
+
+        // The files of the host count, but the host can add them beyond the limits
+        var files = new WasiInMemoryFileSystem { MaxSize = 100, MaxEntryCount = 5 };
+        files.AddFile("host.txt", new byte[30]);
+        Assert.Equal(30, files.Size);
+        Assert.Equal(1, files.EntryCount);
+
+        // A file of the module cannot grow beyond the space left, even a sparse file: the bytes are in memory
+        using var harness = new WasiHarness(files);
+        var fd = harness.Create("a.txt", "0123456789");
+        Assert.Equal(40, files.Size);
+        Assert.Equal(WasiErrno.NoSpace, WasiHarness.Call(() => harness.Wasi.FdFilestatSetSize(fd, 0x7FFF_FFC7)));
+        Assert.Equal(WasiErrno.NoSpace, WasiHarness.Call(() => harness.Wasi.FdAllocate(fd, 0, 71)));
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdAllocate(fd, 0, 70)));
+        Assert.Equal(100, files.Size);
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdSeek(harness.Memory, fd, 0, 2, 0)));
+        Assert.Equal(WasiErrno.NoSpace, harness.TryWrite(fd, "x", out _));
+
+        // A file that shrinks releases its bytes
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdFilestatSetSize(fd, 0)));
+        Assert.Equal(30, files.Size);
+
+        // The bytes of a deleted file are released once it is closed
+        var deleted = harness.Create("b.txt", "hello");
+        Assert.Equal(35, files.Size);
+        Assert.Equal(WasiErrno.Success, harness.PathCall("b.txt", (address, length) => harness.Wasi.PathUnlinkFile(harness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(35, files.Size);
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdClose(deleted)));
+        Assert.Equal(30, files.Size);
+
+        // The targets of the symbolic links count, and so do the entries, including the hard links
+        Assert.Equal(WasiErrno.Success, Symlink(harness, "0123456789", "link"));
+        Assert.Equal(40, files.Size);
+        Assert.Equal(3, files.EntryCount);
+        harness.CreateDirectory("d");
+        var (oldAddress, oldLength) = harness.String("host.txt");
+        var (newAddress, newLength) = harness.String("hard.txt");
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.PathLink(harness.Memory, WasiHarness.Root, 0, oldAddress, oldLength, WasiHarness.Root, newAddress, newLength)));
+        Assert.Equal(5, files.EntryCount);
+        Assert.Equal(WasiErrno.NoSpace, harness.PathCall("e", (address, length) => harness.Wasi.PathCreateDirectory(harness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(WasiErrno.NoSpace, harness.TryOpen("c.txt", out _, WasiRights.OpenCreate));
+        Assert.Equal(WasiErrno.Success, harness.PathCall("link", (address, length) => harness.Wasi.PathUnlinkFile(harness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(30, files.Size);
+        Assert.Equal(4, files.EntryCount);
+        harness.CreateDirectory("e");
+
+        // A name has 255 characters at most, as in a directory of the host
+        Assert.Equal(WasiErrno.Success, harness.PathCall("e", (address, length) => harness.Wasi.PathRemoveDirectory(harness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(WasiErrno.NameTooLong, harness.PathCall(new string('n', 256), (address, length) => harness.Wasi.PathCreateDirectory(harness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(WasiErrno.Success, harness.PathCall(new string('é', 255), (address, length) => harness.Wasi.PathCreateDirectory(harness.Memory, WasiHarness.Root, address, length)));
+
+        // A hard link to a symbolic link shares its node: the target counts once, and is released with the last name
+        var links = new WasiInMemoryFileSystem();
+        using var linksHarness = new WasiHarness(links);
+        Assert.Equal(WasiErrno.Success, Symlink(linksHarness, "0123456789", "link"));
+        var (linkAddress, linkLength) = linksHarness.String("link");
+        var (secondAddress, secondLength) = linksHarness.String("second");
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => linksHarness.Wasi.PathLink(linksHarness.Memory, WasiHarness.Root, 0, linkAddress, linkLength, WasiHarness.Root, secondAddress, secondLength)));
+        Assert.Equal(10, links.Size);
+        Assert.Equal(2, links.EntryCount);
+        Assert.Equal(WasiErrno.Success, linksHarness.PathCall("link", (address, length) => linksHarness.Wasi.PathUnlinkFile(linksHarness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(10, links.Size);
+        Assert.Equal(WasiErrno.Success, linksHarness.PathCall("second", (address, length) => linksHarness.Wasi.PathUnlinkFile(linksHarness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(0, links.Size);
+        Assert.Equal(0, links.EntryCount);
     }
 }

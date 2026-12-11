@@ -3668,18 +3668,10 @@
   "html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-drawImage.https.html": {
     "total": 240,
     "failures": {
-      "Display-P3-0.7333-0-0.svg, Context display-p3, ImageData display-p3, scaleImage=false": "FAIL",
-      "Display-P3-0.7333-0-0.svg, Context display-p3, ImageData display-p3, scaleImage=true": "FAIL",
-      "Display-P3-0.7333-0-0.svg, Context display-p3, ImageData srgb, scaleImage=false": "FAIL",
-      "Display-P3-0.7333-0-0.svg, Context display-p3, ImageData srgb, scaleImage=true": "FAIL",
       "Display-P3-0.7333-0-0.svg, Context srgb, ImageData display-p3, scaleImage=false": "FAIL",
       "Display-P3-0.7333-0-0.svg, Context srgb, ImageData display-p3, scaleImage=true": "FAIL",
       "Display-P3-0.7333-0-0.svg, Context srgb, ImageData srgb, scaleImage=false": "FAIL",
       "Display-P3-0.7333-0-0.svg, Context srgb, ImageData srgb, scaleImage=true": "FAIL",
-      "Display-P3-1-0-0.svg, Context display-p3, ImageData display-p3, scaleImage=false": "FAIL",
-      "Display-P3-1-0-0.svg, Context display-p3, ImageData display-p3, scaleImage=true": "FAIL",
-      "Display-P3-1-0-0.svg, Context display-p3, ImageData srgb, scaleImage=false": "FAIL",
-      "Display-P3-1-0-0.svg, Context display-p3, ImageData srgb, scaleImage=true": "FAIL",
       "Display-P3-1-0-0.svg, Context srgb, ImageData display-p3, scaleImage=false": "FAIL",
       "Display-P3-1-0-0.svg, Context srgb, ImageData display-p3, scaleImage=true": "FAIL",
       "Display-P3-1-0-0.svg, Context srgb, ImageData srgb, scaleImage=false": "FAIL",

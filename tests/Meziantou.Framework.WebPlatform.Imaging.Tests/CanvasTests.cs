@@ -859,6 +859,47 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void SvgImages_AreDrawnInTheColorSpaceOfTheCanvas()
+    {
+        // A solid fill on the left, and a CSS gradient of an XHTML element of a foreignObject on the right
+        _pages.Resources["/p3.svg"] = ("""
+            <svg xmlns='http://www.w3.org/2000/svg' width='4' height='2'>
+              <rect width='2' height='2' style='fill: color(display-p3 1 0 0)'/>
+              <foreignObject x='2' width='2' height='2'><div xmlns='http://www.w3.org/1999/xhtml' style='width: 2px; height: 2px; background: linear-gradient(color(display-p3 1 0 0), color(display-p3 1 0 0))'></div></foreignObject>
+            </svg>
+            """u8.ToArray(), "image/svg+xml");
+        var browsingContext = _pages.Load("<canvas id=c width=4 height=2></canvas><img id=a src='/p3.svg'>");
+        var document = browsingContext.Document!;
+        var image = document.GetElementById("a")!;
+
+        // The red of Display P3 is kept on a Display P3 canvas (html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-drawImage.https.html),
+        // and drawing the image again on an sRGB canvas still CSS gamut maps it to sRGB
+        var (_, _, p3) = Create(4, 2, new CanvasRenderingContext2DSettings { ColorSpace = PredefinedColorSpace.DisplayP3 });
+        p3.DrawImage(image, 0, 0);
+        var srgb = (CanvasRenderingContext2D)((HtmlCanvasElement)document.GetElementById("c")!).GetContext("2d")!;
+        srgb.DrawImage(image, 0, 0);
+        foreach (var x in new[] { 1, 3 })
+        {
+            var pixel = GetPixel(p3, x, 1);
+            Assert.InRange(pixel[0], 254, 255);
+            Assert.InRange(pixel[1], 0, 1);
+            Assert.InRange(pixel[2], 0, 1);
+
+            pixel = GetPixel(srgb, x, 1);
+            Assert.Equal(255, pixel[0]);
+            Assert.InRange(pixel[1], 40, 60);
+        }
+
+        // A canvas of half floats keeps the solid color outside of sRGB (the stops of the gradients have 16-bit components in
+        // the drawing API)
+        var (_, _, half) = Create(4, 2, new CanvasRenderingContext2DSettings { ColorType = CanvasColorType.Float16 });
+        half.DrawImage(image, 0, 0);
+        var halfPixel = half.GetImageData(1, 1, 1, 1, new ImageDataSettings { ColorSpace = PredefinedColorSpace.DisplayP3 }).Data.ToArray();
+        Assert.InRange(halfPixel[0], 254, 255);
+        Assert.InRange(halfPixel[1], 0, 1);
+    }
+
+    [Fact]
     public void PutImageData_ConvertsTheColorSpace()
     {
         var (_, _, context) = Create(settings: new CanvasRenderingContext2DSettings { ColorSpace = PredefinedColorSpace.DisplayP3 });

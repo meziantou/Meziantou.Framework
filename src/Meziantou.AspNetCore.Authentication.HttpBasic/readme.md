@@ -111,6 +111,8 @@ builder.Services
 
 Identity's other sign-in checks still apply: locked-out accounts and accounts that fail `IdentityOptions.SignIn` confirmation requirements (`RequireConfirmedAccount`, `RequireConfirmedEmail`, `RequireConfirmedPhoneNumber`) are rejected.
 
+So that the response time does not reveal which usernames exist, every rejected request costs one password hash. Identity hashes the password only for an account that exists, may sign in, is not locked out and has a password; for the other rejections (an unknown username, a locked-out or unconfirmed account, an account without a password), the handler hashes the password with the configured `IPasswordHasher<TUser>` and ignores the result. A custom hasher receives a `null` user for an unknown username; an exception it throws there is ignored, and the request is still rejected with `401 Unauthorized`.
+
 ## Security options
 
 - `MaxCredentialLength` limits the size (in characters) of the Base64 credential payload in the `Authorization` header. The limit is applied before the payload is decoded.

@@ -435,16 +435,21 @@ internal sealed partial class GridLayoutAlgorithm
             {
                 // (the stacking axis of a grid lanes subgrid has no tracks: the containing block of its items in that axis is
                 // its content box)
-                nested._parentStackingSize = EstimateStandaloneSize(item, GetParentAxis(item, nested._stackAxis));
+                var stackingAxis = GetParentAxis(item, nested._stackAxis);
+                nested._parentStackingSize = GetDefiniteContentSize(item, stackingAxis) ?? EstimateStandaloneSize(item, stackingAxis);
                 continue;
             }
 
+            // (the preferred size of the subgrid when it is a length: an orthogonal subgrid whose standalone axis is its inline axis,
+            // WPT css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-003-ref.html)
             var standaloneAxis = rows is null ? GridAxis.Rows : GridAxis.Columns;
-            var standaloneSize = (rows is null ? blockSize : null) ?? EstimateStandaloneSize(item, GetParentAxis(item, standaloneAxis));
+            var standaloneParentAxis = GetParentAxis(item, standaloneAxis);
+            var fixedSize = rows is null ? blockSize : GetDefiniteContentSize(item, standaloneParentAxis);
+            var standaloneSize = fixedSize ?? EstimateStandaloneSize(item, standaloneParentAxis);
             if (standaloneSize is { } definiteSize)
             {
                 // (the automatic minimum size of the subgrid in its inline axis: it is not narrower than its min-content size)
-                if (standaloneAxis == GridAxis.Columns && item.Style.Box.GetMinSize(item.WritingDirection.IsHorizontal).IsAuto && !item.Style.IsScrollContainer)
+                if (fixedSize is null && standaloneAxis == GridAxis.Columns && item.Style.Box.GetMinSize(item.WritingDirection.IsHorizontal).IsAuto && !item.Style.IsScrollContainer)
                 {
                     nested.SizeTracks(GridAxis.Columns, GridSizingMode.MinContent);
                     standaloneSize = definiteSize = Math.Max(definiteSize, nested.GetGridSize(GridAxis.Columns));
@@ -480,6 +485,23 @@ internal sealed partial class GridLayoutAlgorithm
         var edges = GetSubgridEdges(item);
         var startSide = axis == GridAxis.Columns ? _writingDirection.InlineStart : _writingDirection.BlockStart;
         return Math.Max(0, area - edges.Get(startSide) - edges.Get(Opposite(startSide)));
+    }
+
+    /// <summary>
+    /// Returns the size of the content box of an item in an axis of the grid when its preferred size in that axis is definite: a
+    /// length, or a percentage of the size of its grid area when it is known (<paramref name="areaSize"/>), else null.
+    /// </summary>
+    private double? GetDefiniteContentSize(GridItem item, GridAxis axis, double? areaSize = null)
+    {
+        var preferred = GetPreferredSize(item, axis);
+        if (!preferred.IsLengthPercentage || (preferred.Value.HasPercentage && areaSize is null))
+            return null;
+
+        var boxModel = item.Style.Box;
+        var edges = FormattingContext.ResolvePadding(boxModel, _inlineSize ?? 0).Add(boxModel.BorderWidth);
+        var paddingAndBorder = IsHorizontal(axis) ? edges.HorizontalSum() : edges.VerticalSum();
+        var value = preferred.Value.Resolve(areaSize ?? 0);
+        return Math.Max(0, item.Style.BoxSizing == BoxSizing.BorderBox ? value - paddingAndBorder : value);
     }
 
     /// <summary>Returns the block size of the content box of a subgrid item when its preferred block size is a length, else null.</summary>
@@ -707,17 +729,29 @@ internal sealed partial class GridLayoutAlgorithm
                 var subgridAxis = GetParentAxis(item, axis);
                 var edges = GetSubgridEdges(item);
                 var startSide = axis == GridAxis.Columns ? _writingDirection.InlineStart : _writingDirection.BlockStart;
-                var size = Math.Max(0, (GetAreaSize(item, axis) ?? 0) - edges.Get(startSide) - edges.Get(Opposite(startSide)));
+                var areaSize = GetAreaSize(item, axis);
+                var size = Math.Max(0, (areaSize ?? 0) - edges.Get(startSide) - edges.Get(Opposite(startSide)));
+
+                // (the size of the content box of the subgrid when its preferred size is definite, a percentage of its grid area
+                // included: WPT css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-004.html)
+                var definiteSize = GetDefiniteContentSize(item, axis, areaSize);
                 if (subgrid._isLanes)
                 {
-                    // The stacking axis of a grid lanes subgrid: the size of its content box when it fills its grid area
+                    // The stacking axis of a grid lanes subgrid: the size of its content box when it fills its grid area, or when
+                    // its preferred size is definite
                     if (item.Stretches(axis))
                     {
                         subgrid._parentStackingSize = size;
                     }
+                    else if (definiteSize is not null)
+                    {
+                        subgrid._parentStackingSize = definiteSize;
+                    }
 
                     continue;
                 }
+
+                size = definiteSize ?? size;
 
                 subgrid.SizeTracks(subgridAxis, GridSizingMode.Layout, size);
                 subgrid.ComputeTrackPositions(subgridAxis, size);

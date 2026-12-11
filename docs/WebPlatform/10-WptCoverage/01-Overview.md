@@ -51,15 +51,15 @@ The features of `REQUIRES`:
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 28,611 | 30,392 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,822 | 3,153 | 173 | 61% |
-| [Reftests](#reftests) | 29,157 | 29,987 | 70 | 97% |
+| [Reftests](#reftests) | 29,161 | 29,987 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,189 | 2,201 | 2 | 99.5% |
-| **All** | **61,779** | **65,733** | **323** | **94%** |
+| **All** | **61,783** | **65,733** | **323** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 97 (31 passed by two browsers or more)
+- **BUG**: 93 (28 passed by two browsers or more)
 - **TEST BUG**: 1,166 (234 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2,512 (329 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
@@ -623,8 +623,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-font-loading`](css/css-font-loading.md#reftests) | 7 | 7 | 0 | 100% |
 | [`css/css-fonts`](css/css-fonts.md#reftests) | 365 | 390 | 0 | 94% |
 | [`css/css-forms`](css/css-forms.md#reftests) | 6 | 17 | 0 | 35% |
-| [`css/css-gaps`](css/css-gaps.md#reftests) | 571 | 578 | 0 | 99% |
-| [`css/css-grid`](css/css-grid.md#reftests) | 1,795 | 1,825 | 0 | 98% |
+| [`css/css-gaps`](css/css-gaps.md#reftests) | 572 | 578 | 0 | 99% |
+| [`css/css-grid`](css/css-grid.md#reftests) | 1,798 | 1,825 | 0 | 99% |
 | [`css/css-highlight-api`](css/css-highlight-api.md#reftests) | 110 | 114 | 0 | 96% |
 | [`css/css-image-animation`](css/css-image-animation.md#reftests) | 22 | 22 | 0 | 100% |
 | [`css/css-images`](css/css-images.md#reftests) | 484 | 495 | 0 | 98% |
@@ -724,7 +724,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 194 | 254 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (130 sections)** | **29,157** | **29,987** | **70** | **97%** |
+| **Total (130 sections)** | **29,161** | **29,987** | **70** | **97%** |
 
 ## Crash tests
 

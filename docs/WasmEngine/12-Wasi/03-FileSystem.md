@@ -187,7 +187,9 @@ leave the directory: the operation fails, or acts on the directory that it opene
 On the other platforms (the browser, FreeBSD, the 32-bit processes), the operations use the full paths: each directory
 of a path is checked before the operation, but the check and the operation are not atomic. A process that replaces a
 directory with a link between the two could let the program access the target of the link. Do not give the program a
-directory that untrusted processes can change there.
+directory that untrusted processes can change there. A symbolic link is moved by the `rename` of the platform: moving
+it to another file system (a mount point inside the directory) fails with `xdev`, instead of copying the file that it
+points to.
 
 ## Your own file system
 

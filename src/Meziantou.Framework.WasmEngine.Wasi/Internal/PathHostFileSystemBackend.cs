@@ -171,6 +171,17 @@ internal sealed class PathHostFileSystemBackend : HostFileSystemBackend
         var source = GetPath(sourceDirectory, sourceName);
         var destination = GetPath(destinationDirectory, destinationName);
         var info = GetInfo(source) ?? throw new WasiException(WasiErrno.NoEntry);
+        if (info.LinkTarget is not null && !OperatingSystem.IsWindows() && !OperatingSystem.IsBrowser())
+        {
+            // .NET moves a symbolic link to another file system (a mount point of the directory) by copying its target,
+            // which can be outside of the directory: rename moves the link itself, or fails with EXDEV
+            if (!replace && GetInfo(destination) is not null)
+                throw new WasiException(WasiErrno.Exists);
+
+            HostFileSystemInterop.RenameSymbolicLink(source, destination);
+            return;
+        }
+
         if (replace)
         {
             // One rename of the platform (rename, MoveFileEx with MOVEFILE_REPLACE_EXISTING): the destination is never lost

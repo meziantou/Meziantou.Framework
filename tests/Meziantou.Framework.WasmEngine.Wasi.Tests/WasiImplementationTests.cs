@@ -825,6 +825,37 @@ public sealed class WasiImplementationTests
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(2), files.FileSystem.GetStat("link")!.Value.LastWriteTime);
     }
 
+    [Theory]
+    [MemberData(nameof(HostFileSystems))]
+    public void HostFileSystem_MoveMovesTheSymbolicLinkNotItsTarget(string kind)
+    {
+        using var files = new TestFileSystem(kind);
+        if (!files.SupportsSymbolicLinks)
+        {
+            global::Xunit.Assert.Skip("This machine does not allow creating symbolic links");
+        }
+
+        // An absolute link of the host to a file outside of the directory: a move must never copy the file it points to
+        var root = ((WasiHostFileSystem)files.FileSystem).RootDirectory;
+        var secret = Path.Join(Path.GetDirectoryName(root)!, "secret.txt");
+        File.CreateSymbolicLink(Path.Join(root, "escape"), secret);
+        File.WriteAllText(Path.Join(root, "existing.txt"), "existing");
+        System.IO.Directory.CreateDirectory(Path.Join(root, "d"));
+
+        Assert.Equal(WasiErrno.Exists, Assert.Throws<WasiException>(() => files.FileSystem.Move("escape", "existing.txt")).Errno);
+        files.FileSystem.Move("escape", "d/moved");
+        Assert.Null(files.FileSystem.GetStat("escape"));
+        Assert.Equal(WasiFileType.SymbolicLink, files.FileSystem.GetStat("d/moved")?.Type);
+        Assert.Equal(secret, new FileInfo(Path.Join(root, "d", "moved")).LinkTarget);
+
+        files.FileSystem.Replace("d/moved", "existing.txt");
+        Assert.Null(files.FileSystem.GetStat("d/moved"));
+        Assert.Equal(WasiFileType.SymbolicLink, files.FileSystem.GetStat("existing.txt")?.Type);
+        Assert.Equal(secret, new FileInfo(Path.Join(root, "existing.txt")).LinkTarget);
+        Assert.Equal("secret", File.ReadAllText(secret));
+        Assert.Equal(1UL, new WasiHostFileSystem(Path.GetDirectoryName(root)!).GetStat("secret.txt")!.Value.LinkCount);
+    }
+
     [Fact]
     public void HostFileSystemBackend_OpenDirectoryKeepsItsDirectoryWhenAnotherProcessReplacesIt()
     {

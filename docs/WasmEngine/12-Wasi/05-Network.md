@@ -97,3 +97,6 @@ var wasi = new WasiComponentContext(new WasiOptions { Network = network });
 
 A TCP socket and the streams of its data and of its connections share the socket: it is closed when the component
 drops all of them. A component that drops a stream can bind to the same address right away.
+
+Disposing the store closes the TCP and UDP sockets of its components, even when an operation still waits for the
+peer, such as a send whose peer does not read: a component cannot keep a socket of the host open after its store.

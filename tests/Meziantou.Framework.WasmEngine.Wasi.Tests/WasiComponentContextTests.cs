@@ -449,6 +449,109 @@ public sealed class WasiComponentContextTests
     }
 
     [Fact]
+    public async Task Sockets_DisposingTheStoreClosesASocketWhoseSendWaitsForThePeer()
+    {
+        // The component connects to the host and sends 64 KiB: the network holds them, and the send waits for the host to
+        // read them, which it does not do before the store is disposed
+        using var runtime = new WasmRuntime();
+        var component = runtime.CompileComponent(WasmRuntime.WatToWasm("""
+            (component
+              (import "wasi:sockets/types@0.3.2" (instance $types
+                (export "tcp-socket" (type $tcp-socket (sub resource)))
+                (type $error-code (variant (case "access-denied") (case "invalid-state") (case "connection-refused")))
+                (export "error-code" (type $error-code-export (eq $error-code)))
+                (type $family (enum "ipv4" "ipv6"))
+                (export "ip-address-family" (type $family-export (eq $family)))
+                (type $ipv4-socket-address (record (field "port" u16) (field "address" (tuple u8 u8 u8 u8))))
+                (export "ipv4-socket-address" (type $ipv4-socket-address-export (eq $ipv4-socket-address)))
+                (type $ipv6-socket-address (record (field "port" u16) (field "flow-info" u32) (field "address" (tuple u16 u16 u16 u16 u16 u16 u16 u16)) (field "scope-id" u32)))
+                (export "ipv6-socket-address" (type $ipv6-socket-address-export (eq $ipv6-socket-address)))
+                (type $ip-socket-address (variant (case "ipv4" $ipv4-socket-address-export) (case "ipv6" $ipv6-socket-address-export)))
+                (export "ip-socket-address" (type $ip-socket-address-export (eq $ip-socket-address)))
+                (export "[static]tcp-socket.create" (func (param "address-family" $family-export) (result (result (own $tcp-socket) (error $error-code-export)))))
+                (export "[method]tcp-socket.connect" (func async (param "self" (borrow $tcp-socket)) (param "remote-address" $ip-socket-address-export) (result (result (error $error-code-export)))))
+                (export "[method]tcp-socket.send" (func (param "self" (borrow $tcp-socket)) (param "data" (stream u8)) (result (future (result (error $error-code-export))))))))
+              (alias export $types "tcp-socket" (type $tcp-socket))
+              (type $bytes (stream u8))
+              (core module $Memory (memory (export "memory") 2))
+              (core instance $memory (instantiate $Memory))
+              (core func $create (canon lower (func $types "[static]tcp-socket.create") (memory (core memory $memory "memory"))))
+              (core func $connect (canon lower (func $types "[method]tcp-socket.connect") (memory (core memory $memory "memory"))))
+              (core func $send (canon lower (func $types "[method]tcp-socket.send")))
+              (core func $stream-new (canon stream.new $bytes))
+              (core func $stream-write (canon stream.write $bytes (memory (core memory $memory "memory"))))
+              (core module $Main
+                (import "memory" "memory" (memory 2))
+                (import "host" "create" (func $create (param i32 i32)))
+                (import "host" "connect" (func $connect (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32)))
+                (import "host" "send" (func $send (param i32 i32) (result i32)))
+                (import "host" "stream.new" (func $stream-new (result i64)))
+                (import "host" "stream.write" (func $stream-write (param i32 i32 i32) (result i32)))
+                (func (export "run") (result i32)
+                  (local $socket i32)
+                  (local $ends i64)
+                  (local $writable i32)
+                  (local $written i32)
+                  (local $result i32)
+                  ;; The result of create is at 0: ok (0) and the handle of the socket at 4
+                  (call $create (i32.const 0) (i32.const 0))
+                  (if (i32.load8_u (i32.const 0)) (then unreachable))
+                  (local.set $socket (i32.load (i32.const 4)))
+                  ;; Connect to 127.0.0.1:8080 (the case ipv4, and the unused slots of the case ipv6): the result is at 16
+                  (call $connect (local.get $socket)
+                    (i32.const 0) (i32.const 8080) (i32.const 127) (i32.const 0) (i32.const 0) (i32.const 1)
+                    (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                    (i32.const 16))
+                  (if (i32.load8_u (i32.const 16)) (then unreachable))
+                  (local.set $ends (call $stream-new))
+                  (local.set $writable (i32.wrap_i64 (i64.shr_u (local.get $ends) (i64.const 32))))
+                  (drop (call $send (local.get $socket) (i32.wrap_i64 (local.get $ends))))
+                  ;; 64 KiB at 65536: each write completes when the host takes the bytes
+                  (block $done
+                    (loop $write
+                      (br_if $done (i32.ge_u (local.get $written) (i32.const 65536)))
+                      (local.set $result (call $stream-write (local.get $writable) (i32.add (i32.const 65536) (local.get $written)) (i32.sub (i32.const 65536) (local.get $written))))
+                      (if (i32.and (local.get $result) (i32.const 0xf)) (then unreachable))
+                      (local.set $written (i32.add (local.get $written) (i32.shr_u (local.get $result) (i32.const 4))))
+                      (br $write)))
+                  (i32.const 0)))
+              (core instance $main (instantiate $Main
+                (with "memory" (instance $memory))
+                (with "host" (instance
+                  (export "create" (func $create))
+                  (export "connect" (func $connect))
+                  (export "send" (func $send))
+                  (export "stream.new" (func $stream-new))
+                  (export "stream.write" (func $stream-write))))))
+              (type $run-result (result))
+              (func $run async (result $run-result) (canon lift (core func $main "run")))
+              (instance $run-instance (export "run" (func $run)))
+              (export "wasi:cli/run@0.3.2" (instance $run-instance)))
+            """));
+
+        var network = new WasiInMemoryNetwork();
+        using var listener = network.Listen(new IPEndPoint(IPAddress.Loopback, 8080));
+        var wasi = new WasiComponentContext(new WasiOptions { Network = network });
+        var store = runtime.CreateStore();
+        var instance = store.InstantiateComponent(component, wasi.DefineImports());
+        Assert.Equal(0, WasiComponentContext.Run(instance));
+        await using var server = await listener.AcceptAsync();
+
+        // Once the store is disposed, the socket of the component is closed: the host reads the data, and then the end of
+        // the connection, instead of waiting for the rest of a send that does not continue
+        store.Dispose();
+        var buffer = new byte[4096];
+        var total = 0;
+        int read;
+        while ((read = await server.ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(30))) > 0)
+        {
+            total += read;
+        }
+
+        Assert.Equal(65536, total);
+    }
+
+    [Fact]
     public async Task InMemoryNetwork_Datagrams()
     {
         var network = new WasiInMemoryNetwork();

@@ -44,8 +44,6 @@ public sealed class NodeJsHost : IAsyncDisposable
     private static readonly TimeSpan DisposeExitTimeout = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan OutputDrainTimeout = TimeSpan.FromSeconds(1);
 
-    private static readonly string BootstrapScript = GetBootstrapScript();
-
     // While canceled calls are running, the process is checked at this interval, as they can block the event loop at any time
     private static readonly TimeSpan MaxResponsivenessCheckInterval = TimeSpan.FromSeconds(1);
 
@@ -1611,7 +1609,9 @@ public sealed class NodeJsHost : IAsyncDisposable
     {
         try
         {
-            standardInput.Write(BootstrapScript);
+            // The script is a u8 literal: UTF-8 without a byte order mark, the encoding of the standard input, so its bytes are
+            // written as they are, from the memory of the assembly (see NodeJsHostData)
+            standardInput.BaseStream.Write(NodeJsHostData.BootstrapBytes);
 
             // Node.js runs the script once the standard input is closed
             standardInput.Close();
@@ -1619,12 +1619,5 @@ public sealed class NodeJsHost : IAsyncDisposable
         catch (Exception)
         {
         }
-    }
-
-    private static string GetBootstrapScript()
-    {
-        using var stream = CompressedResource.TryOpen(typeof(NodeJsHost).Assembly, "Meziantou.Framework.NodeJs.bootstrap.mjs") ?? throw new InvalidOperationException("The bootstrap script is missing.");
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        return reader.ReadToEnd();
     }
 }

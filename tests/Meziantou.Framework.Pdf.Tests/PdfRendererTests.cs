@@ -26,6 +26,22 @@ public sealed class PdfRendererTests
     private static readonly PdfRenderOptions HalftoneOptions = new() { UseSystemFonts = false, UseHalftones = true, PathAntialiasing = false };
 
     [Fact]
+    public void SubstitutionFonts_MatchTheSourceFiles()
+    {
+        // SubstitutionFontData.g.cs is generated from these files: run 'dotnet run ./eng/update-all.cs' after updating them
+        var files = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "SubstitutionFonts"), "*.woff2");
+        Assert.HasCount(12, files);
+        foreach (var file in files)
+        {
+            // LiberationSans-BoldItalic is the family LiberationSans in the style BoldItalic
+            var name = Path.GetFileNameWithoutExtension(file);
+            var separator = name.IndexOf('-', StringComparison.Ordinal);
+            var data = Rendering.Fonts.SubstitutionFontData.Get(name[..separator], name[(separator + 1)..]);
+            Assert.True(data.SequenceEqual(File.ReadAllBytes(file)), $"{name}: SubstitutionFontData.g.cs is out of date: run 'dotnet run ./eng/update-all.cs'");
+        }
+    }
+
+    [Fact]
     public void Example_RenderPage()
     {
         var document = new PdfDocument();

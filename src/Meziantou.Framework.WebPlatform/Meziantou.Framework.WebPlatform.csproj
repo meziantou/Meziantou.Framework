@@ -101,11 +101,12 @@
   <ItemGroup>
     <!-- The HSTS preload list of Meziantou.Framework.Http.Hsts (see Dom/Fetch/StrictTransportSecurity.cs). It is compiled
          here rather than referenced: that package converts internationalized domain names with IdnMapping, so it is
-         globalization sensitive, while the hosts of WebPlatform are already ASCII. The resource is read in place, so it is
-         not compressed -->
+         globalization sensitive, while the hosts of WebPlatform are already ASCII. The data is a ReadOnlySpan<byte>
+         (HstsPreloadData.g.cs) read in place, so it is not compressed: the trimmer removes it when the IncludePreloadList
+         feature switch is false. -->
     <Compile Include="../Meziantou.Framework.Http.Hsts/HstsPreloadList.cs" Link="Dom/Fetch/Shared/HstsPreloadList.cs" />
     <Compile Include="../Meziantou.Framework.Http.Hsts/HstsPreloadList.g.cs" Link="Dom/Fetch/Shared/HstsPreloadList.g.cs" />
-    <EmbeddedResource Include="../Meziantou.Framework.Http.Hsts/preload.bin" LogicalName="preload.bin" Link="Dom/Fetch/Shared/preload.bin" />
+    <Compile Include="../Meziantou.Framework.Http.Hsts/HstsPreloadData.g.cs" Link="Dom/Fetch/Shared/HstsPreloadData.g.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Adler32 is only available from 11.0 -->

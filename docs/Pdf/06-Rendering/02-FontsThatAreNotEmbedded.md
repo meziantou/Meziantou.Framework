@@ -14,7 +14,8 @@ reader to have, such as Arial or a corporate font. The renderer replaces each of
 4. the bundled Liberation font of its kind.
 
 The bundled fonts have the characters of the Latin encodings of PDF. Symbol and ZapfDingbats are only replaced by the
-resolver or by the fonts of the system.
+resolver or by the fonts of the system. The bundled fonts take about 135 KB: a trimmed application that neither renders
+documents nor converts them to PDF/A does not include them.
 
 The document gives the width of each glyph, which places the next one. A glyph of the replacement font is scaled
 horizontally to that width, so that the glyphs of a wider or narrower font neither overlap nor leave gaps (the text of

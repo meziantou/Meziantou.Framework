@@ -151,4 +151,4 @@ An application that never wants it can turn it off process-wide with a feature s
 </ItemGroup>
 ```
 
-The embedded resource holding the list still ships inside the assembly (about 520 KB); the switch only stops it being read.
+With `Trim="true"`, a trimmed application also drops the code that loads the list and the list itself (about 520 KB). An application that is not trimmed keeps the list in the assembly; the switch only stops it being read.

@@ -574,7 +574,8 @@ A font that the document does not embed is replaced, in this order, by:
 The bundled fonts (SIL Open Font License 1.1, see `THIRD-PARTY-NOTICES.md`) have the characters of the Latin encodings
 of PDF. With `UseSystemFonts` set to `false`, the rendering does not depend on the fonts of the machine. Symbol and
 ZapfDingbats are only replaced by the resolver or the fonts of the system. The glyphs of a replacement font are scaled
-horizontally to the widths of the document.
+horizontally to the widths of the document. The bundled fonts take about 135 KB: a trimmed application that neither
+renders documents nor converts them to PDF/A does not include them.
 
 ### Limits of the rendering
 

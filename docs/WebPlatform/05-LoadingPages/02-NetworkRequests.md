@@ -144,8 +144,8 @@ milliseconds. Set [UsePreloadList](cref:Meziantou.Framework.WebPlatform.Dom.Hsts
 skip it, [LearnFromResponses](cref:Meziantou.Framework.WebPlatform.Dom.HstsOptions.LearnFromResponses) to `false` to
 use only the lists, or [Hsts](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Hsts) to `null` to turn
 HSTS off. An application that never wants the preload list can turn it off everywhere, in the library and in the
-Meziantou.Framework.Http.Hsts package, with a feature switch. The trimmer then removes the code that reads it, but the
-list still ships inside the assembly (about 520 KB):
+Meziantou.Framework.Http.Hsts package, with a feature switch. The trimmer then removes the code that reads it and the
+list itself, about 520 KB:
 
 ```xml
 <ItemGroup>

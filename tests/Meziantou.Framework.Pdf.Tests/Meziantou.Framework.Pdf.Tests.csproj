@@ -22,5 +22,7 @@
 
   <ItemGroup>
     <None Include="TestData/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Compared with SubstitutionFontData.g.cs, which eng/update-all.cs generates from them -->
+    <None Include="../../src/Meziantou.Framework.Pdf/Rendering/Fonts/Substitution/*.woff2" Link="SubstitutionFonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

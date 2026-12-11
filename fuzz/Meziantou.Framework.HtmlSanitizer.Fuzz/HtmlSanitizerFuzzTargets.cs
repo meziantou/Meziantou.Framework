@@ -14,8 +14,8 @@ namespace Meziantou.Framework.Sanitizers.Fuzz;
 /// has a script scheme (javascript:, vbscript:, a data: URL that is not an image, a video or an audio), no comment
 /// unless they are allowed, nothing left open at the end of the output (a tag, a quoted value, a comment, a lone
 /// <c>&lt;</c>) and no <c>&lt;</c> in text. No link (<c>a</c>, <c>area</c> or <c>form</c>) gives the page it opens
-/// <c>window.opener</c>: its rel value has no opener keyword, and a link with a target has the noopener and noreferrer
-/// keywords. The output has no carriage return, which a browser would read back as a line feed. The output is also
+/// <c>window.opener</c>: its rel value has no opener keyword, a form or a link with an href or a target has the noopener
+/// keyword (a base element of the page can give it a target), and a link with a target has the noreferrer keyword. The output has no carriage return, which a browser would read back as a line feed. The output is also
 /// stable: sanitizing it again changes nothing, so a browser reads it back as the same elements.
 /// </summary>
 public static class HtmlSanitizerFuzzTargets
@@ -488,10 +488,11 @@ public static class HtmlSanitizerFuzzTargets
     {
         var isLink = element is "a" or "area" or "form";
         var hasTarget = isLink && attributes.ContainsKey("target");
+        var needsNoOpener = hasTarget || (isLink && (element is "form" || attributes.ContainsKey("href")));
         foreach (var (name, value) in attributes)
         {
-            // The sanitizer adds rel to a link that has a target, also when rel is not allowed
-            var isAllowed = sanitizer.ValidAttributes.Contains(name) || sanitizer.ValidAttributePrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) || (hasTarget && name is "rel");
+            // The sanitizer adds rel to a link that needs noopener, also when rel is not allowed
+            var isAllowed = sanitizer.ValidAttributes.Contains(name) || sanitizer.ValidAttributePrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) || (needsNoOpener && name is "rel");
             FuzzAssert.True(isAllowed, $"The output has the attribute '{name}' on <{element}>, which is not allowed");
             CheckAttributeValue(sanitizer, element, name, value);
         }
@@ -504,9 +505,14 @@ public static class HtmlSanitizerFuzzTargets
         var rel = attributes.TryGetValue("rel", out var relValue) ? DecodeCharacterReferences(relValue) : "";
         var keywords = ToAsciiLowercase(rel).Split(['\t', '\n', '\f', '\r', ' '], StringSplitOptions.RemoveEmptyEntries);
         FuzzAssert.False(keywords.Contains("opener", StringComparer.Ordinal), $"The rel value {FuzzAssert.Format(rel)} of <{element}> has the opener keyword, so the page it opens gets window.opener");
+        if (needsNoOpener)
+        {
+            FuzzAssert.True(keywords.Contains("noopener", StringComparer.Ordinal), $"The rel value {FuzzAssert.Format(rel)} of <{element}> lacks noopener, so the page it opens can get window.opener (from its target or from a base element of the page)");
+        }
+
         if (hasTarget)
         {
-            FuzzAssert.True(keywords.Contains("noopener", StringComparer.Ordinal) && keywords.Contains("noreferrer", StringComparer.Ordinal), $"<{element}> has a target, but its rel value {FuzzAssert.Format(rel)} lacks noopener or noreferrer, so the page it opens can get window.opener");
+            FuzzAssert.True(keywords.Contains("noreferrer", StringComparer.Ordinal), $"<{element}> has a target, but its rel value {FuzzAssert.Format(rel)} lacks noreferrer");
         }
     }
 

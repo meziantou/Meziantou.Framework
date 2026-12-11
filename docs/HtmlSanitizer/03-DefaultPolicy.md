@@ -72,13 +72,15 @@ The allowed attributes are the same for every element:
 A page that a link opens in another window or tab gets `window.opener`, unless the link has the `noopener` or
 `noreferrer` keyword in its `rel` attribute. The opened page can then navigate yours, for instance to a copy of your
 login page (reverse tabnabbing). A browser implies `noopener` for `target="_blank"` only, and the `opener` keyword
-undoes it. So the sanitizer changes the `rel` attribute of the links (`a` and `area`, and `form` when you allow it):
+undoes it. A link without a `target` opens a window too when your page has a `base` element with a `target`. So the
+sanitizer changes the `rel` attribute of the links (`a` and `area` with an `href`, and `form` when you allow it):
 
-- The `opener` keyword is removed from every link, also from a link without a `target`: a `base` element of your
-  page can give it one.
-- A link that keeps a `target` gets the `noopener` and `noreferrer` keywords, after its other keywords. The `rel`
-  attribute is added when the link has none, even when `rel` is not in [ValidAttributes](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.ValidAttributes). Remove `target` from
-  [ValidAttributes](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.ValidAttributes) to keep every link in the window of your page.
+- The `opener` keyword is removed.
+- Every link gets the `noopener` keyword, after its other keywords. `noopener` does not change a link that opens in
+  the window of your page.
+- A link that keeps a `target` also gets the `noreferrer` keyword, so the page it opens does not learn the URL of yours.
+
+The `rel` attribute is added when the link has none, even when `rel` is not in [ValidAttributes](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.ValidAttributes).
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlSanitizer.Tests/HtmlSanitizerTests.cs;region=HtmlSanitizer_LinkTargets;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -88,9 +90,10 @@ var sanitizer = new HtmlSanitizer();
 var result1 = sanitizer.SanitizeHtmlFragment("<a href='https://example.com' target='_blank' rel='opener'>x</a>");
 Assert.Equal("""<a href="https://example.com" target="_blank" rel="noopener noreferrer">x</a>""", result1);
 
-// The opener keyword is removed from every link, and the other keywords are kept
+// A link without a target gets noopener too, as a base element of the page can give it one.
+// The opener keyword is removed, and the other keywords are kept.
 var result2 = sanitizer.SanitizeHtmlFragment("<a href='https://example.com' rel='nofollow opener'>x</a>");
-Assert.Equal("""<a href="https://example.com" rel="nofollow">x</a>""", result2);
+Assert.Equal("""<a href="https://example.com" rel="nofollow noopener">x</a>""", result2);
 ```
 <!-- endref -->
 
@@ -106,11 +109,11 @@ var sanitizer = new HtmlSanitizer();
 
 // Blocks javascript: URLs
 var result1 = sanitizer.SanitizeHtmlFragment("<a href='javascript:alert(\"xss\")'>click</a>");
-Assert.Equal("<a href=\"\">click</a>", result1);
+Assert.Equal("<a href=\"\" rel=\"noopener\">click</a>", result1);
 
 // Allows safe URLs
 var result2 = sanitizer.SanitizeHtmlFragment("<a href='https://example.com'>click</a>");
-Assert.Equal("<a href=\"https://example.com\">click</a>", result2);
+Assert.Equal("<a href=\"https://example.com\" rel=\"noopener\">click</a>", result2);
 ```
 <!-- endref -->
 

@@ -40,11 +40,11 @@ public class HtmlSanitizerTests
 
         // Blocks javascript: URLs
         var result1 = sanitizer.SanitizeHtmlFragment("<a href='javascript:alert(\"xss\")'>click</a>");
-        Assert.Equal("<a href=\"\">click</a>", result1);
+        Assert.Equal("<a href=\"\" rel=\"noopener\">click</a>", result1);
 
         // Allows safe URLs
         var result2 = sanitizer.SanitizeHtmlFragment("<a href='https://example.com'>click</a>");
-        Assert.Equal("<a href=\"https://example.com\">click</a>", result2);
+        Assert.Equal("<a href=\"https://example.com\" rel=\"noopener\">click</a>", result2);
         #endregion
     }
 
@@ -127,7 +127,7 @@ public class HtmlSanitizerTests
         sanitizer.UriAttributes.Add("data-url");
 
         var result = sanitizer.SanitizeHtmlFragment("<a data-custom='value' target='_blank' href='https://example.com'>link</a>");
-        Assert.Equal("<a data-custom=\"value\" href=\"https://example.com\">link</a>", result);
+        Assert.Equal("<a data-custom=\"value\" href=\"https://example.com\" rel=\"noopener\">link</a>", result);
         #endregion
     }
 
@@ -186,8 +186,8 @@ public class HtmlSanitizerTests
     [InlineData("<p id='test' id='test2'>test</p>", "<p>test</p>")]
     [InlineData("<p style='color:red'>test</p>", "<p>test</p>")]
     [InlineData("<div><script></script>test</div>", "<div>test</div>")]
-    [InlineData("<a href='javascript:alert(\"toto\")'>test</a>", "<a href=\"\">test</a>")]
-    [InlineData("<a href='https://example.com'>test</a>", "<a href=\"https://example.com\">test</a>")]
+    [InlineData("<a href='javascript:alert(\"toto\")'>test</a>", "<a href=\"\" rel=\"noopener\">test</a>")]
+    [InlineData("<a href='https://example.com'>test</a>", "<a href=\"https://example.com\" rel=\"noopener\">test</a>")]
     [InlineData("<img srcset='javascript:alert() 300w, https://example.com 600w'>", "<img srcset=\"\">")]
     [InlineData("<img srcset='https://example.com 300w, https://example.com 600w'>", "<img srcset=\"https://example.com 300w, https://example.com 600w\">")]
     public void Sanitize(string html, string expectedResult)
@@ -241,7 +241,7 @@ public class HtmlSanitizerTests
     // The promoted content is sanitized too
     [InlineData("<form><script>alert(1)</script>test</form>", "test")]
     [InlineData("<form><p onclick='alert(1)'>test</p></form>", "<p>test</p>")]
-    [InlineData("<form><a href='javascript:alert(1)'>test</a></form>", "<a href=\"\">test</a>")]
+    [InlineData("<form><a href='javascript:alert(1)'>test</a></form>", "<a href=\"\" rel=\"noopener\">test</a>")]
     [InlineData("<noxhtml><img src=x onerror=alert(1)></noxhtml>", "<img src=\"x\">")]
     // The content of a template element is promoted too
     [InlineData("<template><p onclick='alert(1)'>test</p></template>", "<p>test</p>")]
@@ -286,16 +286,16 @@ public class HtmlSanitizerTests
     [InlineData("<p foo:class='x'>y</p>", "<p>y</p>")]
     [InlineData("<p ONCLICK='alert(1)' class='c'>x</p>", "<p class=\"c\">x</p>")]
     [InlineData("<p onclick='a' class='b' onclick='c'>x</p>", "<p class=\"b\">x</p>")]
-    [InlineData("<a href=x onclick=alert(1)>x</a>", "<a href=\"x\">x</a>")]
+    [InlineData("<a href=x onclick=alert(1)>x</a>", "<a href=\"x\" rel=\"noopener\">x</a>")]
     [InlineData("<p/onclick=alert(1)>x</p>", "<p>x</p>")]
     // xlink:href is allowed but is a URI attribute, so its value is validated
     [InlineData("<a xlink:href='javascript:alert(1)'>x</a>", "<a xlink:href=\"\">x</a>")]
     [InlineData("<a xlink:href='https://example.com'>x</a>", "<a xlink:href=\"https://example.com\">x</a>")]
     // As in a browser, the first of duplicated attributes wins
-    [InlineData("<a href='https://ok' href='javascript:alert(1)'>x</a>", "<a href=\"https://ok\">x</a>")]
-    [InlineData("<a href='javascript:alert(1)' href='https://ok'>x</a>", "<a href=\"\">x</a>")]
+    [InlineData("<a href='https://ok' href='javascript:alert(1)'>x</a>", "<a href=\"https://ok\" rel=\"noopener\">x</a>")]
+    [InlineData("<a href='javascript:alert(1)' href='https://ok'>x</a>", "<a href=\"\" rel=\"noopener\">x</a>")]
     // Valueless attributes have an empty value
-    [InlineData("<a href>x</a>", "<a href=\"\">x</a>")]
+    [InlineData("<a href>x</a>", "<a href=\"\" rel=\"noopener\">x</a>")]
     // ARIA attributes are allowed by their prefix
     [InlineData("<p role='note' aria-label='a' ARIA-HIDDEN='true'>x</p>", "<p role=\"note\" aria-label=\"a\" aria-hidden=\"true\">x</p>")]
     [InlineData("<p arialabel='a' x-aria-label='b'>x</p>", "<p>x</p>")]
@@ -304,7 +304,7 @@ public class HtmlSanitizerTests
     [InlineData("<p is>x<b is=x-foo>y</b></p>", "<p>x<b>y</b></p>")]
     [InlineData("<p hidden translate='no'><time datetime='2026-01-01'>x</time></p>", "<p hidden=\"\" translate=\"no\"><time datetime=\"2026-01-01\">x</time></p>")]
     // Removed, normalized and emptied attributes of the same element
-    [InlineData("<a id='x' href='java&#13;script:alert(1)' onclick='y' title='a&#13;b' srcset='a.png 1x' is='x-foo'>x</a>", "<a href=\"\" title=\"a\nb\" srcset=\"a.png 1x\">x</a>")]
+    [InlineData("<a id='x' href='java&#13;script:alert(1)' onclick='y' title='a&#13;b' srcset='a.png 1x' is='x-foo'>x</a>", "<a href=\"\" title=\"a\nb\" srcset=\"a.png 1x\" rel=\"noopener\">x</a>")]
     public void Sanitize_Attributes(string html, string expectedResult)
     {
         var sanitizer = new HtmlSanitizer();
@@ -326,11 +326,15 @@ public class HtmlSanitizerTests
     [InlineData("<a target=_blank rel=noopener rel=opener>x</a>", "<a target=\"_blank\" rel=\"noopener noreferrer\">x</a>")]
     // A value that already has both keywords is kept as it is
     [InlineData("<a href=x rel='NoOpener  NOREFERRER' target=_blank>x</a>", "<a href=\"x\" rel=\"NoOpener  NOREFERRER\" target=\"_blank\">x</a>")]
-    // The opener keyword is removed from a link without a target too: the base element of the page can give it one
-    [InlineData("<a href=x rel='opener nofollow'>x</a>", "<a href=\"x\" rel=\"nofollow\">x</a>")]
-    [InlineData("<a href=x rel='opener'>x</a>", "<a href=\"x\" rel=\"\">x</a>")]
-    [InlineData("<a href=x rel='nofollow  ugc'>x</a>", "<a href=\"x\" rel=\"nofollow  ugc\">x</a>")]
-    [InlineData("<a href=x rel='openers'>x</a>", "<a href=\"x\" rel=\"openers\">x</a>")]
+    // A link without a target gets noopener too: the base element of the page can give it a target
+    [InlineData("<a href='https://evil.example'>x</a>", "<a href=\"https://evil.example\" rel=\"noopener\">x</a>")]
+    [InlineData("<a href='https://evil.example' rel='noopener'>x</a>", "<a href=\"https://evil.example\" rel=\"noopener\">x</a>")]
+    // An element without an href is not a link
+    [InlineData("<a>x</a>", "<a>x</a>")]
+    [InlineData("<a href=x rel='opener nofollow'>x</a>", "<a href=\"x\" rel=\"nofollow noopener\">x</a>")]
+    [InlineData("<a href=x rel='opener'>x</a>", "<a href=\"x\" rel=\"noopener\">x</a>")]
+    [InlineData("<a href=x rel='nofollow  ugc'>x</a>", "<a href=\"x\" rel=\"nofollow ugc noopener\">x</a>")]
+    [InlineData("<a href=x rel='openers'>x</a>", "<a href=\"x\" rel=\"openers noopener\">x</a>")]
     // The other elements do not open pages
     [InlineData("<p rel='opener' target='_blank'>x</p>", "<p rel=\"opener\" target=\"_blank\">x</p>")]
     public void Sanitize_LinksDoNotGiveTheOpenedPageAnOpener(string html, string expectedResult)
@@ -348,17 +352,17 @@ public class HtmlSanitizerTests
         sanitizer.ValidAttributes.Remove("rel");
 
         Assert.Equal("<a href=\"x\" target=\"_blank\" rel=\"noopener noreferrer\">x</a>", sanitizer.SanitizeHtmlFragment("<a href=x rel=opener target=_blank>x</a>"));
-        Assert.Equal("<a href=\"x\">x</a>", sanitizer.SanitizeHtmlFragment("<a href=x rel=opener>x</a>"));
+        Assert.Equal("<a href=\"x\" rel=\"noopener\">x</a>", sanitizer.SanitizeHtmlFragment("<a href=x rel=opener>x</a>"));
     }
 
     [Fact]
-    public void Sanitize_LinkWithoutTargetGetsNoNoOpener()
+    public void Sanitize_LinkWithoutTargetGetsNoOpenerButNoNoReferrer()
     {
         var sanitizer = new HtmlSanitizer();
         sanitizer.ValidAttributes.Remove("target");
 
-        Assert.Equal("<a href=\"x\" rel=\"nofollow\">x</a>", sanitizer.SanitizeHtmlFragment("<a href=x target=_blank rel='opener nofollow'>x</a>"));
-        Assert.Equal("<a href=\"x\">x</a>", sanitizer.SanitizeHtmlFragment("<a href=x target=_blank>x</a>"));
+        Assert.Equal("<a href=\"x\" rel=\"nofollow noopener\">x</a>", sanitizer.SanitizeHtmlFragment("<a href=x target=_blank rel='opener nofollow'>x</a>"));
+        Assert.Equal("<a href=\"x\" rel=\"noopener\">x</a>", sanitizer.SanitizeHtmlFragment("<a href=x target=_blank>x</a>"));
     }
 
     [Fact]
@@ -382,12 +386,12 @@ public class HtmlSanitizerTests
     // Entities in an attribute value are decoded by the parser and encoded again
     [InlineData("<p title='&lt;script&gt;'>x</p>", "<p title=\"&lt;script&gt;\">x</p>")]
     [InlineData("<p title=&quot;onmouseover=alert(1)&quot;>x</p>", "<p title=\"&quot;onmouseover=alert(1)&quot;\">x</p>")]
-    [InlineData("<a href='http://example.com/?a=1&amp;b=2'>x</a>", "<a href=\"http://example.com/?a=1&amp;b=2\">x</a>")]
+    [InlineData("<a href='http://example.com/?a=1&amp;b=2'>x</a>", "<a href=\"http://example.com/?a=1&amp;b=2\" rel=\"noopener\">x</a>")]
     // The URL is validated once decoded, as the browser reads it, so an entity cannot mask its scheme
-    [InlineData("<a href='java&#115;cript:alert(1)'>x</a>", "<a href=\"\">x</a>")]
-    [InlineData("<a href='javascript&#58;alert(1)'>x</a>", "<a href=\"\">x</a>")]
-    [InlineData("<a href='java&#9;script:alert(1)'>x</a>", "<a href=\"\">x</a>")]
-    [InlineData("<a href='&#x20;javascript:alert(1)'>x</a>", "<a href=\"\">x</a>")]
+    [InlineData("<a href='java&#115;cript:alert(1)'>x</a>", "<a href=\"\" rel=\"noopener\">x</a>")]
+    [InlineData("<a href='javascript&#58;alert(1)'>x</a>", "<a href=\"\" rel=\"noopener\">x</a>")]
+    [InlineData("<a href='java&#9;script:alert(1)'>x</a>", "<a href=\"\" rel=\"noopener\">x</a>")]
+    [InlineData("<a href='&#x20;javascript:alert(1)'>x</a>", "<a href=\"\" rel=\"noopener\">x</a>")]
     public void Sanitize_AttributeValuesCannotEscapeTheirQuotes(string html, string expectedResult)
     {
         var sanitizer = new HtmlSanitizer();
@@ -460,7 +464,7 @@ public class HtmlSanitizerTests
     // The parser allows a link in a link, or a heading in a heading, only when an element such as template or object
     // separates them. Unwrapping that element would make the output read back differently, so the inner one is
     // unwrapped too.
-    [InlineData("<a href='https://a'>x<object><a href='https://b'>y</a></object></a>", "<a href=\"https://a\">xy</a>")]
+    [InlineData("<a href='https://a'>x<object><a href='https://b'>y</a></object></a>", "<a href=\"https://a\" rel=\"noopener\">xy</a>")]
     [InlineData("<a>x<template><b><a>y</a></b></template></a>", "<a>x<b>y</b></a>")]
     [InlineData("<h1>x<object><h2>y</h2></object></h1>", "<h1>xy</h1>")]
     [InlineData("<h1>x<object><b><h2>y</h2></b></object></h1>", "<h1>x<b><h2>y</h2></b></h1>")]
@@ -875,7 +879,7 @@ public class HtmlSanitizerTests
         var sanitizer = new HtmlSanitizer();
         sanitizer.ValidAttributes.Remove("target");
 
-        Assert.Equal("<a href=\"https://example.com\">test</a>", sanitizer.SanitizeHtmlFragment("<a href='https://example.com' target='_blank'>test</a>"));
+        Assert.Equal("<a href=\"https://example.com\" rel=\"noopener\">test</a>", sanitizer.SanitizeHtmlFragment("<a href='https://example.com' target='_blank'>test</a>"));
     }
 
     [Fact]
@@ -918,10 +922,10 @@ public class HtmlSanitizerTests
 
     [Theory]
     // The parser ignores a form start tag in a form, so a nested form is unwrapped, unless a template separates them
-    [InlineData("<form><template><form>x</form></template></form>", "<form>x</form>")]
-    [InlineData("<form><div></form><form>x</form>", "<form><div>x</div></form>")]
-    [InlineData("<form><template><b><form>x</form></b></template></form>", "<form><b>x</b></form>")]
-    [InlineData("<form><template><form>x</form></template></form><form>y</form>", "<form>x</form><form>y</form>")]
+    [InlineData("<form><template><form>x</form></template></form>", "<form rel=\"noopener\">x</form>")]
+    [InlineData("<form><div></form><form>x</form>", "<form rel=\"noopener\"><div>x</div></form>")]
+    [InlineData("<form><template><b><form>x</form></b></template></form>", "<form rel=\"noopener\"><b>x</b></form>")]
+    [InlineData("<form><template><form>x</form></template></form><form>y</form>", "<form rel=\"noopener\">x</form><form rel=\"noopener\">y</form>")]
     public void Sanitize_AllowedFormsAreNotNested(string html, string expectedResult)
     {
         var sanitizer = new HtmlSanitizer();
@@ -1016,15 +1020,15 @@ public class HtmlSanitizerTests
         sanitizer.ValidElements.Add("template");
 
         var actual = sanitizer.SanitizeHtmlFragment("<form><template><form>x</form></template></form>");
-        Assert.Equal("<form><template><form>x</form></template></form>", actual);
+        Assert.Equal("<form rel=\"noopener\"><template><form rel=\"noopener\">x</form></template></form>", actual);
         Assert.Equal(actual, sanitizer.SanitizeHtmlFragment(actual));
     }
 
     [Theory]
     // The value is a safe URL (its scheme is https) but an unsafe srcset value, and the reverse
     [InlineData("<img srcset='https://example.com/a.png 1x, javascript:alert(1) 2x'>", "<img srcset=\"\">")]
-    [InlineData("<a href='https://example.com/a.png 1x, javascript:alert(1) 2x'>x</a>", "<a href=\"\">x</a>")]
-    [InlineData("<a href='java&#115;cript:alert(1)'>x</a>", "<a href=\"\">x</a>")]
+    [InlineData("<a href='https://example.com/a.png 1x, javascript:alert(1) 2x'>x</a>", "<a href=\"\" rel=\"noopener\">x</a>")]
+    [InlineData("<a href='java&#115;cript:alert(1)'>x</a>", "<a href=\"\" rel=\"noopener\">x</a>")]
     [InlineData("<img srcset='https://example.com/a.png 1x, https://example.com/b.png 2x'>", "<img srcset=\"https://example.com/a.png 1x, https://example.com/b.png 2x\">")]
     public void Sanitize_AttributeInUriAndSrcsetAttributesPassesBothValidations(string html, string expectedResult)
     {
@@ -1044,7 +1048,7 @@ public class HtmlSanitizerTests
         var comment = """<p onclick="steal()">Nice <b>post</b>! <a href="javascript:alert(1)">Click</a> <img src="cat.png" onerror="alert(1)"><script>alert(2)</script></p>""";
         var safeHtml = sanitizer.SanitizeHtmlFragment(comment);
 
-        Assert.Equal("""<p>Nice <b>post</b>! <a href="">Click</a> <img src="cat.png"></p>""", safeHtml);
+        Assert.Equal("""<p>Nice <b>post</b>! <a href="" rel="noopener">Click</a> <img src="cat.png"></p>""", safeHtml);
         #endregion
     }
 
@@ -1069,9 +1073,10 @@ public class HtmlSanitizerTests
         var result1 = sanitizer.SanitizeHtmlFragment("<a href='https://example.com' target='_blank' rel='opener'>x</a>");
         Assert.Equal("""<a href="https://example.com" target="_blank" rel="noopener noreferrer">x</a>""", result1);
 
-        // The opener keyword is removed from every link, and the other keywords are kept
+        // A link without a target gets noopener too, as a base element of the page can give it one.
+        // The opener keyword is removed, and the other keywords are kept.
         var result2 = sanitizer.SanitizeHtmlFragment("<a href='https://example.com' rel='nofollow opener'>x</a>");
-        Assert.Equal("""<a href="https://example.com" rel="nofollow">x</a>""", result2);
+        Assert.Equal("""<a href="https://example.com" rel="nofollow noopener">x</a>""", result2);
         #endregion
     }
 
@@ -1138,15 +1143,15 @@ public class HtmlSanitizerTests
         var sanitizer = new HtmlSanitizer();
 
         // Relative URLs and the allowed schemes are kept
-        Assert.Equal("""<a href="/account/settings">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='/account/settings'>x</a>"));
-        Assert.Equal("""<a href="mailto:user@example.com">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='mailto:user@example.com'>x</a>"));
+        Assert.Equal("""<a href="/account/settings" rel="noopener">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='/account/settings'>x</a>"));
+        Assert.Equal("""<a href="mailto:user@example.com" rel="noopener">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='mailto:user@example.com'>x</a>"));
 
         // data: URLs are kept only for base64-encoded images, videos and audio
         Assert.Equal("""<img src="data:image/png;base64,iVBORw0KGgo=">""", sanitizer.SanitizeHtmlFragment("<img src='data:image/png;base64,iVBORw0KGgo='>"));
         Assert.Equal("""<img src="">""", sanitizer.SanitizeHtmlFragment("<img src='data:image/svg+xml;base64,PHN2Zz4='>"));
 
         // Any other scheme empties the attribute, and the element is kept
-        Assert.Equal("""<a href="">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='vbscript:msgbox(1)'>x</a>"));
+        Assert.Equal("""<a href="" rel="noopener">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='vbscript:msgbox(1)'>x</a>"));
         #endregion
     }
 
@@ -1157,8 +1162,8 @@ public class HtmlSanitizerTests
         var sanitizer = new HtmlSanitizer();
 
         // The value is validated once decoded, as the browser reads it
-        Assert.Equal("""<a href="">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='java&#115;cript:alert(1)'>x</a>"));
-        Assert.Equal("""<a href="https://example.com/?a=1&amp;b=2">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='https://example.com/?a=1&amp;b=2'>x</a>"));
+        Assert.Equal("""<a href="" rel="noopener">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='java&#115;cript:alert(1)'>x</a>"));
+        Assert.Equal("""<a href="https://example.com/?a=1&amp;b=2" rel="noopener">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='https://example.com/?a=1&amp;b=2'>x</a>"));
         #endregion
     }
 
@@ -1170,7 +1175,7 @@ public class HtmlSanitizerTests
 
         // object is not allowed: unwrapping it would put a link in a link, so the inner link is unwrapped too
         var once = sanitizer.SanitizeHtmlFragment("<a href='https://a.example'>x<object><a href='https://b.example'>y</a></object></a>");
-        Assert.Equal("""<a href="https://a.example">xy</a>""", once);
+        Assert.Equal("""<a href="https://a.example" rel="noopener">xy</a>""", once);
 
         // The output is read back as the same elements, so sanitizing it again changes nothing
         Assert.Equal(once, sanitizer.SanitizeHtmlFragment(once));

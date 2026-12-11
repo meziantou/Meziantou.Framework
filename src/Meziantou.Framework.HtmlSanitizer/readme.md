@@ -51,11 +51,11 @@ var sanitizer = new HtmlSanitizer();
 
 // Blocks javascript: URLs
 var result1 = sanitizer.SanitizeHtmlFragment("<a href='javascript:alert(\"xss\")'>click</a>");
-Assert.Equal("<a href=\"\">click</a>", result1);
+Assert.Equal("<a href=\"\" rel=\"noopener\">click</a>", result1);
 
 // Allows safe URLs
 var result2 = sanitizer.SanitizeHtmlFragment("<a href='https://example.com'>click</a>");
-Assert.Equal("<a href=\"https://example.com\">click</a>", result2);
+Assert.Equal("<a href=\"https://example.com\" rel=\"noopener\">click</a>", result2);
 ```
 <!-- endref -->
 
@@ -151,7 +151,7 @@ sanitizer.ValidAttributes.Remove("target");
 sanitizer.UriAttributes.Add("data-url");
 
 var result = sanitizer.SanitizeHtmlFragment("<a data-custom='value' target='_blank' href='https://example.com'>link</a>");
-Assert.Equal("<a data-custom=\"value\" href=\"https://example.com\">link</a>", result);
+Assert.Equal("<a data-custom=\"value\" href=\"https://example.com\" rel=\"noopener\">link</a>", result);
 ```
 <!-- endref -->
 
@@ -275,10 +275,10 @@ By default, the sanitizer allows common HTML attributes like:
 - **General attributes**: `abbr`, `align`, `alt`, `axis`, `bgcolor`, `border`, `cellpadding`, `cellspacing`, `class`, `clear`, `color`, `cols`, `colspan`, `compact`, `coords`, `datetime`, `decoding`, `dir`, `face`, `headers`, `height`, `hidden`, `hreflang`, `hspace`, `ismap`, `lang`, `language`, `loading`, `nohref`, `nowrap`, `open`, `rel`, `rev`, `reversed`, `role`, `rows`, `rowspan`, `rules`, `scope`, `scrolling`, `shape`, `size`, `span`, `start`, `summary`, `tabindex`, `target`, `title`, `translate`, `type`, `valign`, `value`, `vspace`, `width`
 - **Attribute prefixes**: `aria-*`
 
-The `opener` keyword is removed from the `rel` attribute of the links (`a`, `area`, and `form` when it is allowed), and
-a link that keeps a `target` gets the `noopener` and `noreferrer` keywords, so the page it opens does not get
-`window.opener` (reverse tabnabbing). The `rel` attribute is added when the link has none, even when `rel` is not in
-`ValidAttributes`:
+The `opener` keyword is removed from the `rel` attribute of the links (`a` and `area` with an `href`, and `form` when it
+is allowed), every link gets the `noopener` keyword, and a link that keeps a `target` also gets `noreferrer`, so the
+page it opens does not get `window.opener` (reverse tabnabbing), even when the page has a `base` element with a
+`target`. The `rel` attribute is added when the link has none, even when `rel` is not in `ValidAttributes`:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlSanitizer.Tests/HtmlSanitizerTests.cs;region=HtmlSanitizer_LinkTargets;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -288,9 +288,10 @@ var sanitizer = new HtmlSanitizer();
 var result1 = sanitizer.SanitizeHtmlFragment("<a href='https://example.com' target='_blank' rel='opener'>x</a>");
 Assert.Equal("""<a href="https://example.com" target="_blank" rel="noopener noreferrer">x</a>""", result1);
 
-// The opener keyword is removed from every link, and the other keywords are kept
+// A link without a target gets noopener too, as a base element of the page can give it one.
+// The opener keyword is removed, and the other keywords are kept.
 var result2 = sanitizer.SanitizeHtmlFragment("<a href='https://example.com' rel='nofollow opener'>x</a>");
-Assert.Equal("""<a href="https://example.com" rel="nofollow">x</a>""", result2);
+Assert.Equal("""<a href="https://example.com" rel="nofollow noopener">x</a>""", result2);
 ```
 <!-- endref -->
 

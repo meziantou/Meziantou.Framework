@@ -70,8 +70,9 @@ public sealed partial class HtmlSanitizer
     /// <summary>
     /// Gets the set of HTML attributes that are allowed in sanitized output. Attributes not in this set will be removed from
     /// elements. The <c>opener</c> keyword is removed from the <c>rel</c> attribute of the links (<c>a</c>, <c>area</c> and
-    /// <c>form</c>), and a link that keeps a <c>target</c> gets the <c>noopener</c> and <c>noreferrer</c> keywords, so the page
-    /// it opens does not get <c>window.opener</c>: the <c>rel</c> attribute is added even when it is not in this set.
+    /// <c>form</c>), every link with an <c>href</c> and every form gets the <c>noopener</c> keyword, and a link that keeps a
+    /// <c>target</c> also gets <c>noreferrer</c>, so the page it opens does not get <c>window.opener</c>, even when the page
+    /// has a <c>base</c> element with a target: the <c>rel</c> attribute is added even when it is not in this set.
     /// </summary>
     public ISet<string> ValidAttributes => _validAttributes;
 
@@ -201,6 +202,7 @@ public sealed partial class HtmlSanitizer
         // the value of an element that has the attribute, so a copy keeps the value only when it keeps the attribute.
         var keepIsValue = IsValidAttribute("is");
         var keepTarget = IsValidAttribute("target");
+        var keepHref = IsValidAttribute("href");
         List<Element>? leadingNewLineElements = null;
 
         // The copy of the last text that ends with a carriage return
@@ -239,7 +241,7 @@ public sealed partial class HtmlSanitizer
                     break;
 
                 case Element element:
-                    var copy = CopyElement(element, keepIsValue, keepTarget);
+                    var copy = CopyElement(element, keepIsValue, keepTarget, keepHref);
                     parent.AppendChild(copy);
                     if (IgnoresLeadingNewLine(copy))
                     {
@@ -311,16 +313,19 @@ public sealed partial class HtmlSanitizer
     // The copy gets the attributes that are allowed, in one pass: removing the other ones one by one, or reading the
     // attributes by name, would be quadratic in the number of attributes. The attributes are read by index: the attribute
     // nodes (Element.Attributes) are not created, and the parser accepts attribute names that SetAttribute rejects.
-    private Element CopyElement(Element element, bool keepIsValue, bool keepTarget)
+    private Element CopyElement(Element element, bool keepIsValue, bool keepTarget, bool keepHref)
     {
         var copy = element.CloneWithoutAttributes(keepIsValue);
 
         // A page that a link opens in another window gets window.opener, which lets it navigate the page of the link to
         // a copy of it (reverse tabnabbing), unless the link has the noopener or noreferrer keyword. A browser implies
-        // noopener for target="_blank" only, and the opener keyword undoes it, so the opener keyword is removed from
-        // every link, and a link that keeps a target gets noopener and noreferrer, even when rel is not allowed.
+        // noopener for target="_blank" only, and the opener keyword undoes it. A link without a target opens a window
+        // too when the page has a base element with a target. So the opener keyword is removed from every link, every
+        // link (a form, or an element with an href) gets noopener, and a link that keeps a target also gets noreferrer,
+        // even when rel is not allowed.
         var isLink = IsLink(element);
         var hasTarget = isLink && keepTarget && element.GetAttributeValue("target") is not null;
+        var needsNoOpener = hasTarget || (isLink && (element.LocalName is "form" || (keepHref && element.GetAttributeValue("href") is not null)));
         var hasRel = false;
         for (var i = 0; i < element.AttributeCount; i++)
         {
@@ -346,16 +351,16 @@ public sealed partial class HtmlSanitizer
 
             if (isLink && name is "rel")
             {
-                value = GetSafeLinkTypes(value, hasTarget);
+                value = GetSafeLinkTypes(value, needsNoOpener, hasTarget);
                 hasRel = true;
             }
 
             copy.AppendAttribute(element.GetAttributeLocalName(i), element.GetAttributeNamespace(i), element.GetAttributePrefix(i), value);
         }
 
-        if (hasTarget && !hasRel)
+        if (needsNoOpener && !hasRel)
         {
-            copy.AppendAttribute("rel", @namespace: null, prefix: null, "noopener noreferrer");
+            copy.AppendAttribute("rel", @namespace: null, prefix: null, hasTarget ? "noopener noreferrer" : "noopener");
         }
 
         return copy;
@@ -367,7 +372,7 @@ public sealed partial class HtmlSanitizer
 
     // The keywords are compared ASCII case-insensitively. The value is kept as it is when it is already safe, otherwise the
     // opener keywords are removed and the missing keywords are added after the other ones.
-    private static string GetSafeLinkTypes(string value, bool hasTarget)
+    private static string GetSafeLinkTypes(string value, bool addNoOpener, bool addNoReferrer)
     {
         var hasOpener = false;
         var hasNoOpener = false;
@@ -380,7 +385,7 @@ public sealed partial class HtmlSanitizer
             hasNoReferrer |= Ascii.EqualsIgnoreCase(keyword, "noreferrer");
         }
 
-        if (!hasOpener && (!hasTarget || (hasNoOpener && hasNoReferrer)))
+        if (!hasOpener && (!addNoOpener || hasNoOpener) && (!addNoReferrer || hasNoReferrer))
             return value;
 
         var builder = new StringBuilder(value.Length + " noopener noreferrer".Length);
@@ -393,12 +398,12 @@ public sealed partial class HtmlSanitizer
             AppendKeyword(builder, keyword);
         }
 
-        if (hasTarget && !hasNoOpener)
+        if (addNoOpener && !hasNoOpener)
         {
             AppendKeyword(builder, "noopener");
         }
 
-        if (hasTarget && !hasNoReferrer)
+        if (addNoReferrer && !hasNoReferrer)
         {
             AppendKeyword(builder, "noreferrer");
         }

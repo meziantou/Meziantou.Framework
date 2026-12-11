@@ -22,7 +22,7 @@ var sanitizer = new HtmlSanitizer();
 var comment = """<p onclick="steal()">Nice <b>post</b>! <a href="javascript:alert(1)">Click</a> <img src="cat.png" onerror="alert(1)"><script>alert(2)</script></p>""";
 var safeHtml = sanitizer.SanitizeHtmlFragment(comment);
 
-Assert.Equal("""<p>Nice <b>post</b>! <a href="">Click</a> <img src="cat.png"></p>""", safeHtml);
+Assert.Equal("""<p>Nice <b>post</b>! <a href="" rel="noopener">Click</a> <img src="cat.png"></p>""", safeHtml);
 ```
 <!-- endref -->
 

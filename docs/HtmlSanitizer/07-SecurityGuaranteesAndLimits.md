@@ -14,8 +14,9 @@ With the default policy, the output:
 - **contains no element that runs script or loads a page**: `script`, `iframe`, `object`, `embed`, `base`, `meta`,
   `link`, forms and SVG are removed or unwrapped;
 - **contains no event handler** or other attribute that is not in the allowed sets;
-- **gives no `window.opener` to the pages its links open**: the `opener` keyword is removed from the `rel` of the
-  links, and a link that keeps a `target` gets `rel="noopener noreferrer"` (see
+- **gives no `window.opener` to the pages its links open**, even when your page has a `base` element with a
+  `target`: the `opener` keyword is removed from the `rel` of the links, every link gets `noopener`, and a link that
+  keeps a `target` also gets `noreferrer` (see
   [Links that open a page](03-DefaultPolicy.md#links-that-open-a-page));
 - **contains no unsafe URL** in the attributes of [UriAttributes](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.UriAttributes) and [SrcsetAttributes](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.SrcsetAttributes): `javascript:`, `vbscript:`,
   `data:text/html` and the other schemes that are not allowed are emptied, even when an entity masks them;
@@ -29,7 +30,7 @@ var sanitizer = new HtmlSanitizer();
 
 // object is not allowed: unwrapping it would put a link in a link, so the inner link is unwrapped too
 var once = sanitizer.SanitizeHtmlFragment("<a href='https://a.example'>x<object><a href='https://b.example'>y</a></object></a>");
-Assert.Equal("""<a href="https://a.example">xy</a>""", once);
+Assert.Equal("""<a href="https://a.example" rel="noopener">xy</a>""", once);
 
 // The output is read back as the same elements, so sanitizing it again changes nothing
 Assert.Equal(once, sanitizer.SanitizeHtmlFragment(once));
@@ -94,8 +95,8 @@ exception is thrown. Set a limit to `int.MaxValue` to remove it, for instance fo
   the cookies of the reader. Do not change state on a `GET` request, and remove `img` from [ValidElements](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.ValidElements) when the
   content must not load anything.
 - **Misleading links.** Links are kept as written, to any site, with the text the author chose. The only keywords
-  the sanitizer adds are `noopener` and `noreferrer`, on the links that keep a `target`: it never adds others, such
-  as `rel="nofollow ugc"` on the links of user content. `file:`, `ftp:` and `tel:` URLs are allowed.
+  the sanitizer adds are `noopener`, on every link, and `noreferrer`, on the links that keep a `target`: it never adds
+  others, such as `rel="nofollow ugc"` on the links of user content. `file:`, `ftp:` and `tel:` URLs are allowed.
 - **Classes of your stylesheets.** The value of `class` is not checked. See
   [Styles](05-AllowedAttributesAndStyles.md#styles).
 

@@ -117,10 +117,12 @@ public sealed class HstsClientHandler : DelegatingHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var remainingRedirections = GetMaxAutomaticRedirections();
+
+        // Each hop is upgraded once, before its origin is checked, so a policy learned concurrently by another
+        // request cannot change the destination after the check
+        UpgradeRequest(request);
         while (true)
         {
-            UpgradeRequest(request);
-
             var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
             ProcessStrictTransportSecurityHeader(request, response);
 
@@ -131,7 +133,7 @@ public sealed class HstsClientHandler : DelegatingHandler
             if (location is null)
                 return response;
 
-            // Compare origins on the URI the next hop is sent to
+            // The URI the next hop is sent to: it is not upgraded again
             location = GetUpgradedUri(location);
 
             // A SocketsHttpHandler that follows redirects itself does not authenticate the redirected requests,

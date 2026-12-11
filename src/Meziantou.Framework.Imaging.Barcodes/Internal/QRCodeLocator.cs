@@ -358,7 +358,12 @@ internal static class QRCodeLocator
             if (used[i])
                 continue;
 
+            // Symbols do not overlap: a finder-like pattern in the modules of a symbol already read (its data can draw one) is
+            // not the finder pattern of a Micro QR or rMQR code, even if the modules around it decode as one
             var finder = finders[i];
+            if (results.Exists(result => Geometry.IsInsideConvexPolygon(result.Corners, finder.Point)))
+                continue;
+
             var (angle, moduleSize) = EstimateOrientation(image, finder);
             for (var quarter = 0; quarter < 4; quarter++)
             {

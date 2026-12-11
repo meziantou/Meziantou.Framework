@@ -991,6 +991,20 @@ public sealed class ImageRendererTests
         Assert.True(result.Corners[2].DistanceTo(new PointD(quietZone + (qrCode.Width * moduleSize), quietZone + (qrCode.Height * moduleSize))) < moduleSize / 2.0, $"Bottom-right corner {result.Corners[2]}");
     }
 
+    [Fact]
+    public void ReadQRCodes_FinderPatternInTheDataIsNotAMicroQRCode()
+    {
+        // The data of the symbol draws a finder-like pattern, whose modules decode as a Micro QR code
+        var text = "\uFFFD\uFFFD.\u0006\u0000\u0000\u0006\u0000\u0000\u0000\u0022\uFFFD\uFFFD\uFFFD\uFFFD(\uFFFD\uFFFD.\uFFFD\uFFFDC\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\u07B9~\u0000\u0000\u0000\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\u07B9\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\u0009\u0009\u0009\u0009\u0009\u0009\u0009\u0009\u0009\u0009\u0009\u0009\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\u8A9E\uFFFD";
+        var qrCode = QRCode.Create(text);
+        using var image = qrCode.ToImage(new QRCodeRenderOptions { ModuleSize = 5 });
+        image.Rotate(RotateMode.Rotate180);
+
+        var result = Assert.Single(image.ReadQRCodes());
+
+        Assert.Equal((text, QRCodeType.Standard, 13), (result.Text, result.Result.Type, result.Result.Version));
+    }
+
     [Theory]
     [InlineData("MICRO QR")]
     [InlineData("hello micro")]

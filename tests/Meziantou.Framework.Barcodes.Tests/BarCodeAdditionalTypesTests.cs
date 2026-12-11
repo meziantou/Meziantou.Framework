@@ -816,6 +816,17 @@ public class BarCodeAdditionalTypesTests
     }
 
     [Fact]
+    public void CreateGs1DataBarExpandedStacked_RowAlsoReadAsGs1DataBarLimited_IsDecoded()
+    {
+        // The second row also reads as a GS1 DataBar Limited symbol, whose check character is weak
+        var barcode = Barcode.CreateGs1DataBarExpandedStacked(4, new Gs1Element("22", "ab0425/DEFccb&00"));
+
+        var result = BarcodeDecoder.Decode(barcode);
+
+        Assert.Equal((BarcodeType.Gs1DataBarExpandedStacked, "(22)ab0425/DEFccb&00"), (result.Type, result.Text));
+    }
+
+    [Fact]
     public void CreateGs1DataBarExpandedStacked_SeparatorPatternIsNotReadAsARow()
     {
         // The separator pattern below the first row is the complement of the row: it reads as a row that passes the check

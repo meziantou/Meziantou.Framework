@@ -385,6 +385,30 @@ internal static class ScrollContainers
     }
 
     /// <summary>
+    /// The most layouts of a scroll container after the first one, to find its <c>auto</c> scrollbars: one per other combination
+    /// of the scrollbars (see <see cref="GetNextScrollbars"/>).
+    /// </summary>
+    public const int MaxScrollbarPasses = 3;
+
+    /// <summary>Adds a combination of scrollbars to the set of the combinations a scroll container was laid out with (a bit per combination).</summary>
+    public static int AddTriedScrollbars(int tried, Scrollbars scrollbars) => tried | (1 << (int)scrollbars);
+
+    /// <summary>
+    /// Returns the scrollbars of the next layout of a scroll container laid out with <paramref name="current"/>, whose scrolling
+    /// area needs <paramref name="needed"/> (the same scrollbars when the layout is done). The needed scrollbars are laid out,
+    /// unless the scroll container was already laid out with them: the layouts would oscillate, so the scrollbars of both are
+    /// kept. The first layout may use the scrollbars of the previous layout of the scroll container (the first guess): a
+    /// scrollbar of this guess that no layout needs is removed, as in a layout that starts without scrollbars.
+    /// </summary>
+    public static Scrollbars GetNextScrollbars(Scrollbars needed, Scrollbars current, int tried)
+    {
+        if (needed != current && (tried & (1 << (int)needed)) != 0)
+            return needed | current;
+
+        return needed;
+    }
+
+    /// <summary>
     /// Returns the physical sides of the scroll origin of a box (https://drafts.csswg.org/css-overflow-3/#scroll-origin): its
     /// block-start and inline-start sides, or the main-start and cross-start sides of a flex container (as in the browsers,
     /// the overflow of a reversed flex container extends from its end edges, e.g. <c>flex-direction: column-reverse</c>), and the

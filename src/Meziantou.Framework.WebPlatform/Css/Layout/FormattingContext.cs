@@ -392,18 +392,15 @@ internal abstract class FormattingContext
         }
 
         var fragment = LayoutWithScrollbars(context, box, space, ScrollContainers.GetScrollbarSides(scrollbars, overflow, writingDirection, gutter, thickness), scrollbars);
-        for (var pass = 0; pass < 2; pass++)
+        var triedScrollbars = ScrollContainers.AddTriedScrollbars(0, scrollbars);
+        for (var pass = 0; pass < ScrollContainers.MaxScrollbarPasses; pass++)
         {
-            var needed = ScrollContainers.GetNeededScrollbars(overflow, fragment.GetScrollingArea(), fragment.PaddingBoxRect);
-            if (pass > 0)
-            {
-                needed |= scrollbars;
-            }
-
+            var needed = ScrollContainers.GetNextScrollbars(ScrollContainers.GetNeededScrollbars(overflow, fragment.GetScrollingArea(), fragment.PaddingBoxRect), scrollbars, triedScrollbars);
             if (needed == scrollbars)
                 break;
 
             scrollbars = needed;
+            triedScrollbars = ScrollContainers.AddTriedScrollbars(triedScrollbars, scrollbars);
             fragment = LayoutWithScrollbars(context, box, space, ScrollContainers.GetScrollbarSides(scrollbars, overflow, writingDirection, gutter, thickness), scrollbars);
         }
 

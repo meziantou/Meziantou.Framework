@@ -206,6 +206,15 @@ internal static class LinearDecoder
                     halves.Add((weakHalf, lineIndex, halfFrom, halfTo));
                 }
 
+                // The check character of GS1 DataBar Limited is weak (modulo 89): a symbol can be read in the bars of a row of a
+                // GS1 DataBar Expanded Stacked symbol, whose finder patterns are checked. The row is a candidate too, and the
+                // stacked symbol, whose checksum matches, replaces the symbol read inside it.
+                if (match.Type == BarcodeType.Gs1DataBarLimited && DataBarExpandedDecoder.TryReadRow(compensated ?? line, start, isReversed) is { } expandedRow)
+                {
+                    var (rowFrom, rowTo) = GetRange(expandedRow.Start, expandedRow.End);
+                    expandedRows.Add((expandedRow, lineIndex, rowFrom, rowTo));
+                }
+
                 // Continue after the symbol: the next dark run
                 start = match.End - (ScanLine.IsDark(match.End) ? 2 : 1);
                 continue;

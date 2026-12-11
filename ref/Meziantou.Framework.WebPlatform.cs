@@ -20267,6 +20267,7 @@ namespace Meziantou.Framework.WebPlatform.Formatting
         public bool RemoveAttributeQuotes { get => throw null; init { } }
         public bool RemoveComments { get => throw null; init { } }
         public bool RemoveScriptTypeAttribute { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter? SvgElementFormatter { get => throw null; init { } }
         public bool TrimTrailingWhitespaceInPreformattedText { get => throw null; init { } }
         protected override Meziantou.Framework.WebPlatform.Formatting.HtmlMarkupWriter CreateWriter(System.IO.TextWriter output) => throw null;
     }

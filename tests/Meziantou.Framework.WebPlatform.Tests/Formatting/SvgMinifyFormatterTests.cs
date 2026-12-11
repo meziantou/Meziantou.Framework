@@ -83,6 +83,10 @@ public sealed class SvgMinifyFormatterTests
     [InlineData($"<svg {Ns}><style><![CDATA[a{{content:\"<<<<<\"}}]]></style></svg>", $"<svg {Ns}><style><![CDATA[a{{content:\"<<<<<\"}}]]></style></svg>")]
     // Foreign content
     [InlineData($"<svg {Ns}><foreignObject width=\"1\" height=\"1\"><div xmlns=\"http://www.w3.org/1999/xhtml\"> a <!-- b --> </div></foreignObject></svg>", $"<svg {Ns}><foreignObject width=\"1\" height=\"1\"><div xmlns=\"http://www.w3.org/1999/xhtml\"> a  </div></foreignObject></svg>")]
+    // xml:space sets the white-space-collapse property, which the HTML content of a foreignObject inherits
+    [InlineData($"<svg {Ns} xml:space=\"preserve\"><foreignObject width=\"1\" height=\"1\"><div xmlns=\"http://www.w3.org/1999/xhtml\"> a  b </div></foreignObject></svg>", $"<svg {Ns} xml:space=\"preserve\"><foreignObject width=\"1\" height=\"1\"><div xmlns=\"http://www.w3.org/1999/xhtml\"> a  b </div></foreignObject></svg>")]
+    // The computed values of the content of a template are not known
+    [InlineData($"<svg {Ns}><foreignObject width=\"1\" height=\"1\"><template xmlns=\"http://www.w3.org/1999/xhtml\"><svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"1\" opacity=\"1\"/><linearGradient gradientUnits=\"objectBoundingBox\"/></svg></template></foreignObject></svg>", $"<svg {Ns}><foreignObject width=\"1\" height=\"1\"><template xmlns=\"http://www.w3.org/1999/xhtml\"><svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"1\" opacity=\"1\"/><linearGradient/></svg></template></foreignObject></svg>")]
     public void Minify_Default(string svg, string expected)
     {
         Assert.Equal(expected, Minify(svg));
@@ -255,6 +259,25 @@ public sealed class SvgMinifyFormatterTests
 
         var minified = document.ToXml(new SvgMinifyFormatter());
         Assert.Equal("""<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="red"><path d="M2 2H22V22z"/></g></svg>""", minified);
+        #endregion
+    }
+
+    [Fact]
+    public void MinifyInlineSvg_Documentation()
+    {
+        #region WebPlatform_MinifyInlineSvg
+        var document = HtmlDocumentParser.ParseDocument("""
+            <p>
+              Icon:
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24.0 24.0">
+                <!-- Layer 1 -->
+                <path d="M 2.0 2.0 L 22.0 2.0 L 22.0 22.0 Z" fill="#ff0000"></path>
+              </svg>
+            </p>
+            """);
+
+        var minified = document.ToHtml(new HtmlMinifyFormatter { SvgElementFormatter = new SvgMinifyFormatter() });
+        Assert.Equal("""<p>Icon: <svg viewBox="0 0 24 24"><path d="M2 2H22V22z" fill=red /></svg>""", minified);
         #endregion
     }
 

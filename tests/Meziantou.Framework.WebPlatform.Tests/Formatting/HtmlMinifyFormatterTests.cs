@@ -193,6 +193,74 @@ public sealed class HtmlMinifyFormatterTests
     }
 
     [Theory]
+    [InlineData("<p>a<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 24.0 24.0\">\n  <path d=\"M 2.0 2.0 L 22.0 2.0\" fill=\"#ff0000\"/>\n</svg>", "<p>a<svg viewBox=\"0 0 24 24\"><path d=\"M2 2H22\" fill=red /></svg>")]
+    [InlineData("<svg>\n <g>\n  <rect width=\"10.0\"></rect>\n </g>\n</svg>", "<svg><g><rect width=10 /></g></svg>")]
+    [InlineData("<svg><g></g></svg>", "<svg/>")]
+    [InlineData("<svg><use xlink:href=#a /><a href=\"/\"></a></svg>", "<svg><use xlink:href=#a /><a href=/ /></svg>")]
+    [InlineData("<svg><rect x=\"1\" y=\"1\"/><circle r=\"1.50\" fill=\"none\"/></svg>", "<svg><rect x=1 y=1 /><circle r=1.5 fill=none /></svg>")]
+    [InlineData("<svg><g fill=\"red\"><rect fill=\"red\" opacity=\"1\"/></g></svg>", "<svg><g fill=red><rect/></g></svg>")]
+    [InlineData("<svg><metadata>m</metadata><!-- c --><rect/></svg>", "<svg><rect/></svg>")]
+    [InlineData("<svg><text> a  b &lt; c </text><title></title><desc> d </desc></svg>", "<svg><text> a  b &lt; c </text><title/><desc> d </desc></svg>")]
+    [InlineData("<svg><foreignObject><svg></svg></foreignObject><foreignObject><p>a</p></foreignObject></svg>", "<svg><foreignObject><svg/></foreignObject><foreignObject><p>a</p></foreignObject></svg>")]
+    [InlineData("<svg xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" xmlns:sodipodi=\"http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd\" inkscape:version=\"1.3\"><sodipodi:namedview pagecolor=\"#fff\"/><g inkscape:label=\"Layer\"><rect width=\"10\"/></g></svg>", "<svg><g><rect width=10 /></g></svg>")]
+    [InlineData("<svg xmlns:a=\"urn:a\"><rect a:b=\"1\" c:d=\"1\"/><a:e/></svg>", "<svg><rect a:b=1 c:d=1 /><a:e/></svg>")]
+    [InlineData("<link rel=stylesheet href=a.css><svg><metadata></metadata><path d=\"M 0 0 L 10 0\"/></svg>", "<link rel=stylesheet href=a.css><svg><metadata/><path d=\"M 0 0 L 10 0\"/></svg>")]
+    [InlineData("<style>li+li{color:red}</style><svg><metadata></metadata><rect/></svg>", "<style>li+li{color:red}</style><svg><metadata/><rect/></svg>")]
+    [InlineData("<style>[fill=\"#ff0000\"]{stroke:blue}</style><svg><rect fill=\"#ff0000\" stroke=\"#0000ff\"/></svg>", "<style>[fill=\"#ff0000\"]{stroke:blue}</style><svg><rect fill=#ff0000 stroke=#00f /></svg>")]
+    [InlineData("<svg><path d=\"M 0 0 L 10 0\"><animate attributeName=\"d\" to=\"M 0 0 L 20 0\"/></path></svg>", "<svg><path d=\"M 0 0 L 10 0\"><animate attributeName=d to=\"M 0 0 L 20 0\"/></path></svg>")]
+    [InlineData("<math><mi></mi></math>", "<math><mi></mi></math>")]
+    [InlineData("<svg xml:space=\"preserve\"><rect/></svg>", "<svg><rect/></svg>")]
+    [InlineData("<svg xml:space=\"preserve\"><foreignObject><p> a  b </p></foreignObject></svg>", "<svg xml:space=preserve><foreignObject><p> a  b </p></foreignObject></svg>")]
+    [InlineData("<template><svg><foreignObject width=\"1\" height=\"1\"></foreignObject><rect x=\"0\" opacity=\"1\"/><linearGradient gradientUnits=\"objectBoundingBox\"/></svg></template>", "<template><svg><foreignObject width=1 height=1 /><rect x=0 opacity=1 /><linearGradient/></svg></template>")]
+    public void Minify_InlineSvg(string html, string expected)
+    {
+        var formatter = new HtmlMinifyFormatter { SvgElementFormatter = new SvgMinifyFormatter() };
+        var minified = Minify(html, formatter);
+        Assert.Equal(expected, minified);
+        Assert.Equal(minified, Minify(minified, formatter));
+    }
+
+    [Fact]
+    public void Minify_InlineSvg_Options()
+    {
+        const string Html = "<svg xmlns=\"http://www.w3.org/2000/svg\"><!--c--><g></g><rect width=\"1.0\"/></svg>";
+        Assert.Equal("<svg xmlns=http://www.w3.org/2000/svg><g></g><rect width=1.0></rect></svg>", Minify(Html));
+        Assert.Equal("<svg><!--c--><rect width=1 /></svg>", Minify(Html, new HtmlMinifyFormatter { RemoveComments = false, SvgElementFormatter = new SvgMinifyFormatter() }));
+        Assert.Equal("<svg xmlns=http://www.w3.org/2000/svg><g/><rect width=1.0 /></svg>", Minify(Html, new HtmlMinifyFormatter
+        {
+            SvgElementFormatter = new SvgMinifyFormatter { RemoveUnusedNamespaces = false, RemoveEmptyContainers = false, ShortenNumbers = false },
+        }));
+    }
+
+    [Fact]
+    public void Minify_InlineSvg_StyleFormatters()
+    {
+        const string Html = "<style> p { color : #ff0000 } </style><svg><style>rect > a { fill : #ff0000 }</style><rect style=\"fill : #ff0000\"/></svg>";
+        var css = new CssMinifyFormatter();
+        Assert.Equal("<style>p{color:#f00}</style><svg><style>rect>a{fill:#f00}</style><rect style=fill:#f00 /></svg>", Minify(Html, new HtmlMinifyFormatter
+        {
+            StyleElementFormatter = css,
+            StyleAttributeFormatter = css,
+            SvgElementFormatter = new SvgMinifyFormatter(),
+        }));
+
+        Assert.Equal("<style> p { color : #ff0000 } </style><svg><style>rect>a{fill:#f00}</style><rect style=fill:#f00 /></svg>", Minify(Html, new HtmlMinifyFormatter
+        {
+            SvgElementFormatter = new SvgMinifyFormatter { StyleElementFormatter = css, StyleAttributeFormatter = css },
+        }));
+    }
+
+    [Fact]
+    public void Minify_InlineSvg_Element()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<p>a <svg viewBox=\"0 0 10.0 10\">\n  <rect width=\"10\"/>\n</svg> b</p>");
+        var formatter = new HtmlMinifyFormatter { SvgElementFormatter = new SvgMinifyFormatter() };
+        Assert.Equal("<svg viewBox=\"0 0 10 10\"><rect width=10 /></svg>", document.QuerySelector("svg")!.ToHtml(formatter));
+        Assert.Equal("<rect width=10 />", document.QuerySelector("rect")!.ToHtml(formatter));
+        Assert.Equal("<body><p>a <svg viewBox=\"0 0 10 10\"><rect width=10 /></svg> b</body>", document.Body!.ToHtml(formatter));
+    }
+
+    [Theory]
     [InlineData("<!DOCTYPE html><title> t </title><p>a <b>b</b> <i> c </i></p><ul><li>a</li> <li>b</li></ul><pre> x \n y </pre><table><tr><td>a</td></tr></table>")]
     [InlineData("<p>a &amp;b &lt; c <span hidden> d </span> e</p><select><option>a</option><option>b</option></select>")]
     public void Minify_IsIdempotent(string html)

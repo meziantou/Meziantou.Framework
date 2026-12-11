@@ -95,4 +95,4 @@ The members have the names of the web API, adapted to the .NET guidelines: `quer
 - [Accessibility](08-Accessibility.md): the role, the accessible name and the states of the elements, and snapshots of the accessibility tree.
 - [Transforming XML with XSLT](09-TransformingWithXslt.md): XSLT 1.0 stylesheets, with XSLTProcessor and in the XML
   documents of a navigation.
-- [Minifying SVG](10-MinifyingSvg.md): write SVG documents with fewer characters and the same rendering.
+- [Minifying SVG](10-MinifyingSvg.md): write SVG documents, and the SVG of HTML pages, with fewer characters and the same rendering.

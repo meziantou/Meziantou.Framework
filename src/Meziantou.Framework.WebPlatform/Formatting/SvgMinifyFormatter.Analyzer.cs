@@ -50,7 +50,9 @@ public sealed partial class SvgMinifyFormatter
     private static readonly FrozenSet<string> NonPinningKeywords = FrozenSet.Create(StringComparer.OrdinalIgnoreCase, "inherit", "unset", "revert", "revert-layer");
 
     /// <summary>The nodes and the attributes that are not written, determined before the document is written.</summary>
-    private sealed class Analysis(SvgMinifyFormatter formatter)
+    /// <param name="formatter">The options of the minification.</param>
+    /// <param name="html">Whether the node is written as HTML (see <see cref="Minifier"/>).</param>
+    private sealed class Analysis(SvgMinifyFormatter formatter, bool html)
     {
         public HashSet<Element> RemovedElements { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -86,10 +88,42 @@ public sealed partial class SvgMinifyFormatter
         /// <summary>Whether the attribute is not written: it is in the namespace of an editor, or it has no effect.</summary>
         public bool IsAttributeRemoved(Element element, int index)
         {
-            if (formatter.RemoveEditorData && element.GetAttributeNamespace(index) is { } ns && EditorNamespaces.Contains(ns))
+            var ns = element.GetAttributeNamespace(index);
+            if (formatter.RemoveEditorData && ns is not null && EditorNamespaces.Contains(ns))
+                return true;
+
+            if (html && element.IsSvgNamespace && IsRemovedInHtml(element, index, ns))
                 return true;
 
             return RemovedAttributes.Count > 0 && RemovedAttributes.Contains((element, index));
+        }
+
+        /// <summary>
+        /// Whether an attribute of an SVG element written as HTML is a namespace declaration, which the HTML parser does not
+        /// read, or an attribute of an editor. The HTML parser puts the prefixed attributes in no namespace (but the
+        /// <c>xlink:</c>, <c>xml:</c> and <c>xmlns:xlink</c> ones): their prefix is resolved with the <c>xmlns:</c> attributes.
+        /// </summary>
+        private bool IsRemovedInHtml(Element element, int index, string? ns)
+        {
+            if (ns == Namespaces.Xmlns)
+                return IsNamespaceDeclarationRemoved(element.GetAttributeValue(index));
+
+            if (ns is not null)
+                return false;
+
+            // An attribute selector can test the attributes of no namespace
+            var name = element.GetAttributeLocalName(index);
+            var colon = name.IndexOf(':', StringComparison.Ordinal);
+            if (colon <= 0 || (SelectedAttributes is { } selected && selected.Contains(name)))
+                return false;
+
+            var prefix = name.AsSpan(0, colon);
+            if (prefix is "xmlns")
+                return IsNamespaceDeclarationRemoved(element.GetAttributeValue(index));
+
+            return formatter.RemoveEditorData && IsEditorPrefix(element, prefix);
+
+            bool IsNamespaceDeclarationRemoved(string value) => formatter.RemoveUnusedNamespaces || (formatter.RemoveEditorData && EditorNamespaces.Contains(value));
         }
 
         /// <summary>Whether a text node is not written because it is empty, or because it is whitespace that is not rendered.</summary>
@@ -374,6 +408,26 @@ public sealed partial class SvgMinifyFormatter
         }
     }
 
+    /// <summary>
+    /// Whether a prefix is bound to the namespace of an editor by an <c>xmlns:</c> attribute of no namespace of the element or
+    /// of its closest ancestor that declares it: the HTML parser keeps the prefixed attributes and elements of the SVG content
+    /// with their prefix, and their declarations as attributes.
+    /// </summary>
+    private static bool IsEditorPrefix(Element element, ReadOnlySpan<char> prefix)
+    {
+        for (Node? node = element; node is Element current; node = node.ParentNode)
+        {
+            for (var i = 0; i < current.AttributeCount; i++)
+            {
+                var name = current.GetAttributeLocalName(i);
+                if (name.Length == prefix.Length + 6 && name.StartsWith("xmlns:", StringComparison.Ordinal) && name.AsSpan(6).SequenceEqual(prefix) && current.GetAttributeNamespace(i) is null)
+                    return EditorNamespaces.Contains(current.GetAttributeValue(i));
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Enumerates the elements of a subtree in tree order, with the content of the template elements.</summary>
     private static IEnumerable<Element> EnumerateElements(Node root, Func<Element, bool>? skipSubtree = null)
     {
@@ -407,9 +461,13 @@ public sealed partial class SvgMinifyFormatter
     }
 
     /// <summary>Determines the nodes and attributes that are not written.</summary>
-    private sealed class Analyzer(SvgMinifyFormatter formatter, Node root)
+    /// <param name="formatter">The options of the minification.</param>
+    /// <param name="root">The node that is written.</param>
+    /// <param name="html">Whether the node is written as HTML (see <see cref="Minifier"/>).</param>
+    /// <param name="removeComments">Whether the comments are removed.</param>
+    private sealed class Analyzer(SvgMinifyFormatter formatter, Node root, bool html, bool removeComments)
     {
-        private readonly Analysis _analysis = new(formatter);
+        private readonly Analysis _analysis = new(formatter, html);
 
         /// <summary>The elements that are written, in tree order (before the empty containers are removed).</summary>
         private readonly List<Element> _elements = [];
@@ -424,9 +482,10 @@ public sealed partial class SvgMinifyFormatter
             _analysis.KeepAttributeValues = facts.HasUnknownStyleSheets || facts.ReadsAttributeValues;
             _analysis.SelectedAttributes = facts.SelectedAttributes;
             _analysis.KeepStructure = facts.HasStructuralSelectors || facts.HasUnknownStyleSheets;
+            // In HTML, only the SVG elements are minified
             foreach (var element in EnumerateElements(root, IsRemovedSubtree))
             {
-                if (!_analysis.RemovedElements.Contains(element))
+                if (!_analysis.RemovedElements.Contains(element) && (!html || element.IsSvgNamespace))
                 {
                     _elements.Add(element);
                 }
@@ -442,7 +501,8 @@ public sealed partial class SvgMinifyFormatter
                 RemoveEmptyContainers();
             }
 
-            if (formatter.RemoveUnusedNamespaces)
+            // The HTML parser does not read the namespace declarations: they are all removed (see Analysis.IsAttributeRemoved)
+            if (formatter.RemoveUnusedNamespaces && !html)
             {
                 CollectUsedNamespaces();
             }
@@ -488,7 +548,7 @@ public sealed partial class SvgMinifyFormatter
                 return false;
 
             var removed = (formatter.RemoveMetadata && element.IsSvgNamespace && element.LocalName == "metadata") ||
-                (formatter.RemoveEditorData && element.NamespaceUri is { } ns && EditorNamespaces.Contains(ns));
+                (formatter.RemoveEditorData && IsEditorElement(element));
             if (removed && !HasActiveDescendants(element))
             {
                 _analysis.RemovedElements.Add(element);
@@ -496,6 +556,19 @@ public sealed partial class SvgMinifyFormatter
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Whether the element is in the namespace of an editor. In HTML, the prefixed elements of the SVG content are SVG
+        /// elements whose local name has the prefix (<c>sodipodi:namedview</c>).
+        /// </summary>
+        private bool IsEditorElement(Element element)
+        {
+            if (element.NamespaceUri is { } ns && EditorNamespaces.Contains(ns))
+                return true;
+
+            return html && element.IsSvgNamespace && element.LocalName.IndexOf(':', StringComparison.Ordinal) is var colon and > 0 &&
+                IsEditorPrefix(element, element.LocalName.AsSpan(0, colon));
         }
 
         /// <summary>
@@ -560,7 +633,7 @@ public sealed partial class SvgMinifyFormatter
                     {
                         Element childElement => _analysis.RemovedElements.Contains(childElement),
                         Text text => _analysis.IsTextRemoved(text),
-                        Comment => formatter.RemoveComments,
+                        Comment => removeComments,
                         _ => false,
                     };
 
@@ -612,14 +685,17 @@ public sealed partial class SvgMinifyFormatter
             if (facts.HasUnknownStyleSheets || facts.HasAttributeDependentValues)
                 return;
 
-            // The text content elements that are written (the ones of the metadata are not)
-            var hasTextContent = _elements.Exists(element => element.IsSvgNamespace && TextContentElements.Contains(element.LocalName));
+            // The elements that render text and are written (the ones of the metadata are not): the text content elements, and
+            // the foreignObject elements, whose content inherits the white-space-collapse property that xml:space sets
+            var hasTextContent = _elements.Exists(element => element.IsSvgNamespace && (TextContentElements.Contains(element.LocalName) || element.LocalName == "foreignObject"));
             var candidates = new List<(Element Element, int Index, string Property)>();
             foreach (var element in _elements)
             {
                 if (!element.IsSvgNamespace)
                     continue;
 
+                // The computed values are only known for the elements of the document, not for the content of a template
+                var isConnected = element.IsConnected;
                 for (var i = 0; i < element.AttributeCount; i++)
                 {
                     if (_analysis.IsAttributeRemoved(element, i))
@@ -632,7 +708,7 @@ public sealed partial class SvgMinifyFormatter
 
                     if (ns == Namespaces.Xml)
                     {
-                        // https://www.w3.org/TR/SVG11/text.html#WhiteSpace: xml:space only changes the whitespace of the text
+                        // https://svgwg.org/svg2-draft/text.html#WhiteSpace: xml:space only changes the whitespace of the rendered text
                         if (localName == "space" && !hasTextContent)
                         {
                             _analysis.RemovedAttributes.Add((element, i));
@@ -652,7 +728,7 @@ public sealed partial class SvgMinifyFormatter
                     {
                         _analysis.RemovedAttributes.Add((element, i));
                     }
-                    else if (IsPresentationAttribute(element, localName) && !facts.AnimatedAttributes.Contains(localName))
+                    else if (isConnected && IsPresentationAttribute(element, localName) && !facts.AnimatedAttributes.Contains(localName))
                     {
                         candidates.Add((element, i, localName));
                     }

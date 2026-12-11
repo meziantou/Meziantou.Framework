@@ -13,6 +13,8 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// <summary>
 /// The targets of the SVG minifier (<see cref="SvgMinifyFormatter"/>): the input of the document target is an SVG document,
 /// whose minified markup is well-formed when the document is, is minified to itself, and keeps the rendered elements and the
+/// geometry of the paths. The input of the HTML target is an HTML document, whose markup minified with its SVG content
+/// (<see cref="HtmlMinifyFormatter.SvgElementFormatter"/>) is minified to itself, and keeps the rendered SVG elements and the
 /// geometry of the paths. The input of the value target is a kind of value (the first byte) and a value, whose rewritten value
 /// is shorter, is parsed to the same numbers, path, transform or color, and is not rewritten again. The simplified path data
 /// has the same geometry: the same subpaths, with the same length and the same points along them.
@@ -24,6 +26,10 @@ public static partial class WebPlatformFuzzTargets
     private const int SvgMinifyValueMaxLength = 1024;
 
     private static readonly SvgMinifyFormatter SvgMinifier = new();
+
+    private static readonly HtmlMinifyFormatter HtmlMinifier = new();
+
+    private static readonly HtmlMinifyFormatter HtmlSvgMinifier = new() { SvgElementFormatter = SvgMinifier };
 
     /// <summary>The elements that are rendered: the minifier never removes them.</summary>
     private static readonly string[] SvgRenderedElements = ["path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "use", "image", "foreignObject"];
@@ -87,13 +93,57 @@ public static partial class WebPlatformFuzzTargets
         static int CountRenderedElements(Document document, string name) => GetRenderedElements(document, name).Count();
     }
 
+    /// <summary>The tokens of the HTML target: the ones of the SVG documents, and the HTML markup around the SVG content.</summary>
+    private static string[] SvgMinifyHtmlTokens =>
+    [
+        .. SvgMinifyTokens, "<svg>", "<!DOCTYPE html>", "<p>", "</p>", "<div>", "</div>", "<link rel=stylesheet href=a.css>", "<foreignObject>", "</foreignObject>",
+        "<title>", "</title>", "<desc>", "</desc>", "<math>", "</math>", "<template>", "</template>", "<table>", "<td>", "xmlns:sodipodi=\"http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd\"",
+        "<sodipodi:namedview>", "a:b=", "=a/", "='", "=",
+    ];
+
+    /// <summary>Minifies an HTML document with its SVG content, and checks the minified markup.</summary>
+    public static void SvgMinifyHtml(string input)
+    {
+        var document = HtmlDocumentParser.ParseDocument(input);
+        var minified = document.ToHtml(HtmlSvgMinifier);
+
+        // The markup minified without the SVG content is the reference: the checks are skipped when the HTML minifier does
+        // not give the same markup after a round trip (the parser fixes up the trees that the markup cannot express)
+        var referenceMarkup = document.ToHtml(HtmlMinifier);
+        var reference = HtmlDocumentParser.ParseDocument(referenceMarkup);
+        if (reference.ToHtml(HtmlMinifier) != referenceMarkup)
+            return;
+
+        var minifiedDocument = HtmlDocumentParser.ParseDocument(minified);
+        FuzzAssert.Equal(minified, minifiedDocument.ToHtml(HtmlSvgMinifier), $"The minified markup of {FuzzAssert.Format(input)} is minified again");
+
+        foreach (var name in SvgRenderedElements)
+        {
+            FuzzAssert.Equal(GetRenderedElements(reference, name).Count(), GetRenderedElements(minifiedDocument, name).Count(), $"The number of {name} elements of {FuzzAssert.Format(input)} changed: {FuzzAssert.Format(minified)}");
+        }
+
+        var paths = GetRenderedElements(reference, "path").ToList();
+        var minifiedPaths = GetRenderedElements(minifiedDocument, "path").ToList();
+        for (var i = 0; i < paths.Count; i++)
+        {
+            if (paths[i].GetAttribute("d") is { } d)
+            {
+                var minifiedD = minifiedPaths[i].GetAttribute("d");
+                FuzzAssert.True(minifiedD is not null, $"The path data of {FuzzAssert.Format(input)} is removed");
+                AssertSamePathGeometry(d, minifiedD);
+            }
+        }
+    }
+
     /// <summary>
     /// The SVG elements of a document with a local name, other than the descendants of a <c>metadata</c> element or of an
     /// element of another namespace than SVG and HTML (the elements of the editors), which are not rendered and are removed.
+    /// In HTML, the elements of the editors are SVG elements whose local name has a prefix.
     /// </summary>
     private static IEnumerable<Element> GetRenderedElements(Document document, string name)
         => document.GetElementsByTagNameNS(Namespaces.Svg, name).Where(element => !element.Ancestors().OfType<Element>().Any(ancestor =>
-            ancestor.NamespaceUri is not (Namespaces.Svg or Namespaces.Html) || (ancestor.NamespaceUri == Namespaces.Svg && ancestor.LocalName == "metadata")));
+            ancestor.NamespaceUri is not (Namespaces.Svg or Namespaces.Html) ||
+            (ancestor.NamespaceUri == Namespaces.Svg && (ancestor.LocalName == "metadata" || ancestor.LocalName.Contains(':', StringComparison.Ordinal)))));
 
     /// <summary>Minifies a value of an SVG attribute: the first byte is the kind of value, the rest is the value.</summary>
     public static void SvgMinifyValue(ReadOnlySpan<byte> data)
@@ -507,6 +557,34 @@ public static partial class WebPlatformFuzzTargets
         for (var i = 0; i < documents.Length; i++)
         {
             yield return new FuzzSeed("svg-minify-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(documents[i]));
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetSvgMinifyHtmlSeeds()
+    {
+        string[] documents =
+        [
+            "<p>a<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 24.0 24.0\">\n  <path d=\"M 2.0 2.0 L 22.0 2.0\" fill=\"#ff0000\"/>\n</svg>",
+            "<svg>\n <g>\n  <rect width=\"10.0\"></rect>\n </g>\n</svg><svg><g></g></svg>",
+            "<svg><use xlink:href=#a /><a href=\"/\"></a><rect x=\"1\" y=\"1\"/><circle r=\"1.50\" fill=\"none\"/></svg>",
+            "<svg><g fill=\"red\"><rect fill=\"red\" opacity=\"1\"/></g><metadata>m</metadata><!-- c --><rect/></svg>",
+            "<svg><text> a  b &lt; c </text><title></title><desc> d </desc><foreignObject><svg></svg></foreignObject><foreignObject><p>a</p></foreignObject></svg>",
+            "<svg xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" xmlns:sodipodi=\"http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd\" inkscape:version=\"1.3\"><sodipodi:namedview pagecolor=\"#fff\"><path d=\"M0 0\"/></sodipodi:namedview><g inkscape:label=\"Layer\"><rect width=\"10\"/></g></svg>",
+            "<svg xmlns:a=\"urn:a\"><rect a:b=\"1\" c:d=\"1\"/><a:e/></svg>",
+            "<link rel=stylesheet href=a.css><svg><metadata></metadata><path d=\"M 0 0 L 10 0\"/></svg>",
+            "<style>li+li{color:red} [fill=\"#ff0000\"]{stroke:blue}</style><svg><metadata></metadata><rect fill=\"#ff0000\" stroke=\"#0000ff\"/></svg>",
+            "<svg><path d=\"M 0 0 L 10 0\"><animate attributeName=\"d\" to=\"M 0 0 L 20 0\"/></path><style>rect > a { fill : #ff0000 }</style><rect style=\"fill : #ff0000\"/></svg>",
+            "<math><annotation-xml encoding=\"image/svg+xml\"><svg><rect/></svg></annotation-xml></math><table><svg><rect/></svg></table><template><svg><g></g></svg></template>",
+        ];
+
+        for (var i = 0; i < documents.Length; i++)
+        {
+            yield return new FuzzSeed("svg-minify-html-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(documents[i]));
+        }
+
+        foreach (var seed in GetSvgMinifySeeds())
+        {
+            yield return seed;
         }
     }
 

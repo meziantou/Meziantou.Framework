@@ -1,6 +1,6 @@
 ---
 title: Minifying SVG
-description: Write an SVG document with fewer characters and the same rendering, without its comments, metadata and editor data, and with shorter path data, numbers and colors.
+description: Write an SVG document, or the SVG of an HTML page, with fewer characters and the same rendering, without its comments, metadata and editor data, and with shorter path data, numbers and colors.
 ---
 
 Parse the SVG document, then write it with [ToXml](cref:Meziantou.Framework.WebPlatform.Dom.Node.ToXml) and a [SvgMinifyFormatter](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter):
@@ -81,8 +81,10 @@ animations. When an element is written without its ancestors (`element.ToXml(new
 ancestor must be the written element or one of its descendants.
 
 An element that is not in a document (a detached element, an element of a document fragment) is written with the
-style sheets and the animations of its own tree and of its document. The scripts are not taken into account: a script
-that reads an attribute may not find it.
+style sheets and the animations of its own tree and of its document. The content of a `template` element has no
+computed values: only the attributes whose value is the default value of the attribute
+(`gradientUnits="objectBoundingBox"`) are removed from it. The scripts are not taken into account: a script that reads
+an attribute may not find it.
 
 ## Path data
 
@@ -129,10 +131,44 @@ By default, the content of the `style` elements and the `style` attributes is wr
 [HTML](05-SerializingAndFormatting.md#format-the-css-of-the-page), the CSS is parsed then written back, so the comments,
 the invalid rules and the declarations of unsupported properties are dropped.
 
+## Minify the SVG of an HTML page
+
+[HtmlMinifyFormatter](cref:Meziantou.Framework.WebPlatform.Formatting.HtmlMinifyFormatter) writes the SVG elements of an HTML page as they are. Set its
+[SvgElementFormatter](cref:Meziantou.Framework.WebPlatform.Formatting.HtmlMinifyFormatter.SvgElementFormatter) to a [SvgMinifyFormatter](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter) to minify them with its options:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Formatting/SvgMinifyFormatterTests.cs;region=WebPlatform_MinifyInlineSvg;format=md-fenced-code-block;dedent=true -->
+```csharp
+var document = HtmlDocumentParser.ParseDocument("""
+    <p>
+      Icon:
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24.0 24.0">
+        <!-- Layer 1 -->
+        <path d="M 2.0 2.0 L 22.0 2.0 L 22.0 22.0 Z" fill="#ff0000"></path>
+      </svg>
+    </p>
+    """);
+
+var minified = document.ToHtml(new HtmlMinifyFormatter { SvgElementFormatter = new SvgMinifyFormatter() });
+Assert.Equal("""<p>Icon: <svg viewBox="0 0 24 24"><path d="M2 2H22V22z" fill=red /></svg>""", minified);
+```
+<!-- endref -->
+
+The SVG is written in the HTML syntax. The elements without content are written as self-closing tags (`<path .../>`),
+which the HTML parser reads in the SVG content. The namespace declarations (`xmlns`, `xmlns:xlink`...) are removed, as
+the HTML parser does not read them. The HTML parser keeps the prefix of the editor attributes (`inkscape:label`), so they
+are removed when an `xmlns:` attribute binds their prefix to the namespace of an editor.
+
+The options of the HTML formatter apply to the whole page: [RemoveComments](cref:Meziantou.Framework.WebPlatform.Formatting.HtmlMinifyFormatter.RemoveComments) removes the comments of the SVG content too,
+and when the SVG formatter has no CSS formatter, the [StyleElementFormatter](cref:Meziantou.Framework.WebPlatform.Formatting.HtmlFormatter.StyleElementFormatter) and [StyleAttributeFormatter](cref:Meziantou.Framework.WebPlatform.Formatting.HtmlFormatter.StyleAttributeFormatter) of the HTML
+formatter format its `style` elements and attributes.
+
+The style sheets of the page apply to its SVG content, and they are taken into account as the ones of an SVG document.
+A page with an external style sheet (`<link rel="stylesheet">`) gets much less minification: the minifier cannot read
+that style sheet, so it writes the values of the attributes and the path data as they are, and keeps the `metadata`
+elements and the empty containers.
+
 ## What the minifier does not do
 
 The minifier only applies the transformations that keep the rendering exact. It does not round the numbers, simplify
 the paths with a tolerance (removing the points that are close to a line, or replacing the curves that are close to an
-arc), convert the shapes to paths, merge the paths, shorten the identifiers or remove the `title` and `desc` elements. The SVG
-elements of an HTML document are written as they are by [HtmlMinifyFormatter](cref:Meziantou.Framework.WebPlatform.Formatting.HtmlMinifyFormatter); write an `svg` element with
-[ToXml](cref:Meziantou.Framework.WebPlatform.Dom.Node.ToXml) to minify it on its own.
+arc), convert the shapes to paths, merge the paths, shorten the identifiers or remove the `title` and `desc` elements.

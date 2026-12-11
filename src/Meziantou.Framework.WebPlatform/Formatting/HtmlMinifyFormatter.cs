@@ -10,7 +10,8 @@ namespace Meziantou.Framework.WebPlatform.Formatting;
 /// <para>
 /// Only the HTML is minified: the content of the <c>script</c> elements is written as is, and so are the content of the
 /// <c>style</c> elements and the value of the <c>style</c> attributes, unless <see cref="HtmlFormatter.StyleElementFormatter"/>
-/// or <see cref="HtmlFormatter.StyleAttributeFormatter"/> is set (e.g. to a <see cref="CssMinifyFormatter"/>).
+/// or <see cref="HtmlFormatter.StyleAttributeFormatter"/> is set (e.g. to a <see cref="CssMinifyFormatter"/>), and the SVG
+/// content, unless <see cref="SvgElementFormatter"/> is set.
 /// </para>
 /// <para>
 /// The whitespace that is removed is determined from the computed styles of the elements (<c>display</c>,
@@ -71,6 +72,29 @@ public sealed partial class HtmlMinifyFormatter : HtmlFormatter
     /// value or a JavaScript MIME type such as <c>text/javascript</c>). The default is true.
     /// </summary>
     public bool RemoveScriptTypeAttribute { get; init; } = true;
+
+    /// <summary>
+    /// The formatter whose options minify the SVG content of the document (the <c>svg</c> elements and their descendants), e.g.
+    /// a <see cref="SvgMinifyFormatter"/>; null (the default) to write it as is, but the comments.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The SVG content is minified as by <see cref="SvgMinifyFormatter"/>, and written in the HTML syntax: an SVG element
+    /// without content is written as a self-closing tag (<c>&lt;path d="M0 0H9"/&gt;</c>), and the namespace declarations
+    /// (<c>xmlns</c>, <c>xmlns:xlink</c>...) are removed when <see cref="SvgMinifyFormatter.RemoveUnusedNamespaces"/> is
+    /// true, as the HTML parser does not read them. The HTML parser keeps the prefix of the attributes and elements of the
+    /// editors (<c>inkscape:label</c>): they are removed when an <c>xmlns:</c> attribute binds their prefix to the namespace
+    /// of an editor. The comments are removed when <see cref="RemoveComments"/> is true, and the <c>style</c> elements and
+    /// attributes of the SVG content are formatted by the formatters of the SVG formatter, or by
+    /// <see cref="HtmlFormatter.StyleElementFormatter"/> and <see cref="HtmlFormatter.StyleAttributeFormatter"/> when they are null.
+    /// </para>
+    /// <para>
+    /// The style sheets of the page are considered as the ones of an SVG document (see <see cref="SvgMinifyFormatter"/>): when
+    /// the page has an external style sheet (<c>&lt;link rel="stylesheet"&gt;</c>), which may test any attribute or match
+    /// the elements by their siblings, the values of the attributes, the elements and the path data are written as is.
+    /// </para>
+    /// </remarks>
+    public SvgMinifyFormatter? SvgElementFormatter { get; init; }
 
     /// <summary>Creates a writer that emits minified HTML to the given output.</summary>
     protected override HtmlMarkupWriter CreateWriter(TextWriter output) => new MinifyWriter(this, output);

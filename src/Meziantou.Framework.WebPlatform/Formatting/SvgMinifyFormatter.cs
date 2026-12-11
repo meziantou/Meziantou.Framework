@@ -26,6 +26,10 @@ namespace Meziantou.Framework.WebPlatform.Formatting;
 /// element children. A node that is not in a document is written with the style sheets and the animations of its own tree
 /// and of its document.
 /// </para>
+/// <para>
+/// To minify the SVG content of an HTML document, set <see cref="HtmlMinifyFormatter.SvgElementFormatter"/> to a
+/// <see cref="SvgMinifyFormatter"/>: the SVG elements are minified with its options, and written in the HTML syntax.
+/// </para>
 /// </remarks>
 public sealed partial class SvgMinifyFormatter : XmlFormatter
 {
@@ -71,12 +75,14 @@ public sealed partial class SvgMinifyFormatter : XmlFormatter
     /// Whether the attributes that do not change the rendering are removed: the presentation attributes whose value is the
     /// value the property has without them (e.g. <c>opacity="1"</c>, or <c>x="0"</c> on a <c>rect</c>), the attributes
     /// whose value is their default value (e.g. <c>gradientUnits="objectBoundingBox"</c>), and the <c>xml:space</c>
-    /// attributes of a document that has no text. The default is true.
+    /// attributes of a document that has no text and no <c>foreignObject</c> element. The default is true.
     /// </summary>
     /// <remarks>
     /// <para>
     /// The computed values are compared with the style sheets of the document removed, and an attribute is not removed when a
     /// selector of a style sheet tests it, or when the document has a style sheet that is not known (an external style sheet).
+    /// The content of a <c>template</c> element has no computed values: only the attributes whose value is the default value
+    /// of the attribute are removed from it.
     /// </para>
     /// <para>
     /// The attribute of an inherited property (such as <c>fill</c> or <c>fill-opacity</c>) is removed only when an ancestor

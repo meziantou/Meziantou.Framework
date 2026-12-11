@@ -83,7 +83,8 @@ tags that some tools expect (`["html", "head"]`).
 The whitespace that matters depends on the styles: a space between two inline elements is rendered, a space between two
 blocks is not. The minifier computes the `display` and `white-space` of the elements from the style sheets of the
 document, and keeps the whitespace that is significant for any media query. The content of `pre`, `textarea`, `script`
-and `style`, and of the SVG and MathML elements, is not modified.
+and `style`, and of the SVG and MathML elements, is not modified. To minify the SVG elements too, set
+[SvgElementFormatter](cref:Meziantou.Framework.WebPlatform.Formatting.HtmlMinifyFormatter.SvgElementFormatter): see [Minify the SVG of an HTML page](10-MinifyingSvg.md#minify-the-svg-of-an-html-page).
 
 ## Indent
 

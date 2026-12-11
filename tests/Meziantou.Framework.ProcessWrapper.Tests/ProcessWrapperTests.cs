@@ -2459,6 +2459,34 @@ public class ProcessWrapperTests
     }
 
     [Theory, RunIf(TestOperatingSystems.Windows)]
+    [MemberData(nameof(BatchFileArguments))]
+    public async Task ExecuteBufferedAsync_BatchFileForwardsArgumentsToProgram_ProgramReceivesArgumentsUnchanged(string[] arguments)
+    {
+        // A batch file such as npm.cmd passes %* to a program, which splits its command line with the rules of the C runtime.
+        // PowerShell 7 is a .NET program: its arguments come from the C runtime, and the script prints each of them.
+        var pwsh = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Select(directory => Path.Combine(directory, "pwsh.exe"))
+            .FirstOrDefault(File.Exists);
+        global::Xunit.Assert.SkipWhen(pwsh is null, "PowerShell 7 (pwsh) is not installed.");
+
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        _ = temporaryDirectory.CreateTextFile("print-arguments.ps1", "foreach ($argument in $args) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($argument)) }");
+        var batchFilePath = temporaryDirectory.CreateTextFile("forward-arguments.cmd", $"""
+            @echo off
+            "{pwsh}" -NoLogo -NoProfile -NonInteractive -File "%~dp0print-arguments.ps1" %*
+            """).Value;
+
+        var result = await ProcessWrapper.Create(batchFilePath)
+            .WithArguments(arguments)
+            .WithWorkingDirectory(temporaryDirectory.FullPath.Value)
+            .WithEnvironmentVariables(env => env.Set("TEST_BATCH_VAR", "expanded"))
+            .ExecuteBufferedAsync();
+
+        var receivedArguments = result.Output.StandardOutput.Select(line => Encoding.UTF8.GetString(Convert.FromBase64String(line.Text))).ToArray();
+        Assert.Equal(arguments, receivedArguments);
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Windows)]
     [InlineData("a&b^c!d(1)%TEST_BATCH_VAR%e")]
     [InlineData("a;b,c=d %%")]
     public async Task ExecuteBufferedAsync_BatchFileInDirectoryWithMetacharacters_ArgumentsArriveUnchanged(string directoryName)

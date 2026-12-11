@@ -19,8 +19,8 @@ description: "The results of the web-platform-tests of service-workers, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (0 passed by two browsers or more)
-- **TEST BUG**: 16 (3 passed by two browsers or more)
+- **BUG**: 1 (0 passed by two browsers or more)
+- **TEST BUG**: 17 (3 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 7 (0 passed by two browsers or more)
 - **TEST RUNNER**: 6 (3 passed by two browsers or more)
 
@@ -340,6 +340,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`cache-storage/crashtests/cache-response-clone.https.html`](https://wpt.fyi/results/service-workers/cache-storage/crashtests/cache-response-clone.https.html) | Timeout | 0 / 1 | F | BUG | the body of a cloned response that is put in the cache is locked (`TypeError: The stream is locked`), so the test-wait class is never removed |
+| [`cache-storage/crashtests/cache-response-clone.https.html`](https://wpt.fyi/results/service-workers/cache-storage/crashtests/cache-response-clone.https.html) | Timeout | 0 / 1 | F | TEST BUG | the test reads the stream that `response.body` returned before `response.clone()`: cloning a response tees its body stream, which locks the stream and makes one of the branches the body of the response (https://fetch.spec.whatwg.org/#concept-body-clone), so `getReader()` throws a `TypeError` (`The stream is locked`) and the test-wait class is never removed. Only Firefox passes (Chrome and Safari time out) |
 | [`service-worker/detached-register-crash.https.html`](https://wpt.fyi/results/service-workers/service-worker/detached-register-crash.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`service-worker/messageport-transfer-crash.html`](https://wpt.fyi/results/service-workers/service-worker/messageport-transfer-crash.html) | Pass | 1 / 1 | CFS |  |  |

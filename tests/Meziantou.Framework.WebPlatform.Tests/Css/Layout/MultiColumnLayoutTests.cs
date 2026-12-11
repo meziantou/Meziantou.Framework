@@ -657,6 +657,29 @@ public sealed class MultiColumnLayoutTests : IDisposable
     }
 
     [Fact]
+    public void NestedMulticol_TheColumnsOfARowAfterTheColumnMovedToTheNextOuterColumnHaveTheBrokenBoxes()
+    {
+        // WPT css/css-multicol/multicol-nested-016.html: the three lines cannot start the third inner column (orphans, widows), so
+        // they are moved to the next outer column; as in Blink, the inner columns 3 to 5 of the first row are laid out without
+        // content progress: the block broken before the lines has a fragment in each of them
+        var document = Parse("""
+            <div style='width: 100px; height: 100px; columns: 2; column-gap: 0; column-fill: auto; orphans: 2; widows: 2'>
+              <div style='contain: size; height: 70px'></div>
+              <div style='break-before: avoid; columns: 5; column-gap: 0; column-fill: auto'>
+                <div id=a>
+                  <div style='height: 60px'></div>
+                  <div style='display: inline-block; width: 10px; height: 30px; vertical-align: top'></div><br>
+                  <div style='display: inline-block; width: 10px; height: 30px; vertical-align: top'></div><br>
+                  <div id=l3 style='display: inline-block; width: 10px; height: 30px; vertical-align: top'></div>
+                </div>
+              </div>
+            </div>
+            """);
+        Assert.Equal([Rect(0, 70, 10, 30), Rect(10, 70, 10, 30), Rect(20, 70, 10, 30), Rect(30, 70, 10, 30), Rect(40, 70, 10, 30), Rect(50, 0, 10, 90)], GetClientRects(document, "a"));
+        Assert.Equal(Rect(50, 60, 10, 30), GetBoundingRect(document, "l3"));
+    }
+
+    [Fact]
     public void NestedMulticol_ContainersNestedTooDeeplyAreMonolithic()
     {
         // Each fragmentation context lays out the content of the containers nested in it again to fragment them: a container

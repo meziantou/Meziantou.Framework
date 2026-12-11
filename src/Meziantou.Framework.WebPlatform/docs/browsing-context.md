@@ -59,8 +59,9 @@ document load completes. `RunUntilIdle()` (or `RunTask()`) runs the tasks that a
 The `load` event waits until nothing delays it, including the resources that the `DOMContentLoaded` listeners fetch (e.g.
 an image or an `iframe` they insert). As in the browsers, `window.stop()` (`Window.Stop()` in .NET) called after the
 parsing is finished and before the `load` event (e.g. by the `load` event handler of an image that delays it) completes
-the document without the `load` and `pageshow` events: its `readyState` becomes `complete`. The specification only aborts
-the fetches of the document.
+the document without the `load` and `pageshow` events: its `readyState` becomes `complete`, without waiting for the
+resources that still delay the `load` event (e.g. a slow style sheet), whose fetches the browsers cancel. The
+specification only aborts the fetches of the document.
 
 A `BrowsingContext` that has not navigated yet has an initial `about:blank` document.
 
@@ -145,7 +146,9 @@ no longer render-blocked, and the steps that waited run.
   a screenshot), so a host that never runs the event loop, or that renders a document right after `Navigate()`, is not
   affected.
 - `PerformanceResourceTiming.renderBlockingStatus` is `blocking` for the scripts and the style sheet links that were
-  render-blocking when their fetch started.
+  render-blocking when their fetch started, and for the style sheets imported (directly or not) by a `link` or `style`
+  element that was render-blocking when their fetch started, as a note of the specification asks until the style sheets
+  are fetched by CSSOM ([whatwg/html#968](https://github.com/whatwg/html/issues/968)), and as in Chrome.
 
 A document that is not associated with a browsing context (e.g. parsed by `HtmlDocumentParser` or `XmlDocumentParser`) has no
 event loop: it is only a DOM tree. Nothing is queued for its nodes: the callbacks of the mutation observers are not
@@ -309,7 +312,9 @@ the `_blank` links). `BrowsingContextOptions.BrowsingContextCreated` is invoked 
   `cross-origin-isolated` feature (default `'self'`, see [Permissions Policy](#permissions-policy)). The violations of
   the policy and of the `Cross-Origin-Embedder-Policy-Report-Only` header are reported as `coep` reports (see
   [Reporting API](#reporting-api)): a response blocked by the `Cross-Origin-Resource-Policy` check (type `corp`, also for
-  the opaque responses of `Cache.match()`), and a document or a dedicated worker without a compatible embedder policy
+  the opaque responses of `Cache.match()`; its `blockedURL` is the first URL of the response, without its credentials and
+  its fragment: the URL of the request before its redirects, or the URL that a service worker fetched or took from the
+  Cache API when it answers the request), and a document or a dedicated worker without a compatible embedder policy
   (type `navigation` or `worker initialization`, reported to the container document or to the owner).
 - The window of a browsing context is its `WindowProxy` (https://html.spec.whatwg.org/multipage/nav-history-apis.html#the-windowproxy-exotic-object),
   for every script, including the scripts of the window itself (`window`, `self`, `globalThis` and the `this` of the
@@ -814,6 +819,10 @@ of its parent document until the new document is loaded; a reload or a traversal
   `Referrer-Policy` header or `<meta name="referrer">` of the document, else `strict-origin-when-cross-origin` (the full
   URL for a same-origin request, the origin for a cross-origin request, nothing from `https:` to `http:`). It is also the
   `document.referrer` of the new document.
+  A reload, and a traversal that fetches a document again, send the referrer of the request that first fetched the
+  document, with its referrer policy (the request referrer of the document state), not the URL of the document: a
+  reloaded document keeps its `document.referrer`. A declarative refresh (`<meta http-equiv=refresh>` or the `Refresh`
+  header) to the URL of the document also reloads it, but sends the URL of the document as the referrer, as the browsers do.
 - The method returns a `DocumentResource`: the response, with the decoded text or the bytes of the document, its
   `StatusCode` (200 by default) and its `Headers`. The MIME type is the `Content-Type` header (`text/html` when there is
   none). The bytes are decoded as specified: byte order mark, `charset` parameter, then, for HTML, `<meta charset>`, the
@@ -1029,9 +1038,10 @@ has the status and the content type of this response, when it is same-origin.
   `resourcetimingbufferfull` event); an entry queued while the buffer is full is counted as dropped.
 - `renderBlockingStatus` is `blocking` for the resource of a script or of a style sheet link that was
   [render-blocking](#render-blocking) when its fetch started, as the specifications say (the element is in the
-  render-blocking element set, so the document had no body element yet). Chrome also reports `blocking` for a
-  `blocking=render` element inserted when the body element exists, for the style sheets imported by a render-blocking
-  style sheet and for a preload consumed by a render-blocking element.
+  render-blocking element set, so the document had no body element yet), and for the style sheets imported by the style
+  sheet of a `link` or `style` element that was render-blocking when their fetch started. Chrome also reports `blocking`
+  for a `blocking=render` element inserted when the body element exists and for a preload consumed by a render-blocking
+  element.
 - `workerStart` is the time the request was given to a service worker (0 when no fetch event is dispatched for it), also
   when the timing allow check fails; `fetchStart` is then the time the fetch event was dispatched, once the worker is
   running and activated. The requests answered by a service worker are reported as the requests answered by the network.
@@ -1188,9 +1198,10 @@ sniffing algorithm waits for the bytes that determine the encoding (the parser h
 The rest of the input is also parsed speculatively while a script waits for the style sheets that block it. The `@import` rules at
 the start of a `style` element found speculatively (whose `type` is `text/css` and whose `media` matches) are
 preloaded, as by the preload scanners of the browsers: the request is sent at once, without `DocumentRequest.IsSpeculative`,
-with a resource timing entry (`initiatorType` is `css`), and the `@import` rule consumes its response when the parser
-reaches the element (see [Preloads](#preloads)), so the imported style sheet does not wait for the style sheet that
-blocks the script.
+with a resource timing entry (`initiatorType` is `css`; the request is render-blocking, as the request of the `@import` rule
+would be, when the element is before the body element and the document allows adding render-blocking elements), and
+the `@import` rule consumes its response when the parser reaches the element (see [Preloads](#preloads)), so the
+imported style sheet does not wait for the style sheet that blocks the script.
 
 The style sheets of the `link` elements found speculatively whose media match are preloaded the same way (the
 request is sent at once, without `DocumentRequest.IsSpeculative`, with a resource timing entry whose `initiatorType` is
@@ -2045,6 +2056,9 @@ of the embedder policy, the `coop` reports of the opener policy, the `permission
   specified (w3c/reporting#284), `Report` and the report bodies are dictionaries: the observers get plain objects
   (`JSON.stringify()` serializes them), without the `toJSON()` method and the `Report` interface of the browsers. The
   `coep` bodies, which have no IDL, are the objects of their JSON serialization.
+- The `url` of a report is the URL of the document or of the worker without its credentials and its fragment, whatever its
+  scheme (e.g. `about:blank` or `about:srcdoc`): unlike the URLs of the bodies of the `csp-violation` reports, it is
+  not reduced to its scheme when it is not an HTTP(S) URL.
 - The reports are delivered by a task queued on the event loop of the global object (it runs even if the document is
   unloaded in the meantime): the reports of an endpoint are sent together, one POST request (`application/reports+json`,
   a JSON array of `{age, type, url, user_agent, body}`) per endpoint and origin of the reports, whose destination is
@@ -2981,7 +2995,8 @@ context.ExitPointerLock();           // the unlock gesture of the host, or the s
 The editing hosts (`contenteditable` in the True or Plaintext-Only state, the document element in design mode) and the
 editable nodes follow https://w3c.github.io/editing/docs/execCommand/#editable: they define `isContentEditable` and
 `:read-write`. Turning `designMode` on puts the caret at the start of the document element when the selection is empty
-and focuses the document element. The design mode does not apply to the shadow trees: their `contenteditable` elements
+and focuses the document element when the document has the focus (as in the browsers, the focus does not move to the
+document of an iframe whose parent document has it). The design mode does not apply to the shadow trees: their `contenteditable` elements
 are editing hosts that can be focused.
 
 `document.execCommand()`, `queryCommandEnabled()`, `queryCommandIndeterm()`, `queryCommandState()`,
@@ -3319,8 +3334,9 @@ choose them ("the user agent should allow the user to..."): they are the ones of
 - **Native picker and closed drop-down box with native appearance**: the arrow keys, Home and End pick the previous, the
   next, the first or the last option that is not disabled.
 - **List box with base appearance**: its options are boxes. A press on an option, and Enter or the space key on the
-  focused option, toggle the option of a multiple selection, and select the option of a single selection or unselect it
-  when it is selected. The arrow keys, Home, End and the type-ahead focus the other options without selecting them; the
+  focused option, toggle the option of a multiple selection. Enter and the space key select the option of a single
+  selection or unselect it when it is selected; a press selects it, and unselects it only with the Control or Meta key (as
+  in the list boxes of the browsers, a press on the selected option keeps it selected). The arrow keys, Home, End and the type-ahead focus the other options without selecting them; the
   options are a single stop of the sequential focus navigation (the first selected option that can be focused, else the
   first one).
 - **List box with native appearance**: its rows are the boxes of its options (see

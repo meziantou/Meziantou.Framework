@@ -19,8 +19,7 @@ description: "The results of the web-platform-tests of css/selectors, and why th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (1 passed by two browsers or more)
 
 ## Stable tests
 
@@ -866,7 +865,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`backdrop-input-crash.html`](https://wpt.fyi/results/css/selectors/backdrop-input-crash.html) | Pass | 1 / 1 | CFS |  |  |
 | [`chrome-40257746-crash.html`](https://wpt.fyi/results/css/selectors/chrome-40257746-crash.html) | Pass | 1 / 1 | CFS |  |  |
-| [`crashtests/chrome-bug-565742178.html`](https://wpt.fyi/results/css/selectors/crashtests/chrome-bug-565742178.html) | Timeout | 0 / 1 | C | BUG | the instance of the `<image>` element in the use-element shadow tree of the `<use>` element (the clone of the element of `<defs>`) neither fetches its image nor fires `error` (https://svgwg.org/svg2-draft/struct.html#UseShadowTree: the instances are rendered as the elements), only the original element of `<defs>` does: `crash(evt.target)` returns early for it (its root is the document), so the test-wait class is never removed. The `evt` parameter of the event handlers of the SVG elements that the handler uses is supported |
+| [`crashtests/chrome-bug-565742178.html`](https://wpt.fyi/results/css/selectors/crashtests/chrome-bug-565742178.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the use-element shadow tree (https://svgwg.org/svg2-draft/struct.html#UseShadowTree): the library renders the content referenced by a `use` element in place, without element instances, so no clone of the `<image>` element of `<defs>` fetches its image or fires `error` (only the original element does, which `crash()` ignores because its root is the document) and the test-wait class is never removed |
 | [`crashtests/empty-pseudo-with-first-line.html`](https://wpt.fyi/results/css/selectors/crashtests/empty-pseudo-with-first-line.html) | Pass | 1 / 1 | CFS |  |  |
 | [`eof-right-after-selector-crash.html`](https://wpt.fyi/results/css/selectors/eof-right-after-selector-crash.html) | Pass | 1 / 1 | CFS |  |  |
 | [`eof-some-after-selector-crash.html`](https://wpt.fyi/results/css/selectors/eof-some-after-selector-crash.html) | Pass | 1 / 1 | CFS |  |  |

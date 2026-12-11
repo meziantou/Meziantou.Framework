@@ -58,6 +58,41 @@ public sealed class RenderBlockingTests : IDisposable
     }
 
     [Fact]
+    public void ImportsOfARenderBlockingStyleSheet_AreRenderBlocking()
+    {
+        var document = Load("<!DOCTYPE html><link rel=stylesheet href=head.css><style>@import url(inline.css);</style><style media=print>@import url(print.css);</style><body><link rel=stylesheet href=body.css><p>text</p>");
+        Assert.True(document.IsRenderBlocked);
+
+        // The style sheet of the link element is loaded, but the rendering is blocked until its imported style sheets are
+        _loader.Complete("head.css", "@import url(imported.css);", "text/css");
+        RunFrames();
+        Assert.True(document.IsRenderBlocked);
+
+        _loader.Complete("imported.css", "@import url(nested.css);", "text/css");
+        _loader.Complete("inline.css", "", "text/css");
+        _loader.Complete("print.css", "", "text/css");
+        RunFrames();
+        Assert.True(document.IsRenderBlocked);
+
+        _loader.Complete("nested.css", "", "text/css");
+        _loader.Complete("body.css", "@import url(body-imported.css);", "text/css");
+        RunFrames();
+        _loader.Complete("body-imported.css", "", "text/css");
+        RunFrames();
+        Assert.False(document.IsRenderBlocked);
+
+        // The requests of the imported style sheets are render-blocking when the element of their root style sheet is
+        var statuses = document.DefaultView!.Performance.GetEntriesByType("resource").Cast<PerformanceResourceTiming>().ToDictionary(entry => entry.Name["https://example.com/".Length..], entry => entry.RenderBlockingStatus, StringComparer.Ordinal);
+        Assert.Equal("blocking", statuses["head.css"]);
+        Assert.Equal("blocking", statuses["imported.css"]);
+        Assert.Equal("blocking", statuses["nested.css"]);
+        Assert.Equal("blocking", statuses["inline.css"]);
+        Assert.Equal("non-blocking", statuses["print.css"]);
+        Assert.Equal("non-blocking", statuses["body.css"]);
+        Assert.Equal("non-blocking", statuses["body-imported.css"]);
+    }
+
+    [Fact]
     public void StyleSheetLinkInTheBody_DoesNotBlock()
     {
         var document = Load("<!DOCTYPE html><body><link rel=stylesheet href=style.css blocking=render><p>text</p>");

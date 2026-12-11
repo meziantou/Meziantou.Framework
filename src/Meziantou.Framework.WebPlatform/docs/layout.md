@@ -2764,8 +2764,13 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   boxes whose block size does not follow their contents; the nested multi-column containers are laid out again in their
   rows; the strip is laid out again when floats are pushed to the next fragmentainer (see *Floats* below) and when the items
   of a grid lanes container are placed again in the fragmentainers (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs);
-  the rows of a container whose lanes are rows are parallel flows when an item is monolithic, so the overflow of this item does not
-  prevent the other items from breaking); the slicer adds
+  the rows of a container whose lanes are rows are tracks of parallel flows, as in a grid, when its items do not break at the
+  same positions of the strip: an item is monolithic (its overflow does not prevent the other items from breaking), has a forced
+  break inside it (the other items of its row are not broken there, nor its row when the row is fixed) or a negative block-start
+  margin (it starts with its row, not in an earlier fragment of the container); as in Blink, an item that spans several rows
+  keeps their block size in the strip, it does not grow with the rows that are pushed to the next fragmentainers or grow there,
+  but it grows with a row that breaks inside it in a fragmentainer where the item is (to the end of that fragmentainer);
+  the other containers are fragmented as block content, their items placed by the flow of the container); the slicer adds
   the repeated table headers and footers. This choice keeps the layout of the content that is not fragmented untouched (the
   formatting contexts do not carry break tokens nor constraint spaces of fragmentainers: nothing is slower when nothing
   breaks, and a strip without float to push is laid out once), and every formatting context is fragmented by the same code;
@@ -2903,7 +2908,8 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     `break-after` values of the items of a track are propagated to it, also the ones of all the items of a lane of a grid
     lanes container whose lanes are rows, and from the first and last tracks to the container)
     and a break inside a track at the end of the fragmentainer, whose appeal is the worst one of the breaks of its items (an
-    item with `break-inside: avoid` that is broken, monolithic content that overflows; not the `orphans`/`widows` of an item,
+    item with `break-inside: avoid` that is broken, also a grid item stretched in its row when another item that ends in the
+    row continues in the next fragmentainer, as in Blink; monolithic content that overflows; not the `orphans`/`widows` of an item,
     as in Blink): a line or a row is pushed to the next fragmentainer when that violates fewer rules. An item that is offset
     in its track (`align-self: end`, a margin) and does not fit is pushed alone; in a grid, only when it has no possible
     break (as in Blink, a break before the first content of a row is not a possible break: the item is rather broken
@@ -2916,7 +2922,9 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     A monolithic item that overflows the fragmentainer ends its track after it (the flow does not break beside it; the items
     whose block size follows the track end with it), unless another item of the track continues in the next fragmentainer
     (its contents, or its definite block size, which is broken at the end of the fragmentainer): the track is then broken
-    at the end of the fragmentainer, beside the item that overflows. The fragments of a parallel flow that are broken end
+    at the end of the fragmentainer, beside the item that overflows. When the track of a grid grows with a monolithic item
+    that overflows its grid area (a fixed row), the break before the next track is after the overflow: the next track
+    starts the next fragmentainer. The fragments of a parallel flow that are broken end
     where that flow is broken (`FlowMap.GetBreakEnd`), not where the unbreakable content of another flow that overflows the
     fragmentainer ends. A forced break between two tracks is taken beside (and after) the monolithic item of the first
     one that overflows the fragmentainer.
@@ -3124,7 +3132,9 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   - A column that would break where a rule is violated (`orphans`/`widows`, `avoid`, content that overflows) ends the row
     before it and is placed in the next outer fragmentainer, unless a break that is as bad was already taken in the columns
     of the row before it; the first column of the first row is compared with the break before the container (an `avoid`
-    there accepts the violations of `orphans`/`widows` and `avoid`). When no content fits after the start of the container,
+    there accepts the violations of `orphans`/`widows` and `avoid`). As in Blink, the columns of the row from the one that is
+    moved are laid out without content progress (`FlowCursor.SkipFragmentainers`): the boxes broken at the break before the
+    moved content have an empty fragment in each of them. When no content fits after the start of the container,
     the outer flow breaks before the container if it can. As in Blink (`MinBreakAppeal`), in a column after the first one of
     a row whose breaks violate no rule, a break before the first content of a box that resumes there is a possible break
     (`FlowCursor.StartBreakAppeal`): an item at the start of a track that starts the column is pushed alone to the next

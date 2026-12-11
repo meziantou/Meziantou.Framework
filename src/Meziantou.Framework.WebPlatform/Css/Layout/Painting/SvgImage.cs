@@ -12,7 +12,9 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// of its images), and it is laid out and painted by the same pipeline as the other documents, with a viewport of the size the
 /// image is drawn at (the concrete object size, https://drafts.csswg.org/css-images-3/#concrete-size-resolution). The link
 /// parameters passed by the element that draws the image (https://drafts.csswg.org/css-link-params-1/#multiple) are the custom
-/// environment variables of the document. The display lists of the last sizes and parameters are cached.
+/// environment variables of the document. The display lists of the last sizes and parameters are cached, for each gamut the
+/// colors are converted to (<see cref="DisplayColor.PaintForGamut"/>: the image drawn on a Display P3 canvas keeps its colors
+/// outside of sRGB).
 /// </summary>
 internal sealed class SvgImage
 {
@@ -21,7 +23,7 @@ internal sealed class SvgImage
 
     private const int MaxCachedSizes = 8;
 
-    private readonly List<(PhysicalSize Size, string ColorScheme, string? PreserveAspectRatio, double Zoom, CssLinkParameterValues? LinkParameters, DisplayList? List)> _displayLists = [];
+    private readonly List<(PhysicalSize Size, string ColorScheme, string? PreserveAspectRatio, double Zoom, CssLinkParameterValues? LinkParameters, RenderingColorSpace? Gamut, DisplayList? List)> _displayLists = [];
 
     private readonly string _hostColorScheme;
     private string? _rootPreserveAspectRatio;
@@ -213,6 +215,7 @@ internal sealed class SvgImage
     /// <summary>
     /// Returns the display list of the image drawn in a rectangle of a size (its viewport, in CSS px), or null when nothing is
     /// painted. The display list is in the coordinates of the viewport of the image (from (0, 0) to <paramref name="size"/>), not clipped.
+    /// Its colors are converted to the gamut of the current <see cref="DisplayColor.PaintForGamut"/> scope (sRGB without scope).
     /// </summary>
     /// <param name="size">The size of the viewport of the image.</param>
     /// <param name="colorScheme">
@@ -239,9 +242,10 @@ internal sealed class SvgImage
             return null;
 
         colorScheme ??= _hostColorScheme;
-        foreach (var (cachedSize, cachedScheme, cachedPreserveAspectRatio, cachedZoom, cachedLinkParameters, cachedList) in _displayLists)
+        var gamut = DisplayColor.PaintedGamut;
+        foreach (var (cachedSize, cachedScheme, cachedPreserveAspectRatio, cachedZoom, cachedLinkParameters, cachedGamut, cachedList) in _displayLists)
         {
-            if (cachedSize == size && cachedScheme == colorScheme && cachedPreserveAspectRatio == preserveAspectRatio && cachedZoom == zoom && Equals(cachedLinkParameters, linkParameters))
+            if (cachedSize == size && cachedScheme == colorScheme && cachedPreserveAspectRatio == preserveAspectRatio && cachedZoom == zoom && Equals(cachedLinkParameters, linkParameters) && cachedGamut == gamut)
                 return cachedList;
         }
 
@@ -294,7 +298,7 @@ internal sealed class SvgImage
             _displayLists.RemoveAt(0);
         }
 
-        _displayLists.Add((size, colorScheme, preserveAspectRatio, zoom, linkParameters, list));
+        _displayLists.Add((size, colorScheme, preserveAspectRatio, zoom, linkParameters, gamut, list));
         return list;
     }
 }

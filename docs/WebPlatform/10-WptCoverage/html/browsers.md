@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of html/browsers, and why th
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 724 | 766 | 0 | 95% |
+| [Stable](#stable-tests) | 725 | 766 | 0 | 95% |
 | [Tentative](#tentative-tests) | 13 | 17 | 0 | 76% |
 | [Reftests](#reftests) | 4 | 4 | 0 | 100% |
 | [Crash tests](#crash-tests) | 5 | 5 | 0 | 100% |
-| **All** | **746** | **792** | **0** | **94%** |
+| **All** | **747** | **792** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 33 (4 passed by two browsers or more)
+- **TEST BUG**: 32 (4 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 7 (2 passed by two browsers or more)
 - **TEST RUNNER**: 2 (1 passed by two browsers or more)
 - **OUT OF SCOPE**: 4 (0 passed by two browsers or more)
@@ -56,7 +56,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`browsing-the-web/history-traversal/browsing_context_name_cross_origin.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/browsing_context_name_cross_origin.html) | Fail | 0 / 1 | none | OUT OF SCOPE | the navigable target name is kept on traversals, as in the browsers and as `browsing_context_name.html` expects (a same-origin traversal keeps the name set by the later document). The HTML Standard makes the target name that of the document state of the active session history entry (https://html.spec.whatwg.org/multipage/document-sequences.html#nav-target), which this test expects. The two tests cannot both pass; this one fails in every browser |
 | [`browsing-the-web/history-traversal/browsing_context_name_cross_origin_2.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/browsing_context_name_cross_origin_2.html) | Fail | 0 / 1 | none | TEST BUG | the step log stringifies the cross-origin `contentWindow.location`, which throws a SecurityError (as in browsers); restoring the target name on traversal is not implemented either |
 | [`browsing-the-web/history-traversal/browsing_context_name_cross_origin_3.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/browsing_context_name_cross_origin_3.html) | Fail | 0 / 1 | none | TEST BUG | the step log stringifies the cross-origin `contentWindow.location`, which throws a SecurityError (as in browsers); restoring the target name on traversal is not implemented either |
-| [`browsing-the-web/history-traversal/document-state.https.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/document-state.https.html) | Fail | 1 / 2 | none | TEST BUG | the `location.reload()` subtest expects `Sec-Fetch-Site: cross-site`. The request of a reload has the reloaded document as its client (the source snapshot params of the navigable's active document, https://html.spec.whatwg.org/multipage/browsing-the-web.html#apply-the-history-step), so the request's origin is that document's origin and the header is `same-origin`, as in Chrome and Safari. The SameSite cookie tests also treat a reload as same-site (`cookies/samesite/window-open-reload.https.html` expects SameSite=Strict cookies). Fails in every browser. The library also sends the reloaded document as the referrer, while the spec uses the request referrer of the document state (later assertions) |
+| [`browsing-the-web/history-traversal/document-state.https.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/document-state.https.html) | Fail | 1 / 2 | none | TEST BUG | the `location.reload()` subtest expects `Sec-Fetch-Site: cross-site`. The request of a reload has the reloaded document as its client (the source snapshot params of the navigable's active document, https://html.spec.whatwg.org/multipage/browsing-the-web.html#apply-the-history-step), so the request's origin is that document's origin and the header is `same-origin`, as in Chrome and Safari. The SameSite cookie tests also treat a reload as same-site (`cookies/samesite/window-open-reload.https.html` expects SameSite=Strict cookies). Fails in every browser. The later assertions pass: the `Referer` header and the `document.referrer` of the reload are the referrer of the request that first fetched the document (the request referrer of its document state) |
 | [`browsing-the-web/history-traversal/event-order/after-load-hash-twice.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/event-order/after-load-hash-twice.html) | Pass | 1 / 1 | CFS |  |  |
 | [`browsing-the-web/history-traversal/event-order/after-load-hash.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/event-order/after-load-hash.html) | Pass | 1 / 1 | CFS |  |  |
 | [`browsing-the-web/history-traversal/event-order/after-load-pushState.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/event-order/after-load-pushState.html) | Pass | 1 / 1 | CFS |  |  |
@@ -123,7 +123,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`browsing-the-web/navigating-across-documents/013.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/013.html) | Pass | 1 / 1 | CF |  |  |
 | [`browsing-the-web/navigating-across-documents/014.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/014.html) | Pass | 1 / 1 | CF |  |  |
 | [`browsing-the-web/navigating-across-documents/015.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/015.html) | Pass | 1 / 1 | CF |  |  |
-| [`browsing-the-web/navigating-across-documents/abort-document-load.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/abort-document-load.html) | Fail | 0 / 1 | C | TEST BUG | `window.stop()` after the parsing, while a style sheet still delays the load event, is expected to fire no `load` event and to set `readyState` to `complete` (only Chrome does it; the HTML Standard fires the load event once the fetches are canceled) |
+| [`browsing-the-web/navigating-across-documents/abort-document-load.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/abort-document-load.html) | Pass | 1 / 1 | C |  |  |
 | [`browsing-the-web/navigating-across-documents/abort-document-window-stop.sub.window.js`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/abort-document-window-stop.sub.window.js) | Fail | 0 / 1 | none | TEST BUG | the test expects the URL of the new document in the `unload` event of the previous document of the iframe (`iframe.contentWindow` is the old window then): the previous document is unloaded before the new entry is activated (https://html.spec.whatwg.org/multipage/browsing-the-web.html#deactivate-a-document-for-a-cross-document-navigation); the test reproduces a Servo crash, and Chrome, Firefox and Safari fail it |
 | [`browsing-the-web/navigating-across-documents/about-srcdoc-navigation-blocked.window.js`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/about-srcdoc-navigation-blocked.window.js) | Pass | 3 / 3 | F |  |  |
 | [`browsing-the-web/navigating-across-documents/anchor-fragment-form-submit-longfragment.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/anchor-fragment-form-submit-longfragment.html) | Pass | 1 / 1 | CFS |  |  |

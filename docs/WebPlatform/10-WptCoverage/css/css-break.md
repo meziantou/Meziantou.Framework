@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-break, and why th
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 47 | 47 | 0 | 100% |
 | [Tentative](#tentative-tests) | 6 | 6 | 0 | 100% |
-| [Reftests](#reftests) | 1,203 | 1,221 | 0 | 99% |
+| [Reftests](#reftests) | 1,209 | 1,221 | 0 | 99% |
 | [Crash tests](#crash-tests) | 117 | 117 | 0 | 100% |
-| **All** | **1,373** | **1,391** | **0** | **99%** |
+| **All** | **1,379** | **1,391** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 8 (1 passed by two browsers or more)
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 5 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 6 (0 passed by two browsers or more)
 
@@ -683,8 +683,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid/grid-item-oof-013.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-oof-013.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid/grid-item-oof-014.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-oof-014.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid/grid-item-overflow-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-overflow-001.html) | Pass | 1 / 1 | CF |  |  |
-| [`grid/grid-item-resumed-below-fragmentainer.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-resumed-below-fragmentainer.html) | Fail | 0 / 1 | C | BUG | the grid (49px wide) is not laid out in the first column next to the 1px float: its first fragment starts in the second column below the 50x40px float, so the item of the third row is pushed to the overflow columns (its green block in the fourth column, clipped) and the red box of the second column stays visible |
-| [`grid/grid-item-skipped-fragmentainer.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-skipped-fragmentainer.html) | Fail | 0 / 1 | CF | BUG | a grid whose first row (110px) holds a monolithic item (`contain: size`, 150px) taller than the column is not fragmented: its second row is laid out at 110px in the first column, overflowing below the multicol container, instead of at the top of the second column, which shows the red background |
+| [`grid/grid-item-resumed-below-fragmentainer.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-resumed-below-fragmentainer.html) | Fail | 0 / 1 | C | BUG | the grid avoids the floats, and in the strip its block size (157px) overlaps the 50x40px float, cleared below the 1px float at the top of the second column, which leaves no room beside it: the grid is placed below that float (40px down the second column) instead of beside the 1px float in the first column, as in the browsers (its first fragment is placed in the layout opportunity beside the floats of the strip, not of the first column); the item of the third row is then pushed to a third column, clipped, and the red box stays visible (the reference needs the monolithic block of that item at the start of the fragment of the grid below the float in the second column) |
+| [`grid/grid-item-skipped-fragmentainer.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-skipped-fragmentainer.html) | Pass | 1 / 1 | CF |  |  |
 | [`grid/grid-lanes/column-break-after-propagation-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-break-after-propagation-001.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/column-break-after-propagation-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-break-after-propagation-002.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/column-early-breaks-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-early-breaks-001.html) | Pass | 1 / 1 | C |  |  |
@@ -791,7 +791,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid/grid-lanes/row-breaks-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-001.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-breaks-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-002.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-breaks-003.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-003.html) | Pass | 1 / 1 | C |  |  |
-| [`grid/grid-lanes/row-breaks-004.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-004.html) | Fail | 0 / 1 | C | BUG | a forced break (`break-before: column`) inside an item of a row with a fixed size (`grid-template-rows: 60px ...`) of a row grid lanes container fragments the row: the rest of the item and of its parallel item continue in the second column, followed by the next row, and the row with the forced break goes to the third column, where the fixed row stays in the first column (the content after the break overflows it into the second column) and the next row follows it there (https://drafts.csswg.org/css-grid-3/#pagination) |
+| [`grid/grid-lanes/row-breaks-004.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-004.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-breaks-005.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-005.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-breaks-006.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-006.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-breaks-007.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-007.html) | Pass | 1 / 1 | C |  |  |
@@ -804,16 +804,16 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid/grid-lanes/row-breaks-014.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-014.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-breaks-015.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-015.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-breaks-016.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-016.html) | Pass | 1 / 1 | CS |  |  |
-| [`grid/grid-lanes/row-breaks-017.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-017.html) | Fail | 0 / 1 | C | BUG | an item of a row grid lanes container with a negative block-start margin (`margin-top: -100px`, the second row starts at the top of the second column) is placed by its margin in the fragmentation flow, so it is painted in the first column (50px down) instead of at the start of the fragment of its row, at the top of the second column (https://drafts.csswg.org/css-grid-3/#pagination) |
+| [`grid/grid-lanes/row-breaks-017.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-017.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-early-breaks-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-early-breaks-001.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-early-breaks-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-early-breaks-002.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-expansion-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-expansion-001.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-expansion-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-expansion-002.html) | Pass | 1 / 1 | CS |  |  |
 | [`grid/grid-lanes/row-expansion-003.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-expansion-003.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-expansion-004.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-expansion-004.html) | Pass | 1 / 1 | C |  |  |
-| [`grid/grid-lanes/row-expansion-005.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-expansion-005.html) | Fail | 0 / 1 | C | BUG | the grid-lanes container with row lanes (`grid-template-rows`) fragmented in its grid axis by the columns: the second row is deferred to the next column by `break-before: column` on its item and expands there (forced break inside its item); the painting differs in 5200 pixels from the reference (the test checks that a row-spanning item laid out in a fragmentainer keeps the size of its rows there when a row it spans is deferred and expands in a later column, https://drafts.csswg.org/css-grid-3/#pagination) |
-| [`grid/grid-lanes/row-expansion-006.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-expansion-006.html) | Fail | 0 / 1 | C | BUG | the grid-lanes container with row lanes (`grid-template-rows`) fragmented in its grid axis by the columns: the second row breaks softly (a forced break inside its item and a `break-inside: avoid` item spanning rows 2 / 4) and expands in the next column; the painting differs in 5200 pixels from the reference (the test checks that a row-spanning item laid out in a fragmentainer keeps the size of its rows there when a row it spans breaks softly and expands in a later column, https://drafts.csswg.org/css-grid-3/#pagination) |
-| [`grid/grid-lanes/row-expansion-007.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-expansion-007.html) | Fail | 0 / 1 | C | BUG | the grid-lanes container with row lanes (`grid-template-rows`) fragmented in its grid axis by the columns: the growth of the second row (a forced break inside an item, a `break-inside: avoid-column` sibling) causes a soft break and the row expands across three columns; the painting differs in 5200 pixels from the reference (the test checks that a row-spanning item laid out in a fragmentainer keeps the size of its rows there when a row it spans grows in a later column, https://drafts.csswg.org/css-grid-3/#pagination) |
+| [`grid/grid-lanes/row-expansion-005.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-expansion-005.html) | Pass | 1 / 1 | C |  |  |
+| [`grid/grid-lanes/row-expansion-006.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-expansion-006.html) | Pass | 1 / 1 | C |  |  |
+| [`grid/grid-lanes/row-expansion-007.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-expansion-007.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-expansion-008.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-expansion-008.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-fragmented-baselines-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-fragmented-baselines-001.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/row-grid-lanes-oof-fragmentation-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-grid-lanes-oof-fragmentation-001.html) | Pass | 1 / 1 | CS |  |  |

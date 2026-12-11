@@ -849,7 +849,7 @@ public abstract partial class CanvasRenderingContext2DBase
     {
         var parts = new List<string>(6);
         var fontStyle = style.GetComputedValue("font-style");
-        if (fontStyle != "normal")
+        if (fontStyle is not ("normal" or "oblique 0deg"))
         {
             parts.Add(fontStyle);
         }

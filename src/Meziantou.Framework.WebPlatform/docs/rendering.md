@@ -456,7 +456,10 @@ operations (see [Paint worklet images](#paint-worklet-images)).
   its value) and `reset()` replace the bitmap and reset the drawing state and the origin-clean flag.
 - **Drawing model** (https://html.spec.whatwg.org/multipage/canvas.html#drawing-model): an operation is a group of the display
   list: the clip region (the paths of `clip()`, in the coordinates of the canvas), the shadow (a layer filtered by a
-  shadow-only drop shadow, in the coordinates of the canvas: its offset and its blur are not transformed), the shape in a
+  shadow-only drop shadow, in the coordinates of the canvas: its offset and its blur are not transformed; the image of
+  `drawImage()` (or the layer of `endLayer()`) and its shadow are one layer filtered by a drop shadow with `source-over` and no filter on a canvas of 8-bit components, as Chromium draws them: the
+  image over its shadow is rounded to premultiplied 8-bit components, then composited once; on a `float16` canvas, the
+  shadow is composited, then the image, which keeps its precision), the shape in a
   layer composited with `globalCompositeOperation` (the operators that are not `source-over` composite the whole clip
   region) and filtered by `filter` (the CSS filter functions, and the SVG filter elements of the document of the canvas element
   referenced by `url()`, applied in the coordinates of the bitmap: an `OffscreenCanvas` ignores them; the drawings of a canvas
@@ -493,7 +496,8 @@ operations (see [Paint worklet images](#paint-worklet-images)).
   canvases (the last frame of their `OffscreenCanvas`), the `ImageBitmap`s and the SVG `image` elements (as the `img`
   elements; a broken image throws). An SVG image is drawn as vectors: the display list of its document laid out at its
   concrete object size (its natural size, or the size of the canvas as the default object size) mapped from the source
-  rectangle to the destination rectangle; a pattern rasterizes it at that size. A `video` draws the frame of its media player
+  rectangle to the destination rectangle, whose colors are the ones of the canvas (CSS gamut mapped to Display P3 on a
+  Display P3 canvas, kept outside of sRGB on a `float16` canvas, see [Display list](#display-list)); a pattern rasterizes it at that size. A `video` draws the frame of its media player
   (`MediaPlayer.GetVideoFrame()`) at the natural size of the video, and nothing while its ready state is `HAVE_NOTHING` or
   `HAVE_METADATA` or when the player gives no frame. A `VideoFrame` (of an `ImageDecoder`) draws its pixels rotated and flipped, at its display size; a closed frame throws an `InvalidStateError`. An image of another origin (also through a redirect) taints the canvas:
   `getImageData()`, `toDataURL()`, `toBlob()` and `convertToBlob()` then throw a `SecurityError`.
@@ -582,7 +586,11 @@ it paints (`Source`), for the dumps and the paint timing.
 
 The CSS colors are [CSS gamut mapped](https://drafts.csswg.org/css-color-4/#css-gamut-mapping) to the gamut of the surface
 they are painted on when they become display colors (`DisplayColor.FromCss`, the sampled colors of the CSS gradients): sRGB
-for the documents, sRGB or Display P3 for a canvas (its components are then extended sRGB). The library uses the Ray Trace
+for the documents, sRGB or Display P3 for a canvas (its components are then extended sRGB). A document painted for a
+canvas (an SVG image drawn by `drawImage()`, the drawable elements of HTML-in-canvas) is painted again for the gamut of the
+canvas (`DisplayColor.PaintForGamut`, for the colors and the stops of the CSS gradients): the SVG images cache a display list
+per gamut, and the display list painted for another gamut than sRGB is not the cached display list of the document. The stops
+of the gradients have 16-bit components in the drawing API: a gradient painted on a `float16` canvas is clipped to sRGB. The library uses the Ray Trace
 algorithm (`CssColorConversion.GamutMap`): the OkLCh chroma is reduced at constant lightness and hue, and a lightness of at
 least 100% is white and of at most 0% black. The browsers clip each component instead: the tests written for clipping (e.g.
 `xyz-d50-004`, `color-mix-non-srgb-001`) differ by one level of a component. The legacy sRGB colors (`rgb()`, `hsl()` and

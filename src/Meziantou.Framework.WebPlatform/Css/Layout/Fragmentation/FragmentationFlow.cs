@@ -3301,7 +3301,7 @@ internal sealed class ParallelStructure
                     break;
                 }
 
-            case GridContainerState grid when (box.Box.Display.Inside == DisplayInside.Grid ? grid.ItemRows : GetMonolithicLanesItemRows(box, grid)) is { } itemRows:
+            case GridContainerState grid when (box.Box.Display.Inside == DisplayInside.Grid ? grid.ItemRows : GetLanesItemRows(box, grid)) is { } itemRows:
                 {
                     var rows = grid.GetRows();
                     if (rows.Length == 0)
@@ -3316,9 +3316,13 @@ internal sealed class ParallelStructure
                         if (!itemRows.TryGetValue(child.Box, out var state))
                             return null;
 
+                        // As in Blink, an item of a grid lanes container that spans several rows keeps the block size of its rows in
+                        // the strip: it does not grow with the rows that are pushed to the next fragmentainers or grow there (WPT
+                        // css/css-break/grid/grid-lanes/row-expansion-005.html to 007)
+                        var stretches = state.Stretches && (box.Box.Display.Inside == DisplayInside.Grid || state.End - state.Start <= 1);
                         var start = Math.Clamp(state.Start, 0, rows.Length - 1);
-                        result.Items.Add((child, start, Math.Clamp(state.End - 1, start, rows.Length - 1), state.Stretches, -1));
-                        if (state.HasFixedRows && state.Stretches)
+                        result.Items.Add((child, start, Math.Clamp(state.End - 1, start, rows.Length - 1), stretches, -1));
+                        if (state.HasFixedRows && stretches)
                         {
                             (result.DefiniteItems ??= []).Add(child);
                         }
@@ -3364,11 +3368,14 @@ internal sealed class ParallelStructure
     }
 
     /// <summary>
-    /// The rows of the items of a grid lanes container whose lanes are rows when one of its items is monolithic, or null: an item that
-    /// overflows its fragmentainer does not prevent the other items of its row from being broken there
-    /// (https://drafts.csswg.org/css-grid-3/#pagination). The items are otherwise placed by the flow of the container.
+    /// The rows of the items of a grid lanes container whose lanes are rows when its items do not break at the same positions of
+    /// the strip, or null: the rows are then tracks and their items are parallel flows, as in a grid
+    /// (https://drafts.csswg.org/css-grid-3/#pagination, as in Blink). An item that is monolithic overflows its fragmentainer
+    /// without preventing the other items of its row from being broken there, an item with a forced break inside it does not break
+    /// the other items of its row (nor its row when the row is fixed), and an item with a negative block-start margin starts with
+    /// its row (it is not moved to an earlier fragment of the container). The items are otherwise placed by the flow of the container.
     /// </summary>
-    private static Dictionary<ContainerBox, GridItemRows>? GetMonolithicLanesItemRows(BoxFragment box, GridContainerState grid)
+    private static Dictionary<ContainerBox, GridItemRows>? GetLanesItemRows(BoxFragment box, GridContainerState grid)
     {
         if (grid.LanesItemRows is not { } itemRows || box.Box.Display.Inside != DisplayInside.GridLanes)
             return null;
@@ -3376,8 +3383,63 @@ internal sealed class ParallelStructure
         var children = box.ChildrenSpan;
         for (var i = 0; i < box.InFlowChildCount && i < children.Length; i++)
         {
-            if (children[i] is BoxFragment { Box.IsOutOfFlow: false } child && FragmentationFlow.IsMonolithic(child, box.WritingDirection, scrollContainersAreMonolithic: true))
+            if (children[i] is BoxFragment { Box.IsOutOfFlow: false } child
+                && (box.WritingDirection.ToLogical(child.Margin).BlockStart < -0.01
+                    || FragmentationFlow.IsMonolithic(child, box.WritingDirection, scrollContainersAreMonolithic: true)
+                    || HasForcedBreakInside(child)))
+            {
                 return itemRows;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Returns whether a forced break is between the in-flow descendants of a box (not the ones propagated to its edges: before
+    /// its first child, after its last one). The break between two siblings is the one of their edges or the one propagated from
+    /// their descendants (https://drafts.csswg.org/css-break-3/#break-propagation).
+    /// </summary>
+    private static bool HasForcedBreakInside(BoxFragment box)
+    {
+        BoxFragment? previous = null;
+        var children = box.ChildrenSpan;
+        var count = Math.Min(box.InFlowChildCount, children.Length);
+        for (var i = 0; i < count; i++)
+        {
+            if (children[i] is not BoxFragment { Box.IsOutOfFlow: false } child)
+                continue;
+
+            if ((previous is not null && (HasForcedBreakAtEdge(previous, start: false) || HasForcedBreakAtEdge(child, start: true))) || HasForcedBreakInside(child))
+                return true;
+
+            previous = child;
+        }
+
+        return false;
+    }
+
+    /// <summary>Returns whether a forced break is before (or after) a box, or propagated from its first (or last) in-flow descendants.</summary>
+    private static bool HasForcedBreakAtEdge(BoxFragment box, bool start)
+    {
+        for (BoxFragment? current = box; current is not null; current = GetEdgeChild(current, start))
+        {
+            var fragmentation = current.Box.Style.Layout.Fragmentation;
+            if (FragmentationFlow.IsForcedBreak(start ? fragmentation.BreakBefore : fragmentation.BreakAfter))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static BoxFragment? GetEdgeChild(BoxFragment box, bool start)
+    {
+        var children = box.ChildrenSpan;
+        var count = Math.Min(box.InFlowChildCount, children.Length);
+        for (var i = 0; i < count; i++)
+        {
+            if (children[start ? i : count - 1 - i] is BoxFragment { Box.IsOutOfFlow: false } child)
+                return child;
         }
 
         return null;

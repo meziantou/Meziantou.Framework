@@ -1,5 +1,4 @@
 #pragma warning disable MA0048 // File name must match type name
-using System.Text.Json.Serialization;
 using Meziantou.Framework.Yaml.Serialization;
 
 namespace Meziantou.Framework.Yaml.AotTests;
@@ -95,10 +94,8 @@ public sealed class YamlSerializerAotTests
 
 internal sealed class SmokeConfig
 {
-    [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
 
-    [JsonPropertyName("enabled")]
     public bool Enabled { get; set; }
 }
 

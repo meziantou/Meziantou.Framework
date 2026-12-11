@@ -11,6 +11,7 @@
     <Project Path="benchmarks/Meziantou.Framework.Benchmarks/Meziantou.Framework.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Bencode.Benchmarks/Meziantou.Framework.Bencode.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.BloomFilters.Benchmarks/Meziantou.Framework.BloomFilters.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Charts.Benchmarks/Meziantou.Framework.Charts.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.ChromiumTracing.Benchmarks/Meziantou.Framework.ChromiumTracing.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.CodeOwners.Benchmarks/Meziantou.Framework.CodeOwners.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Compression.Benchmarks/Meziantou.Framework.Compression.Benchmarks.csproj" />
@@ -701,6 +702,7 @@
     <Project Path="tests/Meziantou.Framework.NtpServer.Tests/Meziantou.Framework.NtpServer.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.NuGetPackageValidation.Tests/Meziantou.Framework.NuGetPackageValidation.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.NuGetPackageValidation.Tool.Tests/Meziantou.Framework.NuGetPackageValidation.Tool.Tests.csproj" />
+    <Project Path="tests/Meziantou.Framework.ObjectMethodExecutor.AotTests/Meziantou.Framework.ObjectMethodExecutor.AotTests.csproj" />
     <Project Path="tests/Meziantou.Framework.ObjectMethodExecutor.FSharpTests/Meziantou.Framework.ObjectMethodExecutor.FSharpTests.fsproj" />
     <Project Path="tests/Meziantou.Framework.ObjectMethodExecutor.Tests/Meziantou.Framework.ObjectMethodExecutor.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.OpenTelemetry.Tests/Meziantou.Framework.OpenTelemetry.Tests.csproj" />

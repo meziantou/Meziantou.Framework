@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using Meziantou.Framework.WebPlatform;
 using Meziantou.Framework.WebPlatform.Dom;
 
@@ -37,9 +36,6 @@ public sealed partial class HtmlSanitizer
     private static readonly string[] InlineElements = [.. OptionalEndTagInlineElements, "a", "abbr", "acronym", "b", "bdi", "bdo", "big", "br", "cite", "code", "del", "dfn", "em", "font", "i", "img", "ins", "kbd", "label", "map", "mark", "q", "ruby", "rp", "rt", "s", "samp", "small", "span", "strike", "strong", "sub", "sup", "time", "tt", "u", "var"];
 
     private const string HtmlNamespace = "http://www.w3.org/1999/xhtml";
-
-    // The keywords of a rel value are separated by ASCII whitespace (https://html.spec.whatwg.org/multipage/links.html#linkTypes)
-    private const string AsciiWhitespace = "\t\n\f\r ";
 
     // Elements whose content is text rather than markup
     private static readonly HashSet<string> RawTextElements = new(["iframe", "noembed", "noframes", "noscript", "plaintext", "script", "style", "textarea", "title", "xmp"], StringComparer.Ordinal);
@@ -351,7 +347,7 @@ public sealed partial class HtmlSanitizer
 
             if (isLink && name is "rel")
             {
-                value = GetSafeLinkTypes(value, needsNoOpener, hasTarget);
+                value = LinkTypes.GetSafeValue(value, needsNoOpener, hasTarget);
                 hasRel = true;
             }
 
@@ -369,57 +365,6 @@ public sealed partial class HtmlSanitizer
     // The links, and the forms, whose rel attribute decides whether the page they open gets window.opener
     // (https://html.spec.whatwg.org/multipage/links.html#get-an-element's-noopener)
     private static bool IsLink(Element element) => element.NamespaceUri == HtmlNamespace && element.LocalName is "a" or "area" or "form";
-
-    // The keywords are compared ASCII case-insensitively. The value is kept as it is when it is already safe, otherwise the
-    // opener keywords are removed and the missing keywords are added after the other ones.
-    private static string GetSafeLinkTypes(string value, bool addNoOpener, bool addNoReferrer)
-    {
-        var hasOpener = false;
-        var hasNoOpener = false;
-        var hasNoReferrer = false;
-        foreach (var range in value.AsSpan().SplitAny(AsciiWhitespace))
-        {
-            var keyword = value.AsSpan(range);
-            hasOpener |= Ascii.EqualsIgnoreCase(keyword, "opener");
-            hasNoOpener |= Ascii.EqualsIgnoreCase(keyword, "noopener");
-            hasNoReferrer |= Ascii.EqualsIgnoreCase(keyword, "noreferrer");
-        }
-
-        if (!hasOpener && (!addNoOpener || hasNoOpener) && (!addNoReferrer || hasNoReferrer))
-            return value;
-
-        var builder = new StringBuilder(value.Length + " noopener noreferrer".Length);
-        foreach (var range in value.AsSpan().SplitAny(AsciiWhitespace))
-        {
-            var keyword = value.AsSpan(range);
-            if (keyword.IsEmpty || Ascii.EqualsIgnoreCase(keyword, "opener"))
-                continue;
-
-            AppendKeyword(builder, keyword);
-        }
-
-        if (addNoOpener && !hasNoOpener)
-        {
-            AppendKeyword(builder, "noopener");
-        }
-
-        if (addNoReferrer && !hasNoReferrer)
-        {
-            AppendKeyword(builder, "noreferrer");
-        }
-
-        return builder.ToString();
-
-        static void AppendKeyword(StringBuilder builder, ReadOnlySpan<char> keyword)
-        {
-            if (builder.Length > 0)
-            {
-                builder.Append(' ');
-            }
-
-            builder.Append(keyword);
-        }
-    }
 
     // A character reference such as "&#13;" decodes to a carriage return, which the serializer writes as is. A browser
     // normalizes the newlines of the markup it reads (https://html.spec.whatwg.org/multipage/parsing.html#preprocessing-the-input-stream,

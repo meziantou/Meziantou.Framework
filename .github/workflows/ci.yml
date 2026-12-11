@@ -23,6 +23,8 @@ concurrency:
 env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
   DOTNET_NOLOGO: true
+  # The NuGet audit (NU1900-NU1904) is reported only by the run_analyzers job, see Directory.Build.targets
+  SkipNuGetAudit: true
 
 defaults:
   run:
@@ -80,6 +82,8 @@ jobs:
     env:
       # This job only compiles the .NET code, so the npm packages of the projects are not needed
       EnableDefaultNpmPackageFile: false
+      # The only job that reports the NuGet audit
+      SkipNuGetAudit: false
     steps:
       - uses: actions/checkout@v7.0.1
         with:

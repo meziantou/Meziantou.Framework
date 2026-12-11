@@ -153,6 +153,52 @@ public sealed class BorderShapeTests : IDisposable
         Assert.True(PathOperations.Offset(circle, -50, stroke).IsEmpty);
     }
 
+    [Theory]
+    [InlineData(100, 100, 50, 50)]
+    [InlineData(200, 100, 100, 50)]
+    [InlineData(300, 200, 40, 70)]
+    public void RoundedRect_CornersAreOnTheEllipses(double width, double height, double radiusX, double radiusY)
+    {
+        // Each corner is two cubic Bézier curves of 45deg, within 4.2e-6 of the radius from the ellipse (as the arcs of the
+        // browsers, whose shape does not change when the box is rotated)
+        var rect = new PhysicalRect(10, 20, width, height);
+        var path = DisplayPath.FromRoundedRect(new RoundedRect(rect, new BorderRadii((radiusX, radiusY), (radiusX, radiusY), (radiusX, radiusY), (radiusX, radiusY))));
+        var points = path.Points;
+        var index = 0;
+        var curves = 0;
+        var current = default(PhysicalOffset);
+        foreach (var verb in path.Verbs)
+        {
+            switch (verb)
+            {
+                case PathVerb.MoveTo or PathVerb.LineTo:
+                    current = points[index++];
+                    break;
+
+                case PathVerb.CubicTo:
+                    var (p1, p2, p3) = (points[index], points[index + 1], points[index + 2]);
+                    var centerX = Math.Clamp((current.X + p3.X) / 2, rect.Left + radiusX, rect.Right - radiusX);
+                    var centerY = Math.Clamp((current.Y + p3.Y) / 2, rect.Top + radiusY, rect.Bottom - radiusY);
+                    for (var i = 0; i <= 20; i++)
+                    {
+                        var t = i / 20d;
+                        var u = 1 - t;
+                        var x = (u * u * u * current.X) + (3 * u * u * t * p1.X) + (3 * u * t * t * p2.X) + (t * t * t * p3.X);
+                        var y = (u * u * u * current.Y) + (3 * u * u * t * p1.Y) + (3 * u * t * t * p2.Y) + (t * t * t * p3.Y);
+                        var distance = Math.Sqrt(Math.Pow((x - centerX) / radiusX, 2) + Math.Pow((y - centerY) / radiusY, 2));
+                        Assert.InRange(distance, 1 - 5e-6, 1 + 5e-6);
+                    }
+
+                    current = p3;
+                    index += 3;
+                    curves++;
+                    break;
+            }
+        }
+
+        Assert.Equal(8, curves);
+    }
+
     [Fact]
     public void Geometry_OneShapeIsStrokedInTheHalfBorderBox()
     {

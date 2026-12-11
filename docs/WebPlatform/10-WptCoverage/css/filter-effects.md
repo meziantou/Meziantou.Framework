@@ -19,8 +19,8 @@ description: "The results of the web-platform-tests of css/filter-effects, and w
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (1 passed by two browsers or more)
-- **TEST BUG**: 5 (1 passed by two browsers or more)
+- **BUG**: 1 (0 passed by two browsers or more)
+- **TEST BUG**: 6 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 7 (1 passed by two browsers or more)
 
 ## Stable tests
@@ -282,7 +282,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`filter-function/filter-function-005.html`](https://wpt.fyi/results/css/filter-effects/filter-function/filter-function-005.html) | Pass | 1 / 1 | none |  |  |
 | [`filter-function/filter-function-006.html`](https://wpt.fyi/results/css/filter-effects/filter-function/filter-function-006.html) | Fail | 0 / 1 | none | TEST BUG | fails in every browser: the test expects the `drop-shadow(50px 0 0 green)` of a `filter()` image used as `border-image` to be applied after the slices are scaled to the 75px border; a `filter()` image is an image of the size of its input, so the library filters the 80x80 image first: the shadow is clipped to the image and scaled with the slices (a 25px red stripe remains) |
 | [`filter-function/filter-function-007.html`](https://wpt.fyi/results/css/filter-effects/filter-function/filter-function-007.html) | Pass | 1 / 1 | none |  |  |
-| [`filter-function/filter-function-008.html`](https://wpt.fyi/results/css/filter-effects/filter-function/filter-function-008.html) | Fail | 0 / 1 | CF | BUG | antialiasing only: 400 pixels differ (maximum difference 102, no fuzzy tolerance): the 20x10 image of the `filter()` mask is scaled to 100x100 with interpolation, so the right edge of its opaque half and of its `drop-shadow(50px 0 0 black)` are partially transparent (two columns of pixels at x=48..49 and x=98..99); Chrome and Firefox only pass because they do not support `filter()` and drop the mask |
+| [`filter-function/filter-function-008.html`](https://wpt.fyi/results/css/filter-effects/filter-function/filter-function-008.html) | Fail | 0 / 1 | CF | TEST BUG | the test expects a solid square, but the 20x10 image of the `filter()` mask is scaled to 100x100 with the smoothing of `image-rendering: auto` (the scaling algorithm is up to the user agent), so the right edge of its opaque half and of its `drop-shadow(50px 0 0 black)` are partially transparent (two columns of pixels at x=48..49 and x=98..99: 400 pixels differ by up to 102, no fuzziness is allowed); Chrome and Firefox only pass because they do not support `filter()` and drop the mask, and Safari, which supports it, fails |
 | [`filter-function/filter-function-conic-gradient.html`](https://wpt.fyi/results/css/filter-effects/filter-function/filter-function-conic-gradient.html) | Pass | 1 / 1 | S |  |  |
 | [`filter-function/filter-function-linear-gradient.html`](https://wpt.fyi/results/css/filter-effects/filter-function/filter-function-linear-gradient.html) | Pass | 1 / 1 | none |  |  |
 | [`filter-function/filter-function-radial-gradient.html`](https://wpt.fyi/results/css/filter-effects/filter-function/filter-function-radial-gradient.html) | Pass | 1 / 1 | S |  |  |

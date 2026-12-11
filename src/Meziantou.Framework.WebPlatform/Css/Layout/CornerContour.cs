@@ -121,6 +121,9 @@ internal readonly record struct CornerShapes(double TopLeft, double TopRight, do
 /// <param name="Shapes">The superellipse parameters of the corners.</param>
 internal sealed record CornerContour(PhysicalRect BorderRect, BorderRadii Radii, CornerShapes Shapes)
 {
+    /// <summary>The largest absolute value of a superellipse parameter whose curve is drawn: log2(1000).</summary>
+    private static readonly double MaxFiniteParameter = Math.Log2(1000);
+
     /// <summary>
     /// Returns the contour of a border box, or null when no corner is shaped: the corners that have a radius are round (the
     /// shape of a corner without radius has no effect; the <c>square</c> corners have no radius, see <see cref="BorderRadii"/>).
@@ -417,6 +420,14 @@ internal sealed record CornerContour(PhysicalRect BorderRect, BorderRadii Radii,
     private static int AddCorner(List<PhysicalOffset> points, double startRadius, double endRadius, double startInset, double endInset, PhysicalOffset targetOuter, PhysicalOffset v3, PhysicalOffset v2, double k)
     {
         var index = points.Count;
+
+        // As in the browsers, the curvature of the corner (2^K) is clamped to [1/1000, 1000]: the curves past these limits are
+        // drawn as a square or a notch
+        if (Math.Abs(k) >= MaxFiniteParameter)
+        {
+            k = k > 0 ? double.PositiveInfinity : double.NegativeInfinity;
+        }
+
         if (!(startRadius > 0) || !(endRadius > 0) || double.IsPositiveInfinity(k))
         {
             points.Add(targetOuter);
@@ -510,29 +521,37 @@ internal sealed record CornerContour(PhysicalRect BorderRect, BorderRadii Radii,
         }
         else if (k > 0 || k <= -1)
         {
-            // The superellipse x^n + y^n = 1 in the corner mapped from the unit square: the point of the angle θ is
-            // (sin(θ)^(2/n), cos(θ)^(2/n)), so the points are dense where the curve turns
-            var exponent = 2 / Math.Pow(2, Math.Abs(k));
+            // The superellipse x^n + y^n = 1 in the corner mapped from the unit square (from the outer corner for a concave one)
             var center = k < 0 ? adjustedOuter : adjustedCenter;
             var count = GetSegmentCount(adjustedStart, adjustedEnd);
-            for (var i = 0; i <= count; i++)
+            if (Math.Abs(k) == 1)
             {
-                double x;
-                double y;
-                if (Math.Abs(k) == 1)
+                // A quarter of an ellipse (round or scoop), as the corners of border-radius (DisplayPath.AddRoundedRect,
+                // within 4.2e-6 of the radius), so that a round corner has the same curve with or without corner-shape
+                for (var i = 0; i <= count; i++)
                 {
-                    // A quarter of an ellipse (round or scoop): the cubic approximation of the corners of border-radius
-                    // (DisplayPath.AddRoundedRect), so that a round corner has the same curve with or without corner-shape
-                    (x, y) = GetQuarterEllipseCubicPoint((double)i / count);
+                    var (sin, cos) = i == 0 ? (0, 1) : i == count ? (1, 0) : Math.SinCos(Math.PI / 2 * i / count);
+                    points.Add(MapToCorner(sin, cos, adjustedStart, adjustedEnd, center));
                 }
-                else
+            }
+            else
+            {
+                // The curve is "implementation-approximated": as in the browsers, two cubic Bézier curves that meet at the half
+                // corner, so that the shapes match the paths of the tests that draw them
+                var ((x1, y1), (x2, y2), (x3, y3)) = GetSuperellipseHalfCornerCubic(Math.Abs(k));
+                var halfCount = Math.Max(1, count / 2);
+                for (var i = 0; i <= halfCount; i++)
                 {
-                    var (sin, cos) = Math.SinCos(Math.PI / 2 * i / count);
-                    x = i == 0 ? 0 : i == count ? 1 : Math.Pow(sin, exponent);
-                    y = i == 0 ? 1 : i == count ? 0 : Math.Pow(cos, exponent);
+                    var (x, y) = GetCubicPoint(0, 1, x1, y1, x2, y2, x3, y3, (double)i / halfCount);
+                    points.Add(MapToCorner(x, y, adjustedStart, adjustedEnd, center));
                 }
 
-                points.Add(MapToCorner(x, y, adjustedStart, adjustedEnd, center));
+                // The second half is the first one reflected across the diagonal of the unit square
+                for (var i = 1; i <= halfCount; i++)
+                {
+                    var (x, y) = GetCubicPoint(x3, y3, y2, x2, y1, x1, 1, 0, (double)i / halfCount);
+                    points.Add(MapToCorner(x, y, adjustedStart, adjustedEnd, center));
+                }
             }
         }
         else if (k < 0)
@@ -560,17 +579,39 @@ internal sealed record CornerContour(PhysicalRect BorderRect, BorderRadii Radii,
     }
 
     /// <summary>
-    /// Returns the point at a parameter of the cubic Bézier curve that approximates the quarter of the unit circle from (0, 1) to
-    /// (1, 0), whose control points are (κ, 1) and (1, κ).
+    /// Returns the control points and the end of the cubic Bézier curve that approximates the first half of a convex superellipse
+    /// in the unit square, from (0, 1) to the half corner: the fitted curve of Blink (ApproximateSuperellipseHalfCornerAsBezierCurve
+    /// in third_party/blink/renderer/platform/geometry/path_builder.cc), whose first control point is on the tangent y = 1 and
+    /// whose second one is on the tangent of the curve at the half corner.
     /// </summary>
-    private static (double X, double Y) GetQuarterEllipseCubicPoint(double t)
+    /// <param name="parameter">The absolute value of the superellipse parameter (not 0, 1 or infinity).</param>
+    private static ((double X, double Y) Control1, (double X, double Y) Control2, (double X, double Y) End) GetSuperellipseHalfCornerCubic(double parameter)
     {
-        const double Kappa = 0.5522847498307936;
+        const double P0 = 1.2430920942724248;
+        const double P1 = 2.010479023614843;
+        const double P2 = 0.32922901179443753;
+        const double P3 = 0.2823023142212073;
+        const double P4 = 1.3473704261055421;
+        const double P5 = 2.9149468637949814;
+        const double P6 = 0.9106507102917086;
+
+        var slope = P0 + ((P6 - P0) * 0.5 * (1 + Math.Tanh(P5 * (parameter - P1))));
+        var logisticBase = 1 / (1 + Math.Exp(-slope * (0 - P1)));
+        var logistic = 1 / (1 + Math.Exp(-slope * (parameter - P1)));
+        var a = (logistic - logisticBase) / (1 - logisticBase);
+        var b = P2 * Math.Exp(-P3 * Math.Pow(parameter, P4));
+        var halfCorner = CornerShapes.GetHalfCorner(parameter);
+        return ((a, 1), (halfCorner - b, halfCorner + b), (halfCorner, halfCorner));
+    }
+
+    private static (double X, double Y) GetCubicPoint(double x0, double y0, double x1, double y1, double x2, double y2, double x3, double y3, double t)
+    {
         var u = 1 - t;
+        var b0 = u * u * u;
         var b1 = 3 * u * u * t;
         var b2 = 3 * u * t * t;
         var b3 = t * t * t;
-        return ((b1 * Kappa) + b2 + b3, (u * u * u) + b1 + (b2 * Kappa));
+        return ((b0 * x0) + (b1 * x1) + (b2 * x2) + (b3 * x3), (b0 * y0) + (b1 * y1) + (b2 * y2) + (b3 * y3));
     }
 
     /// <summary>Returns the number of segments of the flattened curve of a corner: more for the larger corners.</summary>

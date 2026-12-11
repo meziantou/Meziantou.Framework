@@ -744,7 +744,7 @@
     "reftest": "PASS"
   },
   "css/css-borders/corner-shape/corner-shape-backdrop-filter.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/corner-shape/corner-shape-bevel-overflow-composite.html": {
     "reftest": "PASS"
@@ -810,13 +810,13 @@
     "reftest": "PASS"
   },
   "css/css-borders/corner-shape/corner-shape-offset-path-coord-box-001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/corner-shape/corner-shape-offset-path-coord-box-002.html": {
     "reftest": "PASS"
   },
   "css/css-borders/corner-shape/corner-shape-opposite-scale-convex-inert.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/corner-shape/corner-shape-opposite-scale-elliptical.html": {
     "reftest": "PASS"
@@ -912,7 +912,7 @@
     "reftest": "PASS"
   },
   "css/css-borders/corner-shape/corner-shape-superellipse-concave.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/corner-shape/corner-shape-superellipse-convex-outset.html": {
     "reftest": "PASS"
@@ -981,7 +981,7 @@
     "reftest": "PASS"
   },
   "css/css-borders/corner-shape/inner-corner-intersection001.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-borders/corner-shape/inner-corner-intersection002.html": {
     "reftest": "PASS"

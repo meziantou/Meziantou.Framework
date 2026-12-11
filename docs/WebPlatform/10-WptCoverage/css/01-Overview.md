@@ -13,20 +13,20 @@ description: "The pass rate of the web-platform-tests of css, per section."
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 192,852 | 193,831 | 0 | 99% |
 | [Tentative](#tentative-tests) | 5,108 | 5,564 | 0 | 92% |
-| [Reftests](#reftests) | 26,425 | 26,932 | 1 | 98% |
+| [Reftests](#reftests) | 26,427 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,647** | **227,590** | **1** | **99%** |
+| **All** | **225,649** | **227,590** | **1** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 37 (22 passed by two browsers or more)
-- **TEST BUG**: 501 (123 passed by two browsers or more)
+- **BUG**: 32 (17 passed by two browsers or more)
+- **TEST BUG**: 503 (126 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 230 (42 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
-- **TEST RUNNER**: 24 (10 passed by two browsers or more)
+- **TEST RUNNER**: 25 (11 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 - **FLAKY**: 1 (1 passed by two browsers or more)
 
@@ -177,7 +177,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-anchor-position`](css-anchor-position.md#reftests) | 241 | 247 | 0 | 98% |
 | [`css-animations`](css-animations.md#reftests) | 37 | 37 | 0 | 100% |
 | [`css-backgrounds`](css-backgrounds.md#reftests) | 588 | 597 | 0 | 98% |
-| [`css-borders`](css-borders.md#reftests) | 372 | 383 | 0 | 97% |
+| [`css-borders`](css-borders.md#reftests) | 375 | 383 | 0 | 98% |
 | [`css-box`](css-box.md#reftests) | 42 | 42 | 0 | 100% |
 | [`css-break`](css-break.md#reftests) | 1,209 | 1,221 | 0 | 99% |
 | [`css-cascade`](css-cascade.md#reftests) | 52 | 52 | 0 | 100% |
@@ -202,7 +202,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-layout-api`](css-layout-api.md#reftests) | 128 | 135 | 0 | 95% |
 | [`css-lists`](css-lists.md#reftests) | 197 | 205 | 0 | 96% |
 | [`css-logical`](css-logical.md#reftests) | 6 | 6 | 0 | 100% |
-| [`css-masking`](css-masking.md#reftests) | 513 | 520 | 1 | 99% |
+| [`css-masking`](css-masking.md#reftests) | 512 | 520 | 1 | 98% |
 | [`css-multicol`](css-multicol.md#reftests) | 467 | 468 | 0 | 99.7% |
 | [`css-namespaces`](css-namespaces.md#reftests) | 23 | 23 | 0 | 100% |
 | [`css-navigation`](css-navigation.md#reftests) | 0 | 3 | 0 | 0% |
@@ -248,7 +248,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`reference`](reference.md#reftests) | 3 | 3 | 0 | 100% |
 | [`selectors`](selectors.md#reftests) | 343 | 344 | 0 | 99.7% |
 | [`WOFF2`](WOFF2.md#reftests) | 293 | 298 | 0 | 98% |
-| **Total (76 directories)** | **26,425** | **26,932** | **1** | **98%** |
+| **Total (76 directories)** | **26,427** | **26,932** | **1** | **98%** |
 
 ## Crash tests
 

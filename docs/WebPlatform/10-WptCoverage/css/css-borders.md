@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of css/css-borders, and why 
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 4,494 | 4,494 | 0 | 100% |
 | [Tentative](#tentative-tests) | 381 | 414 | 0 | 92% |
-| [Reftests](#reftests) | 372 | 383 | 0 | 97% |
+| [Reftests](#reftests) | 375 | 383 | 0 | 98% |
 | [Crash tests](#crash-tests) | 7 | 7 | 0 | 100% |
-| **All** | **5,254** | **5,298** | **0** | **99%** |
+| **All** | **5,257** | **5,298** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 6 (5 passed by two browsers or more)
-- **TEST BUG**: 10 (1 passed by two browsers or more)
+- **BUG**: 3 (2 passed by two browsers or more)
+- **TEST BUG**: 10 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (2 passed by two browsers or more)
 
 ## Stable tests
@@ -387,7 +387,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`corner-shape/corner-shape-ancestor-clip-dynamic.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-ancestor-clip-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/corner-shape-backdrop-filter-overflow.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-backdrop-filter-overflow.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/corner-shape-backdrop-filter-video-overflow.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-backdrop-filter-video-overflow.html) | Pass | 1 / 1 | CFS |  |  |
-| [`corner-shape/corner-shape-backdrop-filter.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-backdrop-filter.html) | Fail | 0 / 1 | CFS | BUG | the coverage of the antialiased edges is the exact area of the pixels, which differs slightly from the one of the browsers the fuzziness of the test is tuned for: 382 pixels of the shaped corners differ (by up to 32), 381 are allowed |
+| [`corner-shape/corner-shape-backdrop-filter.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-backdrop-filter.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/corner-shape-bevel-overflow-composite.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-bevel-overflow-composite.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/corner-shape-bevel-overflow.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-bevel-overflow.html) | Fail | 0 / 1 | CS | BUG | the red background of the box and the overflow clip of its green child are both antialiased along the bevels (two coverages of the same edge), so the pixels of the edges keep a part of the red, which the fuzziness of the test (64) is meant for; 8 pixels at the ends of the bevels (where they meet the middles of the sides of the box, e.g. (57,8)) differ by 65: the bevel covers exactly half of them (blue = 255 x 0.5 x 0.5 = 64), while the reference clips its green box with its rounded `overflow: clip` (radius 50px) and with a `clip-path` polygon, whose coverages are multiplied (0.5 x 0.99: 129 instead of 128) |
 | [`corner-shape/corner-shape-bevel-round-scoop-square-outset.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-bevel-round-scoop-square-outset.html) | Pass | 1 / 1 | CFS |  |  |
@@ -405,9 +405,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`corner-shape/corner-shape-notch-mixed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-notch-mixed.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/corner-shape-notch-squircle-outset.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-notch-squircle-outset.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/corner-shape-notch.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-notch.html) | Pass | 1 / 1 | CFS |  |  |
-| [`corner-shape/corner-shape-offset-path-coord-box-001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-offset-path-coord-box-001.html) | Fail | 0 / 1 | CS | BUG | the coverage of the antialiased edges is the exact area of the pixels, which differs slightly from the one of the browsers the fuzziness of the test is tuned for: 232 pixels of the edges of the shape differ (by up to 3), 16 are allowed |
+| [`corner-shape/corner-shape-offset-path-coord-box-001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-offset-path-coord-box-001.html) | Pass | 1 / 1 | CS |  |  |
 | [`corner-shape/corner-shape-offset-path-coord-box-002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-offset-path-coord-box-002.html) | Pass | 1 / 1 | CS |  |  |
-| [`corner-shape/corner-shape-opposite-scale-convex-inert.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-convex-inert.html) | Fail | 0 / 1 | S | TEST BUG | antialiasing only: the shapes are the same, but the coverage of the antialiased edges is the exact area of the pixels, which differs slightly from the one of the browsers the fuzziness of the test is tuned for: 876 pixels of the edges of the squircle corners differ (by up to 76), 840 are allowed |
+| [`corner-shape/corner-shape-opposite-scale-convex-inert.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-convex-inert.html) | Pass | 1 / 1 | S |  |  |
 | [`corner-shape/corner-shape-opposite-scale-elliptical.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-elliptical.html) | Pass | 1 / 1 | S |  |  |
 | [`corner-shape/corner-shape-opposite-scale-mixed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-mixed.html) | Pass | 1 / 1 | S |  |  |
 | [`corner-shape/corner-shape-opposite-scale-notch.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-notch.html) | Pass | 1 / 1 | S |  |  |
@@ -432,7 +432,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`corner-shape/corner-shape-squircle.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-squircle.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/corner-shape-superellipse-bevel.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-bevel.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/corner-shape-superellipse-concave-outset.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-concave-outset.html) | Pass | 1 / 1 | CFS |  |  |
-| [`corner-shape/corner-shape-superellipse-concave.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-concave.html) | Fail | 0 / 1 | CFS | BUG | the coverage of the antialiased edges is the exact area of the pixels, which differs slightly from the one of the browsers the fuzziness of the test is tuned for: 366 pixels of the concave corners differ (by up to 70), 357 are allowed |
+| [`corner-shape/corner-shape-superellipse-concave.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-concave.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/corner-shape-superellipse-convex-outset.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-convex-outset.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/corner-shape-superellipse-convex.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-convex.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/corner-shape-superellipse-negative-100.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-negative-100.html) | Pass | 1 / 1 | CFS |  |  |
@@ -445,7 +445,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`corner-shape/inner-corner-collapse001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-collapse001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/inner-corner-collapse002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-collapse002.html) | Pass | 1 / 1 | CS |  |  |
 | [`corner-shape/inner-corner-collapse003.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-collapse003.html) | Pass | 1 / 1 | S |  |  |
-| [`corner-shape/inner-corner-intersection001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection001.html) | Pass | 1 / 1 | FS |  |  |
+| [`corner-shape/inner-corner-intersection001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection001.html) | Fail | 0 / 1 | FS | TEST BUG | the reference draws the two scoops and their inner edges with one cubic Bézier curve per quarter of ellipse (control points at 0.5523 of the radii: `C 300 138.07 434.31 250 600 250` for the radii 300 and 250), which is up to 2.7e-4 of the radius away from the ellipse (0.08px for the radius 300); the scoops of the test are exact quarters of ellipses, as in Blink (conics), so their antialiased edges differ by a few levels along all the curves (1560 pixels, 1535 are allowed); Chrome fails the test, Firefox and Safari, which draw one cubic curve per quarter of ellipse as the reference, pass it |
 | [`corner-shape/inner-corner-intersection002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection002.html) | Pass | 1 / 1 | S |  |  |
 | [`corner-shape/inner-corner-intersection003.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection003.html) | Pass | 1 / 1 | S |  |  |
 | [`corner-shape/inner-corner-intersection004.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection004.html) | Pass | 1 / 1 | S |  |  |

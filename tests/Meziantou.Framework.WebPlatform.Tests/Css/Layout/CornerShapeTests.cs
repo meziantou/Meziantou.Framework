@@ -105,6 +105,36 @@ public sealed class CornerShapeTests : IDisposable
     }
 
     [Fact]
+    public void Contour_Superellipse_IsTheTwoCubicCurvesOfTheBrowsers()
+    {
+        // superellipse(-1.5) with a radius of 25px: the curve of the top right corner is the path of
+        // css/css-borders/corner-shape/corner-shape-superellipse-concave-ref.html,
+        // "M 75 0 C 75 7.326 75.379 14.511 80.434 19.566 C 85.489 24.621 92.674 25 100 25"
+        var polygon = CreateContour(100, 100, 25, shape: -1.5).GetShape(new PhysicalRect(0, 0, 100, 100)).Polygon;
+
+        // The half corner, where the two curves meet
+        Assert.Contains(polygon, point => Math.Abs(point.X - 80.434) < 1e-3 && Math.Abs(point.Y - 19.566) < 1e-3);
+
+        // The middle of the first curve
+        Assert.Contains(polygon, point => Math.Abs(point.X - 75.821) < 1e-3 && Math.Abs(point.Y - 10.635) < 1e-3);
+
+        // The middle of the second curve
+        Assert.Contains(polygon, point => Math.Abs(point.X - 89.365) < 1e-3 && Math.Abs(point.Y - 24.179) < 1e-3);
+    }
+
+    [Theory]
+    [InlineData(-100, double.NegativeInfinity)]
+    [InlineData(10, double.PositiveInfinity)]
+    public void Contour_LargeParameters_AreNotchesOrSquares(double shape, double expectedShape)
+    {
+        // As in the browsers, the curvature 2^K is clamped to [1/1000, 1000]
+        var target = new PhysicalRect(5, 5, 90, 90);
+        var polygon = CreateContour(100, 100, 25, shape).GetShape(target).Polygon;
+        var expected = CreateContour(100, 100, 25, expectedShape).GetShape(target).Polygon;
+        AssertPoints(polygon, [.. expected.Select(point => (point.X, point.Y))]);
+    }
+
+    [Fact]
     public void Contour_OverlappingCornerAreas_AreCutouts()
     {
         // A box of 200x100 with notches of 30px and a border of 30px: the notches of the padding edge (140x40) are 60px high from

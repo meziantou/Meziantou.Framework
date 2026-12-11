@@ -477,20 +477,16 @@ internal sealed partial class Painter
     /// <summary>Adds a rectangle whose corners are quarters of ellipses (an ellipse when the radii are half of its size).</summary>
     private static void AddEllipticalBox(DisplayPath path, PhysicalRect rect, double radiusX, double radiusY)
     {
-        // The distance from the corner to the control points of the cubic Bezier approximation of a quarter of circle
-        const double ControlDistance = 1 - 0.5522847498307936;
-        var controlX = radiusX * ControlDistance;
-        var controlY = radiusY * ControlDistance;
         var (left, top, right, bottom) = (rect.X, rect.Y, rect.X + rect.Width, rect.Y + rect.Height);
         path.MoveTo(left + radiusX, top);
         path.LineTo(right - radiusX, top);
-        path.CubicTo(right - controlX, top, right, top + controlY, right, top + radiusY);
+        path.QuarterEllipseTo(right - radiusX, top, right, top, right, top + radiusY);
         path.LineTo(right, bottom - radiusY);
-        path.CubicTo(right, bottom - controlY, right - controlX, bottom, right - radiusX, bottom);
+        path.QuarterEllipseTo(right, bottom - radiusY, right, bottom, right - radiusX, bottom);
         path.LineTo(left + radiusX, bottom);
-        path.CubicTo(left + controlX, bottom, left, bottom - controlY, left, bottom - radiusY);
+        path.QuarterEllipseTo(left + radiusX, bottom, left, bottom, left, bottom - radiusY);
         path.LineTo(left, top + radiusY);
-        path.CubicTo(left, top + controlY, left + controlX, top, left + radiusX, top);
+        path.QuarterEllipseTo(left, top + radiusY, left, top, left + radiusX, top);
         path.Close();
     }
 

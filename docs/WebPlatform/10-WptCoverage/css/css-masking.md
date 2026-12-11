@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of css/css-masking, and why 
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 6,603 | 6,605 | 0 | 99.9% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 513 | 520 | 1 | 99% |
+| [Reftests](#reftests) | 512 | 520 | 1 | 98% |
 | [Crash tests](#crash-tests) | 7 | 7 | 0 | 100% |
-| **All** | **7,123** | **7,132** | **1** | **99.8%** |
+| **All** | **7,122** | **7,132** | **1** | **99.8%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 2 (1 passed by two browsers or more)
-- **TEST BUG**: 3 (1 passed by two browsers or more)
+- **TEST BUG**: 4 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 - **FLAKY**: 1 (1 passed by two browsers or more)
 
@@ -212,7 +212,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`clip-path/animations/clip-path-animation-circle-0-percent.html`](https://wpt.fyi/results/css/css-masking/clip-path/animations/clip-path-animation-circle-0-percent.html) | Pass | 1 / 1 | FS |  |  |
 | [`clip-path/animations/clip-path-animation-custom-property.html`](https://wpt.fyi/results/css/css-masking/clip-path/animations/clip-path-animation-custom-property.html) | Pass | 1 / 1 | FS |  |  |
 | [`clip-path/animations/clip-path-animation-custom-timing-function-reverse.html`](https://wpt.fyi/results/css/css-masking/clip-path/animations/clip-path-animation-custom-timing-function-reverse.html) | Pass | 1 / 1 | CFS |  |  |
-| [`clip-path/animations/clip-path-animation-custom-timing-function.html`](https://wpt.fyi/results/css/css-masking/clip-path/animations/clip-path-animation-custom-timing-function.html) | Fail | 0 / 1 | CFS | BUG | the coverage of the antialiased edges is the exact area of the pixels, which differs slightly from the one of the browsers the fuzziness of the test is tuned for: 628 pixels of the edge of the clip differ (by up to 2), 480 are allowed |
+| [`clip-path/animations/clip-path-animation-custom-timing-function.html`](https://wpt.fyi/results/css/css-masking/clip-path/animations/clip-path-animation-custom-timing-function.html) | Fail | 0 / 1 | CFS | TEST BUG | the reference clips at the maximum of the easing of the keyframe interval (`cubic-bezier(0, 9, 1, 9)` reaches 6.880518 at the input progress 0.52207: `inset(10.59741054822%)`), but at the time of the test (`-1286796s` of `10000000s`, the input progress 0.5147184 of the first quarter) the easing is 6.879905, so the clip is `inset(10.600473%)`, 0.006px inside the one of the reference: the antialiased coverage of the 628 pixels of its edges differs by up to 2 levels, where 480 pixels are allowed |
 | [`clip-path/animations/clip-path-animation-ellipse-mixed-change.html`](https://wpt.fyi/results/css/css-masking/clip-path/animations/clip-path-animation-ellipse-mixed-change.html) | Pass | 1 / 1 | FS |  |  |
 | [`clip-path/animations/clip-path-animation-ellipse.html`](https://wpt.fyi/results/css/css-masking/clip-path/animations/clip-path-animation-ellipse.html) | Pass | 1 / 1 | FS |  |  |
 | [`clip-path/animations/clip-path-animation-ensure-keyframe-update.html`](https://wpt.fyi/results/css/css-masking/clip-path/animations/clip-path-animation-ensure-keyframe-update.html) | Pass | 1 / 1 | FS |  |  |
@@ -413,7 +413,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`clip-path/clip-path-shape-008.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-008.html) | Pass | 1 / 1 | CFS |  |  |
 | [`clip-path/clip-path-shape-009.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-009.html) | Pass | 1 / 1 | CFS |  |  |
 | [`clip-path/clip-path-shape-010.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-010.html) | Pass | 1 / 1 | CFS |  |  |
-| [`clip-path/clip-path-shape-011.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-path/clip-path-shape-011.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-011.html) | Fail | 0 / 1 | CFS | BUG | the test and the reference draw the same `shape()` arcs in boxes whose normalized diagonals differ (353.55px and 353px), so the radius of the large arc differs by 0.055px and 136 pixels of its edge are allowed to differ; the arcs are cubic Bézier curves of 45deg (as all the drawn arcs, within 4.2e-6 of the radius from the ellipse), but the rasterizer flattens the curves into chords up to 1/64px inside of them, and this noise of the antialiasing makes 137 pixels differ (the test passes with a flattening tolerance of 1/256px, which breaks other tests; it also passed with one curve of 90deg per quarter, which is up to 2.7e-4 of the radius from the ellipse and changes the shape of the rotated arcs) |
 | [`clip-path/clip-path-shape-foreignobject-non-zero-xy.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-foreignobject-non-zero-xy.html) | Pass | 1 / 1 | CFS |  |  |
 | [`clip-path/clip-path-shape-hline-vline-keywords.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-hline-vline-keywords.html) | Pass | 1 / 1 | CFS |  |  |
 | [`clip-path/clip-path-shape-svg-rotated-container.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-svg-rotated-container.html) | Pass | 1 / 1 | CFS |  |  |

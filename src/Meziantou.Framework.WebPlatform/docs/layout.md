@@ -5434,7 +5434,7 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   ([CSS Borders 4](https://drafts.csswg.org/css-borders-4/#corner-shaping); `round`, `scoop`, `bevel`, `notch`, `square`,
   `squircle`, `superellipse()`) make the edges of the box contours (`RoundedRect.Contour`, `CornerContour`: the border contour
   path of the specification, see [the display list](rendering.md#display-list); the quarters of ellipses of `round` and `scoop`
-  follow the cubic Bézier curves of the corners of `border-radius`, the other superellipses are exact): the backgrounds and their clips, the
+  follow the corners of `border-radius`, the other superellipses the two cubic Bézier curves of Blink): the backgrounds and their clips, the
   borders (the area between the outer and the inner contour), the shadows, the outlines, the overflow clips, the box values
   of `clip-path`, the backdrop of `backdrop-filter` and the hit testing follow them. The radii of the concave corners are
   also reduced so that the hulls of two opposite corners do not intersect (the opposite corner scale factor, `BorderRadii.Get`),

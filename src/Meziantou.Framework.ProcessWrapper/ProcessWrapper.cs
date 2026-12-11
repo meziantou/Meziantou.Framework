@@ -35,6 +35,7 @@ public sealed class ProcessWrapper
     private Action<JobObject>? _windowsJobObjectConfiguration;
     private Action<CGroup2>? _linuxControlGroupConfiguration;
     private bool _validationModeConfigured;
+    private int? _maxLineLength;
 
     private ProcessWrapper(string fileName)
     {
@@ -63,6 +64,7 @@ public sealed class ProcessWrapper
         _windowsJobObjectConfiguration = other._windowsJobObjectConfiguration;
         _linuxControlGroupConfiguration = other._linuxControlGroupConfiguration;
         _validationModeConfigured = other._validationModeConfigured;
+        _maxLineLength = other._maxLineLength;
         _processFactory = other._processFactory;
         _processWrapperInterceptors = other._processWrapperInterceptors;
         _processStartInfoInterceptors = other._processStartInfoInterceptors;
@@ -171,6 +173,14 @@ public sealed class ProcessWrapper
     }
 
     /// <summary>Creates a new <see cref="ProcessWrapper"/> for the specified executable.</summary>
+    /// <remarks>
+    /// On Windows, a batch file (<c>.bat</c>, <c>.cmd</c>), including one that a bare name such as <c>npm</c> finds through
+    /// <c>PATHEXT</c>, runs through cmd.exe with its arguments escaped, so that cmd.exe does not interpret <c>&amp;</c>, <c>|</c>,
+    /// <c>%variable%</c>, ... An argument that contains a line break or a null character cannot be passed to a batch file:
+    /// starting it throws an <see cref="ArgumentException"/>. Starting a batch file that has arguments with
+    /// <see cref="ProcessStartInfo.UseShellExecute"/>, which a start-info interceptor can set, throws an <see cref="InvalidOperationException"/>:
+    /// the shell receives a command line, so the arguments cannot be escaped.
+    /// </remarks>
     public static ProcessWrapper Create(string fileName) => new(fileName);
 
     /// <summary>Creates a pipeline between 2 commands.</summary>
@@ -399,6 +409,33 @@ public sealed class ProcessWrapper
         return this;
     }
 
+    /// <summary>Sets the maximum number of characters of a line that the line targets receive, for standard output and standard error.</summary>
+    /// <param name="maxLineLength">The maximum number of characters of a line, or <see langword="null"/> for no limit (the default).</param>
+    /// <remarks>
+    /// <para>
+    /// The line targets (<see cref="OutputTarget.ToTextDelegate(Action{string})"/>, <see cref="OutputTarget.ToTextWriter(TextWriter)"/>,
+    /// <see cref="OutputTarget.ToProcessOutputCollection(ProcessOutputCollection)"/>, and the output of <see cref="ExecuteBufferedAsync(CancellationToken)"/>)
+    /// buffer a line until its line break. Without a limit, a process that writes text without a line break makes the current
+    /// process buffer all of it. With a limit, a longer line is received as several lines of at most <paramref name="maxLineLength"/>
+    /// characters, as soon as it exceeds the limit. The two halves of a surrogate pair stay on the same line when the limit is greater than 1.
+    /// </para>
+    /// <para>
+    /// The limit does not apply to the other targets: <see cref="OutputTarget.ToStringBuilder(StringBuilder)"/> receives the whole text,
+    /// and the byte targets receive the bytes.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxLineLength"/> is zero or negative.</exception>
+    public ProcessWrapper WithMaxLineLength(int? maxLineLength)
+    {
+        if (maxLineLength is not null)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLineLength.Value, nameof(maxLineLength));
+        }
+
+        _maxLineLength = maxLineLength;
+        return this;
+    }
+
     /// <summary>Sets the process limits, replacing previously configured limits.</summary>
     public ProcessWrapper WithLimits(ProcessLimits limits)
     {
@@ -543,6 +580,8 @@ public sealed class ProcessWrapper
         startInfo.FileName = ResolveFileName(startInfo.FileName, GetExecutableSearchDirectory(startInfo));
         ApplyProcessStartInfoInterceptors(startInfo);
 
+        // Windows runs a batch file through cmd.exe, which would interpret the metacharacters of the arguments
+        WindowsBatchFile.ApplyTo(startInfo);
         return Process.StartAndForget(startInfo);
     }
 #endif
@@ -614,13 +653,13 @@ public sealed class ProcessWrapper
         var outputStreamTask = Task.CompletedTask;
         if (hasOutputHandlers)
         {
-            outputStreamTask = PumpStreamAsync(processHandle.OutputStream, GetStreamEncoding(processHandle, startInfo.StandardOutputEncoding, ProcessOutputType.StandardOutput), outputTargets, onDataRead: null);
+            outputStreamTask = PumpStreamAsync(processHandle.OutputStream, GetStreamEncoding(processHandle, startInfo.StandardOutputEncoding, ProcessOutputType.StandardOutput), _maxLineLength, outputTargets, onDataRead: null);
         }
 
         var errorStreamTask = Task.CompletedTask;
         if (hasErrorHandlers)
         {
-            errorStreamTask = PumpStreamAsync(processHandle.ErrorStream, GetStreamEncoding(processHandle, startInfo.StandardErrorEncoding, ProcessOutputType.StandardError), errorTargets, onDataRead: () => Interlocked.Exchange(ref hasStandardErrorOutput, 1));
+            errorStreamTask = PumpStreamAsync(processHandle.ErrorStream, GetStreamEncoding(processHandle, startInfo.StandardErrorEncoding, ProcessOutputType.StandardError), _maxLineLength, errorTargets, onDataRead: () => Interlocked.Exchange(ref hasStandardErrorOutput, 1));
         }
 
         var inputPump = _inputSource is null ? null : new ProcessInputPump(_inputSource, processHandle.InputStream);
@@ -685,9 +724,9 @@ public sealed class ProcessWrapper
         }
     }
 
-    private static async Task PumpStreamAsync(Stream stream, Encoding encoding, ImmutableArray<OutputTarget> targets, Action? onDataRead)
+    private static async Task PumpStreamAsync(Stream stream, Encoding encoding, int? maxLineLength, ImmutableArray<OutputTarget> targets, Action? onDataRead)
     {
-        InitializeTargets(targets, encoding);
+        InitializeTargets(targets, encoding, maxLineLength);
         try
         {
             var buffer = new byte[4096];
@@ -766,11 +805,12 @@ public sealed class ProcessWrapper
         }
     }
 
-    private static void InitializeTargets(ImmutableArray<OutputTarget> targets, Encoding encoding)
+    private static void InitializeTargets(ImmutableArray<OutputTarget> targets, Encoding encoding, int? maxLineLength)
     {
         foreach (var target in targets)
         {
             target.SetEncoding(encoding);
+            target.SetMaxLineLength(maxLineLength);
         }
     }
 

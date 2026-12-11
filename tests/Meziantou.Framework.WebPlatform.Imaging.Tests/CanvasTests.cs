@@ -900,6 +900,109 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void DrawImage_ShadowIsCompositedWithTheImageAsInChromium()
+    {
+        var (_, canvas, context) = Create(40, 40);
+        var document = canvas.OwnerDocument!;
+        var sourceCanvas = (HtmlCanvasElement)document.CreateElement("canvas");
+        sourceCanvas.Width = 40;
+        sourceCanvas.Height = 40;
+        var source = (CanvasRenderingContext2D)sourceCanvas.GetContext("2d")!;
+        source.FillStyle = "rgba(255, 255, 0, 0.8)";
+        source.FillRect(10, 10, 20, 20);
+
+        var transparentCanvas = (HtmlCanvasElement)document.CreateElement("canvas");
+        transparentCanvas.Width = 40;
+        transparentCanvas.Height = 40;
+        var transparent = (CanvasRenderingContext2D)transparentCanvas.GetContext("2d")!;
+        transparent.ShadowColor = "rgba(200, 100, 50, 0.5)";
+        transparent.ShadowOffsetX = 0.0001;
+        transparent.DrawImage(sourceCanvas, 0, 0);
+
+        // The translucent image over its shadow is one image of 8-bit premultiplied components (an alpha of 224.4 rounded to
+        // 224), as in Chromium, which draws the shadow of an image through a filter
+        Assert.Equal([250, 241, 5, 224], GetPixel(transparent, 20, 20));
+
+        // Composited once over the purple, it gives a blue of 4 + 128 x 31/255 = 19.56, rounded to 20, as in Chromium
+        // (Chromium gives a red of 236)
+        context.FillStyle = "purple";
+        context.FillRect(0, 0, 40, 40);
+        context.ShadowColor = "rgba(200, 100, 50, 0.5)";
+        context.ShadowOffsetX = 0.0001;
+        context.DrawImage(sourceCanvas, 0, 0);
+        Assert.Equal([235, 212, 20, 255], GetPixel(context, 20, 20));
+
+        // The shadow of a filled rectangle is composited before the rectangle, as the drawing model describes
+        var (_, _, rectangle) = Create(40, 40);
+        rectangle.FillStyle = "purple";
+        rectangle.FillRect(0, 0, 40, 40);
+        rectangle.ShadowColor = "rgba(200, 100, 50, 0.5)";
+        rectangle.ShadowOffsetX = 0.0001;
+        rectangle.FillStyle = "rgba(255, 255, 0, 0.8)";
+        rectangle.FillRect(10, 10, 20, 20);
+        Assert.Equal([235, 212, 19, 255], GetPixel(rectangle, 20, 20));
+
+        // With another operator, the shadow of an image is composited before the image, as the shadow of the other shapes
+        var atopCanvas = (HtmlCanvasElement)document.CreateElement("canvas");
+        atopCanvas.Width = 40;
+        atopCanvas.Height = 40;
+        var atop = (CanvasRenderingContext2D)atopCanvas.GetContext("2d")!;
+        atop.FillStyle = "purple";
+        atop.FillRect(0, 0, 40, 40);
+        atop.GlobalCompositeOperation = "source-atop";
+        atop.ShadowColor = "rgba(200, 100, 50, 0.5)";
+        atop.ShadowOffsetX = 0.0001;
+        atop.DrawImage(sourceCanvas, 0, 0);
+        Assert.Equal([235, 212, 19, 255], GetPixel(atop, 20, 20));
+    }
+
+#pragma warning disable WEBPLATEXP0017 // The canvas layers are a proposal
+    [Fact]
+    public void Layers_FilteredLayerOnAnOpaqueCanvasMatchesTheShadowOfDrawImage()
+    {
+        var (_, _, context) = Create(200, 200, new CanvasRenderingContext2DSettings { Alpha = false });
+        context.FillStyle = "purple";
+        context.FillRect(10, 10, 100, 100);
+        context.Filter = "drop-shadow(-10px 10px 0px rgba(200, 100, 50, 0.5))";
+        context.BeginLayer();
+        context.FillStyle = "green";
+        context.FillRect(50, 50, 100, 100);
+        context.GlobalAlpha = 0.8;
+        context.FillStyle = "yellow";
+        context.FillRect(75, 25, 100, 100);
+        context.EndLayer();
+
+        // The reference of WPT html/canvas/element/layers/2d.layer.opaque-canvas.ctx-filter.html: the layer drawn with the shadow of drawImage()
+        var (_, referenceCanvas, reference) = Create(200, 200);
+        var layerCanvas = (HtmlCanvasElement)referenceCanvas.OwnerDocument!.CreateElement("canvas");
+        layerCanvas.Width = 200;
+        layerCanvas.Height = 200;
+        var layer = (CanvasRenderingContext2D)layerCanvas.GetContext("2d")!;
+        layer.FillStyle = "green";
+        layer.FillRect(50, 50, 100, 100);
+        layer.GlobalAlpha = 0.8;
+        layer.FillStyle = "yellow";
+        layer.FillRect(75, 25, 100, 100);
+        reference.FillStyle = "black";
+        reference.FillRect(0, 0, 200, 200);
+        reference.FillStyle = "purple";
+        reference.FillRect(10, 10, 100, 100);
+        reference.ShadowColor = "rgba(200, 100, 50, 0.5)";
+        reference.ShadowOffsetX = -10;
+        reference.ShadowOffsetY = 10;
+        reference.DrawImage(layerCanvas, 0, 0);
+
+        // The yellow over its shadow over the purple, and the other areas
+        foreach (var (x, y) in ((int, int)[])[(80, 40), (100, 100), (68, 130), (5, 5), (160, 60), (120, 30)])
+        {
+            Assert.Equal(GetPixel(reference, x, y), GetPixel(context, x, y));
+        }
+
+        Assert.Equal([235, 212, 20, 255], GetPixel(context, 80, 40));
+    }
+#pragma warning restore WEBPLATEXP0017
+
+    [Fact]
     public void PutImageData_ConvertsTheColorSpace()
     {
         var (_, _, context) = Create(settings: new CanvasRenderingContext2DSettings { ColorSpace = PredefinedColorSpace.DisplayP3 });
@@ -1264,6 +1367,36 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal([0, 0, 0, 255], GetPixel(context, 4, 0));
         Assert.Equal([0, 0, 0, 255], GetPixel(context, 18, 0));
         Assert.Equal([0, 0, 0, 0], GetPixel(context, 18, 6));
+    }
+
+    [Theory]
+    [InlineData("source-over")]
+    [InlineData("multiply")]
+    public void Layers_NestedLayersWithFarShadowsDoNotRepeatTheirContent(string compositeOperation)
+    {
+        var (_, _, context) = Create(20, 20);
+
+        // The shadows are cast from farther than the margin of a filter, which the backend draws in two passes: each layer is
+        // drawn from an image of its drawings, so the work does not double at each level. The rectangle is out of the canvas:
+        // only the shadow of the first layer brings it onto the canvas, and the next shadows move it out again
+        for (var i = 0; i < 40; i++)
+        {
+            context.GlobalCompositeOperation = compositeOperation;
+            context.ShadowColor = "#000";
+            context.ShadowOffsetX = 1000;
+            context.BeginLayer();
+        }
+
+        context.FillStyle = "#f00";
+        context.FillRect(-1000, 0, 4, 4);
+        for (var i = 0; i < 40; i++)
+        {
+            context.EndLayer();
+        }
+
+        Assert.Equal([0, 0, 0, 255], GetPixel(context, 0, 0));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 4, 0));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 0, 6));
     }
 
     [Fact]

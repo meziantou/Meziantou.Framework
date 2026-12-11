@@ -121,7 +121,7 @@ public abstract partial class CanvasRenderingContext2DBase
 
         // The image is painted with the global alpha, sampled per the image smoothing settings
         var paint = new DisplayPaint(new DisplayColor(0, 0, 0, (float)_state.GlobalAlpha));
-        DrawInUserSpace(new DrawImageItem(source.Image, sourceRect, destinationRect, ImageSampling, paint));
+        DrawInUserSpace(new DrawImageItem(source.Image, sourceRect, destinationRect, ImageSampling, paint), mergeShadow: true);
     }
 
     /// <summary>
@@ -159,7 +159,7 @@ public abstract partial class CanvasRenderingContext2DBase
             }
 
             builder.Restore();
-        });
+        }, mergeShadow: true);
     }
 
     /// <summary>Returns the display list of an SVG image whose colors are in the gamut of the canvas (see <see cref="DrawSvgImage"/>).</summary>

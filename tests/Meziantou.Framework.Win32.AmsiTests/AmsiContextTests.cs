@@ -17,10 +17,12 @@ public class AmsiContextTests
         Assert.True(isMalware);
         #endregion
 
-        #region AmsiContext_IsMalwareBuffer
+        #region AmsiContext_ScanBuffer
         var payload = Encoding.ASCII.GetBytes(@"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
-        Assert.True(context.IsMalware(payload, "document.txt"));
-        Assert.False(context.IsMalware([0, 0, 0, 0], "document.bin"));
+
+        // ShouldBlock covers malware and the content that an administrator policy blocks
+        Assert.True(context.Scan(payload, "document.txt").ShouldBlock());
+        Assert.False(context.Scan([0, 0, 0, 0], "document.bin").ShouldBlock());
         #endregion
     }
 
@@ -33,17 +35,17 @@ public class AmsiContextTests
         using var context = AmsiContext.Create("MyApplication");
         using var session = context.CreateSession();
 
-        var detected = false;
+        var blocked = false;
         foreach (var fragment in fragments)
         {
-            if (session.IsMalware(fragment, "script.ps1"))
+            if (session.Scan(fragment, "script.ps1").ShouldBlock())
             {
-                detected = true;
+                blocked = true;
                 break;
             }
         }
 
-        Assert.True(detected);
+        Assert.True(blocked);
         #endregion
     }
 

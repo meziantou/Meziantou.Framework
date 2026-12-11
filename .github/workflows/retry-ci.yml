@@ -25,6 +25,7 @@ jobs:
           REPOSITORY: ${{ github.event.repository.full_name }}
           WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
           WORKFLOW_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WORKFLOW_HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
         run: |
           $run = gh run view "$env:WORKFLOW_RUN_ID" --repo "$env:REPOSITORY" --json jobs | ConvertFrom-Json -AsHashtable
           $cancelledJobs = @(
@@ -52,7 +53,9 @@ jobs:
             exit 0
           }
 
-          if ($env:WORKFLOW_HEAD_BRANCH -ne 'main' -and $retriableFailedJobs.Count -ge 3) {
+          # A pull request from a fork can use a branch named main too
+          $isMain = $env:WORKFLOW_HEAD_BRANCH -ceq 'main' -and $env:WORKFLOW_HEAD_REPOSITORY -eq $env:REPOSITORY
+          if (-not $isMain -and $retriableFailedJobs.Count -ge 3) {
             $failedJobNames = $retriableFailedJobs.name | Sort-Object
             Write-Host "Skipping retry because $($retriableFailedJobs.Count) jobs failed: $($failedJobNames -join ', ')"
             exit 0

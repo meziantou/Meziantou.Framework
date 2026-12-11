@@ -309,7 +309,9 @@ the `_blank` links). `BrowsingContextOptions.BrowsingContextCreated` is invoked 
   `cross-origin-isolated` feature (default `'self'`, see [Permissions Policy](#permissions-policy)). The violations of
   the policy and of the `Cross-Origin-Embedder-Policy-Report-Only` header are reported as `coep` reports (see
   [Reporting API](#reporting-api)): a response blocked by the `Cross-Origin-Resource-Policy` check (type `corp`, also for
-  the opaque responses of `Cache.match()`), and a document or a dedicated worker without a compatible embedder policy
+  the opaque responses of `Cache.match()`; its `blockedURL` is the first URL of the response, without its credentials and
+  its fragment: the URL of the request before its redirects, or the URL that a service worker fetched or took from the
+  Cache API when it answers the request), and a document or a dedicated worker without a compatible embedder policy
   (type `navigation` or `worker initialization`, reported to the container document or to the owner).
 - The window of a browsing context is its `WindowProxy` (https://html.spec.whatwg.org/multipage/nav-history-apis.html#the-windowproxy-exotic-object),
   for every script, including the scripts of the window itself (`window`, `self`, `globalThis` and the `this` of the

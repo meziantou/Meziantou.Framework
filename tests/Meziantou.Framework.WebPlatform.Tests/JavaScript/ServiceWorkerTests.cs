@@ -272,6 +272,55 @@ public sealed class ServiceWorkerTests : IDisposable
         Assert.Equal("from navigate iframe true|true", await WaitForTitleAsync(document));
     }
 
+    [Theory]
+    [InlineData("respond-with-fetch-of=https://other.example/square.png", "https://other.example/square.png")]
+    [InlineData("respond-with-fetch-of=https://other.example/redirect", "https://other.example/redirect")]
+    [InlineData("respond-with-cache-of=https://other.example/square.png", "https://other.example/square.png")]
+    public async Task FetchEvent_RespondWith_EmbedderPolicyReportsTheFirstUrlOfTheResponse(string query, string expectedBlockedUrl)
+    {
+        // The blockedURL of a coep report is the first URL of the response (https://fetch.spec.whatwg.org/#serialize-a-response-url-for-reporting):
+        // the URL that the service worker fetched (before its redirects), not the URL of the request of the document
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('fetch', e => {
+              const params = new URL(e.request.url).searchParams;
+              if (params.has('respond-with-fetch-of'))
+                e.respondWith(fetch(params.get('respond-with-fetch-of'), { mode: 'no-cors' }));
+              else if (params.has('respond-with-cache-of')) {
+                e.respondWith((async () => {
+                  const cache = await caches.open('v1');
+                  await cache.put(e.request, await fetch(params.get('respond-with-cache-of'), { mode: 'no-cors' }));
+                  return cache.match(e.request);
+                })());
+              }
+            });
+            """);
+        _loader.Resources["https://example.com/dir/controlled.html"] = new DocumentResource($$"""
+            <script>
+              const reports = [];
+              const observed = new Promise(resolve => new ReportingObserver(list => { reports.push(...list); if (reports.length >= 2) resolve(); }).observe());
+              const blocked = fetch('data?{{query}}', { mode: 'no-cors' }).then(() => false, () => true);
+              Promise.all([blocked, observed]).then(([blocked]) => parent.document.title = blocked + '|' + reports.map(r => r.body.disposition + ' ' + r.body.blockedURL).join(';'));
+            </script>
+            """)
+        {
+            Headers = [new("Content-Type", "text/html"), new("Cross-Origin-Embedder-Policy", "require-corp"), new("Cross-Origin-Embedder-Policy-Report-Only", "require-corp")],
+        };
+        _loader.Resources["https://other.example/redirect"] = new DocumentResource("") { StatusCode = 302, Headers = [new("Location", "https://other.example/square.png")] };
+        _loader.Resources["https://other.example/square.png"] = new DocumentResource("image") { Headers = [new("Content-Type", "image/png")] };
+        var document = Load("""
+            <script>
+              const activated = worker => worker.state === 'activated' ? Promise.resolve() : new Promise(resolve => worker.addEventListener('statechange', () => worker.state === 'activated' && resolve()));
+              navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(registration => activated(registration.active)).then(() => {
+                const frame = document.createElement('iframe');
+                frame.src = 'controlled.html';
+                document.body.appendChild(frame);
+              }, e => document.title = 'error: ' + e);
+            </script>
+            """);
+
+        Assert.Equal($"true|reporting {expectedBlockedUrl};enforce {expectedBlockedUrl}", await WaitForTitleAsync(document));
+    }
+
     [Fact]
     public async Task Telemetry_TracesTheFetchEvents()
     {

@@ -94,7 +94,10 @@ if (zoneIdentifier is { Zone: >= UrlZone.LocalMachine and <= UrlZone.Untrusted }
 <!-- endref -->
 
 - [SetFileZone](cref:Meziantou.Framework.Win32.MarkOfTheWeb.SetFileZone) only accepts the five zones of the table above: another value throws an `ArgumentOutOfRangeException`.
-- The URLs cannot contain a line break or a null character (`ArgumentException`). An empty URL is written as no URL.
+- The URLs cannot contain a carriage return, a line feed, or a null character (`ArgumentException`). An empty URL is
+  written as no URL. Other characters are written as they are, including those that some editors show as a line
+  break, such as a form feed or `U+2028`: neither Windows nor [GetFileZoneIdentifier](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZoneIdentifier) ends a line there, so
+  they cannot add entries to the stream.
 - [SetFileZone](cref:Meziantou.Framework.Win32.MarkOfTheWeb.SetFileZone) throws a `FileNotFoundException` when the file does not exist. A directory is not a file.
 - A read-only file is marked too, and stays read-only.
 
@@ -122,3 +125,6 @@ Assert.Null(zoneIdentifier.ReferrerUrl);
 
 The names of the section and the keys are case-insensitive. A key that is missing, empty, or repeated with different
 values is reported as absent: `null` for the URLs, [UrlZone.Invalid](cref:Meziantou.Framework.Win32.UrlZone.Invalid) for the zone.
+
+A line ends at a carriage return or a line feed, as Windows reads the stream. A form feed, `U+0085`, `U+2028` or
+`U+2029` is part of the line, so a URL that contains one is reported whole.

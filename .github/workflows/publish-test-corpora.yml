@@ -135,7 +135,8 @@ jobs:
           }
 
           $branch = "publish-test-corpora"
-          $openPr = gh pr list --head $branch --state open --json number --jq '.[0].number // empty'
+          # --head also matches the pull requests from forks that use the same branch name
+          $openPr = gh pr list --head $branch --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty'
           git add .
           git diff --cached --quiet
           if ($LASTEXITCODE -eq 0) {

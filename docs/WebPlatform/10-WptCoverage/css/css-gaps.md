@@ -11,15 +11,14 @@ description: "The results of the web-platform-tests of css/css-gaps, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 4,138 | 4,138 | 0 | 100% |
 | [Tentative](#tentative-tests) | 19 | 19 | 0 | 100% |
-| [Reftests](#reftests) | 571 | 578 | 0 | 99% |
+| [Reftests](#reftests) | 572 | 578 | 0 | 99% |
 | [Crash tests](#crash-tests) | 21 | 21 | 0 | 100% |
-| **All** | **4,749** | **4,756** | **0** | **99.8%** |
+| **All** | **4,750** | **4,756** | **0** | **99.8%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 4 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
@@ -289,7 +288,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/column-gap-decorations-inset-negative-junction.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-negative-junction.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-inset-non-overlapping-gutter-percentage.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-non-overlapping-gutter-percentage.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-inset-overlap-join-fill-reverse.tentative.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join-fill-reverse.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`grid-lanes/column-gap-decorations-inset-overlap-join-multi-width.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join-multi-width.html) | Fail | 0 / 1 | C | BUG | `overlap-join` at the junction before a spanning item where two row rules of different widths cross the column rule (`row-rule-width: 4px, 12px`): the column rule is extended by half of the 4px rule of the first track instead of half of the 12px rule, the widest crossing rule the test expects (https://drafts.csswg.org/css-gaps-1/#inset), so it ends 4px short (32 pixels) |
+| [`grid-lanes/column-gap-decorations-inset-overlap-join-multi-width.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join-multi-width.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-inset-overlap-join.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/column-gap-decorations-inset-overlap-negative.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-negative.html) | Pass | 1 / 1 | CF |  |  |
 | [`grid-lanes/column-gap-decorations-inset-overlap-spanner.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-spanner.html) | Pass | 1 / 1 | F |  |  |

@@ -16,7 +16,6 @@ tests/Meziantou.Framework.Imaging.Barcodes.Tests/ZXingCppSamples/
 tests/Meziantou.Framework.Mermaid.Tests/Corpus/
 tests/Meziantou.Framework.Geo.GeoParquet.Tests/TestData/
 tests/Meziantou.Framework.Geo.Tests/TestData/flatgeobuf/
-tests/Meziantou.Framework.HtmlToMarkdown.Tests/TestData/Specs/
 tests/Meziantou.Framework.Imaging.Fixtures/font-suites/
 tests/Meziantou.Framework.JavaScriptEngine.Tests/Intl/TestData/
 tests/Meziantou.Framework.JavaScriptEngine.Tests/Corpus/ParseNumberFxx.LICENSE.txt

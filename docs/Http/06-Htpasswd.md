@@ -27,9 +27,15 @@ Assert.True(isBobValid);
 ```
 <!-- endref -->
 
-[VerifyCredentials](cref:Meziantou.Framework.Http.HtpasswdFile.VerifyCredentials) returns `false` for an unknown user, a wrong password, and a password longer than 1024 characters:
-the cost of the crypt algorithms grows quadratically with the length of the password, so a long one supplied by a
-client could tie up the server.
+[VerifyCredentials](cref:Meziantou.Framework.Http.HtpasswdFile.VerifyCredentials) returns `false` for an unknown user, a wrong password, and a password whose UTF-8 encoding is
+longer than 255 bytes, the limit of the Apache `htpasswd` tool: the cost of the crypt algorithms grows quadratically with
+the length of the password, so a long one supplied by a client could tie up the server.
+
+Rejecting an unknown user takes about as long as rejecting a wrong password, so the response time does not tell which
+user names exist. The password is verified against the hash of an entry, whose result is ignored: an entry of the most
+common kind of hash in the file, with the same work factor or rounds, so that most users take as long. When most
+entries are not hashed (plaintext, an unrecognized format or a malformed hash), an unknown user is rejected without
+hashing the password either.
 
 ## Load a file
 

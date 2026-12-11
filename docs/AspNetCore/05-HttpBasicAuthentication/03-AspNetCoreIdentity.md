@@ -36,6 +36,23 @@ Identity's sign-in checks apply to Basic requests: locked-out accounts are rejec
 meet the confirmation requirements of `IdentityOptions.SignIn` (`RequireConfirmedAccount`, `RequireConfirmedEmail`,
 `RequireConfirmedPhoneNumber`).
 
+## Unknown usernames
+
+Hashing the password is the slow part of a sign-in, and Identity does it only for an account that exists, may sign
+in, is not locked out and has a password. So that the response time does not reveal which usernames exist, the other
+rejections hash the password too, with the configured `IPasswordHasher<TUser>`, and ignore the result: an unknown
+username, a locked-out account, an account that does not meet the confirmation requirements, and an account without a
+password. Every rejected request costs one password hash, at the strength set by the hasher's options, such as
+`PasswordHasherOptions.IterationCount`.
+
+A custom `IPasswordHasher<TUser>` receives a `null` user for an unknown username. If it throws, the request is still
+rejected with `401 Unauthorized`, but it takes less time than a wrong password.
+
+Some differences remain. A password hashed with weaker options than the current ones, such as a hash created by an
+older version of ASP.NET Core, is faster to check until Identity rehashes it at the next successful sign-in. With
+`lockoutOnFailure: true`, a wrong password also updates the account in the user store. Rate limiting reduces how many
+requests an attacker can time; see [Securing a Basic endpoint](04-Security.md).
+
 ## Account lockout
 
 [AddHttpBasicIdentity\<TUser\>](cref:Meziantou.AspNetCore.Authentication.HttpBasic.HttpBasicAuthenticationIdentityExtensions.AddHttpBasicIdentity) does not record failed attempts by default, so Identity's lockout never triggers,

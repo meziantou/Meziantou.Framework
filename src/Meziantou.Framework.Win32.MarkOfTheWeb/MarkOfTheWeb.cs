@@ -152,13 +152,8 @@ public static class MarkOfTheWeb
     {
         ArgumentNullException.ThrowIfNull(filePath);
 
-        // Windows ignores a ZoneId it cannot interpret, so writing one would report success while leaving
-        // the file effectively unmarked. UrlZone.Invalid is a "could not determine" result, not a zone.
-        if (zone is < UrlZone.LocalMachine or > UrlZone.Untrusted)
-            throw new ArgumentOutOfRangeException(nameof(zone), zone, "The zone must be a defined URL zone other than UrlZone.Invalid.");
-
-        EnsureSingleLine(referrerUrl, nameof(referrerUrl));
-        EnsureSingleLine(hostUrl, nameof(hostUrl));
+        // Validates the zone and the URLs before touching the file
+        var content = ZoneIdentifier.CreateContent(zone, referrerUrl, hostUrl);
 
         // Creating a stream on a missing file creates the file, so a mistyped path would silently
         // leave behind an empty file carrying the mark.
@@ -167,32 +162,9 @@ public static class MarkOfTheWeb
 
         filePath = Path.GetFullPath(filePath);
 
-        ChangeZoneIdentifierStream(filePath, adsPath =>
-        {
-            // Windows and web browsers write the stream as ASCII. UTF-8 without a byte order mark produces
-            // the same bytes for the ASCII that URLs are normally made of, while still preserving the rest.
-            using var writer = new StreamWriter(adsPath, append: false, ZoneIdentifierEncoding);
-            writer.WriteLine("[ZoneTransfer]");
-            writer.WriteLine("ZoneId=" + ((int)zone).ToString(CultureInfo.InvariantCulture));
-            if (!string.IsNullOrEmpty(referrerUrl))
-            {
-                writer.WriteLine("ReferrerUrl=" + referrerUrl);
-            }
-
-            if (!string.IsNullOrEmpty(hostUrl))
-            {
-                writer.WriteLine("HostUrl=" + hostUrl);
-            }
-        });
-    }
-
-    // Zone.Identifier is an INI-shaped stream and Windows resolves a repeated key to its last occurrence.
-    // A URL containing a line break would let the caller append arbitrary entries, including a second
-    // ZoneId that silently overrides the requested zone.
-    private static void EnsureSingleLine(string? url, string parameterName)
-    {
-        if (url is not null && url.AsSpan().ContainsAny('\r', '\n', '\0'))
-            throw new ArgumentException("The URL cannot contain a carriage return, a line feed, or a null character.", parameterName);
+        // Windows and web browsers write the stream as ASCII. UTF-8 without a byte order mark produces
+        // the same bytes for the ASCII that URLs are normally made of, while still preserving the rest.
+        ChangeZoneIdentifierStream(filePath, adsPath => File.WriteAllText(adsPath, content, ZoneIdentifierEncoding));
     }
 
     /// <summary>

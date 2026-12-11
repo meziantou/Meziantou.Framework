@@ -52,15 +52,15 @@ The features of `REQUIRES`:
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,280,495 | 2,295,594 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,509 | 40,252 | 173 | 83% |
-| [Reftests](#reftests) | 29,533 | 30,291 | 70 | 97% |
+| [Reftests](#reftests) | 29,537 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,727** | **2,368,336** | **323** | **99%** |
+| **All** | **2,345,731** | **2,368,336** | **323** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 74 (28 passed by two browsers or more)
+- **BUG**: 70 (25 passed by two browsers or more)
 - **TEST BUG**: 1,165 (233 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2,515 (329 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
@@ -449,7 +449,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-dpr`](content-dpr.md#reftests) | 5 | 5 | 0 | 100% |
 | [`content-security-policy`](content-security-policy.md#reftests) | 8 | 8 | 0 | 100% |
 | [`contenteditable`](contenteditable.md#reftests) | 1 | 1 | 0 | 100% |
-| [`css`](css/01-Overview.md#reftests) | 26,421 | 26,932 | 1 | 98% |
+| [`css`](css/01-Overview.md#reftests) | 26,425 | 26,932 | 1 | 98% |
 | [`custom-elements`](custom-elements.md#reftests) | 2 | 4 | 0 | 50% |
 | [`density-size-correction`](density-size-correction.md#reftests) | 18 | 20 | 0 | 90% |
 | [`dom`](dom.md#reftests) | 5 | 5 | 0 | 100% |
@@ -486,7 +486,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 194 | 254 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (45 directories)** | **29,533** | **30,291** | **70** | **97%** |
+| **Total (45 directories)** | **29,537** | **30,291** | **70** | **98%** |
 
 ## Crash tests
 

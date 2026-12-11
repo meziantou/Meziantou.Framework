@@ -401,13 +401,24 @@ public sealed partial class TomlDocument : IDisposable
     {
         // The end is the start of the last character, which can be several UTF-8 bytes
         var buffer = Buffer;
+        var lastByte = endOffset;
         while (endOffset > startOffset && endOffset < buffer.Length && (buffer[endOffset] & 0xC0) == 0x80)
         {
             endOffset--;
         }
 
         var lines = _lineIndex ??= LineIndex.Create(Buffer, _byteOrderMarkLength);
-        return new TomlSourceSpan(_sourceName, lines.GetPosition(Buffer, startOffset), lines.GetPosition(Buffer, Math.Max(startOffset, endOffset)));
+        var start = lines.GetPosition(Buffer, startOffset);
+        endOffset = Math.Max(startOffset, endOffset);
+        var end = lines.GetPosition(Buffer, endOffset);
+
+        // The end is inclusive and counts UTF-16 code units: a character outside the BMP (4 UTF-8 bytes) ends with its low surrogate
+        if (lastByte > endOffset && endOffset < buffer.Length && (buffer[endOffset] & 0xF8) == 0xF0)
+        {
+            end = new TomlTextPosition(end.Offset + 1, end.Line, end.Column + 1);
+        }
+
+        return new TomlSourceSpan(_sourceName, start, end);
     }
 
     internal TomlTextPosition GetPosition(int offset)

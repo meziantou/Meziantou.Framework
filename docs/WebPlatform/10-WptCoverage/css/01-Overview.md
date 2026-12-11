@@ -13,15 +13,15 @@ description: "The pass rate of the web-platform-tests of css, per section."
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 192,852 | 193,831 | 0 | 99% |
 | [Tentative](#tentative-tests) | 5,108 | 5,564 | 0 | 92% |
-| [Reftests](#reftests) | 26,421 | 26,932 | 1 | 98% |
+| [Reftests](#reftests) | 26,425 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,643** | **227,590** | **1** | **99%** |
+| **All** | **225,647** | **227,590** | **1** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 41 (25 passed by two browsers or more)
+- **BUG**: 37 (22 passed by two browsers or more)
 - **TEST BUG**: 501 (123 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 230 (42 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
@@ -193,8 +193,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-font-loading`](css-font-loading.md#reftests) | 7 | 7 | 0 | 100% |
 | [`css-fonts`](css-fonts.md#reftests) | 365 | 390 | 0 | 94% |
 | [`css-forms`](css-forms.md#reftests) | 6 | 17 | 0 | 35% |
-| [`css-gaps`](css-gaps.md#reftests) | 571 | 578 | 0 | 99% |
-| [`css-grid`](css-grid.md#reftests) | 1,795 | 1,825 | 0 | 98% |
+| [`css-gaps`](css-gaps.md#reftests) | 572 | 578 | 0 | 99% |
+| [`css-grid`](css-grid.md#reftests) | 1,798 | 1,825 | 0 | 99% |
 | [`css-highlight-api`](css-highlight-api.md#reftests) | 110 | 114 | 0 | 96% |
 | [`css-image-animation`](css-image-animation.md#reftests) | 22 | 22 | 0 | 100% |
 | [`css-images`](css-images.md#reftests) | 484 | 495 | 0 | 98% |
@@ -248,7 +248,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`reference`](reference.md#reftests) | 3 | 3 | 0 | 100% |
 | [`selectors`](selectors.md#reftests) | 343 | 344 | 0 | 99.7% |
 | [`WOFF2`](WOFF2.md#reftests) | 293 | 298 | 0 | 98% |
-| **Total (76 directories)** | **26,421** | **26,932** | **1** | **98%** |
+| **Total (76 directories)** | **26,425** | **26,932** | **1** | **98%** |
 
 ## Crash tests
 

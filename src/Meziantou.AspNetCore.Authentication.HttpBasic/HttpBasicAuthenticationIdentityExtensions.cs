@@ -89,13 +89,37 @@ public static class HttpBasicAuthenticationIdentityExtensions
         where TUser : class
     {
         var signInManager = context.RequestServices.GetRequiredService<SignInManager<TUser>>();
-        var user = await signInManager.UserManager.FindByNameAsync(username).ConfigureAwait(false);
+        var userManager = signInManager.UserManager;
+        var user = await userManager.FindByNameAsync(username).ConfigureAwait(false);
         if (user is null)
+        {
+            // Hashing the password is what makes a wrong password slow: an unknown username pays for it too, so the
+            // response time does not reveal which usernames exist.
+            HashPasswordForTiming(userManager.PasswordHasher, user: null, password);
             return null;
+        }
 
+        // With lockoutOnFailure, Identity also returns LockedOut from the attempt that locks the account, after it checked the password.
+        var lockedOutBeforeCheck = lockoutOnFailure && userManager.SupportsUserLockout && await userManager.IsLockedOutAsync(user).ConfigureAwait(false);
         var result = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure).ConfigureAwait(false);
         if (!result.Succeeded)
+        {
+            // Identity does not hash the password of an account that is not allowed to sign in, that is already locked out,
+            // or that has no password. Such a rejection would be faster than a wrong password and reveal that the account exists.
+            var passwordHashed = result switch
+            {
+                { IsNotAllowed: true } => false,
+                { IsLockedOut: true } when !lockoutOnFailure || lockedOutBeforeCheck => false,
+                _ => await userManager.HasPasswordAsync(user).ConfigureAwait(false),
+            };
+
+            if (!passwordHashed)
+            {
+                HashPasswordForTiming(userManager.PasswordHasher, user, password);
+            }
+
             return null;
+        }
 
         // CheckPasswordSignInAsync only checks the password: Identity enforces the second factor later, in the interactive
         // sign-in flow, which a per-request Basic header cannot complete. Reject the account instead of letting the password
@@ -107,5 +131,23 @@ public static class HttpBasicAuthenticationIdentityExtensions
             return null;
 
         return await signInManager.CreateUserPrincipalAsync(user).ConfigureAwait(false);
+    }
+
+    // Spends the time of a password check whose result does not matter. Hashing with the configured hasher costs one key
+    // derivation at the configured strength, as verifying a hash made with the current options does. A fixed hash would
+    // not: its work factor is stored in it, and a custom hasher may not read its format.
+    private static void HashPasswordForTiming<TUser>(IPasswordHasher<TUser> passwordHasher, TUser? user, string password)
+        where TUser : class
+    {
+        try
+        {
+            // An unknown username has no user: the default PasswordHasher<TUser> does not use the argument.
+            _ = passwordHasher.HashPassword(user!, password);
+        }
+#pragma warning disable CA1031 // The request is rejected anyway: an error here must not turn the 401 into a 500 that reveals the account state
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
     }
 }

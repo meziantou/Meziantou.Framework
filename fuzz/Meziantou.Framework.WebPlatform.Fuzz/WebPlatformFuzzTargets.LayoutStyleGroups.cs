@@ -20,7 +20,9 @@ public static partial class WebPlatformFuzzTargets
         "box-decoration-break:", "margin:", "margin-inline-start:", "padding-block:", "border:", "border-inline:", "inline-size:", "min-block-size:", "max-width:",
         "width:", "height:", "aspect-ratio:", "contain-intrinsic-size:", "interpolate-size:", "allow-keywords", "counter-reset:", "counter-increment:",
         "counter-set:", "counter(c)", "display:", "list-item", "contents", "all:", "inherit", "initial", "unset", "var(--x)", "--x:", "10px", "1em", "10%", "2", "auto",
-        "none", "c", "trim-both", "avoid", "clone", "dot", "x", " ",
+        "none", "c", "trim-both", "avoid", "clone", "dot", "x", " ", "grid", "grid-lanes", "subgrid", "grid-template-columns:",
+        "grid-template-rows:", "grid-column:", "grid-row: 1", "1 / -1", "max-content", "gap:", "column-rule:", "row-rule-width:", "4px, 12px", "solid",
+        "column-rule-inset-junction-end:", "overlap-join", "align-self: start", "justify-self: start", "100%",
     ];
 
     /// <summary>

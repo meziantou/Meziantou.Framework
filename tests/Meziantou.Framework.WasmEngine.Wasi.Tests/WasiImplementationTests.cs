@@ -1193,5 +1193,20 @@ public sealed partial class WasiImplementationTests
         Assert.Equal(WasiErrno.Success, harness.PathCall("e", (address, length) => harness.Wasi.PathRemoveDirectory(harness.Memory, WasiHarness.Root, address, length)));
         Assert.Equal(WasiErrno.NameTooLong, harness.PathCall(new string('n', 256), (address, length) => harness.Wasi.PathCreateDirectory(harness.Memory, WasiHarness.Root, address, length)));
         Assert.Equal(WasiErrno.Success, harness.PathCall(new string('é', 255), (address, length) => harness.Wasi.PathCreateDirectory(harness.Memory, WasiHarness.Root, address, length)));
+
+        // A hard link to a symbolic link shares its node: the target counts once, and is released with the last name
+        var links = new WasiInMemoryFileSystem();
+        using var linksHarness = new WasiHarness(links);
+        Assert.Equal(WasiErrno.Success, Symlink(linksHarness, "0123456789", "link"));
+        var (linkAddress, linkLength) = linksHarness.String("link");
+        var (secondAddress, secondLength) = linksHarness.String("second");
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => linksHarness.Wasi.PathLink(linksHarness.Memory, WasiHarness.Root, 0, linkAddress, linkLength, WasiHarness.Root, secondAddress, secondLength)));
+        Assert.Equal(10, links.Size);
+        Assert.Equal(2, links.EntryCount);
+        Assert.Equal(WasiErrno.Success, linksHarness.PathCall("link", (address, length) => linksHarness.Wasi.PathUnlinkFile(linksHarness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(10, links.Size);
+        Assert.Equal(WasiErrno.Success, linksHarness.PathCall("second", (address, length) => linksHarness.Wasi.PathUnlinkFile(linksHarness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(0, links.Size);
+        Assert.Equal(0, links.EntryCount);
     }
 }

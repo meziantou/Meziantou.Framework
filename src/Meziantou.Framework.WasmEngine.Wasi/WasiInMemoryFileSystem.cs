@@ -105,8 +105,11 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
     /// <summary>Whether the module can add <paramref name="bytes"/> bytes (see <see cref="MaxSize"/>).</summary>
     private bool HasSpace(long bytes) => bytes <= 0 || bytes <= MaxSize - _size;
 
-    /// <summary>Adds an entry that the module creates: its name is checked, and the limits are applied.</summary>
-    private void AddEntry(DirectoryNode parent, string name, Node node)
+    /// <summary>
+    /// Adds an entry that the module creates: its name is checked, and the limits are applied. The bytes of a node are
+    /// charged once: a hard link to an existing node (<paramref name="isNewNode"/> false) only counts as an entry.
+    /// </summary>
+    private void AddEntry(DirectoryNode parent, string name, Node node, bool isNewNode = true)
     {
         if (name.Length > MaxNameLength)
             throw new WasiException(WasiErrno.NameTooLong);
@@ -117,7 +120,7 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         if (_entryCount >= MaxEntryCount)
             throw new WasiException(WasiErrno.NoSpace);
 
-        var bytes = node is SymbolicLinkNode link ? link.Size : 0;
+        var bytes = isNewNode && node is SymbolicLinkNode link ? link.Size : 0;
         ThrowIfNoSpace(bytes);
         parent.Children.Add(name, node);
         _entryCount++;
@@ -489,7 +492,7 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
             throw new WasiException(WasiErrno.NotPermitted);
 
         var (parent, name) = GetParent(path);
-        AddEntry(parent, name, node);
+        AddEntry(parent, name, node, isNewNode: false);
         node.LinkCount++;
         node.ChangeTime = Now;
         parent.SetWriteTime(Now);

@@ -951,4 +951,63 @@ public sealed class WasiImplementationTests
         Assert.Equal(WasiErrno.FileTooLarge, harness.TryWrite(fd, "2", out _));
         Assert.Equal(WasiErrno.FileTooLarge, WasiHarness.Call(() => harness.Wasi.FdFilestatSetSize(fd, 9)));
     }
+
+    [Fact]
+    public void InMemoryFileSystem_LimitsTheMemoryOfTheModule()
+    {
+        Assert.Equal(256L * 1024 * 1024, new WasiInMemoryFileSystem().MaxSize);
+        Assert.Equal(100_000, new WasiInMemoryFileSystem().MaxEntryCount);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasiInMemoryFileSystem { MaxSize = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasiInMemoryFileSystem { MaxEntryCount = -1 });
+
+        // The files of the host count, but the host can add them beyond the limits
+        var files = new WasiInMemoryFileSystem { MaxSize = 100, MaxEntryCount = 5 };
+        files.AddFile("host.txt", new byte[30]);
+        Assert.Equal(30, files.Size);
+        Assert.Equal(1, files.EntryCount);
+
+        // A file of the module cannot grow beyond the space left, even a sparse file: the bytes are in memory
+        using var harness = new WasiHarness(files);
+        var fd = harness.Create("a.txt", "0123456789");
+        Assert.Equal(40, files.Size);
+        Assert.Equal(WasiErrno.NoSpace, WasiHarness.Call(() => harness.Wasi.FdFilestatSetSize(fd, 0x7FFF_FFC7)));
+        Assert.Equal(WasiErrno.NoSpace, WasiHarness.Call(() => harness.Wasi.FdAllocate(fd, 0, 71)));
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdAllocate(fd, 0, 70)));
+        Assert.Equal(100, files.Size);
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdSeek(harness.Memory, fd, 0, 2, 0)));
+        Assert.Equal(WasiErrno.NoSpace, harness.TryWrite(fd, "x", out _));
+
+        // A file that shrinks releases its bytes
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdFilestatSetSize(fd, 0)));
+        Assert.Equal(30, files.Size);
+
+        // The bytes of a deleted file are released once it is closed
+        var deleted = harness.Create("b.txt", "hello");
+        Assert.Equal(35, files.Size);
+        Assert.Equal(WasiErrno.Success, harness.PathCall("b.txt", (address, length) => harness.Wasi.PathUnlinkFile(harness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(35, files.Size);
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdClose(deleted)));
+        Assert.Equal(30, files.Size);
+
+        // The targets of the symbolic links count, and so do the entries, including the hard links
+        Assert.Equal(WasiErrno.Success, Symlink(harness, "0123456789", "link"));
+        Assert.Equal(40, files.Size);
+        Assert.Equal(3, files.EntryCount);
+        harness.CreateDirectory("d");
+        var (oldAddress, oldLength) = harness.String("host.txt");
+        var (newAddress, newLength) = harness.String("hard.txt");
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.PathLink(harness.Memory, WasiHarness.Root, 0, oldAddress, oldLength, WasiHarness.Root, newAddress, newLength)));
+        Assert.Equal(5, files.EntryCount);
+        Assert.Equal(WasiErrno.NoSpace, harness.PathCall("e", (address, length) => harness.Wasi.PathCreateDirectory(harness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(WasiErrno.NoSpace, harness.TryOpen("c.txt", out _, WasiRights.OpenCreate));
+        Assert.Equal(WasiErrno.Success, harness.PathCall("link", (address, length) => harness.Wasi.PathUnlinkFile(harness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(30, files.Size);
+        Assert.Equal(4, files.EntryCount);
+        harness.CreateDirectory("e");
+
+        // A name has 255 characters at most, as in a directory of the host
+        Assert.Equal(WasiErrno.Success, harness.PathCall("e", (address, length) => harness.Wasi.PathRemoveDirectory(harness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(WasiErrno.NameTooLong, harness.PathCall(new string('n', 256), (address, length) => harness.Wasi.PathCreateDirectory(harness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(WasiErrno.Success, harness.PathCall(new string('é', 255), (address, length) => harness.Wasi.PathCreateDirectory(harness.Memory, WasiHarness.Root, address, length)));
+    }
 }

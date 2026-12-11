@@ -133,8 +133,18 @@ Assert.Equal("Hello from a file", Encoding.UTF8.GetString(output.ToArray()));
 ```
 <!-- endref -->
 
-- [MaxFileSize](cref:Meziantou.Framework.WasmEngine.Wasi.WasiInMemoryFileSystem.MaxFileSize) limits the size of a file:
-  a write beyond fails with `fbig`. Lower it when the program is not trusted: a file holds its bytes in memory.
+- The files hold their bytes in memory, so the file system limits the memory that the program can use:
+  - [MaxSize](cref:Meziantou.Framework.WasmEngine.Wasi.WasiInMemoryFileSystem.MaxSize) limits the bytes of all the
+    files and of the targets of the symbolic links, 256 MiB by default: a write, a truncation or a link beyond fails
+    with `nospc`. The bytes of a file are released when its last name is deleted and its last file descriptor is
+    closed.
+  - [MaxEntryCount](cref:Meziantou.Framework.WasmEngine.Wasi.WasiInMemoryFileSystem.MaxEntryCount) limits the number
+    of files, directories and links, 100,000 by default: a new entry beyond fails with `nospc`.
+  - [MaxFileSize](cref:Meziantou.Framework.WasmEngine.Wasi.WasiInMemoryFileSystem.MaxFileSize) limits the size of a
+    file: a write beyond fails with `fbig`.
+
+  The files that the host adds count in the limits, but the methods of the host never fail because of them. Lower the
+  limits when the program is not trusted.
 - The hard links and the symbolic links are supported.
 
 ## The sandbox

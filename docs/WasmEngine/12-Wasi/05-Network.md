@@ -78,6 +78,10 @@ var wasi = new WasiComponentContext(new WasiOptions { Network = network });
   are not reachable (`remote-unreachable`), and binding to them fails with `address-not-bindable`.
 - The ports are allocated as on a machine: a port 0 is a free port from 49152, and two sockets cannot bind to the same
   port of the same address (`address-in-use`). A connection to a port without listener is refused.
+- The queues are limited as on a machine. A connection to a socket that has as many pending connections as its backlog
+  (`set-listen-backlog-size`, 128 by default, 4,096 at most) is refused. A datagram that does not fit in the receive
+  buffer of its socket (`set-receive-buffer-size`, 64 KiB by default, 4 MiB at most, counting 256 bytes more per
+  datagram) is lost; an empty buffer accepts any datagram. The listeners of the host accept 128 pending connections.
 - [HostNames](cref:Meziantou.Framework.WasmEngine.Wasi.WasiInMemoryNetwork.HostNames) gives the addresses of the names:
   `localhost` is the loopback addresses.
 - [ConnectAsync](cref:Meziantou.Framework.WasmEngine.Wasi.WasiInMemoryNetwork.ConnectAsync) connects the host to a

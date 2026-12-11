@@ -260,7 +260,9 @@ namespace Meziantou.Framework.WasmEngine.Wasi
     public sealed class WasiInMemoryFileSystem : Meziantou.Framework.WasmEngine.Wasi.WasiFileSystem
     {
         public override bool IsReadOnly { get => throw null; }
+        public int MaxEntryCount { get => throw null; init { } }
         public long MaxFileSize { get => throw null; init { } }
+        public long MaxSize { get => throw null; init { } }
         public System.TimeProvider TimeProvider { get => throw null; init { } }
         public WasiInMemoryFileSystem(bool isReadOnly = false) { }
         public void AddDirectory(string path) { }

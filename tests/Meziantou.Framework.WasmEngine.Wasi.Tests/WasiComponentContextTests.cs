@@ -423,6 +423,46 @@ public sealed class WasiComponentContextTests
         Assert.Equal(SocketError.HostNotFound, (await Assert.ThrowsAsync<SocketException>(async () => await network.ResolveAddressesAsync("example.com", CancellationToken.None))).SocketErrorCode);
     }
 
+    [Fact]
+    public async Task InMemoryNetwork_LimitsTheQueues()
+    {
+        // A connection beyond the backlog of a listener is refused, as on a machine
+        var network = new WasiInMemoryNetwork();
+        using var listener = network.CreateTcpSocket(AddressFamily.InterNetwork);
+        listener.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        listener.Listen(2);
+        using var first = network.CreateTcpSocket(AddressFamily.InterNetwork);
+        await first.ConnectAsync(listener.LocalEndPoint!, CancellationToken.None);
+        using var second = network.CreateTcpSocket(AddressFamily.InterNetwork);
+        await second.ConnectAsync(listener.LocalEndPoint!, CancellationToken.None);
+        using var refused = network.CreateTcpSocket(AddressFamily.InterNetwork);
+        Assert.Equal(SocketError.ConnectionRefused, (await Assert.ThrowsAsync<SocketException>(async () => await refused.ConnectAsync(listener.LocalEndPoint!, CancellationToken.None))).SocketErrorCode);
+        Assert.Null(refused.RemoteEndPoint);
+
+        // Once the listener accepts a connection, another one fits in the queue
+        using var accepted = await listener.AcceptAsync(CancellationToken.None);
+        using var third = network.CreateTcpSocket(AddressFamily.InterNetwork);
+        await third.ConnectAsync(listener.LocalEndPoint!, CancellationToken.None);
+
+        // A datagram that does not fit in the receive buffer of its destination is lost, as on a network: each datagram
+        // uses 256 bytes in addition to its data
+        using var receiver = network.CreateUdpSocket(AddressFamily.InterNetwork);
+        receiver.ReceiveBufferSize = 1000;
+        receiver.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        using var sender = network.CreateUdpSocket(AddressFamily.InterNetwork);
+        await sender.SendToAsync(new byte[600], receiver.LocalEndPoint!, CancellationToken.None);
+        await sender.SendToAsync(new byte[100], receiver.LocalEndPoint!, CancellationToken.None);
+        var buffer = new byte[65536];
+        Assert.Equal(600, (await receiver.ReceiveFromAsync(buffer, CancellationToken.None)).Length);
+
+        // An empty queue accepts a datagram, even when it is larger than the buffer
+        await sender.SendToAsync(new byte[5000], receiver.LocalEndPoint!, CancellationToken.None);
+        await sender.SendToAsync(new byte[1], receiver.LocalEndPoint!, CancellationToken.None);
+        Assert.Equal(5000, (await receiver.ReceiveFromAsync(buffer, CancellationToken.None)).Length);
+        await sender.SendToAsync(new byte[3], receiver.LocalEndPoint!, CancellationToken.None);
+        Assert.Equal(3, (await receiver.ReceiveFromAsync(buffer, CancellationToken.None)).Length);
+    }
+
     // ------------------------------------------------------------------------------------------------------------
     // wasi:http
     // ------------------------------------------------------------------------------------------------------------

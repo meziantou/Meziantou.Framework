@@ -13,7 +13,8 @@ namespace Meziantou.Framework.WasmEngine.Wasi.Fuzz;
 /// <item>The functions called with the arguments of the input, on a memory and a file system of the input, return an
 /// error code of WASI or end the program (<c>proc_exit</c>): they never throw another exception, never give the file
 /// system a path that is not canonical, never change the files outside of the preopened directory, and report sizes
-/// that fit the buffers of the module.</item>
+/// that fit the buffers of the module. An in-memory file system never holds more bytes or entries than its limits,
+/// and holds none once the files are deleted and closed.</item>
 /// </list>
 /// </summary>
 public static class WasiFuzzTargets
@@ -200,6 +201,7 @@ public static class WasiFuzzTargets
         reader.Bytes(length).CopyTo(memory);
 
         var fileSystem = CreateFileSystem();
+        var other = new WasiInMemoryFileSystem { MaxFileSize = 4096, MaxSize = 16 * 1024, MaxEntryCount = 32 };
         using var output = new MemoryStream();
         using var input = new MemoryStream("input"u8.ToArray());
         using var wasi = new WasiImplementation(new WasiOptions
@@ -208,7 +210,7 @@ public static class WasiFuzzTargets
             EnvironmentVariables = new Dictionary<string, string>(StringComparer.Ordinal) { ["KEY"] = "value" },
             StandardInput = input,
             StandardOutput = output,
-            PreopenedDirectories = [new WasiPreopenedDirectory("/", fileSystem), new WasiPreopenedDirectory("/other", new WasiInMemoryFileSystem { MaxFileSize = 4096 })],
+            PreopenedDirectories = [new WasiPreopenedDirectory("/", fileSystem), new WasiPreopenedDirectory("/other", other)],
             TimeProvider = InstantTimeProvider.Instance,
             RandomSource = buffer => buffer.Fill(1),
         });
@@ -233,9 +235,34 @@ public static class WasiFuzzTargets
 
             FuzzAssert.True(Enum.IsDefined(errno), call.ToString() + " returned an unknown code: " + FuzzAssert.Format(errno));
             FuzzAssert.True(wasi.FileDescriptorCount <= WasiImplementation.MaxFileDescriptors, "There are too many file descriptors");
+            FuzzAssert.True(other.Size >= 0 && other.Size <= other.MaxSize, call.ToString() + " left the files holding " + other.Size.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes");
+            FuzzAssert.True(other.EntryCount >= 0 && other.EntryCount <= other.MaxEntryCount, call.ToString() + " left " + other.EntryCount.ToString(System.Globalization.CultureInfo.InvariantCulture) + " entries");
         }
 
         fileSystem.CheckSecret();
+
+        // Once the descriptors are closed and the entries deleted, the file system holds no bytes
+        wasi.Dispose();
+        DeleteAll(other, "");
+        FuzzAssert.Equal(0L, other.Size, "The bytes held by an empty file system");
+        FuzzAssert.Equal(0, other.EntryCount, "The entries of an empty file system");
+    }
+
+    private static void DeleteAll(WasiInMemoryFileSystem fileSystem, string path)
+    {
+        foreach (var entry in fileSystem.EnumerateDirectory(path).ToList())
+        {
+            var entryPath = path.Length == 0 ? entry.Name : path + "/" + entry.Name;
+            if (entry.Type == WasiFileType.Directory)
+            {
+                DeleteAll(fileSystem, entryPath);
+                fileSystem.DeleteDirectory(entryPath);
+            }
+            else
+            {
+                fileSystem.DeleteFile(entryPath);
+            }
+        }
     }
 
     private static WasiErrno Invoke(WasiImplementation wasi, byte[] memory, Call call, ref CallReader reader)
@@ -546,6 +573,40 @@ public static class WasiFuzzTargets
             .Call(Call.PathRemoveDirectory, root, renamed, renamedLength)
             .Call(Call.PathRemoveDirectory, root, dot, dotLength);
         yield return new FuzzSeed("directories", directories.ToArray());
+
+        // The limits of the in-memory file system of /other (16 KiB): files that fill it, a link that does not fit, a file
+        // that stays in memory while it is open after its names are deleted, a file that shrinks, files left open
+        var other = new Fd(4);
+        var limits = new CallWriter();
+        var (a, aLength) = limits.String("a.txt");
+        var (b, bLength) = limits.String("b.txt");
+        var (c, cLength) = limits.String("c.txt");
+        var (d, dLength) = limits.String("d.txt");
+        var (e, eLength) = limits.String("e.txt");
+        var (renamedFile, renamedFileLength) = limits.String("renamed.txt");
+        var (content, contentLength) = limits.String("Hello, world");
+        limits.Iovec(16, content, contentLength);
+        limits
+            .Call(Call.PathOpen, other, (byte)1, a, aLength, (ushort)WasiRights.OpenCreate, AllRights, AllRights, (ushort)0, (ushort)64)
+            .Call(Call.FdAllocate, new Fd(5), 0u, 4096u)
+            .Call(Call.PathOpen, other, (byte)1, b, bLength, (ushort)WasiRights.OpenCreate, AllRights, AllRights, (ushort)0, (ushort)64)
+            .Call(Call.FdAllocate, new Fd(6), 0u, 4096u)
+            .Call(Call.PathOpen, other, (byte)1, c, cLength, (ushort)WasiRights.OpenCreate, AllRights, AllRights, (ushort)0, (ushort)64)
+            .Call(Call.FdAllocate, new Fd(7), 0u, 4096u)
+            .Call(Call.PathOpen, other, (byte)1, d, dLength, (ushort)WasiRights.OpenCreate, AllRights, AllRights, (ushort)0, (ushort)64)
+            .Call(Call.FdAllocate, new Fd(8), 0u, 4096u)
+            .Call(Call.FdAllocate, new Fd(8), 0u, 4097u)
+            .Call(Call.PathSymlink, content, contentLength, other, e, eLength)
+            .Call(Call.PathLink, other, (byte)0, a, aLength, other, e, eLength)
+            .Call(Call.PathUnlinkFile, other, a, aLength)
+            .Call(Call.PathUnlinkFile, other, e, eLength)
+            .Call(Call.FdClose, new Fd(5))
+            .Call(Call.PathSymlink, content, contentLength, other, e, eLength)
+            .Call(Call.FdWrite, new Fd(6), (ushort)16, (byte)1, (ushort)80)
+            .Call(Call.FdFilestatSetSize, new Fd(6), 0u)
+            .Call(Call.PathRename, other, b, bLength, other, renamedFile, renamedFileLength)
+            .Call(Call.PathRename, other, c, cLength, other, renamedFile, renamedFileLength);
+        yield return new FuzzSeed("memory-limits", limits.ToArray());
 
         // Links that escape the directory, a loop, and the links of the tests of the links
         var links = new CallWriter();

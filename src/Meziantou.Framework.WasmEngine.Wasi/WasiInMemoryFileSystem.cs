@@ -7,12 +7,27 @@ namespace Meziantou.Framework.WasmEngine.Wasi;
 /// the host prepares (<see cref="AddFile"/>, <see cref="AddDirectory"/>, <see cref="AddSymbolicLink"/>) and reads
 /// (<see cref="ReadAllBytes"/>). It does not access the disk, so it works on every platform, including the browser.
 /// </summary>
-/// <remarks>The paths of the methods of the host are relative to the root, with <c>/</c> or <c>\</c> separators. The file system is not thread-safe.</remarks>
+/// <remarks>
+/// The paths of the methods of the host are relative to the root, with <c>/</c> or <c>\</c> separators. The file system is
+/// not thread-safe. The module cannot make the file system use more memory than <see cref="MaxSize"/> and
+/// <see cref="MaxEntryCount"/> allow.
+/// </remarks>
 public sealed class WasiInMemoryFileSystem : WasiFileSystem
 {
+    /// <summary>The default value of <see cref="MaxSize"/>: 256 MiB.</summary>
+    internal const long DefaultMaxSize = 256L * 1024 * 1024;
+
+    /// <summary>The default value of <see cref="MaxEntryCount"/>.</summary>
+    internal const int DefaultMaxEntryCount = 100_000;
+
+    /// <summary>The longest name of an entry that the module can create, in characters (as <see cref="WasiHostFileSystem"/>).</summary>
+    internal const int MaxNameLength = 255;
+
     private readonly DirectoryNode _root;
     private readonly bool _isReadOnly;
     private ulong _lastInode;
+    private long _size;
+    private int _entryCount;
 
     /// <summary>Initializes a new instance of the <see cref="WasiInMemoryFileSystem"/> class, which is empty.</summary>
     /// <param name="isReadOnly">Whether the module can only read the file system. The host can still change it.</param>
@@ -34,12 +49,120 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
     /// </summary>
     public long MaxFileSize { get; init; } = Array.MaxLength;
 
+    /// <summary>
+    /// Gets the maximum number of bytes that the files and the targets of the symbolic links hold in memory: a write, a
+    /// truncation or a new link of the module beyond fails with <see cref="WasiErrno.NoSpace"/>. A file can hold more
+    /// bytes than its size, to grow without copying its bytes at each write. The default is 256 MiB.
+    /// </summary>
+    /// <remarks>The files and the links that the host adds count, but the methods of the host do not fail.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public long MaxSize
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = DefaultMaxSize;
+
+    /// <summary>
+    /// Gets the maximum number of entries of the directories (the files, the directories, the symbolic links and the hard
+    /// links): a new entry of the module beyond fails with <see cref="WasiErrno.NoSpace"/>. The default is 100,000.
+    /// </summary>
+    /// <remarks>The entries that the host adds count, but the methods of the host do not fail.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int MaxEntryCount
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = DefaultMaxEntryCount;
+
+    /// <summary>The number of bytes that the files and the targets of the symbolic links hold (see <see cref="MaxSize"/>).</summary>
+    internal long Size => _size;
+
+    /// <summary>The number of entries of the directories, the root excluded (see <see cref="MaxEntryCount"/>).</summary>
+    internal int EntryCount => _entryCount;
+
     private DateTimeOffset Now => TimeProvider.GetUtcNow();
 
     // The bytes of a file are an array: a file cannot be larger than the maximum length of an array
     private long EffectiveMaxFileSize => Math.Min(MaxFileSize, Array.MaxLength);
 
     private ulong NextInode() => ++_lastInode;
+
+    /// <summary>Fails with <see cref="WasiErrno.NoSpace"/> when the module cannot add <paramref name="bytes"/> bytes (see <see cref="MaxSize"/>).</summary>
+    private void ThrowIfNoSpace(long bytes)
+    {
+        if (bytes > 0 && bytes > MaxSize - _size)
+            throw new WasiException(WasiErrno.NoSpace);
+    }
+
+    /// <summary>Whether the module can add <paramref name="bytes"/> bytes (see <see cref="MaxSize"/>).</summary>
+    private bool HasSpace(long bytes) => bytes <= 0 || bytes <= MaxSize - _size;
+
+    /// <summary>Adds an entry that the module creates: its name is checked, and the limits are applied.</summary>
+    private void AddEntry(DirectoryNode parent, string name, Node node)
+    {
+        if (name.Length > MaxNameLength)
+            throw new WasiException(WasiErrno.NameTooLong);
+
+        if (parent.Children.ContainsKey(name))
+            throw new WasiException(WasiErrno.Exists);
+
+        if (_entryCount >= MaxEntryCount)
+            throw new WasiException(WasiErrno.NoSpace);
+
+        var bytes = node is SymbolicLinkNode link ? link.Size : 0;
+        ThrowIfNoSpace(bytes);
+        parent.Children.Add(name, node);
+        _entryCount++;
+        _size += bytes;
+    }
+
+    /// <summary>Adds an entry that the host creates: the limits are not applied, but the entry counts.</summary>
+    private void AddHostEntry(DirectoryNode parent, string name, Node node)
+    {
+        parent.Children.Add(name, node);
+        _entryCount++;
+        if (node is SymbolicLinkNode link)
+        {
+            _size += link.Size;
+        }
+    }
+
+    /// <summary>Removes an entry, and releases the bytes of its node once no entry and no stream use it.</summary>
+    private void RemoveEntry(DirectoryNode parent, string name, Node node)
+    {
+        parent.Children.Remove(name);
+        _entryCount--;
+        if (node is DirectoryNode)
+            return;
+
+        node.LinkCount--;
+        ReleaseIfUnused(node);
+    }
+
+    private void ReleaseIfUnused(Node node)
+    {
+        if (node.LinkCount > 0)
+            return;
+
+        switch (node)
+        {
+            case FileNode { OpenStreamCount: 0 } file:
+                file.Data.Release();
+                break;
+
+            case SymbolicLinkNode link:
+                _size -= link.Size;
+                break;
+        }
+    }
 
     /// <summary>Adds a file, or replaces the content of a file, and creates its parent directories.</summary>
     /// <param name="path">The path of the file.</param>
@@ -63,9 +186,9 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
             return;
         }
 
-        var node = new FileNode(NextInode(), Now);
+        var node = new FileNode(this, NextInode(), Now);
         node.Data.SetContent(content);
-        parent.Children.Add(name, node);
+        AddHostEntry(parent, name, node);
     }
 
     /// <summary>Adds a directory and its parents.</summary>
@@ -85,8 +208,11 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
             throw new ArgumentException("The path of a link cannot be the root", nameof(path));
 
         var parent = EnsureDirectory(WasiPaths.GetParent(normalized), nameof(path));
-        if (!parent.Children.TryAdd(WasiPaths.GetName(normalized), new SymbolicLinkNode(NextInode(), Now, target)))
+        var name = WasiPaths.GetName(normalized);
+        if (parent.Children.ContainsKey(name))
             throw new ArgumentException("The path '" + path + "' exists", nameof(path));
+
+        AddHostEntry(parent, name, new SymbolicLinkNode(NextInode(), Now, target));
     }
 
     /// <summary>Returns the content of a file.</summary>
@@ -116,7 +242,7 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
             if (!current.Children.TryGetValue(segment, out var child))
             {
                 child = new DirectoryNode(NextInode(), Now);
-                current.Children.Add(segment, child);
+                AddHostEntry(current, segment, child);
             }
 
             current = child as DirectoryNode ?? throw new ArgumentException("The path '" + path + "' has an entry that is not a directory", parameterName);
@@ -200,8 +326,8 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
 
             case null:
                 ThrowIfReadOnly();
-                file = new FileNode(NextInode(), Now);
-                parent.Children.Add(name, file);
+                file = new FileNode(this, NextInode(), Now);
+                AddEntry(parent, name, file);
                 parent.SetWriteTime(Now);
                 break;
 
@@ -254,9 +380,7 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         ArgumentNullException.ThrowIfNull(path);
         ThrowIfReadOnly();
         var (parent, name) = GetParent(path);
-        if (!parent.Children.TryAdd(name, new DirectoryNode(NextInode(), Now)))
-            throw new WasiException(WasiErrno.Exists);
-
+        AddEntry(parent, name, new DirectoryNode(NextInode(), Now));
         parent.SetWriteTime(Now);
     }
 
@@ -275,7 +399,7 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         if (directory.Children.Count > 0)
             throw new WasiException(WasiErrno.NotEmpty);
 
-        parent.Children.Remove(name);
+        RemoveEntry(parent, name, directory);
         parent.SetWriteTime(Now);
     }
 
@@ -291,8 +415,7 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         if (node is DirectoryNode)
             throw new WasiException(WasiErrno.IsDirectory);
 
-        parent.Children.Remove(name);
-        node.LinkCount--;
+        RemoveEntry(parent, name, node);
         node.ChangeTime = Now;
         parent.SetWriteTime(Now);
     }
@@ -311,6 +434,10 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         if (WasiPaths.IsSameOrInside(destinationPath, sourcePath))
             throw new WasiException(WasiErrno.InvalidArgument);
 
+        if (destinationName.Length > MaxNameLength)
+            throw new WasiException(WasiErrno.NameTooLong);
+
+        // The entry moves: the number of entries does not change
         if (!destinationParent.Children.TryAdd(destinationName, node))
             throw new WasiException(WasiErrno.Exists);
 
@@ -347,9 +474,7 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         ArgumentNullException.ThrowIfNull(target);
         ThrowIfReadOnly();
         var (parent, name) = GetParent(path);
-        if (!parent.Children.TryAdd(name, new SymbolicLinkNode(NextInode(), Now, target)))
-            throw new WasiException(WasiErrno.Exists);
-
+        AddEntry(parent, name, new SymbolicLinkNode(NextInode(), Now, target));
         parent.SetWriteTime(Now);
     }
 
@@ -364,9 +489,7 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
             throw new WasiException(WasiErrno.NotPermitted);
 
         var (parent, name) = GetParent(path);
-        if (!parent.Children.TryAdd(name, node))
-            throw new WasiException(WasiErrno.Exists);
-
+        AddEntry(parent, name, node);
         node.LinkCount++;
         node.ChangeTime = Now;
         parent.SetWriteTime(Now);
@@ -402,9 +525,12 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         public override WasiFileType Type => WasiFileType.Directory;
     }
 
-    private sealed class FileNode(ulong inode, DateTimeOffset now) : Node(inode, now)
+    private sealed class FileNode(WasiInMemoryFileSystem fileSystem, ulong inode, DateTimeOffset now) : Node(inode, now)
     {
-        public FileData Data { get; } = new();
+        public FileData Data { get; } = new(fileSystem);
+
+        /// <summary>The number of streams of the file that are not disposed: the bytes of a deleted file are released once they are closed.</summary>
+        public int OpenStreamCount { get; set; }
 
         public override WasiFileType Type => WasiFileType.RegularFile;
     }
@@ -413,20 +539,33 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
     {
         public string Target { get; } = target;
 
+        /// <summary>The number of bytes of the target, which count towards <see cref="MaxSize"/>.</summary>
+        public long Size { get; } = System.Text.Encoding.UTF8.GetByteCount(target);
+
         public override WasiFileType Type => WasiFileType.SymbolicLink;
     }
 
-    /// <summary>The bytes of a file, shared by the streams of the file.</summary>
-    private sealed class FileData
+    /// <summary>The bytes of a file, shared by the streams of the file: the length of the array counts towards <see cref="MaxSize"/>.</summary>
+    private sealed class FileData(WasiInMemoryFileSystem fileSystem)
     {
         private byte[] _bytes = [];
 
         public long Length { get; private set; }
 
+        /// <summary>Replaces the bytes (the host adds the file): the limits are not applied.</summary>
         public void SetContent(ReadOnlySpan<byte> content)
         {
+            fileSystem._size += content.Length - _bytes.Length;
             _bytes = content.ToArray();
             Length = content.Length;
+        }
+
+        /// <summary>Releases the bytes of a file that no entry and no stream use.</summary>
+        public void Release()
+        {
+            fileSystem._size -= _bytes.Length;
+            _bytes = [];
+            Length = 0;
         }
 
         public byte[] ToArray() => _bytes.AsSpan(0, (int)Length).ToArray();
@@ -437,6 +576,12 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
             if (length > Length)
             {
                 _bytes.AsSpan((int)Length, (int)(length - Length)).Clear();
+            }
+            else if (length < _bytes.Length / 2)
+            {
+                // A file that shrinks releases its bytes, so that the module cannot keep them without counting them
+                fileSystem._size -= _bytes.Length - length;
+                Array.Resize(ref _bytes, (int)length);
             }
 
             Length = length;
@@ -468,28 +613,51 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
             if (length <= _bytes.Length)
                 return;
 
+            // The array doubles, so that the writes at the end of the file do not copy its bytes each time, unless the
+            // file system has no space for the extra bytes
             var capacity = Math.Max(length, Math.Min((long)_bytes.Length * 2, Array.MaxLength));
+            if (!fileSystem.HasSpace(capacity - _bytes.Length))
+            {
+                capacity = length;
+            }
+
+            fileSystem.ThrowIfNoSpace(capacity - _bytes.Length);
+            var previous = _bytes.Length;
             Array.Resize(ref _bytes, (int)capacity);
+            fileSystem._size += capacity - previous;
         }
     }
 
-    private sealed class InMemoryFileStream(WasiInMemoryFileSystem fileSystem, FileNode file, bool canRead, bool canWrite) : Stream
+    private sealed class InMemoryFileStream : Stream
     {
+        private readonly WasiInMemoryFileSystem _fileSystem;
+        private readonly FileNode _file;
+        private readonly bool _canRead;
+        private readonly bool _canWrite;
         private long _position;
         private bool _disposed;
 
-        public override bool CanRead => !_disposed && canRead;
+        public InMemoryFileStream(WasiInMemoryFileSystem fileSystem, FileNode file, bool canRead, bool canWrite)
+        {
+            _fileSystem = fileSystem;
+            _file = file;
+            _canRead = canRead;
+            _canWrite = canWrite;
+            file.OpenStreamCount++;
+        }
+
+        public override bool CanRead => !_disposed && _canRead;
 
         public override bool CanSeek => !_disposed;
 
-        public override bool CanWrite => !_disposed && canWrite;
+        public override bool CanWrite => !_disposed && _canWrite;
 
         public override long Length
         {
             get
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
-                return file.Data.Length;
+                return _file.Data.Length;
             }
         }
 
@@ -516,12 +684,12 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         public override int Read(Span<byte> buffer)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!canRead)
+            if (!_canRead)
                 throw new NotSupportedException("The stream cannot be read");
 
-            var count = file.Data.Read(_position, buffer);
+            var count = _file.Data.Read(_position, buffer);
             _position += count;
-            file.LastAccessTime = fileSystem.Now;
+            _file.LastAccessTime = _fileSystem.Now;
             return count;
         }
 
@@ -532,7 +700,7 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
             {
                 SeekOrigin.Begin => offset,
                 SeekOrigin.Current => _position + offset,
-                SeekOrigin.End => file.Data.Length + offset,
+                SeekOrigin.End => _file.Data.Length + offset,
                 _ => throw new ArgumentOutOfRangeException(nameof(origin)),
             };
 
@@ -546,15 +714,15 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         public override void SetLength(long value)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!canWrite)
+            if (!_canWrite)
                 throw new NotSupportedException("The stream cannot be written");
 
             ArgumentOutOfRangeException.ThrowIfNegative(value);
-            if (value > fileSystem.EffectiveMaxFileSize)
+            if (value > _fileSystem.EffectiveMaxFileSize)
                 throw new WasiException(WasiErrno.FileTooLarge);
 
-            file.Data.SetLength(value);
-            file.SetWriteTime(fileSystem.Now);
+            _file.Data.SetLength(value);
+            _file.SetWriteTime(_fileSystem.Now);
         }
 
         public override void Write(byte[] buffer, int offset, int count)
@@ -566,23 +734,29 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         public override void Write(ReadOnlySpan<byte> buffer)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!canWrite)
+            if (!_canWrite)
                 throw new NotSupportedException("The stream cannot be written");
 
             if (buffer.IsEmpty)
                 return;
 
-            if (_position > fileSystem.EffectiveMaxFileSize - buffer.Length)
+            if (_position > _fileSystem.EffectiveMaxFileSize - buffer.Length)
                 throw new WasiException(WasiErrno.FileTooLarge);
 
-            file.Data.Write(_position, buffer);
+            _file.Data.Write(_position, buffer);
             _position += buffer.Length;
-            file.SetWriteTime(fileSystem.Now);
+            _file.SetWriteTime(_fileSystem.Now);
         }
 
         protected override void Dispose(bool disposing)
         {
-            _disposed = true;
+            if (!_disposed)
+            {
+                _disposed = true;
+                _file.OpenStreamCount--;
+                _fileSystem.ReleaseIfUnused(_file);
+            }
+
             base.Dispose(disposing);
         }
     }

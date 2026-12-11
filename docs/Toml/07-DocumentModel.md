@@ -102,6 +102,10 @@ Assert.Equal("""
 <!-- endref -->
 
 - `new TomlTable(inline: true)` is written as an inline table (`{name = "Ada"}`); other tables get a `[header]`.
+- A table that has no key of its own, only other tables or arrays of tables, gets no header: theirs define it, so
+  `[a.b]` is written instead of `[a]` followed by `[a.b]`. An empty table and each element of an array of tables keep
+  their header, and so does a header with comments recorded by a metadata store. [ToTomlString](cref:Meziantou.Framework.Toml.Nodes.TomlNode.ToTomlString)
+  and [WriteTo](cref:Meziantou.Framework.Toml.Nodes.TomlNode.WriteTo) write the same headers.
 - The keys of a [TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable) are written as they are: a key that contains a dot is quoted, never expanded into nested
   tables.
 
@@ -134,7 +138,7 @@ they have the same kind and the same date, time or instant, whatever their preci
 ## Edit a file and keep its comments
 
 Reading a document into the model drops its comments and its layout. To keep them, read and write with the same
-[TomlMetadataStore](cref:Meziantou.Framework.Toml.Serialization.TomlMetadataStore): it records the comments and the style of each value, and the writer puts them back:
+[TomlMetadataStore](cref:Meziantou.Framework.Toml.Serialization.TomlMetadataStore): it records the comments, the blank lines and the style of each value, and the writer puts them back:
 
 <!-- ref:../../tests/Meziantou.Framework.Toml.Tests/BasicTests.cs;region=TomlTable_EditAndKeepComments;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -159,6 +163,12 @@ Assert.Equal("""
     """, toml);
 ```
 <!-- endref -->
+
+The blank lines before a key or a table header are kept, and every line ends with the line ending of
+[NewLine](cref:Meziantou.Framework.Toml.TomlSerializerOptions.NewLine). The blank lines inside a multi-line array are not
+kept, nor those before the header of a later element of an array of tables: the writer always separates the elements
+with one blank line. The indentation of the keys and of the headers is kept too, except with
+[WriteIndented](cref:Meziantou.Framework.Toml.TomlSerializerOptions.WriteIndented), which indents them itself.
 
 The store also works with your own types. When the output must keep every character of the input, including spacing,
 work on the lossless syntax tree of `Meziantou.Framework.Language.Toml` instead.
@@ -186,6 +196,10 @@ Assert.Equal("# shown in the title bar", property.TrailingTrivia![1].Text);
 Assert.Equal(TomlPropertyDisplayKind.StringLiteral, property.DisplayKind);
 ```
 <!-- endref -->
+
+[LeadingTrivia](cref:Meziantou.Framework.Toml.Serialization.TomlPropertyMetadata.LeadingTrivia) holds the comments, the
+spaces and the blank lines before the key, or before the header of a table: a blank line is a
+[NewLine](cref:Meziantou.Framework.Toml.Serialization.TomlTriviaKind.NewLine) entry that does not end a comment.
 
 [DisplayKind](cref:Meziantou.Framework.Toml.Serialization.TomlPropertyMetadata.DisplayKind) says how the value was written, for example a literal string or a hexadecimal integer: the writer uses it
 to write the value the same way.

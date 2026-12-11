@@ -81,7 +81,7 @@ For the limits to set for files you don't trust, see
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| [WriteIndented](cref:Meziantou.Framework.Toml.TomlSerializerOptions.WriteIndented) | `false` | Indents the header and the keys of a table once for each table it is nested in. |
+| [WriteIndented](cref:Meziantou.Framework.Toml.TomlSerializerOptions.WriteIndented) | `false` | Indents the header and the keys of a table once for each table it is nested in, including the tables whose header is not written: `[a.b]` is indented once, even without `[a]`. |
 | [IndentSize](cref:Meziantou.Framework.Toml.TomlSerializerOptions.IndentSize) | `2` | Number of spaces per level. |
 | `NewLine` | [Lf](cref:Meziantou.Framework.Toml.TomlNewLineKind.Lf) | Line endings: [Lf](cref:Meziantou.Framework.Toml.TomlNewLineKind.Lf) or [CrLf](cref:Meziantou.Framework.Toml.TomlNewLineKind.CrLf). |
 | [MappingOrder](cref:Meziantou.Framework.Toml.TomlSerializerOptions.MappingOrder) | [OrderThenDeclaration](cref:Meziantou.Framework.Toml.TomlMappingOrderPolicy.OrderThenDeclaration) | Order of the members: [Declaration](cref:Meziantou.Framework.Toml.TomlMappingOrderPolicy.Declaration), [Alphabetical](cref:Meziantou.Framework.Toml.TomlMappingOrderPolicy.Alphabetical), [OrderThenDeclaration](cref:Meziantou.Framework.Toml.TomlMappingOrderPolicy.OrderThenDeclaration) or [OrderThenAlphabetical](cref:Meziantou.Framework.Toml.TomlMappingOrderPolicy.OrderThenAlphabetical). The `Order...` values honor [\[TomlPropertyOrder\]](cref:Meziantou.Framework.Toml.Serialization.TomlPropertyOrderAttribute). |
@@ -165,7 +165,7 @@ Assert.Equal("""
 | [PolymorphismOptions](cref:Meziantou.Framework.Toml.TomlSerializerOptions.PolymorphismOptions) | `$type` discriminator | The discriminator key, the handling of unknown types, and derived types registered outside the base type. See [Polymorphism](06-Polymorphism.md). |
 | [Converters](cref:Meziantou.Framework.Toml.TomlSerializerOptions.Converters) | Empty | Custom converters. They win over the built-in converters. See [Custom converters](05-Converters.md). |
 | [TypeInfoResolver](cref:Meziantou.Framework.Toml.TomlSerializerOptions.TypeInfoResolver) | `null` | The source of the metadata, for example a source-generated context. |
-| [MetadataStore](cref:Meziantou.Framework.Toml.TomlSerializerOptions.MetadataStore) | `null` | Keeps the comments and the source locations of what is read. See [Document model](../07-DocumentModel.md#comments-and-source-locations). |
+| [MetadataStore](cref:Meziantou.Framework.Toml.TomlSerializerOptions.MetadataStore) | `null` | Keeps the comments, the blank lines and the source locations of what is read, and writes the comments and the blank lines back. See [Document model](../07-DocumentModel.md#comments-and-source-locations). |
 | [SourceName](cref:Meziantou.Framework.Toml.TomlSerializerOptions.SourceName) | `null` | The file name shown in the [TomlException](cref:Meziantou.Framework.Toml.TomlException) messages. |
 
 `options.GetTypeInfo<T>()` returns the metadata the options resolve for a type, from the converters, the

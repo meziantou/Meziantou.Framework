@@ -125,6 +125,10 @@ A dictionary is written as a table: its keys are the keys of the table, so they 
 another key type is rejected (`MFTOML004` with the source generator). [DictionaryKeyPolicy](cref:Meziantou.Framework.Toml.TomlSerializerOptions.DictionaryKeyPolicy) converts the keys when they
 are written.
 
+A table that has no key of its own, only nested tables or arrays of tables, gets no header: theirs define it. A
+dictionary of objects is written as `[servers.alpha]` and `[servers.beta]`, without a `[servers]` header. An empty
+table keeps its header.
+
 A member typed as [TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable), [TomlNode](cref:Meziantou.Framework.Toml.Nodes.TomlNode) or `object` receives the values without conversion, as described in
 [Document model](../07-DocumentModel.md).
 

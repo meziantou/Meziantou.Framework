@@ -44,7 +44,10 @@ public sealed class TemporaryFile : IDisposable, IAsyncDisposable
     /// <remarks>
     /// The file is created under the system temp path in a "MezTF" subdirectory.
     /// The file name includes a timestamp and GUID to ensure uniqueness.
+    /// On Unix, the "MezTF" directory and the file are created so that only the current user can access them.
     /// </remarks>
+    /// <exception cref="UnauthorizedAccessException">On Unix, the "MezTF" directory is a symbolic link, belongs to another user, or is accessible to other users and its permissions cannot be restricted.</exception>
+    /// <exception cref="IOException">The "MezTF" path exists and is not a directory.</exception>
     public static TemporaryFile Create()
     {
         var rootDirectory = FullPath.Combine(Path.GetTempPath(), "MezTF");
@@ -60,7 +63,8 @@ public sealed class TemporaryFile : IDisposable, IAsyncDisposable
     /// If <paramref name="fileNameOrPath"/> is not rooted, it is created under the system temp path in a "MezTF" subdirectory.
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="fileNameOrPath"/> is <see langword="null"/>, empty, or contains only white-space characters.</exception>
-    /// <exception cref="IOException">The file already exists.</exception>
+    /// <exception cref="IOException">The file already exists, or the "MezTF" path exists and is not a directory.</exception>
+    /// <exception cref="UnauthorizedAccessException">On Unix, <paramref name="fileNameOrPath"/> is not rooted and the "MezTF" directory is a symbolic link, belongs to another user, or is accessible to other users and its permissions cannot be restricted.</exception>
     public static TemporaryFile Create(string fileNameOrPath)
     {
         if (string.IsNullOrWhiteSpace(fileNameOrPath))

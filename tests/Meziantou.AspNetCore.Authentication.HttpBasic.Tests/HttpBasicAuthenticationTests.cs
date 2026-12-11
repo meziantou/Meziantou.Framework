@@ -739,6 +739,92 @@ public sealed class HttpBasicAuthenticationTests
     }
 
     [Fact]
+    public async Task AspNetCoreIdentity_UnknownUser_HashesThePassword()
+    {
+        var user = CreateIdentityUser(id: "user-id", username: "myName", password: "myPassword");
+
+        var passwordHasher = await SendRejectedIdentityRequestAsync(user, "unknown", "myPassword");
+
+        Assert.Equal(1, passwordHasher.HashCount);
+        Assert.Equal(0, passwordHasher.VerifyCount);
+    }
+
+    [Fact]
+    public async Task AspNetCoreIdentity_UnknownUser_HasherErrorIsNotReported()
+    {
+        var user = CreateIdentityUser(id: "user-id", username: "myName", password: "myPassword");
+
+        var passwordHasher = await SendRejectedIdentityRequestAsync(user, "unknown", "myPassword", passwordHasher: new CountingPasswordHasher { RequireUser = true });
+
+        Assert.Equal(1, passwordHasher.HashCount);
+    }
+
+    [Fact]
+    public async Task AspNetCoreIdentity_WrongPassword_VerifiesThePasswordOnce()
+    {
+        var user = CreateIdentityUser(id: "user-id", username: "myName", password: "myPassword");
+
+        var passwordHasher = await SendRejectedIdentityRequestAsync(user, "myName", "invalid");
+
+        Assert.Equal(0, passwordHasher.HashCount);
+        Assert.Equal(1, passwordHasher.VerifyCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AspNetCoreIdentity_LockedOutAccount_HashesThePassword(bool lockoutOnFailure)
+    {
+        var user = CreateIdentityUser(id: "user-id", username: "myName", password: "myPassword");
+        user.LockoutEnabled = true;
+        user.LockoutEnd = DateTimeOffset.UtcNow.AddHours(1);
+
+        var passwordHasher = await SendRejectedIdentityRequestAsync(user, "myName", "invalid", lockoutOnFailure);
+
+        Assert.Equal(1, passwordHasher.HashCount);
+        Assert.Equal(0, passwordHasher.VerifyCount);
+    }
+
+    [Fact]
+    public async Task AspNetCoreIdentity_AttemptThatLocksTheAccount_VerifiesThePasswordOnce()
+    {
+        var user = CreateIdentityUser(id: "user-id", username: "myName", password: "myPassword");
+        user.LockoutEnabled = true;
+        user.AccessFailedCount = 4;
+
+        var passwordHasher = await SendRejectedIdentityRequestAsync(user, "myName", "invalid", lockoutOnFailure: true, configureIdentity: options => options.Lockout.MaxFailedAccessAttempts = 5);
+
+        Assert.NotNull(user.LockoutEnd);
+        Assert.Equal(0, passwordHasher.HashCount);
+        Assert.Equal(1, passwordHasher.VerifyCount);
+    }
+
+    [Fact]
+    public async Task AspNetCoreIdentity_AccountNotAllowedToSignIn_HashesThePassword()
+    {
+        var user = CreateIdentityUser(id: "user-id", username: "myName", password: "myPassword");
+        user.Email = "user@example.com";
+        user.EmailConfirmed = false;
+
+        var passwordHasher = await SendRejectedIdentityRequestAsync(user, "myName", "myPassword", configureIdentity: options => options.SignIn.RequireConfirmedAccount = true);
+
+        Assert.Equal(1, passwordHasher.HashCount);
+        Assert.Equal(0, passwordHasher.VerifyCount);
+    }
+
+    [Fact]
+    public async Task AspNetCoreIdentity_AccountWithoutPassword_HashesThePassword()
+    {
+        var user = CreateIdentityUser(id: "user-id", username: "myName", password: "myPassword");
+        user.PasswordHash = null;
+
+        var passwordHasher = await SendRejectedIdentityRequestAsync(user, "myName", "myPassword");
+
+        Assert.Equal(1, passwordHasher.HashCount);
+        Assert.Equal(0, passwordHasher.VerifyCount);
+    }
+
+    [Fact]
     public void DecodeCredentials_ClearsPooledBuffers_WhenDecodingSucceeds()
     {
         var username = new string('u', 300);
@@ -889,6 +975,20 @@ public sealed class HttpBasicAuthenticationTests
         var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
         context.Request.Headers.Authorization = authorizationHeader;
         return await context.AuthenticateAsync(HttpBasicAuthenticationDefaults.AuthenticationScheme);
+    }
+
+    // Rejected requests must all cost one password hashing operation, so the response time does not tell why they failed.
+    private static async Task<CountingPasswordHasher> SendRejectedIdentityRequestAsync(IdentityUser user, string username, string password, bool lockoutOnFailure = false, Action<IdentityOptions>? configureIdentity = null, CountingPasswordHasher? passwordHasher = null)
+    {
+        passwordHasher ??= new CountingPasswordHasher();
+        await using var application = await TestApplication.CreateWithIdentityAsync([user], _ => { }, lockoutOnFailure, configureIdentity: configureIdentity, configureServices: services => services.AddSingleton<IPasswordHasher<IdentityUser>>(passwordHasher));
+
+        await application.SendAndAssert("/", username, password, response =>
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        });
+
+        return passwordHasher;
     }
 
     private static IdentityUser CreateIdentityUser(string id, string username, string password)
@@ -1159,6 +1259,42 @@ public sealed class HttpBasicAuthenticationTests
         {
             var value = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{username}:{password}"));
             return new AuthenticationHeaderValue(HttpBasicAuthenticationDefaults.AuthenticationScheme, value);
+        }
+    }
+
+    // Counts the hashing operations of the default hasher. With RequireUser, it rejects a missing user, as a hasher that reads the user would.
+    private sealed class CountingPasswordHasher : IPasswordHasher<IdentityUser>
+    {
+        private readonly PasswordHasher<IdentityUser> _passwordHasher = new();
+        private int _hashCount;
+        private int _verifyCount;
+
+        public bool RequireUser { get; init; }
+
+        public int HashCount => Volatile.Read(ref _hashCount);
+
+        public int VerifyCount => Volatile.Read(ref _verifyCount);
+
+        public string HashPassword(IdentityUser user, string password)
+        {
+            Interlocked.Increment(ref _hashCount);
+            if (RequireUser)
+            {
+                ArgumentNullException.ThrowIfNull(user);
+            }
+
+            return _passwordHasher.HashPassword(user, password);
+        }
+
+        public PasswordVerificationResult VerifyHashedPassword(IdentityUser user, string hashedPassword, string providedPassword)
+        {
+            Interlocked.Increment(ref _verifyCount);
+            if (RequireUser)
+            {
+                ArgumentNullException.ThrowIfNull(user);
+            }
+
+            return _passwordHasher.VerifyHashedPassword(user, hashedPassword, providedPassword);
         }
     }
 

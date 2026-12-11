@@ -161,7 +161,7 @@ and changing it afterwards does not change them. `engine.Options` is the copy of
 - [CanBlock](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.CanBlock) can be changed on `engine.Options` too: it applies to the next `Atomics.wait`.
 - The [Debugger](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.Debugger) can be changed on `engine.Options` too: the code compiled
   afterwards uses the new debugger (see [Debugging](04-RunningCode/05-Debugging.md)).
-- The other options ([Host](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.Host), [ModuleLoader](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.ModuleLoader), [TimeProvider](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeProvider), [TimeZone](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeZone), [DefaultLocale](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.DefaultLocale)...) configure the
+- The other options ([Host](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.Host), [ModuleLoader](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.ModuleLoader), [TimeProvider](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeProvider), [Random](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.Random), [TimeZone](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeZone), [DefaultLocale](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.DefaultLocale)...) configure the
   engine for its whole life: setting them on `engine.Options` throws an `InvalidOperationException`.
 
 ## Cancel a script

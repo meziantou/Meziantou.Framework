@@ -416,6 +416,19 @@ public sealed partial record BrowsingContextOptions
     public TimeProvider? TimeProvider { get; init; }
 
     /// <summary>
+    /// Gets or sets the generator of the random values of the pages that are not used for security: the CSS <c>random()</c>
+    /// and <c>random-item()</c> functions, <c>Math.random()</c> in the windows and the workers (with
+    /// <c>JavaScriptScriptEngine</c>), the order of the entries of <c>performance.measureUserAgentSpecificMemory()</c>,
+    /// the first <c>interactionId</c> of the Event Timing API and the sampling of the network error reports. Use a seeded
+    /// generator (e.g. <c>new Random(42)</c>) to get the same values on every run. The cryptography APIs
+    /// (<c>crypto.getRandomValues()</c>, <c>crypto.randomUUID()</c>, <c>crypto.subtle</c>) never use it: they always use a
+    /// cryptographically secure generator. The generator is called under a lock on the instance, as the workers run on other
+    /// threads: the values are drawn from one sequence, in an order that depends on the scheduling of the threads. The
+    /// default is null: <see cref="System.Random.Shared"/>.
+    /// </summary>
+    public Random? Random { get; init; }
+
+    /// <summary>
     /// Gets or sets the virtual viewport and the preferences of the user the media queries and the viewport-relative lengths
     /// of the computed styles (<see cref="Window.GetComputedStyle"/>) are evaluated against. The default is
     /// <see cref="ViewportOptions.Default"/> (800x600 CSS pixels).

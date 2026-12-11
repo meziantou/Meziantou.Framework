@@ -100,6 +100,89 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Documentation_Random()
+    {
+        #region WebPlatform_Random
+        static string GetRandomValues(int seed)
+        {
+            using var engine = new JavaScriptScriptEngine();
+            using var context = new BrowsingContext(new BrowsingContextOptions
+            {
+                ScriptEngine = engine,
+                Random = new Random(seed), // CSS random(), Math.random()... but not the cryptography APIs
+            });
+
+            var document = context.Navigate("https://example.com/", _ => """
+                <style>#box { width: random(10px, 100px) }</style>
+                <div id=box></div>
+                <script>document.title = Math.random();</script>
+                """);
+            context.EventLoop.RunUntilIdle();
+            return document.Title + " " + context.Window.GetComputedStyle(document.GetElementById("box")!).Width;
+        }
+
+        // The same seed gives the same values on every run
+        Assert.Equal(GetRandomValues(42), GetRandomValues(42));
+        #endregion
+
+        Assert.NotEqual(GetRandomValues(42), GetRandomValues(43));
+    }
+
+    [Fact]
+    public async Task Random_WorkersUseGeneratorOfBrowsingContext()
+    {
+        async Task<string[]> RunAsync(int seed)
+        {
+            var context = _contexts.Create(new BrowsingContextOptions
+            {
+                ScriptEngine = _engine,
+                Random = new Random(seed),
+                UnhandledScriptError = (_, error) =>
+                {
+                    lock (_errors)
+                    {
+                        _errors.Add(error);
+                    }
+                },
+            });
+
+            // The window draws its value once the worker sent its own: the order of the values is deterministic
+            var document = context.Navigate("https://example.com/", _ => """
+                <script>
+                  const source = 'postMessage([Math.random(), crypto.getRandomValues(new Uint32Array(4)).join(), crypto.randomUUID()])';
+                  const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+                  worker.onmessage = e => document.title = [Math.random(), ...e.data].join('|');
+                </script>
+                """);
+
+            var stopwatch = Stopwatch.StartNew();
+            await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+            while (document.Title.Length == 0 && stopwatch.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                await Task.Delay(1, TestContext.Current.CancellationToken);
+                await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+            }
+
+            lock (_errors)
+            {
+                Assert.Empty(_errors);
+            }
+
+            return document.Title.Split('|');
+        }
+
+        var first = await RunAsync(42);
+        var second = await RunAsync(42);
+        Assert.Equal(4, first.Length);
+
+        // Math.random() of the window and of the worker use the generator; the cryptography APIs do not
+        Assert.Equal(first[0], second[0]);
+        Assert.Equal(first[1], second[1]);
+        Assert.NotEqual(first[2], second[2]);
+        Assert.NotEqual(first[3], second[3]);
+    }
+
+    [Fact]
     public async Task ReadmeExample_ExecuteScripts()
     {
         #region WebPlatformJavaScript_ExecuteScripts

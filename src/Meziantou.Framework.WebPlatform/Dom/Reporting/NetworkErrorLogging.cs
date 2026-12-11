@@ -374,7 +374,7 @@ internal static class NetworkErrorLogging
             return;
 
         var samplingFraction = type == "ok" ? policy.Header.SuccessFraction : policy.Header.FailureFraction;
-        if (!IsSampled(samplingFraction))
+        if (!IsSampled(options.Random, samplingFraction))
             return;
 
         var reportUrl = isSubdomainPolicy ? OriginRecord.FromUrl(url).Serialize() + "/" : ContentSecurityPolicyViolation.StripUrlForUseInReports(url);
@@ -445,7 +445,6 @@ internal static class NetworkErrorLogging
         return result;
     }
 
-#pragma warning disable CA5394 // The sampling of the reports does not need a secure random number generator
-    private static bool IsSampled(double fraction) => fraction >= 1.0 || (fraction > 0.0 && Random.Shared.NextDouble() < fraction);
-#pragma warning restore CA5394
+    // The sampling of the reports does not need a secure random number generator: it uses BrowsingContextOptions.Random
+    private static bool IsSampled(Random? random, double fraction) => fraction >= 1.0 || (fraction > 0.0 && Infra.PageRandom.NextDouble(random) < fraction);
 }

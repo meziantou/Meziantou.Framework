@@ -92,3 +92,8 @@ button { @apply --bordered(red) { color: red; } }
 The CSS animations and transitions are part of the computed styles: their values follow the clock of the event loop of
 the browsing context. With a fake `TimeProvider`, you choose the time at which you read them: see
 [Time and the event loop](../05-LoadingPages/07-TimeAndTheEventLoop.md).
+
+## Random values
+
+The values of the `random()` and `random-item()` functions are drawn from the generator of the browsing context. With a
+seeded generator, a page gets the same values on every run: see [Randomness](../05-LoadingPages/13-Randomness.md).

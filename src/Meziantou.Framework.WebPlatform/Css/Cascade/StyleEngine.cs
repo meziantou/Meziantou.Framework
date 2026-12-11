@@ -212,9 +212,10 @@ internal sealed partial class StyleEngine
 
         if (!values.TryGetValue(key, out var value))
         {
-#pragma warning disable CA5394 // The random() values of CSS are not used for security
-            value = Random.Shared.NextDouble();
-#pragma warning restore CA5394
+            // The generator of the browsing context (BrowsingContextOptions.Random), or of the window of a document without a
+            // browsing context (e.g. a document created by DOMParser)
+            var random = _document.BrowsingContext?.Options.Random ?? (_document.RelevantWindow ?? _document.OriginDocument?.RelevantWindow)?.Options.Random;
+            value = Infra.PageRandom.NextDouble(random);
             values[key] = value;
         }
 

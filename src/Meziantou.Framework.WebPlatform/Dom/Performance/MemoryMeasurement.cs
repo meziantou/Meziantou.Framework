@@ -149,9 +149,7 @@ public sealed partial class Performance
 
         // The empty entry, and a random order (https://wicg.github.io/performance-measure-memory/#randomize-the-order)
         entries.Add(new MemoryBreakdownEntry());
-#pragma warning disable CA5394 // The order of the entries does not need a secure random number generator
-        Random.Shared.Shuffle(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(entries));
-#pragma warning restore CA5394
+        Infra.PageRandom.Shuffle(global.Options.Random, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(entries));
         ulong bytes = 0;
         foreach (var entry in entries)
         {

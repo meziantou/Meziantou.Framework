@@ -234,7 +234,7 @@ internal sealed class EventTimingState
     private ulong _lastKeyInteractionValue;
 
     /// <summary>The user interaction value: it starts at a random value and increases by a small number, so that it is not a counter of the interactions.</summary>
-    private ulong _userInteractionValue = (ulong)System.Security.Cryptography.RandomNumberGenerator.GetInt32(100, 10_001);
+    private ulong _userInteractionValue;
 
     private bool _hasDispatchedInputEvent;
     private bool _isContextMenuTriggered;
@@ -243,6 +243,12 @@ internal sealed class EventTimingState
     public EventTimingState(Window window)
     {
         _window = window;
+
+        // https://w3c.github.io/event-timing/#sec-increasing-interaction-count: a random integer between 100 and 10000, drawn from
+        // BrowsingContextOptions.Random when the host sets it (to get the same interactionId values on every run)
+        _userInteractionValue = window.Options.Random is { } random
+            ? (ulong)Infra.PageRandom.Next(random, 100, 10_001)
+            : (ulong)System.Security.Cryptography.RandomNumberGenerator.GetInt32(100, 10_001);
     }
 
     /// <summary>The number of events of each considered type whose duration was set.</summary>

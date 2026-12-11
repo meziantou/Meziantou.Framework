@@ -103,7 +103,16 @@ internal static class MathBuiltins
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Math.random is not a cryptographically secure generator")]
     private static JsValue Random(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
-        return System.Random.Shared.NextDouble();
+        // The generator of the realm, else the one of the engine (https://tc39.es/ecma262/#sec-math.random: implementation-approximated)
+        var random = function.Realm.Random ?? function.Realm.Engine.Options.Random;
+        if (ReferenceEquals(random, System.Random.Shared))
+            return random.NextDouble();
+
+        // A generator given by the host may be shared by the engines of several threads (e.g. the workers of a page)
+        lock (random)
+        {
+            return random.NextDouble();
+        }
     }
 
     /// <summary>Math.max(...args): all the arguments are converted before the result is computed.</summary>

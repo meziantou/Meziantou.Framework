@@ -240,6 +240,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public long? MaxStatements { get => throw null; set { } }
         public long? MemoryLimit { get => throw null; set { } }
         public Meziantou.Framework.JavaScriptEngine.JsModuleLoader? ModuleLoader { get => throw null; set { } }
+        public System.Random Random { get => throw null; set { } }
         public int RecursionLimit { get => throw null; set { } }
         public System.TimeSpan? RegExpTimeout { get => throw null; set { } }
         public System.TimeProvider TimeProvider { get => throw null; set { } }
@@ -648,6 +649,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public Meziantou.Framework.JavaScriptEngine.JsObject GlobalObject { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsValue GlobalThis { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsObject ObjectPrototype { get => throw null; }
+        public System.Random? Random { get => throw null; set { } }
         public Meziantou.Framework.JavaScriptEngine.JsArray CreateArray(System.ReadOnlySpan<Meziantou.Framework.JavaScriptEngine.JsValue> items) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsObject CreateArrayBuffer(System.ReadOnlySpan<byte> bytes) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsObject CreateArrayBuffer(System.Memory<byte> memory, Meziantou.Framework.JavaScriptEngine.JsValue detachKey) => throw null;

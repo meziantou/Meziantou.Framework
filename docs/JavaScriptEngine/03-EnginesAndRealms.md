@@ -83,6 +83,32 @@ callback can enter the engine again.
 realm: the objects that the built-ins create while it runs belong to that realm. [RunInRealm](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunInRealm) runs a delegate with
 another realm as the current realm.
 
+## Random numbers
+
+`Math.random()` draws its values from [Random](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.Random), `Random.Shared` by default. Give the
+engine a seeded generator to get the same values on every run, for instance in tests:
+
+<!-- ref:../../tests/Meziantou.Framework.JavaScriptEngine.Tests/Builtins/MathBuiltinsTests.cs;region=JavaScriptEngine_SeededRandom;format=md-fenced-code-block;dedent=true -->
+```csharp
+// Two engines with generators of the same seed return the same values
+using var engine = new JsEngine(new JsEngineOptions { Random = new Random(42) });
+var first = engine.CreateRealm().Execute("[Math.random(), Math.random()].join()").AsString();
+
+using var otherEngine = new JsEngine(new JsEngineOptions { Random = new Random(42) });
+var second = otherEngine.CreateRealm().Execute("[Math.random(), Math.random()].join()").AsString();
+
+Assert.Equal(first, second);
+```
+<!-- endref -->
+
+- The realms of an engine share its generator, unless a realm has its own:
+  [JsRealm.Random](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Random) overrides it for the `Math.random` of that
+  realm, whatever the realm that calls it.
+- The engine calls a generator under a lock on the instance (`Random.Shared` is thread-safe already), so the engines of
+  several threads can share one generator. Its values are then drawn in the order the threads call it.
+- The generator is set for the whole life of the engine: setting it on `engine.Options` throws an
+  `InvalidOperationException`.
+
 ## Threads
 
 An engine is used by one thread at a time, and its objects belong to it. To run scripts in parallel, create one engine

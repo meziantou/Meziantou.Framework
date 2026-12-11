@@ -20,7 +20,7 @@ public static partial class WebPlatformFuzzTargets
         "outline: 6px solid", "box-shadow: 0 50px 10px 5px blue", "text-shadow: 0 40px 6px green", "-webkit-text-stroke: 3px", "filter: blur(4px)",
         "filter: drop-shadow(0 -100px 2px red)", "backdrop-filter: invert(1)", "mix-blend-mode: multiply", "opacity: 0.5", "clip-path: circle(40%)",
         "transform: rotate(30deg)", "transform: scale(3)", "transform: perspective(100px) rotateX(60deg)", "transform-origin: top", "writing-mode: vertical-rl",
-        "text-combine-upright: all", "font-family: serif", "-1000px", "1000px", "200px", "50%", "Ég",
+        "text-combine-upright: all", "font-family: serif", "corner-shape: superellipse(-1.5)", "corner-shape: squircle scoop notch bevel", "superellipse(-100)", "superellipse(0.5)", "-1000px", "1000px", "200px", "50%", "Ég",
     ];
 
     /// <summary>
@@ -91,6 +91,7 @@ public static partial class WebPlatformFuzzTargets
             "<div style='left: 10px; top: 10px; overflow: hidden; border-radius: 20px; width: 60px; height: 40px'>Clipped text clipped text clipped text</div><div style='left: 90px; top: 50px; clip-path: circle(40%); width: 80px; height: 80px; background: navy'></div>",
             "<div style='left: 10px; top: 90px; border: 6px dashed purple; border-radius: 12px; outline: 4px solid orange; outline-offset: 6px; width: 40px; height: 20px'></div><div style='left: 100px; top: 80px; mix-blend-mode: multiply; opacity: 0.7; width: 60px; height: 60px; background: red'></div><div style='left: 110px; top: 90px; backdrop-filter: blur(3px) invert(1); width: 40px; height: 40px'></div>",
             "<div style='left: 10px; top: 0; writing-mode: vertical-rl; font-size: 20px'>Vertical <span style='text-combine-upright: all'>2026</span></div><div style='left: 100px; top: 110px; width: 20px; height: 20px; background: green; filter: blur(8px)'></div>",
+            "<div style='left: 10px; top: 10px; width: 60px; height: 60px; background: green; border: 5px solid red; border-radius: 25%; corner-shape: superellipse(-0.5) superellipse(1.5) superellipse(-6) superellipse(-100)'></div><div style='left: 90px; top: 20px; width: 60px; height: 60px; border-radius: 40%; corner-shape: squircle scoop notch bevel; background: rgba(0 128 0 / 50%); backdrop-filter: brightness(0); box-shadow: 0 0 0 6px blue'></div>",
         ];
 
         var all = new StringBuilder(Style);

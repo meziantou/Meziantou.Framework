@@ -19,8 +19,9 @@ description: "The results of the web-platform-tests of css/css-backgrounds, and 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3 (2 passed by two browsers or more)
+- **BUG**: 2 (1 passed by two browsers or more)
 - **TEST BUG**: 8 (2 passed by two browsers or more)
+- **TEST RUNNER**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
 
@@ -215,7 +216,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`background-clip/clip-border-shape-table-part-background.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-shape-table-part-background.html) | Pass | 1 / 1 | none |  |  |
 | [`background-clip/clip-rounded-corner.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-rounded-corner.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-clip/clip-text-animated-text.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-animated-text.html) | Pass | 1 / 1 | CF |  |  |
-| [`background-clip/clip-text-background-table-cell.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-background-table-cell.html) | Fail | 0 / 1 | CS | BUG | 3 pixels of the hook of the `t` of `Text` (x=82, y=41..43) differ by up to 30, the test allows 6: the background clipped to the text of the inline-block of the reference is painted in its border box snapped to the pixels (73.36px wide, snapped to 73px: x=82), which cuts the ink of the `t` between x=82 and 82.36; the background of the row of the test ends at x=83 (the cell has a 1px padding) and shows it. The 658 other different pixels differ by up to 5 (the gradient of the row spans 42px, the one of the reference 40px), which the test allows; fails in every browser (wpt.fyi) |
+| [`background-clip/clip-text-background-table-cell.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-background-table-cell.html) | Fail | 0 / 1 | CS | TEST RUNNER | depends on the font: the ink of the `t` of `Text` in Arimo (the `sans-serif` of the runner, metric-compatible with Arial) ends 0.89px past the advance of the text (canvas `measureText()`: 74.25px for an advance of 73.36px in Chromium too), so the background of the inline-block of the reference, clipped to the intersection of its border box and the text (https://drafts.csswg.org/css-backgrounds-4/#valdef-background-clip-text), cuts the hook of the `t` (as in Chromium with the same font), where the row of the test, 2px wider (the cell has a 1px padding), shows it: 3 pixels (x=82, y=41..43) differ by up to 30, 6 are allowed. The 658 other different pixels differ by up to 5 (the gradient of the row spans 42px, the one of the reference 40px), which the test allows |
 | [`background-clip/clip-text-blend-mode.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-blend-mode.html) | Pass | 1 / 1 | C |  |  |
 | [`background-clip/clip-text-composited-descendant-with-bg-color.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-composited-descendant-with-bg-color.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-clip/clip-text-constrain-geometry.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-constrain-geometry.html) | Fail | 0 / 1 | C | BUG | the red background clipped to the text is under the green glyphs: on the antialiased edges of the glyphs, the red masked with the coverage c of the glyphs stays under the green glyphs painted with the same coverage (two coverages of the same edge): 1754 pixels of the edges of the `X` differ by up to 64 in the green component (e.g. (129,128,65) where the reference, without the background, is (129,192,129)); no fuzziness is allowed |

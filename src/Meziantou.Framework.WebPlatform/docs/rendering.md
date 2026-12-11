@@ -562,7 +562,10 @@ rectangle of the edge (the border edge, the padding edge, the edge of a shadow o
 from which the area of each corner is clipped out. The curve of a corner is offset from the curve of the border edge by the
 insets of its two sides, moved along the normals of the curve: a superellipse (`squircle`, `superellipse(K)` with K > 0 or
 K ≤ -1; `scoop` is concave), the quarter of an ellipse tangent to the two tangents (-1 < K < 0), a straight line (`bevel`)
-or the two sides of the corner area (`notch`); the curves are flattened into polygons. A `round` corner is the usual quarter
+or the two sides of the corner area (`notch`); the curves are flattened into polygons. The curve of a superellipse is
+"implementation-approximated": as in Blink, it is two cubic Bézier curves that meet at the half corner, whose control points
+are fitted to the superellipse (so the shapes match the paths that the tests draw for them), and the parameters whose
+curvature (2^|K|) is 1000 or more are drawn as a `square` or a `notch` corner. A `round` corner is the usual quarter
 of an ellipse and a `square` corner has no radius, so a box with only these shapes is a rounded rectangle. When the corner
 areas of an edge overlap (two scoops of 50% with a border, a notch deeper than half of the box), their union is clipped out:
 the edge is the intersection of the clips of the outside of each corner area, and the area outside of an edge (the inside

@@ -322,7 +322,8 @@ internal sealed class ComputedStylePropertyMap : StylePropertyMapReadOnly
 
         // https://drafts.csswg.org/css-text-4/#letter-spacing-property: a computed letter-spacing of zero is normal, as in
         // getComputedStyle() (as Chrome and Safari)
-        if (definition.Name == "letter-spacing" && value == "0px")
+        // (and a computed oblique 0deg is normal, as in getComputedStyle())
+        if ((definition.Name == "letter-spacing" && value == "0px") || (definition.Name == "font-style" && value == "oblique 0deg"))
         {
             value = "normal";
         }

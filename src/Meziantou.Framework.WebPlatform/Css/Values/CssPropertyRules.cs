@@ -528,6 +528,25 @@ internal static partial class CssPropertyRules
     }
 
     /// <summary>
+    /// Returns the value the computed value of font-style is computed from when the specified value is an oblique angle of zero,
+    /// or null: oblique 0deg is serialized as normal, as in the browsers (WPT css/css-fonts/parsing/font-style-valid.html), but
+    /// it is an oblique style for the font matching (see <see cref="Fonts.FontSlope.Parse"/>). The value is the one of the
+    /// font-style longhand or of the font shorthand.
+    /// </summary>
+    public static string? GetFontStyleComputationValue(string longhand, string serialized, List<CssComponentValue> significant)
+    {
+        if (longhand != "font-style" || serialized != "normal")
+            return null;
+
+        // (in the font shorthand, oblique followed by something else than an angle is a family name)
+        var oblique = significant.FindIndex(value => IsIdent(value, "oblique"));
+        if (oblique < 0 || oblique + 1 >= significant.Count || significant[oblique + 1] is not (CssPreservedToken { Type: CssTokenType.Dimension } or CssFunction))
+            return null;
+
+        return "oblique " + CssSerializer.SerializeValue([significant[oblique + 1]], property: null);
+    }
+
+    /// <summary>
     /// https://drafts.csswg.org/css-overflow-4/#propdef-line-clamp: none resets the longhands; otherwise the omitted maximum
     /// number of lines is auto, the omitted block ellipsis is ellipsis, and continue is collapse (-webkit-legacy with the
     /// -webkit-legacy keyword).

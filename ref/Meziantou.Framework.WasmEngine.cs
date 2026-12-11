@@ -268,6 +268,7 @@ namespace Meziantou.Framework.WasmEngine
     public abstract class WasmStore : System.IDisposable
     {
         public abstract Meziantou.Framework.WasmEngine.WasmRuntime Runtime { get; }
+        public virtual void CheckInterrupt() { }
         public abstract Meziantou.Framework.WasmEngine.WasmExceptionReference CreateException(Meziantou.Framework.WasmEngine.WasmTag tag, System.ReadOnlySpan<Meziantou.Framework.WasmEngine.WasmValue> payload);
         public abstract Meziantou.Framework.WasmEngine.WasmFunction CreateFunction(Meziantou.Framework.WasmEngine.WasmFunctionType type, Meziantou.Framework.WasmEngine.WasmHostCallback callback, object? state = null);
         public Meziantou.Framework.WasmEngine.WasmFunction CreateFunction(Meziantou.Framework.WasmEngine.WasmFunctionType type, Meziantou.Framework.WasmEngine.WasmHostCallerCallback callback, object? state = null) => throw null;

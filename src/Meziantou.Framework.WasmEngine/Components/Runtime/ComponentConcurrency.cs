@@ -96,7 +96,7 @@ internal sealed class ComponentStoreState : IDisposable
             if (Volatile.Read(ref _pendingHostOperations) <= 0)
                 return;
 
-            Store.CheckComponentInterrupt();
+            Store.CheckInterrupt();
             _postedSignal.Wait(TimeSpan.FromMilliseconds(50));
         }
     }

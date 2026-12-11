@@ -28,6 +28,40 @@ Assert.Throws<OperationCanceledException>(() => loop.Call());
 
 The exception is thrown by the call into WebAssembly; the code cannot catch it.
 
+A host function that waits, such as a sleep, does not run WebAssembly code: call
+[CheckInterrupt](cref:Meziantou.Framework.WasmEngine.WasmStore.CheckInterrupt) of its store while it waits, so that the
+host stops it as it stops the running code. The method calls the action of the store, and does nothing when the store
+has none:
+
+<!-- ref:../../tests/Meziantou.Framework.WasmEngine.Tests/WasmRuntimeTests.cs;region=WasmEngine_InterruptionOfHostFunctions;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var runtime = new WasmRuntime();
+var module = runtime.Compile(WasmRuntime.WatToWasm("""
+    (module
+      (import "host" "wait" (func $wait))
+      (func (export "run") (call $wait)))
+    """));
+
+using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+using var store = runtime.CreateStore(new WasmStoreOptions
+{
+    CheckInterrupt = cancellation.Token.ThrowIfCancellationRequested,
+});
+
+// A host function that waits calls CheckInterrupt while it waits: the exception of the action stops the code
+var wait = store.CreateFunction(new WasmFunctionType([], []), (caller, arguments, results) =>
+{
+    while (true)
+    {
+        caller.Store.CheckInterrupt();
+        Thread.Sleep(10);
+    }
+});
+var run = store.Instantiate(module, [wait]).GetFunction("run")!;
+Assert.Throws<OperationCanceledException>(() => run.Call());
+```
+<!-- endref -->
+
 The runtime has one timer for its stores, which runs only while a store with a `CheckInterrupt` action exists: at
 each interval, it asks the code of these stores to call their action. The code of the other stores never calls an
 action, and its checks cost a read of a field.

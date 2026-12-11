@@ -86,8 +86,13 @@ internal static class CssImportFetching
         var modifiers = rule.RequestModifiers;
         // https://drafts.csswg.org/css-values-4/#fetch-a-style-resource: the initiator type is "css" when the style sheet is
         // origin-clean; the resources of the other style sheets are not reported to the performance timeline
-        // The referrer of the request is the style sheet of the rule when it is fetched
-        if (!TryStartFetch(environmentDocument, browsingContext, parsedUrl, ownerNode as Element, parent.OriginClean ? "css" : null, loadState.Cancellation.Token, out var fetch, modifiers, parent.ResourceReferrer))
+        // The referrer of the request is the style sheet of the rule when it is fetched.
+        // https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet and https://html.spec.whatwg.org/multipage/semantics.html#update-a-style-block:
+        // "any critical subresource request should have its render-blocking set to whether or not the link/style element is
+        // currently render-blocking" (pending https://github.com/whatwg/html/issues/968), as in Chrome, whose imports take
+        // the render-blocking behavior of their root style sheet
+        var renderBlocking = ownerNode is Element ownerElement && document.IsRenderBlocking(ownerElement);
+        if (!TryStartFetch(environmentDocument, browsingContext, parsedUrl, ownerNode as Element, parent.OriginClean ? "css" : null, loadState.Cancellation.Token, out var fetch, modifiers, parent.ResourceReferrer, renderBlocking))
             return;
 
         loadState.Pending++;
@@ -134,9 +139,10 @@ internal static class CssImportFetching
     /// metadata and the referrer policy of the request. The request has no cryptographic nonce metadata, and the timing of
     /// a request sent to the loader is reported to the performance timeline of the document by <see cref="WhenCompleted"/>,
     /// unless <paramref name="initiatorType"/> is null. <paramref name="referrer"/> is the referrer of an @import rule of a
-    /// fetched style sheet.
+    /// fetched style sheet. <paramref name="renderBlocking"/> is the render-blocking flag of the request
+    /// (https://fetch.spec.whatwg.org/#request-render-blocking).
     /// </summary>
-    internal static bool TryStartFetch(Document document, BrowsingContext browsingContext, UrlRecord url, Element? initiator, string? initiatorType, CancellationToken cancellationToken, [NotNullWhen(true)] out StyleSheetFetch? fetch, CssRequestModifiers? modifiers = null, CssResourceReferrer? referrer = null)
+    internal static bool TryStartFetch(Document document, BrowsingContext browsingContext, UrlRecord url, Element? initiator, string? initiatorType, CancellationToken cancellationToken, [NotNullWhen(true)] out StyleSheetFetch? fetch, CssRequestModifiers? modifiers = null, CssResourceReferrer? referrer = null, bool renderBlocking = false)
     {
         modifiers ??= CssRequestModifiers.None;
         if (browsingContext.Options.DocumentLoader is null && url.Scheme is not ("data" or "blob"))
@@ -149,6 +155,7 @@ internal static class CssImportFetching
         // request (cross-origin()) only includes them for the same origin, unless its credentials mode is "include"
         var request = SubresourceFetching.CreateRequest(document, url, RequestDestination.Style, modifiers.IsCors(defaultCors: false), modifiers.ReferrerPolicy, initiator, useCredentials: modifiers.UsesCredentials, integrity: modifiers.IntegrityMetadata);
         request.Nonce = "";
+        request.RenderBlocking = renderBlocking;
         referrer?.Apply(request, modifiers.ReferrerPolicy);
         var timing = initiatorType is null ? null : ResourceTiming.Start(document, request, initiatorType);
         fetch = new StyleSheetFetch(request, Fetching.StartFetch(request, cancellationToken), timing);

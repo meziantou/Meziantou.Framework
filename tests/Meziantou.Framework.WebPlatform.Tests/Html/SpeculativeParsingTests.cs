@@ -99,6 +99,27 @@ public sealed class SpeculativeParsingTests : IDisposable
         Assert.NotNull(document.QuerySelector("img"));
     }
 
+    [Fact]
+    public void WhileTheParserWaitsForAScript_TheImportsOfTheStyleElementsOfTheHeadArePreloadedAsRenderBlocking()
+    {
+        var document = Navigate("""
+            <!DOCTYPE html>
+            <script src=block.js></script>
+            <style>@import url("head.css");</style>
+            <body>
+            <style>@import url("body.css");</style>
+            <div><template shadowrootmode=open><style>@import url("shadow.css");</style></template></div>
+            """);
+        Assert.Equal(["Script https://example.com/dir/block.js", "Style https://example.com/dir/head.css", "Style https://example.com/dir/body.css", "Style https://example.com/dir/shadow.css"], Requests);
+        _contexts.EventLoop.RunUntilIdle();
+
+        // As the request of the style element, the preload of an import of a style element parsed before the body element is render-blocking
+        var statuses = document.DefaultView!.Performance.GetEntriesByType("resource").Cast<PerformanceResourceTiming>().ToDictionary(entry => entry.Name, entry => entry.RenderBlockingStatus, StringComparer.Ordinal);
+        Assert.Equal("blocking", statuses["https://example.com/dir/head.css"]);
+        Assert.Equal("non-blocking", statuses["https://example.com/dir/body.css"]);
+        Assert.Equal("non-blocking", statuses["https://example.com/dir/shadow.css"]);
+    }
+
     /// <summary>Navigates to a document whose bytes arrive over time: the first bytes, then the ones written to <paramref name="chunks"/>.</summary>
     private Document NavigateStreamed(string firstBytes, System.Threading.Channels.Channel<ReadOnlyMemory<byte>> chunks, KeyValuePair<string, string>[]? headers = null)
     {

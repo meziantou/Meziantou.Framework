@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Meziantou.Framework.WebPlatform;
 using Meziantou.Framework.WebPlatform.Dom;
 
@@ -37,6 +38,9 @@ public sealed partial class HtmlSanitizer
 
     private const string HtmlNamespace = "http://www.w3.org/1999/xhtml";
 
+    // The keywords of a rel value are separated by ASCII whitespace (https://html.spec.whatwg.org/multipage/links.html#linkTypes)
+    private const string AsciiWhitespace = "\t\n\f\r ";
+
     // Elements whose content is text rather than markup
     private static readonly HashSet<string> RawTextElements = new(["iframe", "noembed", "noframes", "noscript", "plaintext", "script", "style", "textarea", "title", "xmp"], StringComparer.Ordinal);
 
@@ -63,7 +67,12 @@ public sealed partial class HtmlSanitizer
     /// <summary>Gets the set of HTML elements that are allowed in sanitized output. Elements not in this set are unwrapped: the tag is dropped but its content is kept, unless the element is in the BlockedElements set.</summary>
     public ISet<string> ValidElements => _validElements;
 
-    /// <summary>Gets the set of HTML attributes that are allowed in sanitized output. Attributes not in this set will be removed from elements.</summary>
+    /// <summary>
+    /// Gets the set of HTML attributes that are allowed in sanitized output. Attributes not in this set will be removed from
+    /// elements. The <c>opener</c> keyword is removed from the <c>rel</c> attribute of the links (<c>a</c>, <c>area</c> and
+    /// <c>form</c>), and a link that keeps a <c>target</c> gets the <c>noopener</c> and <c>noreferrer</c> keywords, so the page
+    /// it opens does not get <c>window.opener</c>: the <c>rel</c> attribute is added even when it is not in this set.
+    /// </summary>
     public ISet<string> ValidAttributes => _validAttributes;
 
     /// <summary>Gets the set of prefixes of the HTML attributes that are allowed in sanitized output, in addition to the attributes of <see cref="ValidAttributes"/>. By default, it contains <c>aria-</c>.</summary>
@@ -191,6 +200,7 @@ public sealed partial class HtmlSanitizer
         // copy of the element is created without an "is" value when the attribute is not allowed. The parser only sets
         // the value of an element that has the attribute, so a copy keeps the value only when it keeps the attribute.
         var keepIsValue = IsValidAttribute("is");
+        var keepTarget = IsValidAttribute("target");
         List<Element>? leadingNewLineElements = null;
 
         // The copy of the last text that ends with a carriage return
@@ -229,7 +239,7 @@ public sealed partial class HtmlSanitizer
                     break;
 
                 case Element element:
-                    var copy = CopyElement(element, keepIsValue);
+                    var copy = CopyElement(element, keepIsValue, keepTarget);
                     parent.AppendChild(copy);
                     if (IgnoresLeadingNewLine(copy))
                     {
@@ -301,9 +311,17 @@ public sealed partial class HtmlSanitizer
     // The copy gets the attributes that are allowed, in one pass: removing the other ones one by one, or reading the
     // attributes by name, would be quadratic in the number of attributes. The attributes are read by index: the attribute
     // nodes (Element.Attributes) are not created, and the parser accepts attribute names that SetAttribute rejects.
-    private Element CopyElement(Element element, bool keepIsValue)
+    private Element CopyElement(Element element, bool keepIsValue, bool keepTarget)
     {
         var copy = element.CloneWithoutAttributes(keepIsValue);
+
+        // A page that a link opens in another window gets window.opener, which lets it navigate the page of the link to
+        // a copy of it (reverse tabnabbing), unless the link has the noopener or noreferrer keyword. A browser implies
+        // noopener for target="_blank" only, and the opener keyword undoes it, so the opener keyword is removed from
+        // every link, and a link that keeps a target gets noopener and noreferrer, even when rel is not allowed.
+        var isLink = IsLink(element);
+        var hasTarget = isLink && keepTarget && element.GetAttributeValue("target") is not null;
+        var hasRel = false;
         for (var i = 0; i < element.AttributeCount; i++)
         {
             var name = element.GetAttributeQualifiedName(i);
@@ -326,10 +344,76 @@ public sealed partial class HtmlSanitizer
                 value = "";
             }
 
+            if (isLink && name is "rel")
+            {
+                value = GetSafeLinkTypes(value, hasTarget);
+                hasRel = true;
+            }
+
             copy.AppendAttribute(element.GetAttributeLocalName(i), element.GetAttributeNamespace(i), element.GetAttributePrefix(i), value);
         }
 
+        if (hasTarget && !hasRel)
+        {
+            copy.AppendAttribute("rel", @namespace: null, prefix: null, "noopener noreferrer");
+        }
+
         return copy;
+    }
+
+    // The links, and the forms, whose rel attribute decides whether the page they open gets window.opener
+    // (https://html.spec.whatwg.org/multipage/links.html#get-an-element's-noopener)
+    private static bool IsLink(Element element) => element.NamespaceUri == HtmlNamespace && element.LocalName is "a" or "area" or "form";
+
+    // The keywords are compared ASCII case-insensitively. The value is kept as it is when it is already safe, otherwise the
+    // opener keywords are removed and the missing keywords are added after the other ones.
+    private static string GetSafeLinkTypes(string value, bool hasTarget)
+    {
+        var hasOpener = false;
+        var hasNoOpener = false;
+        var hasNoReferrer = false;
+        foreach (var range in value.AsSpan().SplitAny(AsciiWhitespace))
+        {
+            var keyword = value.AsSpan(range);
+            hasOpener |= Ascii.EqualsIgnoreCase(keyword, "opener");
+            hasNoOpener |= Ascii.EqualsIgnoreCase(keyword, "noopener");
+            hasNoReferrer |= Ascii.EqualsIgnoreCase(keyword, "noreferrer");
+        }
+
+        if (!hasOpener && (!hasTarget || (hasNoOpener && hasNoReferrer)))
+            return value;
+
+        var builder = new StringBuilder(value.Length + " noopener noreferrer".Length);
+        foreach (var range in value.AsSpan().SplitAny(AsciiWhitespace))
+        {
+            var keyword = value.AsSpan(range);
+            if (keyword.IsEmpty || Ascii.EqualsIgnoreCase(keyword, "opener"))
+                continue;
+
+            AppendKeyword(builder, keyword);
+        }
+
+        if (hasTarget && !hasNoOpener)
+        {
+            AppendKeyword(builder, "noopener");
+        }
+
+        if (hasTarget && !hasNoReferrer)
+        {
+            AppendKeyword(builder, "noreferrer");
+        }
+
+        return builder.ToString();
+
+        static void AppendKeyword(StringBuilder builder, ReadOnlySpan<char> keyword)
+        {
+            if (builder.Length > 0)
+            {
+                builder.Append(' ');
+            }
+
+            builder.Append(keyword);
+        }
     }
 
     // A character reference such as "&#13;" decodes to a carriage return, which the serializer writes as is. A browser

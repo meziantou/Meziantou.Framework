@@ -14,6 +14,9 @@ With the default policy, the output:
 - **contains no element that runs script or loads a page**: `script`, `iframe`, `object`, `embed`, `base`, `meta`,
   `link`, forms and SVG are removed or unwrapped;
 - **contains no event handler** or other attribute that is not in the allowed sets;
+- **gives no `window.opener` to the pages its links open**: the `opener` keyword is removed from the `rel` of the
+  links, and a link that keeps a `target` gets `rel="noopener noreferrer"` (see
+  [Links that open a page](03-DefaultPolicy.md#links-that-open-a-page));
 - **contains no unsafe URL** in the attributes of [UriAttributes](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.UriAttributes) and [SrcsetAttributes](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.SrcsetAttributes): `javascript:`, `vbscript:`,
   `data:text/html` and the other schemes that are not allowed are emptied, even when an entity masks them;
 - **is read back by a browser as the same elements.** The fragment is parsed with a parser that follows the HTML
@@ -90,9 +93,9 @@ exception is thrown. Set a limit to `int.MaxValue` to remove it, for instance fo
   site who reads the page and when, and a relative URL such as `/account/logout` sends a request to your own site with
   the cookies of the reader. Do not change state on a `GET` request, and remove `img` from [ValidElements](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.ValidElements) when the
   content must not load anything.
-- **Misleading links.** Links are kept as written, to any site, with the text the author chose. The sanitizer never
-  adds attributes, such as `rel="nofollow ugc"` on the links of user content. `file:`, `ftp:` and `tel:` URLs are
-  allowed.
+- **Misleading links.** Links are kept as written, to any site, with the text the author chose. The only keywords
+  the sanitizer adds are `noopener` and `noreferrer`, on the links that keep a `target`: it never adds others, such
+  as `rel="nofollow ugc"` on the links of user content. `file:`, `ftp:` and `tel:` URLs are allowed.
 - **Classes of your stylesheets.** The value of `class` is not checked. See
   [Styles](05-AllowedAttributesAndStyles.md#styles).
 

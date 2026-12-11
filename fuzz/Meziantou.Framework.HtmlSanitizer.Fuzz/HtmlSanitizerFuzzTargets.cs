@@ -13,8 +13,10 @@ namespace Meziantou.Framework.Sanitizers.Fuzz;
 /// the allowed ones, no attribute outside the allowed ones, no URL attribute and no srcset candidate whose decoded URL
 /// has a script scheme (javascript:, vbscript:, a data: URL that is not an image, a video or an audio), no comment
 /// unless they are allowed, nothing left open at the end of the output (a tag, a quoted value, a comment, a lone
-/// <c>&lt;</c>) and no <c>&lt;</c> in text. The output has no carriage return, which a browser would read back as a line
-/// feed. The output is also stable: sanitizing it again changes nothing, so a browser reads it back as the same elements.
+/// <c>&lt;</c>) and no <c>&lt;</c> in text. No link (<c>a</c>, <c>area</c> or <c>form</c>) gives the page it opens
+/// <c>window.opener</c>: its rel value has no opener keyword, and a link with a target has the noopener and noreferrer
+/// keywords. The output has no carriage return, which a browser would read back as a line feed. The output is also
+/// stable: sanitizing it again changes nothing, so a browser reads it back as the same elements.
 /// </summary>
 public static class HtmlSanitizerFuzzTargets
 {
@@ -63,6 +65,7 @@ public static class HtmlSanitizerFuzzTargets
         "<script>", "</script>", "<style>", "</style>", "<svg>", "</svg>", "<math>", "<mtext>", "<mglyph>", "<table>", "</table>", "<td>", "<tr>", "<li>", "<form>", "</form>", "<b>", "</b>", "<div>", "</div>",
         "<span>", "<title>", "</title>", "<textarea>", "<noscript>", "</noscript>", "<plaintext>", "<xmp>", "<iframe>", "<noembed>", "<noframes>", "<template>", "<select>", "<option>", "<object>", "<embed>",
         "<base>", "<meta>", "<link>", "<input>", "<button>", "<!DOCTYPE html>", "<?xml version='1.0'?>", "<!--[if IE]>", "<![endif]-->", "</0", "<1", "<%", "<//",
+        "<area href=", " target=", " rel=", "_blank", "opener", "noopener", "noreferrer", "OPENER", "&#111;pener",
     ];
 
     private static readonly string[] ConfiguredTokens =
@@ -398,6 +401,8 @@ public static class HtmlSanitizerFuzzTargets
             FuzzAssert.False(NeverKeptElements.Contains(name), $"The output has the element <{name}>, whose content the tokenizer does not read as HTML markup");
         }
 
+        // As in a browser, the first of duplicated attributes wins
+        var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
         while (true)
         {
             while (index < html.Length && IsTagWhiteSpace(html[index]))
@@ -409,7 +414,14 @@ public static class HtmlSanitizerFuzzTargets
                 FuzzAssert.Fail($"The output ends inside the tag <{name}>: the markup that follows the fragment in the page would be part of the tag");
 
             if (html[index] == '>')
+            {
+                if (!isEndTag)
+                {
+                    CheckAttributes(sanitizer, name, attributes);
+                }
+
                 return index + 1;
+            }
 
             if (html[index] == '/')
             {
@@ -468,18 +480,38 @@ public static class HtmlSanitizerFuzzTargets
                 }
             }
 
-            if (!isEndTag)
-            {
-                CheckAttribute(sanitizer, name, attributeName, value);
-            }
+            attributes.TryAdd(attributeName, value);
         }
     }
 
-    private static void CheckAttribute(HtmlSanitizer sanitizer, string element, string name, string value)
+    private static void CheckAttributes(HtmlSanitizer sanitizer, string element, Dictionary<string, string> attributes)
     {
-        var isAllowed = sanitizer.ValidAttributes.Contains(name) || sanitizer.ValidAttributePrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
-        FuzzAssert.True(isAllowed, $"The output has the attribute '{name}' on <{element}>, which is not allowed");
+        var isLink = element is "a" or "area" or "form";
+        var hasTarget = isLink && attributes.ContainsKey("target");
+        foreach (var (name, value) in attributes)
+        {
+            // The sanitizer adds rel to a link that has a target, also when rel is not allowed
+            var isAllowed = sanitizer.ValidAttributes.Contains(name) || sanitizer.ValidAttributePrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) || (hasTarget && name is "rel");
+            FuzzAssert.True(isAllowed, $"The output has the attribute '{name}' on <{element}>, which is not allowed");
+            CheckAttributeValue(sanitizer, element, name, value);
+        }
 
+        if (!isLink)
+            return;
+
+        // https://html.spec.whatwg.org/multipage/links.html#get-an-element's-noopener: the keywords of rel are separated
+        // by ASCII whitespace and compared ASCII case-insensitively
+        var rel = attributes.TryGetValue("rel", out var relValue) ? DecodeCharacterReferences(relValue) : "";
+        var keywords = ToAsciiLowercase(rel).Split(['\t', '\n', '\f', '\r', ' '], StringSplitOptions.RemoveEmptyEntries);
+        FuzzAssert.False(keywords.Contains("opener", StringComparer.Ordinal), $"The rel value {FuzzAssert.Format(rel)} of <{element}> has the opener keyword, so the page it opens gets window.opener");
+        if (hasTarget)
+        {
+            FuzzAssert.True(keywords.Contains("noopener", StringComparer.Ordinal) && keywords.Contains("noreferrer", StringComparer.Ordinal), $"<{element}> has a target, but its rel value {FuzzAssert.Format(rel)} lacks noopener or noreferrer, so the page it opens can get window.opener");
+        }
+    }
+
+    private static void CheckAttributeValue(HtmlSanitizer sanitizer, string element, string name, string value)
+    {
         var decoded = DecodeCharacterReferences(value);
         if (sanitizer.UriAttributes.Contains(name))
         {
@@ -752,6 +784,7 @@ public static class HtmlSanitizerFuzzTargets
             "<table><template><tr><td>a</td></tr></template></table>", "<table><tbody><tr><td>a</td><template><b>b</b></template></tr></tbody></table>", "<div><template><tr><td>a</td></tr><col></template></div>",
             "<template><caption><button>a</button></caption><tbody><tr><td>b</td></tr></tbody></template>", "<template><tr><td>a</td></tr></template><template><td>b</td><col></template>",
             "<form><div></form><form>a</form>", "<p>a<table><tr><td>b</td></tr></table></p>",
+            "<form action='https://example.com' target=_blank rel=opener><button formaction='https://example.com' formtarget=_blank>x</button></form>",
         ];
 
         var configurations = GetConfigurations();
@@ -843,6 +876,9 @@ public static class HtmlSanitizerFuzzTargets
             "<div>\u00E9\u4E2D\U0001F600 \uD800 <b title='\uDC00'>x</b></div>",
             "a&#13;b&#13;&#10;c&#13;&#13;&#10;d", "<p title='a&#13;b&#13;&#10;c&#13;&#13;&#10;d'>x</p>", "<pre>&#13;&#10;x</pre>", "<pre><object>&#13;</object>&#10;x</pre>",
             "x&#13;<script></script>&#10;y", "x&#13;<!---->&#10;y", "<b>x&#13;</b>&#10;y",
+            "<a href='https://example.com' target='_blank' rel='opener'>x</a>", "<a href=x target=_blank>x</a>", "<a href=x rel='nofollow OPENER ugc' target=w>x</a>",
+            "<a href=x rel='opener&#9;opener noopener&#12;' target=''>x</a>", "<a href=x target=_blank rel='&#111;pener'>x</a>", "<a target=_blank rel=noopener rel=opener>x</a>",
+            "<a href=x rel='NoOpener  NOREFERRER' target=_blank>x</a>", "<a href=x rel='opener'>x</a>", "<map><area href=x target=_blank rel=opener></map>", "<p rel=opener target=_blank>x</p>",
         ];
 
         return fragments;

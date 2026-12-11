@@ -67,6 +67,33 @@ The allowed attributes are the same for every element:
   `summary`, `tabindex`, `target`, `title`, `translate`, `type`, `valign`, `value`, `vspace`, `width`
 - **Prefixes**: `aria-`
 
+## Links that open a page
+
+A page that a link opens in another window or tab gets `window.opener`, unless the link has the `noopener` or
+`noreferrer` keyword in its `rel` attribute. The opened page can then navigate yours, for instance to a copy of your
+login page (reverse tabnabbing). A browser implies `noopener` for `target="_blank"` only, and the `opener` keyword
+undoes it. So the sanitizer changes the `rel` attribute of the links (`a` and `area`, and `form` when you allow it):
+
+- The `opener` keyword is removed from every link, also from a link without a `target`: a `base` element of your
+  page can give it one.
+- A link that keeps a `target` gets the `noopener` and `noreferrer` keywords, after its other keywords. The `rel`
+  attribute is added when the link has none, even when `rel` is not in [ValidAttributes](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.ValidAttributes). Remove `target` from
+  [ValidAttributes](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.ValidAttributes) to keep every link in the window of your page.
+
+<!-- ref:../../tests/Meziantou.Framework.HtmlSanitizer.Tests/HtmlSanitizerTests.cs;region=HtmlSanitizer_LinkTargets;format=md-fenced-code-block;dedent=true -->
+```csharp
+var sanitizer = new HtmlSanitizer();
+
+// A link that keeps a target gets noopener and noreferrer: the page it opens cannot navigate yours
+var result1 = sanitizer.SanitizeHtmlFragment("<a href='https://example.com' target='_blank' rel='opener'>x</a>");
+Assert.Equal("""<a href="https://example.com" target="_blank" rel="noopener noreferrer">x</a>""", result1);
+
+// The opener keyword is removed from every link, and the other keywords are kept
+var result2 = sanitizer.SanitizeHtmlFragment("<a href='https://example.com' rel='nofollow opener'>x</a>");
+Assert.Equal("""<a href="https://example.com" rel="nofollow">x</a>""", result2);
+```
+<!-- endref -->
+
 ## URLs
 
 The values of the URL attributes are validated. Relative URLs, `http:`, `https:`, `mailto:`, `ftp:`, `tel:` and `file:`

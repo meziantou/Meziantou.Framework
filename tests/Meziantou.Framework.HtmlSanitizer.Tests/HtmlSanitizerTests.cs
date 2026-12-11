@@ -312,6 +312,67 @@ public class HtmlSanitizerTests
     }
 
     [Theory]
+    // A link that keeps a target gets noopener and noreferrer, so the page it opens has no window.opener
+    [InlineData("<a href='https://example.com' target='_blank' rel='opener'>x</a>", "<a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\">x</a>")]
+    [InlineData("<a href='https://example.com' target='_blank'>x</a>", "<a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\">x</a>")]
+    [InlineData("<a href='https://example.com' rel='opener' target='w'>x</a>", "<a href=\"https://example.com\" rel=\"noopener noreferrer\" target=\"w\">x</a>")]
+    [InlineData("<a href=x target=''>x</a>", "<a href=\"x\" target=\"\" rel=\"noopener noreferrer\">x</a>")]
+    [InlineData("<a href=x rel='nofollow OPENER ugc' target=_blank>x</a>", "<a href=\"x\" rel=\"nofollow ugc noopener noreferrer\" target=\"_blank\">x</a>")]
+    [InlineData("<a href=x rel='noreferrer' target=_blank>x</a>", "<a href=\"x\" rel=\"noreferrer noopener\" target=\"_blank\">x</a>")]
+    [InlineData("<a href=x rel='opener&#9;opener noopener&#12;' target=_blank>x</a>", "<a href=\"x\" rel=\"noopener noreferrer\" target=\"_blank\">x</a>")]
+    [InlineData("<a href=x target=_blank rel='&#111;pener'>x</a>", "<a href=\"x\" target=\"_blank\" rel=\"noopener noreferrer\">x</a>")]
+    [InlineData("<area href=x target=_blank>", "<area href=\"x\" target=\"_blank\" rel=\"noopener noreferrer\">")]
+    // As in a browser, the first of duplicated attributes wins
+    [InlineData("<a target=_blank rel=noopener rel=opener>x</a>", "<a target=\"_blank\" rel=\"noopener noreferrer\">x</a>")]
+    // A value that already has both keywords is kept as it is
+    [InlineData("<a href=x rel='NoOpener  NOREFERRER' target=_blank>x</a>", "<a href=\"x\" rel=\"NoOpener  NOREFERRER\" target=\"_blank\">x</a>")]
+    // The opener keyword is removed from a link without a target too: the base element of the page can give it one
+    [InlineData("<a href=x rel='opener nofollow'>x</a>", "<a href=\"x\" rel=\"nofollow\">x</a>")]
+    [InlineData("<a href=x rel='opener'>x</a>", "<a href=\"x\" rel=\"\">x</a>")]
+    [InlineData("<a href=x rel='nofollow  ugc'>x</a>", "<a href=\"x\" rel=\"nofollow  ugc\">x</a>")]
+    [InlineData("<a href=x rel='openers'>x</a>", "<a href=\"x\" rel=\"openers\">x</a>")]
+    // The other elements do not open pages
+    [InlineData("<p rel='opener' target='_blank'>x</p>", "<p rel=\"opener\" target=\"_blank\">x</p>")]
+    public void Sanitize_LinksDoNotGiveTheOpenedPageAnOpener(string html, string expectedResult)
+    {
+        var sanitizer = new HtmlSanitizer();
+        var actual = sanitizer.SanitizeHtmlFragment(html);
+        Assert.Equal(expectedResult, actual);
+        Assert.Equal(actual, sanitizer.SanitizeHtmlFragment(actual));
+    }
+
+    [Fact]
+    public void Sanitize_LinkWithTargetGetsNoOpenerWhenRelIsNotAllowed()
+    {
+        var sanitizer = new HtmlSanitizer();
+        sanitizer.ValidAttributes.Remove("rel");
+
+        Assert.Equal("<a href=\"x\" target=\"_blank\" rel=\"noopener noreferrer\">x</a>", sanitizer.SanitizeHtmlFragment("<a href=x rel=opener target=_blank>x</a>"));
+        Assert.Equal("<a href=\"x\">x</a>", sanitizer.SanitizeHtmlFragment("<a href=x rel=opener>x</a>"));
+    }
+
+    [Fact]
+    public void Sanitize_LinkWithoutTargetGetsNoNoOpener()
+    {
+        var sanitizer = new HtmlSanitizer();
+        sanitizer.ValidAttributes.Remove("target");
+
+        Assert.Equal("<a href=\"x\" rel=\"nofollow\">x</a>", sanitizer.SanitizeHtmlFragment("<a href=x target=_blank rel='opener nofollow'>x</a>"));
+        Assert.Equal("<a href=\"x\">x</a>", sanitizer.SanitizeHtmlFragment("<a href=x target=_blank>x</a>"));
+    }
+
+    [Fact]
+    public void Sanitize_AllowedFormWithTargetGetsNoOpener()
+    {
+        var sanitizer = new HtmlSanitizer();
+        sanitizer.ValidElements.Add("form");
+        sanitizer.ValidAttributes.Add("action");
+        sanitizer.UriAttributes.Add("action");
+
+        Assert.Equal("<form action=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\">x</form>", sanitizer.SanitizeHtmlFragment("<form action='https://example.com' target=_blank rel=opener>x</form>"));
+    }
+
+    [Theory]
     // The value of an attribute is written between double quotes, and the double quotes of the value are encoded
     [InlineData("<p title='a\" onmouseover=\"alert(1)'>x</p>", "<p title=\"a&quot; onmouseover=&quot;alert(1)\">x</p>")]
     [InlineData("<p title=\"a' onmouseover='alert(1)\">x</p>", "<p title=\"a' onmouseover='alert(1)\">x</p>")]
@@ -995,6 +1056,22 @@ public class HtmlSanitizerTests
 
         var result = sanitizer.SanitizeHtmlFragment("<p id='intro' class='note' title='Tip' aria-label='Tip' onclick='alert(1)' style='color:red'>x</p>");
         Assert.Equal("""<p class="note" title="Tip" aria-label="Tip">x</p>""", result);
+        #endregion
+    }
+
+    [Fact]
+    public void DocumentationExample_LinkTargets()
+    {
+        #region HtmlSanitizer_LinkTargets
+        var sanitizer = new HtmlSanitizer();
+
+        // A link that keeps a target gets noopener and noreferrer: the page it opens cannot navigate yours
+        var result1 = sanitizer.SanitizeHtmlFragment("<a href='https://example.com' target='_blank' rel='opener'>x</a>");
+        Assert.Equal("""<a href="https://example.com" target="_blank" rel="noopener noreferrer">x</a>""", result1);
+
+        // The opener keyword is removed from every link, and the other keywords are kept
+        var result2 = sanitizer.SanitizeHtmlFragment("<a href='https://example.com' rel='nofollow opener'>x</a>");
+        Assert.Equal("""<a href="https://example.com" rel="nofollow">x</a>""", result2);
         #endregion
     }
 

@@ -27,9 +27,16 @@ public sealed record MarkdownHtmlRendererOptions
     /// the classes are always written.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// By default, only the attributes that describe the content are written, such as <c>title</c>, <c>lang</c> or
     /// <c>aria-*</c>: event handlers, URL attributes, <c>style</c> or <c>data-*</c> can run script or change the page when the
     /// Markdown is not trusted.
+    /// </para>
+    /// <para>
+    /// The <c>opener</c> keyword is removed from the <c>rel</c> of a link, and a link with a <c>target</c> gets the
+    /// <c>noopener</c> and <c>noreferrer</c> keywords, even when the filter does not allow <c>rel</c>, so the page it opens does
+    /// not get <c>window.opener</c>.
+    /// </para>
     /// </remarks>
     public Func<string, bool> AttributeFilter { get; init; } = IsSafeAttributeName;
 
@@ -42,6 +49,11 @@ public sealed record MarkdownHtmlRendererOptions
     public IReadOnlyDictionary<MarkdownSmartyPant, string> SmartyPants { get; init; } = DefaultSmartyPants;
 
     /// <summary>Gets the <c>rel</c> attribute of the links, such as <c>nofollow noopener</c>, or <see langword="null"/> for none. The autolinks of email addresses between <c>&lt;</c> and <c>&gt;</c> have none.</summary>
+    /// <remarks>
+    /// Generic attributes cannot replace it. A link whose <c>target</c> comes from <see cref="MarkdownExtensions.GenericAttributes"/>
+    /// gets it without the <c>opener</c> keyword and with the <c>noopener</c> and <c>noreferrer</c> keywords, so the page it opens
+    /// does not get <c>window.opener</c>.
+    /// </remarks>
     public string? LinkRel { get; init; }
 
     /// <summary>

@@ -32,7 +32,7 @@ public static class MarkdownFuzzTargets
 
     private static readonly string[] ExtensionTokens =
     [
-        .. GfmTokens, "^", "++", "==", "~a~", "^a^", "&plus;", "&reg;", "\u2212", "\u2020", "$", "$$", "$$\n", "\\$", "---\n", "...\n", "```mermaid\n", "```nomnoml\n", "> [!NOTE]\n", "[!TIP]", "[!x]  \n", "*[A]: ", "*[A B]: x\n", "A ", "[^1]", "[^1]: ", "\n    ", "[^a]:\n", "{", "}", "{#a}", "{.b}", "{c=d}", "{e=\"f\"}", "{g}\n", "# a\n", "[a]", "a\n===\n", "\u00E9", "\u00DF", "\u00C6", ":::", "::::", ":::x\n", ":::\n", "::", ":   ", "~   ", "\n:   ", "a. ", "B) ", "iv. ", "XI) ", "'", "\"", "''", "<<", ">>", "...", "--", "---", ":smile:", ":)", ":*", "<3", "]:)", "->", "o:)", "^^^", "^^^ c\n", "^^ ", "\"\"", "+---+", "+===+", "ABC-12", "(X-1)", "![](a.mp4)", "![](https://youtu.be/x)", "+:-:+", "+---+---+\n", "| a | b |\n", "||", "|-|", "| :--: |", "\\-", "\\:", "|{.c}", "-|-\n", " | ", "\u0645", "\u05D0", "\u3002", "\u30C6", "\uFF01", "tel:", "*http://a.b", "| [^1] |\n", "| # a |\n", "| > [!NOTE] |\n", "| --- |\n",
+        .. GfmTokens, "^", "++", "==", "~a~", "^a^", "&plus;", "&reg;", "\u2212", "\u2020", "$", "$$", "$$\n", "\\$", "---\n", "...\n", "```mermaid\n", "```nomnoml\n", "> [!NOTE]\n", "[!TIP]", "[!x]  \n", "*[A]: ", "*[A B]: x\n", "A ", "[^1]", "[^1]: ", "\n    ", "[^a]:\n", "{", "}", "{#a}", "{.b}", "{c=d}", "{e=\"f\"}", "{target=w}", "{rel=opener}", "{g}\n", "# a\n", "[a]", "a\n===\n", "\u00E9", "\u00DF", "\u00C6", ":::", "::::", ":::x\n", ":::\n", "::", ":   ", "~   ", "\n:   ", "a. ", "B) ", "iv. ", "XI) ", "'", "\"", "''", "<<", ">>", "...", "--", "---", ":smile:", ":)", ":*", "<3", "]:)", "->", "o:)", "^^^", "^^^ c\n", "^^ ", "\"\"", "+---+", "+===+", "ABC-12", "(X-1)", "![](a.mp4)", "![](https://youtu.be/x)", "+:-:+", "+---+---+\n", "| a | b |\n", "||", "|-|", "| :--: |", "\\-", "\\:", "|{.c}", "-|-\n", " | ", "\u0645", "\u05D0", "\u3002", "\u30C6", "\uFF01", "tel:", "*http://a.b", "| [^1] |\n", "| # a |\n", "| > [!NOTE] |\n", "| --- |\n",
     ];
 
     // Every extension, with the pipe tables and the autolinks of Markdig. A text of odd length has the tables and the autolinks
@@ -95,8 +95,10 @@ public static class MarkdownFuzzTargets
     private static readonly MarkdownHtmlRendererOptions FilteredUrlOptions = UnfilteredUrlOptions with { AllowedUrlSchemes = AllowedUrlSchemes };
     private static readonly Regex HtmlTag = new("<[a-z][^<>]*>", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
     private static readonly Regex UrlAttribute = new(" (?<name>href|src)=\"(?<value>[^\"]*)\"", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
+    private static readonly Regex LinkTag = new("<a [^<>]*>", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
+    private static readonly Regex TagAttribute = new(" (?<name>[^ =\"/>]+)=\"(?<value>[^\"]*)\"", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
     private static readonly Regex UrlScheme = new("^(?<scheme>[A-Za-z][A-Za-z0-9+.-]*):", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
-    private static readonly string[] UrlFilterTokens = [.. ExtensionTokens, "javascript:", "JavaScript:", "vbscript:", "data:", "data:text/html,", "mailto:", "http:", "https:", "c:", "a+b.c-d:", "//", "%09", "&#9;", "&#x0A;", "&colon;", "\\:", "\u0001", "\u001F", "<javascript:x>", "](javascript:", "![](data:", "](<java\tscript:x>)", "{href=x}", "{src=x}"];
+    private static readonly string[] UrlFilterTokens = [.. ExtensionTokens, "javascript:", "JavaScript:", "vbscript:", "data:", "data:text/html,", "mailto:", "http:", "https:", "c:", "a+b.c-d:", "//", "%09", "&#9;", "&#x0A;", "&colon;", "\\:", "\u0001", "\u001F", "<javascript:x>", "](javascript:", "![](data:", "](<java\tscript:x>)", "{href=x}", "{src=x}", "{target=w}", "{target=_blank}", "{rel=opener}", "target=", "rel=", "opener", "noopener", "noreferrer", "_blank", "_BLANK", "OPENER"];
 
     private static readonly string[] MathMLTokens = ["{", "}", "^", "_", "'", "&", "%", "[", "]", "\\\\", "\\frac", "\\over", "\\choose", "\\sqrt", "\\sqrt[", "\\limits", "\\foo", "\\binom", "1.5", "<", "\\def\\a{", "\\def\\a#1{", "\\newcommand{\\a}[1]{", "\\newcommand{\\b}[2][x]{", "\\renewcommand\\a{", "\\providecommand{\\c}{", "\\let\\a\\frac ", "\\let\\b=\\a ", "\\DeclareMathOperator{\\c}{", "\\a", "\\b", "\\c", "#1", "##", "#2", "\\gdef", "\\,", "\\kern", "\\hspace{", "1em", "-2mu", "\\phantom", "\\smash[t]", "\\raise", "\\rule{1em}{1em}", "\\boxed", "\\cancel", "\\xcancel", "\\phase", "\\color{red}", "\\textcolor{#0f0}", "\\colorbox{red}{", "\\fcolorbox{red}{blue}{", "\\displaystyle", "\\Huge", "\\bra", "\\Set", "\\tag", "\\tag*{", "\\genfrac(]{0pt}{1}", "\\above", "\\overwithdelims", "\\overunderset", "\\sideset", "\\prescript", "\\buildrel", "\\root", "\\of", "\\char", "\\char\"41", "\\unicode{x41}", "\\mathchoice", "\\begingroup", "\\endgroup", "\\verb|", "\\href", "\\class", "\\ce{", "\\cfrac", "\\nicefrac", "\u00B2", "\u2081", "\\begin{matrix}", "\\end{matrix}", "\\begin{array}{l|c:r}", "\\end{array}", "\\begin{cases}", "\\end{cases}", "\\begin{align}", "\\end{align}", "\\begin{CD}", "\\end{CD}", "\\begin{foo}", "\\end{foo}", "\\begin{", "\\\\[1em]", "\\\\[", "\\cr", "\\hline", "\\hdashline", "\\substack{", "@", "@>", ">", "@VaV", "V", "@=", "@.", "[r]", "\\left", "\\right", "\\middle", "(", ")", "|", ".", "\\langle", "\\big", "\\hat", "\\underline", "\\overbrace", "\\xrightarrow", "\\not", "=", "\\mathbb", "\\mathbf", "\\rm", "\\text{", "\\textbf{", "$", "\\'", "\\alpha", "\\sum", "\\lim", "\\operatorname{", "\\operatorname*{", "\\pmod", "\\overset", "\\stackrel", "\\mathop", "\\i", "\0", "\n"];
 
@@ -449,12 +451,45 @@ public static class MarkdownFuzzTargets
 
         var expected = HtmlTag.Replace(unfiltered, tag => UrlAttribute.Replace(tag.Value, attribute => IsAllowedUrl(attribute.Groups["value"].Value) ? attribute.Value : $" {attribute.Groups["name"].Value}=\"\""));
         FuzzAssert.True(filtered == expected, $"The filtered HTML {FuzzAssert.Format(filtered)} is not the HTML {FuzzAssert.Format(expected)}: {FuzzAssert.Format(text)}");
+        CheckLinkOpeners(filtered, text);
 
         // The browsers ignore the C0 controls and the spaces at the start of a URL, and remove its tabs and line endings
         static bool IsAllowedUrl(string value)
         {
             var url = WebUtility.HtmlDecode(value).TrimStart(Enumerable.Range(0, 0x21).Select(c => (char)c).ToArray()).Replace("\t", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal).Replace("\r", "", StringComparison.Ordinal);
             return UrlScheme.Match(url) is not { Success: true } match || AllowedUrlSchemes.Contains(match.Groups["scheme"].Value, StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    // The pages that the links open never get window.opener (reverse tabnabbing), which would let them navigate the page of the
+    // link. The HTML has no raw HTML, so every link is one the renderer writes, and the rel of the options has no opener keyword:
+    // no link has it, a link whose target is not the _blank that the renderer writes has noopener and noreferrer, and a link whose
+    // target is _blank gets noopener from the browser. A browser reads the first attribute of each name, and the keywords of rel
+    // are separated by ASCII whitespace and compared ASCII case-insensitively.
+    private static void CheckLinkOpeners(string html, string text)
+    {
+        foreach (Match tag in LinkTag.Matches(html))
+        {
+            string? target = null;
+            string? rel = null;
+            foreach (Match attribute in TagAttribute.Matches(tag.Value))
+            {
+                var name = attribute.Groups["name"].Value;
+                if (target is null && name.Equals("target", StringComparison.OrdinalIgnoreCase))
+                {
+                    target = WebUtility.HtmlDecode(attribute.Groups["value"].Value);
+                }
+                else if (rel is null && name.Equals("rel", StringComparison.OrdinalIgnoreCase))
+                {
+                    rel = WebUtility.HtmlDecode(attribute.Groups["value"].Value);
+                }
+            }
+
+            var keywords = (rel ?? "").Split(['\t', '\n', '\f', '\r', ' '], StringSplitOptions.RemoveEmptyEntries);
+            FuzzAssert.True(!HasKeyword("opener"), $"The link {FuzzAssert.Format(tag.Value)} has the opener keyword: {FuzzAssert.Format(text)}");
+            FuzzAssert.True(target is null || target == "_blank" || (HasKeyword("noopener") && HasKeyword("noreferrer")), $"The link {FuzzAssert.Format(tag.Value)} has a target without noopener and noreferrer: {FuzzAssert.Format(text)}");
+
+            bool HasKeyword(string keyword) => keywords.Any(value => System.Text.Ascii.EqualsIgnoreCase(value, keyword));
         }
     }
 
@@ -469,6 +504,18 @@ public static class MarkdownFuzzTargets
         for (var i = 0; i < texts.Length; i++)
         {
             yield return FuzzSeed.FromText($"url-filter-{i + 1}", texts[i]);
+        }
+
+        // The links that open other windows: the texts of odd length are parsed with the generic attributes
+        string[] linkTargets =
+        [
+            "[x](https://example.com){target=_blank rel=opener}", "[x](u){target=w}", "[x](u){REL=OPENER Target=w}", "[x](u){target=w rel=\"nofollow  ugc\"}", "[x](u){rel=\"me\topener\"} [y](u){rel=\"nofollow opener\"}",
+            "<a@b.c>{target=w rel=opener} <https://a.b>{target=w}", "[x](u \"t\"){target} [y][a]{target=w target=_self}\n\n[a]: u", "x https://a.b y PROJ-1 [x](u){target=w rel=noreferrer}",
+        ];
+        for (var i = 0; i < linkTargets.Length; i++)
+        {
+            var text = linkTargets[i];
+            yield return FuzzSeed.FromText($"url-filter-link-target-{i + 1}", System.Text.Encoding.UTF8.GetByteCount(text) % 2 == 0 ? text + "\n" : text);
         }
 
         foreach (var seed in GetGfmSeeds())
@@ -536,6 +583,8 @@ public static class MarkdownFuzzTargets
                     var id = match.Groups["id"].Value;
                     FuzzAssert.True(id.StartsWith("u-", StringComparison.Ordinal) || (match.Value.StartsWith(" id", StringComparison.Ordinal) && id.StartsWith("pragma-line-", StringComparison.Ordinal)) || (match.Value.StartsWith("href", StringComparison.Ordinal) && !id.StartsWith("fn", StringComparison.Ordinal)), $"The id {FuzzAssert.Format(id)} of {FuzzAssert.Format(match.Value)} has no prefix: {FuzzAssert.Format(text)}");
                 }
+
+                CheckLinkOpeners(html, text);
             }
             _ = tree.GetRoot().FindClosestLine(text.Length % 7);
 

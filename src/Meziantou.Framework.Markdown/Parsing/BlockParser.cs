@@ -523,7 +523,7 @@ internal sealed class BlockParser
 
                 if (Peek(_nextNonspace) is ':' or '~')
                 {
-                    if (GetDefinitionMarkerWidth() < 4 && block.LastIsBlankLine)
+                    if (!IsDefinitionMarker() && block.LastIsBlankLine)
                     {
                         block.BlankLineCount--;
                         block.LastIsBlankLine = false;
@@ -1316,9 +1316,12 @@ internal sealed class BlockParser
         return column - _column;
     }
 
+    // As in Markdig, the marker of a definition is followed by a space or a tab
+    private bool IsDefinitionMarker() => _nextNonspace + 1 < _lineEnd && _text[_nextNonspace + 1] is ' ' or '\t';
+
     private bool TryStartDefinition(Block container)
     {
-        if (GetDefinitionMarkerWidth() < 4)
+        if (!IsDefinitionMarker())
         {
             return false;
         }
@@ -1417,8 +1420,8 @@ internal sealed class BlockParser
         item.TermsTrimmed = termsTrimmed;
         item.MarkerPosition = _nextNonspace;
 
-        // The content starts four columns after the start of the line
-        var contentColumn = _column + 4;
+        // The content starts after the whitespace that follows the marker, at most four columns after the start of the line
+        var contentColumn = _column + Math.Min(GetDefinitionMarkerWidth(), 4);
         AdvanceNextNonspace();
         AdvanceOffset(1, columns: false);
         if (contentColumn > _column)

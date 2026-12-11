@@ -1305,7 +1305,7 @@
     "reftest": "PASS"
   },
   "css/css-multicol/multicol-nested-016.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-multicol/multicol-nested-017.html": {
     "reftest": "PASS"

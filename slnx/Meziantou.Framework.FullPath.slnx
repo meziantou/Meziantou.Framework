@@ -78,6 +78,7 @@
     <Project Path="../fuzz/Meziantou.Framework.WebPlatform.Fuzz/Meziantou.Framework.WebPlatform.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.WebPlatform.JavaScript.Fuzz/Meziantou.Framework.WebPlatform.JavaScript.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.WebTransport.Fuzz/Meziantou.Framework.WebTransport.Fuzz.csproj" />
+    <Project Path="../fuzz/Meziantou.Framework.Win32.MarkOfTheWeb.Fuzz/Meziantou.Framework.Win32.MarkOfTheWeb.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.Yaml.Fuzz/Meziantou.Framework.Yaml.Fuzz.csproj" />
   </Folder>
   <Folder Name="/src/">
@@ -196,6 +197,7 @@
     <Project Path="../src/Meziantou.Framework.WebPlatform/Meziantou.Framework.WebPlatform.csproj" />
     <Project Path="../src/Meziantou.Framework.WebTransport/Meziantou.Framework.WebTransport.csproj" />
     <Project Path="../src/Meziantou.Framework.Win32.Jobs/Meziantou.Framework.Win32.Jobs.csproj" />
+    <Project Path="../src/Meziantou.Framework.Win32.MarkOfTheWeb/Meziantou.Framework.Win32.MarkOfTheWeb.csproj" />
     <Project Path="../src/Meziantou.Framework.Yaml.SourceGenerator/Meziantou.Framework.Yaml.SourceGenerator.csproj" />
     <Project Path="../src/Meziantou.Framework.Yaml/Meziantou.Framework.Yaml.csproj" />
     <Project Path="../src/Meziantou.Framework/Meziantou.Framework.csproj" />

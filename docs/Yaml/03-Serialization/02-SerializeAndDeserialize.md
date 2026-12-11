@@ -129,7 +129,9 @@ Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Product>("Id: 1\nP
 <!-- endref -->
 
 An instance cannot change after it is created, so you can create it once, for instance in a `static readonly` field,
-and use it for every call.
+and use it for every call. It keeps the converters it resolves for each type, so later calls do not resolve them again.
+It does not keep a type of a collectible assembly alive: an `AssemblyLoadContext` that loads plugins can unload them
+after the options, even the default options, serialized their types.
 
 Every method accepts, instead of the options, a [YamlSerializerContext](cref:Meziantou.Framework.Yaml.Serialization.YamlSerializerContext) or a [YamlTypeInfo](cref:Meziantou.Framework.Yaml.YamlTypeInfo) produced by the
 [source generator](../04-SourceGeneration.md).

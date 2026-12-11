@@ -323,7 +323,8 @@ public sealed class YamlDuplicateKeyHandlingTests
         Assert.IsType<InvalidOperationException>(mergedException.InnerException);
 
         Assert.Equal(2, Deserialize<DuplicateKeyThrowingSetterModel>("Name: a\nOther: 2\n", new YamlSerializerOptions(), useSourceGeneration)!.Other);
-        Assert.Throws<InvalidOperationException>(() => Deserialize<DuplicateKeyInvalidPopulateModel>("Value: 1\n", new YamlSerializerOptions(), useSourceGeneration));
+        var populateException = Assert.Throws<YamlException>(() => Deserialize<DuplicateKeyInvalidPopulateModel>("Value: 1\n", new YamlSerializerOptions(), useSourceGeneration));
+        Assert.IsType<InvalidOperationException>(populateException.InnerException);
     }
 
     // A type created by its constructor matches its keys and reports the exceptions of their values in the same way

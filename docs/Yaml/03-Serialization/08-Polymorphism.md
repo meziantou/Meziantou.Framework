@@ -41,6 +41,9 @@ The discriminator is written first. When reading, it selects the type to create,
 neither an unknown key nor [extension data](06-ReadingBehavior.md#extra-keys). Discriminators are strings or integers.
 It is read from the mapping itself only, not from a mapping merged into it with `<<`.
 
+The discriminator can come after the other keys, so the value is read to its end before its type is known, then read
+again as that type. An error in the value is still reported at its line and column in the document.
+
 A derived type registered without a discriminator nor a tag, `[YamlDerivedType(typeof(Dog))]`, is the default: it is
 created when no discriminator or tag matches.
 
@@ -218,3 +221,6 @@ internal sealed class ShapeClassifier : YamlTypeClassifierFactory
 
 [YamlTypeClassification.Classify](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassification.Classify) and [ClassifyBufferedNode](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassification.ClassifyBufferedNode) expose the buffering that classifiers use, to inspect a
 node and let the serializer read it afterwards.
+[YamlReader.BufferCurrentNodeAndRemoveDiscriminator](cref:Meziantou.Framework.Yaml.Serialization.YamlReader.BufferCurrentNodeAndRemoveDiscriminator) is the buffering that polymorphic converters use: it keeps the
+events of the node, without its discriminator, and returns a reader over them that reports the positions of the node in
+its document.

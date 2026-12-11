@@ -25,6 +25,13 @@ public sealed class YamlReader : YamlReaderWriterBase
     private Stack<HashSet<string>>? _keySets;
     private string[]? _keyStrings;
 
+    // The node a reader created by BufferCurrentNodeAndRemoveDiscriminator reads
+    private RecordedNode? _recordedNode;
+
+    // The number of events of the node buffered last by BufferCurrentNodeAndRemoveDiscriminator: the values of one type
+    // tend to have as many events as each other
+    private int _recordedEventCount;
+
     internal YamlReader(YamlReaderState state, YamlSerializerOptions options)
         : base(options)
     {
@@ -323,7 +330,7 @@ public sealed class YamlReader : YamlReaderWriterBase
         IReadOnlyList<ParsingEvent> events;
         try
         {
-            events = _state.ReferenceReader.GetMappingEvents(alias);
+            events = _state.GetAliasedMappingEvents(alias);
         }
         catch (InvalidOperationException exception)
         {
@@ -459,6 +466,166 @@ public sealed class YamlReader : YamlReaderWriterBase
             removeRootTag: removeTag,
             ref discriminatorValue);
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// Buffers the current YAML node, extracting the type discriminator of the root mapping and removing it, along with the
+    /// tag of the root mapping when requested, and returns a reader that reads the node again.
+    /// </summary>
+    /// <param name="discriminatorPropertyName">
+    /// The mapping key holding the discriminator, or <see langword="null"/> to keep every entry of the root mapping.
+    /// </param>
+    /// <param name="removeTag">Whether the tag of the root mapping is removed from the buffered node.</param>
+    /// <param name="discriminatorValue">Receives the discriminator scalar value when present on the root mapping.</param>
+    /// <returns>
+    /// A reader over the node, without its type discriminator, which shares the reference anchor state of this reader and
+    /// reports the positions of the node in its document. Call <see cref="Read"/> on it to position it on the first token
+    /// of the node.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// This method consumes the node from this reader and advances it past the node. It is what polymorphic
+    /// deserialization uses to read a value once its type is known: the events of the node are kept and read again, so
+    /// that the node is neither written back to text nor parsed a second time, as it is by
+    /// <see cref="BufferCurrentNodeToStringAndRemoveDiscriminator"/> followed by <see cref="CreateReader"/>, and an error
+    /// in the value is reported at its position in the document.
+    /// </para>
+    /// <para>
+    /// The selected type must not see the type discriminator again: it is not a member of that type, and a type that is
+    /// itself polymorphic would try to resolve it against its own derived types. Only the first matching entry of the root
+    /// mapping is removed. <see cref="YamlTypeClassification.ClassifyBufferedNode(YamlReader, YamlTypeClassifierContext)"/>
+    /// runs a classifier on the returned reader.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="YamlException">The reader is not at the start of a node, or the value of the discriminator key is not a scalar.</exception>
+    public YamlReader BufferCurrentNodeAndRemoveDiscriminator(string? discriminatorPropertyName, bool removeTag, out string? discriminatorValue)
+    {
+        var comparer = Options.PropertyNameCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        discriminatorValue = null;
+
+        var node = new RecordedNode(new List<ParsingEvent>(Math.Max(_recordedEventCount, 4)));
+        RecordBufferedNode(node, comparer, discriminatorPropertyName, removeTag, ref discriminatorValue);
+        _recordedEventCount = node.Events.Count;
+        return CreateRecordedNodeReader(node);
+    }
+
+    /// <summary>Creates a reader that reads the events of a node again, sharing the reference anchor state of this reader.</summary>
+    private YamlReader CreateRecordedNodeReader(RecordedNode node)
+    {
+        var state = new YamlReaderState(node, _state.ReferenceReader, _state.SourceName, Options.AllowAnchors, Options.AllowAliases, IsJsonSchemaStrict(Options));
+        return new YamlReader(state, Options) { _recordedNode = node };
+    }
+
+    /// <summary>
+    /// Creates a reader that reads the node of a reader returned by <see cref="BufferCurrentNodeAndRemoveDiscriminator"/>
+    /// from its start, wherever that reader is: a classifier reads it without moving the reader of the value.
+    /// </summary>
+    /// <returns>The reader, or <see langword="null"/> when this reader was not returned by <see cref="BufferCurrentNodeAndRemoveDiscriminator"/>.</returns>
+    internal YamlReader? CreateBufferedNodeReader() => _recordedNode is null ? null : CreateRecordedNodeReader(_recordedNode);
+
+    /// <summary>
+    /// Reads the current node to its end and keeps its events, without the type discriminator of its root mapping and,
+    /// when requested, the tag of that mapping.
+    /// </summary>
+    /// <remarks>
+    /// The anchors of the node are kept: the reader of the events declares them again, as the reader of the node written
+    /// back to text does. An alias that this reader gives as the scalar it refers to is kept as that scalar, so that it
+    /// does not resolve to a node of the same anchor that comes after it.
+    /// </remarks>
+    private void RecordBufferedNode(RecordedNode node, StringComparer keyComparer, string? discriminatorPropertyName, bool removeTag, ref string? discriminatorValue)
+    {
+        // The entries of the root mapping are the nodes at depth 1, a key then its value: a scalar or an alias is a node by
+        // itself, and a mapping or a sequence is one once the depth is back to 1.
+        if (TokenType is not (YamlTokenType.Scalar or YamlTokenType.Alias or YamlTokenType.StartMapping or YamlTokenType.StartSequence))
+        {
+            throw YamlThrowHelper.ThrowUnexpectedToken(this);
+        }
+
+        var events = node.Events;
+        var referenceReader = _state.ReferenceReader;
+        var isRootMapping = TokenType == YamlTokenType.StartMapping;
+        var findsDiscriminator = isRootMapping && discriminatorPropertyName is not null;
+        var isKey = false;
+        var depth = 0;
+        do
+        {
+            var tokenType = TokenType;
+            if (findsDiscriminator && isKey && depth == 1 && discriminatorValue is null && tokenType == YamlTokenType.Scalar && keyComparer.Equals(ScalarValue ?? string.Empty, discriminatorPropertyName))
+            {
+                // The discriminator entry is consumed: neither its key nor its value is kept
+                Read();
+                if (TokenType != YamlTokenType.Scalar)
+                {
+                    throw YamlThrowHelper.ThrowExpectedDiscriminatorScalar(this, discriminatorPropertyName!);
+                }
+
+                discriminatorValue = ScalarValue ?? string.Empty;
+                Read();
+                continue;
+            }
+
+            var parsingEvent = _state.CurrentEvent!;
+            switch (tokenType)
+            {
+                case YamlTokenType.Scalar:
+                    if (parsingEvent is AnchorAlias)
+                    {
+                        // An alias given as the scalar it refers to
+                        parsingEvent = CreateAliasedScalarEvent();
+                    }
+
+                    break;
+
+                case YamlTokenType.Alias:
+                    break;
+
+                case YamlTokenType.StartMapping:
+                    if (depth == 0 && removeTag && parsingEvent is MappingStart { Tag: not null } mappingStart)
+                    {
+                        parsingEvent = new MappingStart(mappingStart.Anchor, tag: null, isImplicit: true, mappingStart.Style, mappingStart.Start, mappingStart.End) { IsTagResolved = true };
+                    }
+
+                    depth++;
+                    break;
+
+                case YamlTokenType.StartSequence:
+                    depth++;
+                    break;
+
+                case YamlTokenType.EndMapping:
+                case YamlTokenType.EndSequence:
+                    depth--;
+                    break;
+
+                default:
+                    throw YamlThrowHelper.ThrowUnexpectedToken(this);
+            }
+
+            if (referenceReader is not null && tokenType == YamlTokenType.Alias)
+            {
+                // The anchors that follow the node are read before the node is read again: a merge key of the node merges the
+                // mapping its alias refers to here
+                (node.Aliases ??= []).Add(new RecordedAlias(events.Count, _state.GetAliasedMapping(Alias!)));
+            }
+
+            events.Add(parsingEvent);
+            if (isRootMapping && depth == 1)
+            {
+                // The start of the root mapping is followed by its first key; any other node at this depth just ended.
+                isKey = tokenType == YamlTokenType.StartMapping || !isKey;
+            }
+
+            Read();
+        }
+        while (depth > 0);
+    }
+
+    private Scalar CreateAliasedScalarEvent()
+    {
+        var tag = Tag;
+        var style = ScalarStyle;
+        var isPlainImplicit = (style is ScalarStyle.Plain && tag is null) || tag == Constants.DefaultHandle;
+        return new Scalar(anchor: null, tag, ScalarValue ?? string.Empty, style, isPlainImplicit, isQuotedImplicit: !isPlainImplicit && tag is null, Start, End) { IsTagResolved = true };
     }
 
     /// <summary>Buffers the current YAML node to a string.</summary>
@@ -658,12 +825,17 @@ public sealed class YamlReader : YamlReaderWriterBase
 
     internal sealed class YamlReaderState
     {
-        private readonly Utf8YamlTokenSource _source;
+        // A reader of recorded events has no source: see Source
+        private readonly Utf8YamlTokenSource? _source;
         private readonly bool _allowAnchors;
         private readonly bool _allowAliases;
         private readonly bool _jsonSchemaStrict;
         private readonly bool _recordMappings;
         private Stack<ReplayFrame>? _replays;
+
+        // The alias event of a buffered node read last, and the mapping it referred to when the node was read
+        private ParsingEvent? _bufferedAlias;
+        private YamlReferenceReader.MappingRecording? _bufferedAliasMapping;
 
         // The events that were read to count the items of a sequence, before their turn, and the counts
         private Queue<ParsingEvent>? _readAhead;
@@ -688,22 +860,61 @@ public sealed class YamlReader : YamlReaderWriterBase
             _recordMappings = referenceReader is not null && allowAliases;
         }
 
+        /// <summary>Creates the state of a reader that reads the events of a node, which declare their anchors again.</summary>
+        public YamlReaderState(RecordedNode node, YamlReferenceReader? referenceReader, string? sourceName, bool allowAnchors, bool allowAliases, bool jsonSchemaStrict)
+        {
+            _jsonSchemaStrict = jsonSchemaStrict;
+            TokenType = YamlTokenType.None;
+            ReferenceReader = referenceReader;
+            SourceName = sourceName;
+            _allowAnchors = allowAnchors;
+            _allowAliases = allowAliases;
+            _recordMappings = referenceReader is not null && allowAliases;
+            _replays = new Stack<ReplayFrame>();
+            _replays.Push(new ReplayFrame(node.Events, declaresAnchors: true) { Aliases = node.Aliases });
+        }
+
+        // The source of the current token when it comes from the source, which a reader of recorded events never reads
+        private Utf8YamlTokenSource Source => _source!;
+
+        /// <summary>Gets the mapping the alias of the current token refers to.</summary>
+        /// <remarks>
+        /// The alias of a buffered node refers to the mapping it referred to when the node was read, not to a mapping with the
+        /// same anchor that follows the node, which may be read before the node is read again.
+        /// </remarks>
+        public YamlReferenceReader.MappingRecording? GetAliasedMapping(string alias)
+            => IsBufferedAlias ? _bufferedAliasMapping : ReferenceReader!.GetMappingAnchor(alias);
+
+        /// <summary>Gets the recorded events of the mapping the alias of the current token refers to.</summary>
+        /// <exception cref="InvalidOperationException">See <see cref="YamlReferenceReader.GetMappingEvents(string, YamlReferenceReader.MappingRecording?)"/>.</exception>
+        public IReadOnlyList<ParsingEvent> GetAliasedMappingEvents(string alias)
+            => ReferenceReader!.GetMappingEvents(alias, GetAliasedMapping(alias));
+
+        private bool IsBufferedAlias => _bufferedAlias is not null && TokenType == YamlTokenType.Alias && !_fromSource && ReferenceEquals(_currentEvent, _bufferedAlias);
+
         /// <summary>Reads <paramref name="events"/> before the rest of the input, starting with the next read.</summary>
         public void Replay(IReadOnlyList<ParsingEvent> events)
         {
             _replays ??= new Stack<ReplayFrame>();
-            _replays.Push(new ReplayFrame(events));
+            _replays.Push(new ReplayFrame(events, declaresAnchors: false));
             Read();
         }
 
-        private bool TryGetReplayedEvent([NotNullWhen(true)] out ParsingEvent? current)
+        private bool TryGetReplayedEvent([NotNullWhen(true)] out ParsingEvent? current, out bool declaresAnchors)
         {
             while (_replays is { Count: > 0 })
             {
                 var frame = _replays.Peek();
                 if (frame.Index < frame.Events.Count)
                 {
+                    if (frame.Aliases is { } aliases && frame.AliasIndex < aliases.Count && aliases[frame.AliasIndex].EventIndex == frame.Index)
+                    {
+                        _bufferedAlias = frame.Events[frame.Index];
+                        _bufferedAliasMapping = aliases[frame.AliasIndex++].Mapping;
+                    }
+
                     current = frame.Events[frame.Index++];
+                    declaresAnchors = frame.DeclaresAnchors;
                     return true;
                 }
 
@@ -711,13 +922,14 @@ public sealed class YamlReader : YamlReaderWriterBase
             }
 
             current = null;
+            declaresAnchors = false;
             return false;
         }
 
         public YamlTokenType TokenType { get; private set; }
 
         // The source keeps the value of its current scalar: it is not cached again here
-        public string? ScalarValue => _fromSource ? (TokenType is YamlTokenType.Scalar ? _source.ScalarValue : null) : _scalarValue;
+        public string? ScalarValue => _fromSource ? (TokenType is YamlTokenType.Scalar ? Source.ScalarValue : null) : _scalarValue;
 
         public ScalarStyle ScalarStyle { get; private set; } = ScalarStyle.Any;
 
@@ -727,9 +939,9 @@ public sealed class YamlReader : YamlReaderWriterBase
 
         public string? Alias { get; private set; }
 
-        public Mark Start => _fromSource ? _source.Start : _start;
+        public Mark Start => _fromSource ? Source.Start : _start;
 
-        public Mark End => _fromSource ? _source.End : _end;
+        public Mark End => _fromSource ? Source.End : _end;
 
         /// <summary>Gets a value indicating whether the document can have aliases, which refer to the registered values.</summary>
         public bool ResolvesAliases => _recordMappings;
@@ -737,7 +949,7 @@ public sealed class YamlReader : YamlReaderWriterBase
         public bool TryGetRawUtf8Scalar(out ReadOnlySpan<byte> value)
         {
             if (_fromSource && TokenType is YamlTokenType.Scalar)
-                return _source.TryGetRawScalar(out value);
+                return Source.TryGetRawScalar(out value);
 
             value = default;
             return false;
@@ -745,11 +957,11 @@ public sealed class YamlReader : YamlReaderWriterBase
 
         // The line and column of a key are only needed for an error: when the source keeps the whole input, they are
         // computed then, from the offsets of the token
-        public YamlLocation CurrentLocation => _fromSource && _source.KeepsWholeInput
-            ? _source.TokenLocation
+        public YamlLocation CurrentLocation => _fromSource && Source.KeepsWholeInput
+            ? Source.TokenLocation
             : new YamlLocation(Start, End);
 
-        public ParsingEvent? CurrentEvent => _fromSource && _currentEvent is null && TokenType is not YamlTokenType.None ? _currentEvent = _source.CreateEvent() : _currentEvent;
+        public ParsingEvent? CurrentEvent => _fromSource && _currentEvent is null && TokenType is not YamlTokenType.None ? _currentEvent = Source.CreateEvent() : _currentEvent;
 
         public ParsingEvent? DerivedTypeResolvedEvent { get; set; }
 
@@ -762,7 +974,8 @@ public sealed class YamlReader : YamlReaderWriterBase
             // Most readers neither replay nor record nodes: the tokens of the source are read as they are
             if (_replays is null && !_recordMappings)
             {
-                while (_source.Read())
+                var source = Source;
+                while (source.Read())
                 {
                     if (ReadSourceToken())
                         return true;
@@ -778,9 +991,9 @@ public sealed class YamlReader : YamlReaderWriterBase
         {
             while (true)
             {
-                if (TryGetReplayedEvent(out var replayed))
+                if (TryGetReplayedEvent(out var replayed, out var declaresAnchors))
                 {
-                    if (ReadEvent(replayed))
+                    if (ReadEvent(replayed, isReplayed: !declaresAnchors))
                         return true;
 
                     continue;
@@ -801,7 +1014,7 @@ public sealed class YamlReader : YamlReaderWriterBase
                     continue;
                 }
 
-                if (!_source.Read())
+                if (_source is null || !_source.Read())
                     break;
 
                 if (_recordMappings)
@@ -840,7 +1053,8 @@ public sealed class YamlReader : YamlReaderWriterBase
         // Reads the current token of the source without creating its event
         private bool ReadSourceToken()
         {
-            var kind = _source.Kind;
+            var source = Source;
+            var kind = source.Kind;
             if (kind is Utf8YamlTokenKind.DocumentStart or Utf8YamlTokenKind.DocumentEnd)
                 return false;
 
@@ -873,7 +1087,7 @@ public sealed class YamlReader : YamlReaderWriterBase
 
                 case Utf8YamlTokenKind.Scalar:
                     TokenType = YamlTokenType.Scalar;
-                    ScalarStyle = _source.ScalarStyle;
+                    ScalarStyle = source.ScalarStyle;
                     ReadSourceProperties();
                     ThrowIfInvalidJsonSchemaScalar();
                     if (Anchor is not null)
@@ -885,31 +1099,33 @@ public sealed class YamlReader : YamlReaderWriterBase
 
                 default:
                     TokenType = YamlTokenType.Alias;
-                    return ReadAlias(_source.Anchor!);
+                    return ReadAlias(source.Anchor!);
             }
         }
 
         // Most nodes have neither tag nor anchor: the properties, which are null, are then not assigned again
         private void ReadSourceProperties()
         {
-            if (_source.Tag is { } tag)
+            var source = Source;
+            if (source.Tag is { } tag)
             {
                 Tag = tag;
             }
 
-            if (_source.Anchor is { } anchor)
+            if (source.Anchor is { } anchor)
             {
                 Anchor = DeclareAnchor(anchor);
             }
         }
 
-        private bool ReadEvent(ParsingEvent current, bool isReplayed = true)
+        private bool ReadEvent(ParsingEvent current, bool isReplayed)
         {
             // These are stream/document framing tokens that most converters should not see.
             if (current is StreamStart or StreamEnd or DocumentStart or DocumentEnd)
                 return false;
 
-            // The anchors of a replayed node are not defined again: they keep naming the original node.
+            // The anchors of a replayed node are not defined again: they keep naming the original node. The events of a
+            // buffered node declare them again, as the parser of the node written back to text would.
             _fromSource = false;
             _start = current.Start;
             _end = current.End;
@@ -975,9 +1191,10 @@ public sealed class YamlReader : YamlReaderWriterBase
             {
                 if (_fromSource)
                 {
-                    _start = _source.Start;
-                    _end = _source.End;
-                    _currentEvent = _source.CreateEvent();
+                    var source = Source;
+                    _start = source.Start;
+                    _end = source.End;
+                    _currentEvent = source.CreateEvent();
                     _fromSource = false;
                 }
 
@@ -1016,6 +1233,10 @@ public sealed class YamlReader : YamlReaderWriterBase
                 throw new InvalidOperationException("The reader is not positioned on the start of a sequence.");
             }
 
+            // A sequence of a replayed node counts its items in the events of the node
+            if (_replays is { Count: > 0 } && _replays.Peek() is { Index: > 0 } frame && ReferenceEquals(frame.Events[frame.Index - 1], current))
+                return CountSequenceItems(frame.Events, frame.Index);
+
             if (_sequenceItemCounts is not null && _sequenceItemCounts.TryGetValue(current, out var known))
                 return known;
 
@@ -1023,9 +1244,10 @@ public sealed class YamlReader : YamlReaderWriterBase
             _readAhead ??= new Queue<ParsingEvent>();
             var open = new Stack<(ParsingEvent Start, int Count)>();
             open.Push((current, 0));
-            while (open.Count > 0 && _source.Read())
+            var source = Source;
+            while (open.Count > 0 && source.Read())
             {
-                var parsingEvent = _source.CreateEvent();
+                var parsingEvent = source.CreateEvent();
                 _readAhead.Enqueue(parsingEvent);
                 switch (parsingEvent)
                 {
@@ -1051,6 +1273,44 @@ public sealed class YamlReader : YamlReaderWriterBase
             }
 
             return _sequenceItemCounts.GetValueOrDefault(current);
+        }
+
+        /// <summary>Counts the items of a sequence in the events that follow its start, which <paramref name="index"/> is the index of.</summary>
+        private static int CountSequenceItems(IReadOnlyList<ParsingEvent> events, int index)
+        {
+            var count = 0;
+            var depth = 0;
+            for (var i = index; i < events.Count; i++)
+            {
+                switch (events[i])
+                {
+                    case SequenceEnd or MappingEnd:
+                        if (depth == 0)
+                            return count;
+
+                        depth--;
+                        break;
+
+                    case SequenceStart or MappingStart:
+                        if (depth == 0)
+                        {
+                            count++;
+                        }
+
+                        depth++;
+                        break;
+
+                    case NodeEvent or AnchorAlias:
+                        if (depth == 0)
+                        {
+                            count++;
+                        }
+
+                        break;
+                }
+            }
+
+            return count;
         }
 
         private void ThrowIfInvalidJsonSchemaScalar()
@@ -1111,11 +1371,29 @@ public sealed class YamlReader : YamlReaderWriterBase
             }
         }
 
-        private sealed class ReplayFrame(IReadOnlyList<ParsingEvent> events)
+        private sealed class ReplayFrame(IReadOnlyList<ParsingEvent> events, bool declaresAnchors)
         {
             public IReadOnlyList<ParsingEvent> Events { get; } = events;
 
+            // The events of a buffered node declare their anchors; the events of a merged mapping keep naming its node
+            public bool DeclaresAnchors { get; } = declaresAnchors;
+
             public int Index { get; set; }
+
+            // The aliases of a buffered node, in the order of their events, and the next one
+            public List<RecordedAlias>? Aliases { get; init; }
+
+            public int AliasIndex { get; set; }
         }
     }
+
+    /// <summary>The events of a buffered node, and the mapping each of its aliases referred to when the node was read.</summary>
+    internal sealed class RecordedNode(List<ParsingEvent> events)
+    {
+        public List<ParsingEvent> Events { get; } = events;
+
+        public List<RecordedAlias>? Aliases { get; set; }
+    }
+
+    internal readonly record struct RecordedAlias(int EventIndex, YamlReferenceReader.MappingRecording? Mapping);
 }

@@ -434,6 +434,18 @@ public sealed class ReportingTests : IDisposable
     }
 
     [Fact]
+    public void ReportTo_TheUrlOfTheReportOfASrcdocDocumentIsNotStripped()
+    {
+        // The report has the URL of the document (https://w3c.github.io/reporting/#generate-a-report), while the body of a
+        // csp-violation report strips the URLs that are not HTTP(S) URLs to their scheme
+        var document = Load("""
+            <iframe srcdoc="<script>new ReportingObserver(reports => parent.document.title = [reports[0].type, reports[0].url, reports[0].body.documentURL].join('|')).observe();</script><img src='https://other.example/a.png#fragment'>"></iframe>
+            """, [new("Content-Security-Policy", "img-src 'self'; report-to csp")]);
+
+        Assert.Equal("csp-violation|about:srcdoc|about", document.Title);
+    }
+
+    [Fact]
     public void ReportTo_DeliversTheReportsToTheEndpoint()
     {
         Load("""<img src="https://other.example/a.png"><img src="https://other.example/b.png">""", [new("Content-Security-Policy", "img-src 'self'; report-to csp csp2; report-uri /report-uri"), new("Reporting-Endpoints", "csp=\"/reports\", csp2=\"/reports2\"")]);

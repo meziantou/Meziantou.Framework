@@ -68,7 +68,7 @@ public sealed class NewApiMetadataStoreTests
         var reflection = Roundtrip<MetadataFormattedModel>(Toml, resolver: null);
         var reflectionRecord = Roundtrip<MetadataRecordModel>(RecordToml, resolver: null);
 
-        Assert.Equal("# comment\nA = 0x1f # hex\nB = 'lit'\n# nested\n[Nested]\nC = 0b101\n", reflection);
+        Assert.Equal("# comment\nA = 0x1f # hex\nB = 'lit'\n\n# nested\n[Nested]\nC = 0b101\n", reflection);
         Assert.Equal(reflection, Roundtrip<MetadataFormattedModel>(Toml, TestTomlMetadataContext.Default));
         Assert.Equal(reflection, Roundtrip<MetadataFormattedModel>(Toml, TestTomlMetadataCaseInsensitiveContext.Default));
         Assert.Equal(RecordToml, reflectionRecord);
@@ -107,6 +107,8 @@ public sealed class NewApiMetadataStoreTests
     [Theory]
     [InlineData("# c1\r\nA = 1\r\n# c2\r\nB = 'x'\r\n", TomlNewLineKind.Lf, "# c1\nA = 1\n# c2\nB = 'x'\n")]
     [InlineData("# c1\nA = 1\n# c2\nB = 'x'\n", TomlNewLineKind.CrLf, "# c1\r\nA = 1\r\n# c2\r\nB = 'x'\r\n")]
+    [InlineData("# c1\r\n\r\nA = 1\r\nB = 'x'\r\n\r\n# c2\r\n[Nested] # t\r\nC = 2\r\n", TomlNewLineKind.Lf, "# c1\n\nA = 1\nB = 'x'\n\n# c2\n[Nested] # t\nC = 2\n")]
+    [InlineData("# c1\n\nA = 1\nB = 'x'\n\n[Nested]\nC = 2\n", TomlNewLineKind.CrLf, "# c1\r\n\r\nA = 1\r\nB = 'x'\r\n\r\n[Nested]\r\nC = 2\r\n")]
     public void MetadataStore_LineEndingsOfComments_FollowTheOptions(string toml, TomlNewLineKind newLine, string expected)
     {
         var options = new TomlSerializerOptions { MetadataStore = new TomlMetadataStore(), NewLine = newLine };

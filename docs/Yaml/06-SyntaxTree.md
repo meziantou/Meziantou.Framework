@@ -64,6 +64,9 @@ The tokens follow the model of a YAML scanner:
 - Every indicator has its text: `:` is a [Value](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.Value), `-` a [BlockEntry](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.BlockEntry), `,` a [FlowEntry](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.FlowEntry) (the one after the last
   entry of a flow collection too), and `[`, `]`, `{` and `}` start and end the flow collections. So do the directives,
   the `---` of a [DocumentStart](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.DocumentStart) and the `...` of a [DocumentEnd](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.DocumentEnd).
+- A directive is one token with the text of the whole directive: `%YAML 1.2` is a [VersionDirective](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.VersionDirective),
+  `%TAG !e! tag:example.com,2026:` a [TagDirective](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.TagDirective), and any other directive, such as `%FOO bar`, a
+  [ReservedDirective](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.ReservedDirective), which the parser ignores.
 - A [Scalar](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.Scalar) has the text of the scalar in the document: its quotes, or the `|` or `>` header and the lines of a block
   scalar. The line break that ends a block scalar is a [NewLineTrivia](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.NewLineTrivia).
 - The structure tokens have no text. A block mapping or a block sequence starts with a [BlockMappingStart](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.BlockMappingStart) or a

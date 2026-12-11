@@ -36,6 +36,7 @@ internal sealed class WasiComponentState
         Preopens = [.. options.PreopenedDirectories.Select(directory => (directory.GuestPath, directory.FileSystem))];
         Network = options.Network;
         HttpClient = options.HttpClient;
+        MaxHttpResponseBodySize = Math.Min(options.MaxHttpResponseBodySize, Array.MaxLength);
         _startTimestamp = TimeProvider.GetTimestamp();
     }
 
@@ -58,6 +59,9 @@ internal sealed class WasiComponentState
     public WasiNetwork? Network { get; }
 
     public WasiHttpClient? HttpClient { get; }
+
+    /// <summary>The maximum size of the body of a response of a handler (see <see cref="WasiOptions.MaxHttpResponseBodySize"/>).</summary>
+    public long MaxHttpResponseBodySize { get; }
 
     /// <summary>The time of the monotonic clock, in nanoseconds since the creation of the context.</summary>
     public ulong MonotonicNow()
@@ -136,8 +140,8 @@ internal sealed class WasiComponentState
         return TimeSpan.FromTicks((long)Math.Min((remaining / 100) + (remaining % 100 == 0 ? 0UL : 1UL), (ulong)TimeSpan.FromDays(1).Ticks));
     }
 
-    /// <summary>Waits until the monotonic clock reaches <paramref name="deadline"/> (in nanoseconds).</summary>
-    public void SleepUntil(ulong deadline)
+    /// <summary>Waits until the monotonic clock reaches <paramref name="deadline"/> (in nanoseconds): the wait checks the interruption of <paramref name="store"/>.</summary>
+    public void SleepUntil(ulong deadline, WasmStore store)
     {
         // The timers can fire a little before the clock reaches the deadline: wait again until it does
         while (GetDelay(deadline) is { } delay)
@@ -145,15 +149,15 @@ internal sealed class WasiComponentState
             if (OperatingSystem.IsBrowser())
                 throw new PlatformNotSupportedException("The clocks cannot block on the browser");
 
-            if (TimeProvider == TimeProvider.System)
+            try
             {
-                Thread.Sleep(delay);
-                continue;
+                Internal.WasiSleep.Wait(delay, TimeProvider, store);
             }
-
-            using var elapsed = new ManualResetEventSlim();
-            using var timer = TimeProvider.CreateTimer(state => ((ManualResetEventSlim)state!).Set(), elapsed, delay, Timeout.InfiniteTimeSpan);
-            elapsed.Wait();
+            catch (Internal.WasiSleep.InterruptedException ex)
+            {
+                ex.Interruption.Throw();
+                throw;
+            }
         }
     }
 

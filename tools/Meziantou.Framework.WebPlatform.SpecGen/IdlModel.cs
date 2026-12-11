@@ -377,6 +377,7 @@ internal sealed partial class IdlModel
 
         SetExecCommandValueType(model);
         SetMouseEventCoordinateTypes(model);
+        SetViewTimelineOptionsInsetType(model);
         AddShadowRootGetSelection(model);
         AddShadowRootElementFromPoint(model);
         AddWindowFind(model);
@@ -2052,6 +2053,38 @@ internal sealed partial class IdlModel
             if (member is { Kind: IdlMemberKind.Operation, Name: "execCommand", Arguments: [_, _, { Type: { Union: false, Name: "DOMString" } } value] })
             {
                 value.Type = new IdlType { Union = true, Subtypes = [new IdlType { Name = "TrustedHTML" }, new IdlType { Name = "DOMString" }] };
+            }
+        }
+    }
+
+    /// <summary>
+    /// The CSSWG resolved to type the items of the <c>inset</c> sequence of <c>ViewTimelineOptions</c> <c>CSSKeywordish</c>
+    /// instead of <c>CSSKeywordValue</c> (https://github.com/w3c/csswg-drafts/issues/11477, 2026-11-18), so that a string such
+    /// as <c>"auto"</c> can be given in the sequence, as the browsers and scroll-animations/view-timelines/view-timeline-inset.html
+    /// do; the IDL of Scroll-driven Animations extracted by webref still declares <c>sequence&lt;(CSSNumericValue or CSSKeywordValue)&gt;</c>.
+    /// </summary>
+    private static void SetViewTimelineOptionsInsetType(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("ViewTimelineOptions", out var definition))
+            return;
+
+        foreach (var member in definition.Members)
+        {
+            if (member is not { Kind: IdlMemberKind.Field, Name: "inset", Type: { Union: true } type })
+                continue;
+
+            foreach (var subtype in type.Subtypes)
+            {
+                if (subtype is { Generic: "sequence", Subtypes: [{ Union: true } item] })
+                {
+                    foreach (var itemType in item.Subtypes)
+                    {
+                        if (itemType is { Union: false, Name: "CSSKeywordValue" })
+                        {
+                            itemType.Name = "CSSKeywordish";
+                        }
+                    }
+                }
             }
         }
     }

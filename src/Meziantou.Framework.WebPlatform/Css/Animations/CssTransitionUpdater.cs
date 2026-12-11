@@ -514,7 +514,19 @@ internal static class CssTransitionUpdater
         }
     }
 
-    private static string GetValue(ComputedStyle style, string property) => CssPropertyRegistry.IsCustomProperty(property) ? style.GetCustomPropertyValue(property) ?? "" : style.GetComputedValue(property);
+    /// <summary>
+    /// Returns the value of a property compared and interpolated by the transitions: the computed value, except that oblique 0deg
+    /// is normal (the computed value keeps the oblique style for the font matching, but both values serialize as normal:
+    /// changing one into the other does not start a transition).
+    /// </summary>
+    private static string GetValue(ComputedStyle style, string property)
+    {
+        if (CssPropertyRegistry.IsCustomProperty(property))
+            return style.GetCustomPropertyValue(property) ?? "";
+
+        var value = style.GetComputedValue(property);
+        return property == "font-style" && value == "oblique 0deg" ? "normal" : value;
+    }
 
     private static List<string> SplitList(string value)
     {

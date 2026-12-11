@@ -72,6 +72,35 @@ internal sealed class ErrorHandlingConverterInitHolder
     public int Value { get; init; }
 }
 
+internal sealed class ErrorHandlingRootValue
+{
+    public string? Text { get; set; }
+}
+
+internal sealed class ErrorHandlingRootValueConverter : YamlConverter<ErrorHandlingRootValue>
+{
+    public override ErrorHandlingRootValue Read(YamlReader reader)
+    {
+        var text = reader.ScalarValue;
+        switch (text)
+        {
+            case "invalid":
+                throw new FormatException("Invalid value");
+
+            case "unsupported":
+                throw new NotSupportedException("Unsupported value");
+
+            case "yaml":
+                throw new YamlException(reader.SourceName, reader.Start, reader.End, "Invalid YAML value");
+        }
+
+        reader.Read();
+        return new ErrorHandlingRootValue { Text = text };
+    }
+
+    public override void Write(YamlWriter writer, ErrorHandlingRootValue value) => writer.WriteString(value.Text);
+}
+
 internal abstract class ErrorHandlingAbstractModel
 {
     public string? Name { get; set; }
@@ -110,6 +139,8 @@ internal sealed class ErrorHandlingShapeHolder
 [YamlSerializable(typeof(ErrorHandlingConverterInitHolder))]
 [YamlSerializable(typeof(ErrorHandlingAbstractHolder))]
 [YamlSerializable(typeof(ErrorHandlingShapeHolder))]
+[YamlSerializable(typeof(ErrorHandlingRootValue))]
+[YamlSerializable(typeof(List<ErrorHandlingRootValue>))]
 internal sealed partial class ErrorHandlingYamlContext : YamlSerializerContext
 {
     public ErrorHandlingYamlContext()
@@ -274,6 +305,67 @@ public class YamlSerializerErrorHandlingTests
         exception = Assert.Throws<YamlException>(() => Deserialize<ErrorHandlingConverterInitHolder>("x: 1\nValue: 1\n", useSourceGeneration, new YamlSerializerOptions()));
         AssertReportedAtKey<FormatException>(exception, line: 1, startColumn: 0, endColumn: 5);
         Assert.Contains("Invalid value", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConverterException_OfTheRootValue_IsReportedAtTheValue(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions { Converters = [new ErrorHandlingRootValueConverter()] };
+
+        var exception = Assert.Throws<YamlException>(() => Deserialize<ErrorHandlingRootValue>("invalid\n", useSourceGeneration, options));
+
+        Assert.IsType<FormatException>(exception.InnerException);
+        Assert.Contains("Invalid value", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, exception.Start.Line);
+        Assert.Equal(0, exception.Start.Column);
+        Assert.Equal(0, exception.End.Line);
+        Assert.Equal(7, exception.End.Column);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConverterException_OfAnElementOfTheRootCollection_IsReportedAtTheElement(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions { Converters = [new ErrorHandlingRootValueConverter()] };
+
+        var exception = Assert.Throws<YamlException>(() => Deserialize<List<ErrorHandlingRootValue>>("- a\n- invalid\n", useSourceGeneration, options));
+
+        Assert.IsType<FormatException>(exception.InnerException);
+        Assert.Equal(1, exception.Start.Line);
+        Assert.Equal(2, exception.Start.Column);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConverterException_OfTheRootValue_MakesTryDeserializeReturnFalse(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions { Converters = [new ErrorHandlingRootValueConverter()] };
+
+        var succeeded = useSourceGeneration
+            ? YamlSerializer.TryDeserialize<List<ErrorHandlingRootValue>>("- invalid\n", new ErrorHandlingYamlContext(options), out var value)
+            : YamlSerializer.TryDeserialize<List<ErrorHandlingRootValue>>("- invalid\n", out value, options);
+
+        Assert.False(succeeded);
+        Assert.Null(value);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConverterYamlExceptionAndNotSupportedException_AreNotWrapped(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions { Converters = [new ErrorHandlingRootValueConverter()] };
+
+        var yamlException = Assert.Throws<YamlException>(() => Deserialize<ErrorHandlingRootValue>("yaml\n", useSourceGeneration, options));
+        Assert.Null(yamlException.InnerException);
+        Assert.Contains("Invalid YAML value", yamlException.Message, StringComparison.Ordinal);
+
+        Assert.Throws<NotSupportedException>(() => Deserialize<ErrorHandlingRootValue>("unsupported\n", useSourceGeneration, options));
+        Assert.Throws<NotSupportedException>(() => Deserialize<List<ErrorHandlingRootValue>>("- unsupported\n", useSourceGeneration, options));
     }
 
     [Theory]

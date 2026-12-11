@@ -216,6 +216,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-svg-references", SvgReferences) { Seeds = GetSvgReferencesSeeds },
         new("webplatform-svg-minify", data => SvgMinify(FuzzText.Decode(data.Length > SvgMinifyMaxLength ? data[..SvgMinifyMaxLength] : data))) { Seeds = GetSvgMinifySeeds, Dictionary = SvgMinifyTokens },
         new("webplatform-svg-minify-value", data => SvgMinifyValue(data.Length > SvgMinifyValueMaxLength ? data[..SvgMinifyValueMaxLength] : data)) { Seeds = GetSvgMinifyValueSeeds, Dictionary = SvgMinifyTokens },
+        new("webplatform-view-timeline-inset", data => ViewTimelineInset(FuzzText.Decode(data.Length > ViewTimelineInsetMaxLength ? data[..ViewTimelineInsetMaxLength] : data))) { Seeds = GetViewTimelineInsetSeeds, Dictionary = ViewTimelineInsetTokens },
         new("webplatform-display-color", data => DisplayColorParse(FuzzText.Decode(data.Length > DisplayColorMaxLength ? data[..DisplayColorMaxLength] : data))) { Seeds = GetDisplayColorSeeds, Dictionary = DisplayColorTokens },
         new("webplatform-smil-time", SmilTimeArithmetic) { Seeds = GetSmilTimeSeeds },
         new("webplatform-container-timing-region", ContainerTimingRegions) { Seeds = GetContainerTimingRegionSeeds },

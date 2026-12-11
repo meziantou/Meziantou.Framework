@@ -9,18 +9,17 @@ description: "The results of the web-platform-tests of scroll-animations, and wh
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 148 | 154 | 0 | 96% |
+| [Stable](#stable-tests) | 150 | 154 | 0 | 97% |
 | [Tentative](#tentative-tests) | 41 | 79 | 0 | 52% |
-| [Reftests](#reftests) | 33 | 37 | 0 | 89% |
+| [Reftests](#reftests) | 32 | 37 | 0 | 86% |
 | [Crash tests](#crash-tests) | 23 | 23 | 0 | 100% |
-| **All** | **245** | **293** | **0** | **84%** |
+| **All** | **246** | **293** | **0** | **84%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (2 passed by two browsers or more)
-- **TEST BUG**: 1 (1 passed by two browsers or more)
+- **TEST BUG**: 2 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 44 (2 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
@@ -86,7 +85,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/timeline-scope-on-pseudo.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope-on-pseudo.html) | Pass | 3 / 3 | CF |  |  |
 | [`css/timeline-scope-parsing.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope-parsing.html) | Pass | 25 / 25 | CFS |  |  |
 | [`css/timeline-scope.html`](https://wpt.fyi/results/scroll-animations/css/timeline-scope.html) | Pass | 12 / 12 | CFS |  |  |
-| [`css/view-timeline-animation.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-animation.html) | Fail | 0 / 3 | FS | TEST BUG | the last step expects a `fill: none` animation to apply its effect when its view progress timeline is at 100% (the end of the cover range, `scrollTop` 200 of 250): the scroller is not at its maximum scroll offset, so the active-after boundary is not "at timeline boundary" (https://drafts.csswg.org/web-animations-2/#at-timeline-boundary: the minimum and maximum timeline times are the ones of the minimum and maximum scroll offsets) and it is exclusive, as `view-timelines/block-view-timeline-current-time.tentative.html` and `range-boundary.tentative.html` expect ("Effect is in the after phase at effect end time"); Chromium fails it too. Firefox and Safari pass because they implement the previous definition ("at progress timeline boundary": the timeline progress is 0 or 1, so 100% of a view timeline is a boundary), replaced in August 2026 (https://github.com/w3c/csswg-drafts/pull/13819, https://github.com/w3c/csswg-drafts/issues/12134); WebKit added these steps (WebKit bug 287694), and both fail `block-view-timeline-current-time.tentative.html` |
+| [`css/view-timeline-animation.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-animation.html) | Fail | 0 / 3 | FS | TEST BUG | the last step expects a `fill: none` animation to apply its effect when its view progress timeline is at 100% (the end of the cover range, `scrollTop` 200 of 250): the scroller is not at its minimum or maximum scroll offset, so the active-after boundary is not "at timeline boundary" (https://drafts.csswg.org/web-animations-2/#at-timeline-boundary: the minimum and maximum timeline times are the ones of the minimum and maximum scroll offsets) and it is exclusive, as `view-timelines/block-view-timeline-current-time.tentative.html` and `range-boundary.tentative.html` (third scroller) expect ("Effect is in the after phase at effect end time"); Chromium fails it too. Firefox and Safari pass because they implement the previous definition ("at progress timeline boundary": the timeline progress is 0 or 1, so 100% of a view timeline is a boundary), replaced in August 2026 (https://github.com/w3c/csswg-drafts/pull/13819, https://github.com/w3c/csswg-drafts/issues/12134); WebKit added these steps (WebKit bug 287694), and both fail `block-view-timeline-current-time.tentative.html` |
 | [`css/view-timeline-axis-computed.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-axis-computed.html) | Pass | 14 / 14 | CFS |  |  |
 | [`css/view-timeline-axis-parsing.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-axis-parsing.html) | Pass | 18 / 18 | CFS |  |  |
 | [`css/view-timeline-dynamic.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-dynamic.html) | Pass | 4 / 4 | CFS |  |  |
@@ -100,7 +99,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/view-timeline-name-shadow.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-name-shadow.html) | Pass | 4 / 4 | CFS |  |  |
 | [`css/view-timeline-on-pseudo.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-on-pseudo.html) | Pass | 1 / 1 | CFS |  |  |
 | [`css/view-timeline-paused-animations.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-paused-animations.html) | Pass | 1 / 1 | CFS |  |  |
-| [`css/view-timeline-pseudo-on-scroller.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-pseudo-on-scroller.html) | Fail | 0 / 1 | FS | BUG | at `scrollLeft` 0 the view progress timeline of the `::before` is at 100% (the end of its cover range) and at the minimum scroll offset, so the timeline current time matches the minimum timeline time: it is at timeline boundary (https://drafts.csswg.org/web-animations-2/#at-timeline-boundary checks both limits, whatever the playback direction), the `fill: none` effect is not in the after phase and the background must be blue, as in Firefox and Safari; the library only makes the active-after boundary inclusive at the maximum scroll offset, as Chromium and `range-boundary.tentative.html` (second scroller) do |
+| [`css/view-timeline-pseudo-on-scroller.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-pseudo-on-scroller.html) | Pass | 1 / 1 | FS |  |  |
 | [`css/view-timeline-range-animation.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-range-animation.html) | Pass | 17 / 17 | CFS |  |  |
 | [`css/view-timeline-scroll-range-source-content-resize.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-scroll-range-source-content-resize.html) | Pass | 1 / 1 | FS |  |  |
 | [`css/view-timeline-shorthand.html`](https://wpt.fyi/results/scroll-animations/css/view-timeline-shorthand.html) | Pass | 84 / 84 | CFS |  |  |
@@ -167,7 +166,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`view-timelines/view-timeline-abspos-outside-scroll-range.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-abspos-outside-scroll-range.html) | Pass | 2 / 2 | CFS |  |  |
 | [`view-timelines/view-timeline-abspos-subject.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-abspos-subject.html) | Pass | 1 / 1 | CFS |  |  |
 | [`view-timelines/view-timeline-get-set-range.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-get-set-range.html) | Pass | 1 / 1 | CFS |  |  |
-| [`view-timelines/view-timeline-inset.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-inset.html) | Fail | 4 / 5 | CFS | BUG | the `inset` sequence of `ViewTimelineOptions` rejects the string "auto": the CSSWG resolved in November 2026 to type its items `CSSKeywordish` instead of `CSSKeywordValue` (https://github.com/w3c/csswg-drafts/issues/11477), as Chrome, Firefox and Safari already do (a string in the sequence is parsed as a keyword) |
+| [`view-timelines/view-timeline-inset.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-inset.html) | Pass | 5 / 5 | CFS |  |  |
 | [`view-timelines/view-timeline-on-display-none-element.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-on-display-none-element.html) | Pass | 1 / 1 | CFS |  |  |
 | [`view-timelines/view-timeline-range-large-subject.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-range-large-subject.html) | Pass | 1 / 1 | CFS |  |  |
 | [`view-timelines/view-timeline-range.html`](https://wpt.fyi/results/scroll-animations/view-timelines/view-timeline-range.html) | Pass | 7 / 7 | CFS |  |  |
@@ -307,7 +306,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scroll-timelines/set-current-time-before-play.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/set-current-time-before-play.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scroll-timelines/two-animations-attach-to-same-scroll-timeline-cancel-one.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/two-animations-attach-to-same-scroll-timeline-cancel-one.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scroll-timelines/two-animations-attach-to-same-scroll-timeline.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/two-animations-attach-to-same-scroll-timeline.html) | Pass | 1 / 1 | CFS |  |  |
-| [`view-timelines/range-boundary.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/range-boundary.tentative.html) | Pass | 1 / 1 | C |  |  |
+| [`view-timelines/range-boundary.tentative.html`](https://wpt.fyi/results/scroll-animations/view-timelines/range-boundary.tentative.html) | Fail | 0 / 1 | C | TEST BUG | the second and fourth scrollers expect the boundaries of the active interval to be exclusive when the scroller is at a limit of its scroll range, unless the limit is the one the boundary is aligned with in the playback direction (Chromium's implementation: the active-after boundary is only inclusive at the maximum scroll offset, https://github.com/w3c/csswg-drafts/issues/12134#issuecomment-2839144119): at `scrollTop` 0 the top box is at the end of its contain range and the bottom box at the end of its entry range, and at the maximum scroll offset the reversed boxes of the fourth scroller are at the end of their ranges, their before-active boundary when playing backwards. Since August 2026 an effect is "at timeline boundary" when the timeline current time matches the minimum or the maximum timeline time (https://drafts.csswg.org/web-animations-2/#at-timeline-boundary, https://github.com/w3c/csswg-drafts/pull/13819), the times of the minimum and maximum scroll offsets, whatever the boundary and the playback direction, so these boundaries are inclusive, as `scroll-animations/css/view-timeline-pseudo-on-scroller.html` expects (a view progress timeline at the end of its cover range at `scrollLeft` 0); Firefox and Safari fail the test too |
 
 ## Crash tests
 

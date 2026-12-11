@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Meziantou.Framework.Hashing;
@@ -20,11 +19,14 @@ public sealed class HtpasswdFile
     // The format allows up to 999_999_999 rounds. Computing that many takes hours, so a hash asking for
     // more rounds than we are willing to compute is rejected instead of being verified.
     private const int ShaCryptMaxRounds = 10_000_000;
+    private const int Sha256CryptChecksumLength = 43;
+    private const int Sha512CryptChecksumLength = 86;
     private const string Sha1Prefix = "{SHA}";
-    private const int MaxPasswordLength = 1024;
 
-    // A password whose UTF-8 encoding fits in this many bytes is encoded on the stack rather than in a pooled array
-    private const int MaxStackallocPasswordBytes = 256;
+    // The crypt algorithms hash the password once per byte of its UTF-8 encoding, and hash it again in each round, so the
+    // cost of a verification grows quadratically with the length of a value the client chooses. The htpasswd tool of Apache
+    // does not accept a longer password either.
+    private const int MaxPasswordLengthInBytes = 255;
 
     // The longest hash the crypt functions compute: "$5$rounds=10000000$" (19 characters), a salt of 16 characters,
     // '$' and the 86 characters of a SHA-512 checksum
@@ -34,12 +36,14 @@ public sealed class HtpasswdFile
     private readonly Dictionary<string, string> _entries;
     private readonly Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> _entriesLookup;
     private readonly bool _allowPlaintextPasswords;
+    private readonly string? _unknownUserPasswordHash;
 
     private HtpasswdFile(Dictionary<string, string> entries, bool allowPlaintextPasswords)
     {
         _entries = entries;
         _entriesLookup = entries.GetAlternateLookup<ReadOnlySpan<char>>();
         _allowPlaintextPasswords = allowPlaintextPasswords;
+        _unknownUserPasswordHash = GetUnknownUserPasswordHash(entries);
     }
 
     /// <summary>Gets a value indicating whether entries whose format is not recognized are compared as plaintext passwords.</summary>
@@ -50,6 +54,9 @@ public sealed class HtpasswdFile
 
     /// <summary>Gets the number of entries in the file.</summary>
     public int Count => _entries.Count;
+
+    /// <summary>Gets the hash the password of an unknown user is verified against, or <see langword="null"/> when there is none.</summary>
+    internal string? UnknownUserPasswordHash => _unknownUserPasswordHash;
 
     /// <summary>Parses the content of an htpasswd file. Entries whose format is not recognized are rejected.</summary>
     /// <param name="content">The text content of the htpasswd file.</param>
@@ -207,8 +214,12 @@ public sealed class HtpasswdFile
     /// Verifies a username and password against the current htpasswd entries.
     /// </summary>
     /// <param name="username">The username to verify.</param>
-    /// <param name="password">The plaintext password to verify. A password longer than 1024 characters is always rejected.</param>
+    /// <param name="password">The plaintext password to verify. A password whose UTF-8 encoding is longer than 255 bytes is always rejected.</param>
     /// <returns><see langword="true"/> if the credentials are valid; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// The password of an unknown user is verified against the hash of an entry of the file, and the result is ignored, so
+    /// that rejecting an unknown user takes about as long as rejecting a wrong password.
+    /// </remarks>
     public bool VerifyCredentials(string username, string password)
     {
         ArgumentNullException.ThrowIfNull(username);
@@ -221,41 +232,109 @@ public sealed class HtpasswdFile
     /// Verifies a username and password against the current htpasswd entries.
     /// </summary>
     /// <param name="username">The username to verify.</param>
-    /// <param name="password">The plaintext password to verify. A password longer than 1024 characters is always rejected.</param>
+    /// <param name="password">The plaintext password to verify. A password whose UTF-8 encoding is longer than 255 bytes is always rejected.</param>
     /// <returns><see langword="true"/> if the credentials are valid; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// The password of an unknown user is verified against the hash of an entry of the file, and the result is ignored, so
+    /// that rejecting an unknown user takes about as long as rejecting a wrong password.
+    /// </remarks>
     public bool VerifyCredentials(ReadOnlySpan<char> username, ReadOnlySpan<char> password)
     {
-        // The crypt algorithms hash the password once per password byte, so their cost grows quadratically
-        // with the length of an attacker-supplied value. Apache caps the password at 255 characters.
-        if (password.Length > MaxPasswordLength)
+        // UTF-8 encodes each character in one byte at least, so a password with more characters is too long whatever they are
+        if (password.Length > MaxPasswordLengthInBytes || Encoding.UTF8.GetByteCount(password) > MaxPasswordLengthInBytes)
             return false;
 
         if (!_entriesLookup.TryGetValue(username, out var expectedPasswordHash))
+        {
+            // Rejecting the user without hashing the password would be much faster than rejecting a wrong password, so the
+            // response time would tell which usernames exist
+            if (_unknownUserPasswordHash is not null)
+            {
+                _ = VerifyPassword(password, _unknownUserPasswordHash);
+            }
+
             return false;
+        }
 
-        var expectedPasswordHashSpan = expectedPasswordHash.AsSpan();
-        if (IsBcryptHash(expectedPasswordHashSpan))
-            return Bcrypt.Verify(password, expectedPasswordHashSpan);
+        return VerifyPassword(password, expectedPasswordHash);
+    }
 
-        if (expectedPasswordHashSpan.StartsWith(Sha1Prefix, StringComparison.Ordinal))
-            return VerifySha1(password, expectedPasswordHashSpan[Sha1Prefix.Length..]);
+    private bool VerifyPassword(ReadOnlySpan<char> password, ReadOnlySpan<char> expectedPasswordHash)
+    {
+        if (IsBcryptHash(expectedPasswordHash))
+            return Bcrypt.Verify(password, expectedPasswordHash);
 
-        if (expectedPasswordHashSpan.StartsWith(Apr1Prefix, StringComparison.Ordinal))
-            return VerifyMd5Crypt(password, expectedPasswordHashSpan, Apr1Prefix);
+        if (expectedPasswordHash.StartsWith(Sha1Prefix, StringComparison.Ordinal))
+            return VerifySha1(password, expectedPasswordHash[Sha1Prefix.Length..]);
 
-        if (expectedPasswordHashSpan.StartsWith(Md5CryptPrefix, StringComparison.Ordinal))
-            return VerifyMd5Crypt(password, expectedPasswordHashSpan, Md5CryptPrefix);
+        if (expectedPasswordHash.StartsWith(Apr1Prefix, StringComparison.Ordinal))
+            return VerifyMd5Crypt(password, expectedPasswordHash, Apr1Prefix);
 
-        if (expectedPasswordHashSpan.StartsWith(Sha256CryptPrefix, StringComparison.Ordinal))
-            return VerifyShaCrypt(password, expectedPasswordHashSpan, useSha512: false);
+        if (expectedPasswordHash.StartsWith(Md5CryptPrefix, StringComparison.Ordinal))
+            return VerifyMd5Crypt(password, expectedPasswordHash, Md5CryptPrefix);
 
-        if (expectedPasswordHashSpan.StartsWith(Sha512CryptPrefix, StringComparison.Ordinal))
-            return VerifyShaCrypt(password, expectedPasswordHashSpan, useSha512: true);
+        if (expectedPasswordHash.StartsWith(Sha256CryptPrefix, StringComparison.Ordinal))
+            return VerifyShaCrypt(password, expectedPasswordHash, useSha512: false);
+
+        if (expectedPasswordHash.StartsWith(Sha512CryptPrefix, StringComparison.Ordinal))
+            return VerifyShaCrypt(password, expectedPasswordHash, useSha512: true);
 
         if (!_allowPlaintextPasswords)
             return false;
 
-        return FixedTimeEquals(password, expectedPasswordHashSpan);
+        return FixedTimeEquals(password, expectedPasswordHash);
+    }
+
+    /// <summary>Gets the hash the password of an unknown user is verified against.</summary>
+    /// <remarks>
+    /// It is the hash of an entry of the most common kind and cost in the file, so that rejecting an unknown user costs as
+    /// much as rejecting a wrong password of most users. It is <see langword="null"/> when most entries are verified without
+    /// hashing the password (plaintext, an unrecognized format or a malformed hash): rejecting an unknown user then costs
+    /// about as little.
+    /// </remarks>
+    private static string? GetUnknownUserPasswordHash(Dictionary<string, string> entries)
+    {
+        var counts = new Dictionary<(HashKind Kind, int Cost), int>();
+        string? result = null;
+        var highestCount = 0;
+        foreach (var hash in entries.Values)
+        {
+            var cost = GetVerificationCost(hash);
+            counts.TryGetValue(cost, out var count);
+            count++;
+            counts[cost] = count;
+            if (count > highestCount)
+            {
+                highestCount = count;
+                result = cost.Kind is HashKind.None ? null : hash;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Gets the kind of a hash and the parameter its verification time depends on: the work factor or the rounds.</summary>
+    private static (HashKind Kind, int Cost) GetVerificationCost(ReadOnlySpan<char> hash)
+    {
+        if (IsBcryptHash(hash))
+            return Bcrypt.TryParseHash(hash, out var info) ? (HashKind.Bcrypt, info.WorkFactor) : default;
+
+        if (hash.StartsWith(Sha1Prefix, StringComparison.Ordinal))
+            return (HashKind.Sha1, 0);
+
+        if (hash.StartsWith(Apr1Prefix, StringComparison.Ordinal))
+            return TryParseMd5CryptHash(hash, Apr1Prefix, out _, out _) ? (HashKind.Md5Crypt, 0) : default;
+
+        if (hash.StartsWith(Md5CryptPrefix, StringComparison.Ordinal))
+            return TryParseMd5CryptHash(hash, Md5CryptPrefix, out _, out _) ? (HashKind.Md5Crypt, 0) : default;
+
+        if (hash.StartsWith(Sha256CryptPrefix, StringComparison.Ordinal))
+            return TryParseShaCryptHash(hash, Sha256CryptPrefix, Sha256CryptChecksumLength, out var rounds, out _, out _, out _) ? (HashKind.Sha256Crypt, rounds) : default;
+
+        if (hash.StartsWith(Sha512CryptPrefix, StringComparison.Ordinal))
+            return TryParseShaCryptHash(hash, Sha512CryptPrefix, Sha512CryptChecksumLength, out var rounds, out _, out _, out _) ? (HashKind.Sha512Crypt, rounds) : default;
+
+        return default;
     }
 
     private static bool IsBcryptHash(ReadOnlySpan<char> hash)
@@ -290,7 +369,7 @@ public sealed class HtpasswdFile
 
     private static bool VerifyShaCrypt(ReadOnlySpan<char> password, ReadOnlySpan<char> expectedHash, bool useSha512)
     {
-        var expectedChecksumLength = useSha512 ? 86 : 43;
+        var expectedChecksumLength = useSha512 ? Sha512CryptChecksumLength : Sha256CryptChecksumLength;
         var prefix = useSha512 ? Sha512CryptPrefix : Sha256CryptPrefix;
 
         if (!TryParseShaCryptHash(expectedHash, prefix, expectedChecksumLength, out var rounds, out var roundsCustom, out var salt, out _))
@@ -381,45 +460,30 @@ public sealed class HtpasswdFile
     /// <summary>Writes the MD5-crypt hash of <paramref name="password"/> to <paramref name="destination"/> and returns its length.</summary>
     private static int CreateMd5CryptHash(ReadOnlySpan<char> password, ReadOnlySpan<char> salt, string prefix, Span<char> destination)
     {
-        var byteCount = Encoding.UTF8.GetByteCount(password);
-        byte[]? rentedBytes = null;
+        // VerifyCredentials rejects a longer password
+        Span<byte> passwordBytes = stackalloc byte[MaxPasswordLengthInBytes];
+        passwordBytes = passwordBytes[..Encoding.UTF8.GetBytes(password, passwordBytes)];
 
-        var passwordBytes = byteCount <= MaxStackallocPasswordBytes
-            ? stackalloc byte[byteCount]
-            : (rentedBytes = ArrayPool<byte>.Shared.Rent(byteCount)).AsSpan(0, byteCount);
+        Span<byte> saltBytes = stackalloc byte[Md5CryptSaltMaxLength];
+        saltBytes = saltBytes[..Encoding.ASCII.GetBytes(salt, saltBytes)];
 
-        try
-        {
-            _ = Encoding.UTF8.GetBytes(password, passwordBytes);
+        Span<byte> prefixBytes = stackalloc byte[Apr1Prefix.Length];
+        prefixBytes = prefixBytes[..Encoding.ASCII.GetBytes(prefix, prefixBytes)];
 
-            Span<byte> saltBytes = stackalloc byte[Md5CryptSaltMaxLength];
-            saltBytes = saltBytes[..Encoding.ASCII.GetBytes(salt, saltBytes)];
+        Span<byte> final = stackalloc byte[16];
+        ComputeMd5CryptDigest(passwordBytes, saltBytes, prefixBytes, final);
 
-            Span<byte> prefixBytes = stackalloc byte[Apr1Prefix.Length];
-            prefixBytes = prefixBytes[..Encoding.ASCII.GetBytes(prefix, prefixBytes)];
-
-            Span<byte> final = stackalloc byte[16];
-            ComputeMd5CryptDigest(passwordBytes, saltBytes, prefixBytes, final);
-
-            var position = 0;
-            Append(destination, ref position, prefix);
-            Append(destination, ref position, salt);
-            destination[position++] = '$';
-            AppendHash64From24Bit(destination, ref position, final[0], final[6], final[12], 4);
-            AppendHash64From24Bit(destination, ref position, final[1], final[7], final[13], 4);
-            AppendHash64From24Bit(destination, ref position, final[2], final[8], final[14], 4);
-            AppendHash64From24Bit(destination, ref position, final[3], final[9], final[15], 4);
-            AppendHash64From24Bit(destination, ref position, final[4], final[10], final[5], 4);
-            AppendHash64From24Bit(destination, ref position, 0, 0, final[11], 2);
-            return position;
-        }
-        finally
-        {
-            if (rentedBytes is not null)
-            {
-                ArrayPool<byte>.Shared.Return(rentedBytes, clearArray: true);
-            }
-        }
+        var position = 0;
+        Append(destination, ref position, prefix);
+        Append(destination, ref position, salt);
+        destination[position++] = '$';
+        AppendHash64From24Bit(destination, ref position, final[0], final[6], final[12], 4);
+        AppendHash64From24Bit(destination, ref position, final[1], final[7], final[13], 4);
+        AppendHash64From24Bit(destination, ref position, final[2], final[8], final[14], 4);
+        AppendHash64From24Bit(destination, ref position, final[3], final[9], final[15], 4);
+        AppendHash64From24Bit(destination, ref position, final[4], final[10], final[5], 4);
+        AppendHash64From24Bit(destination, ref position, 0, 0, final[11], 2);
+        return position;
     }
 
     private static void ComputeMd5CryptDigest(ReadOnlySpan<byte> password, ReadOnlySpan<byte> salt, ReadOnlySpan<byte> prefix, Span<byte> final)
@@ -496,57 +560,41 @@ public sealed class HtpasswdFile
     /// <summary>Writes the SHA-crypt hash of <paramref name="password"/> to <paramref name="destination"/> and returns its length.</summary>
     private static int CreateShaCryptHash(ReadOnlySpan<char> password, ReadOnlySpan<char> salt, int rounds, bool roundsCustom, bool useSha512, Span<char> destination)
     {
-        // One buffer holds the encoded password and the P sequence, which has the same length
-        var byteCount = Encoding.UTF8.GetByteCount(password);
-        byte[]? rentedBytes = null;
+        // VerifyCredentials rejects a longer password
+        Span<byte> passwordBytes = stackalloc byte[MaxPasswordLengthInBytes];
+        passwordBytes = passwordBytes[..Encoding.UTF8.GetBytes(password, passwordBytes)];
 
-        var buffer = byteCount <= MaxStackallocPasswordBytes
-            ? stackalloc byte[byteCount * 2]
-            : (rentedBytes = ArrayPool<byte>.Shared.Rent(byteCount * 2)).AsSpan(0, byteCount * 2);
+        Span<byte> saltBytes = stackalloc byte[ShaCryptSaltMaxLength];
+        saltBytes = saltBytes[..Encoding.ASCII.GetBytes(salt, saltBytes)];
 
-        try
+        Span<byte> sequenceP = stackalloc byte[MaxPasswordLengthInBytes];
+        Span<byte> sequenceS = stackalloc byte[ShaCryptSaltMaxLength];
+        Span<byte> digest = stackalloc byte[64];
+        digest = digest[..(useSha512 ? 64 : 32)];
+        ComputeShaCryptDigest(passwordBytes, saltBytes, rounds, useSha512, sequenceP[..passwordBytes.Length], sequenceS[..saltBytes.Length], digest);
+
+        var position = 0;
+        Append(destination, ref position, useSha512 ? Sha512CryptPrefix : Sha256CryptPrefix);
+        if (roundsCustom)
         {
-            var passwordBytes = buffer[..byteCount];
-            _ = Encoding.UTF8.GetBytes(password, passwordBytes);
-
-            Span<byte> saltBytes = stackalloc byte[ShaCryptSaltMaxLength];
-            saltBytes = saltBytes[..Encoding.ASCII.GetBytes(salt, saltBytes)];
-
-            Span<byte> sequenceS = stackalloc byte[ShaCryptSaltMaxLength];
-            Span<byte> digest = stackalloc byte[64];
-            digest = digest[..(useSha512 ? 64 : 32)];
-            ComputeShaCryptDigest(passwordBytes, saltBytes, rounds, useSha512, buffer[byteCount..], sequenceS[..saltBytes.Length], digest);
-
-            var position = 0;
-            Append(destination, ref position, useSha512 ? Sha512CryptPrefix : Sha256CryptPrefix);
-            if (roundsCustom)
-            {
-                Append(destination, ref position, ShaCryptRoundsPrefix);
-                _ = rounds.TryFormat(destination[position..], out var roundsLength, provider: CultureInfo.InvariantCulture);
-                position += roundsLength;
-                destination[position++] = '$';
-            }
-
-            Append(destination, ref position, salt);
+            Append(destination, ref position, ShaCryptRoundsPrefix);
+            _ = rounds.TryFormat(destination[position..], out var roundsLength, provider: CultureInfo.InvariantCulture);
+            position += roundsLength;
             destination[position++] = '$';
-            if (useSha512)
-            {
-                AppendSha512Digest(destination, ref position, digest);
-            }
-            else
-            {
-                AppendSha256Digest(destination, ref position, digest);
-            }
+        }
 
-            return position;
-        }
-        finally
+        Append(destination, ref position, salt);
+        destination[position++] = '$';
+        if (useSha512)
         {
-            if (rentedBytes is not null)
-            {
-                ArrayPool<byte>.Shared.Return(rentedBytes, clearArray: true);
-            }
+            AppendSha512Digest(destination, ref position, digest);
         }
+        else
+        {
+            AppendSha256Digest(destination, ref position, digest);
+        }
+
+        return position;
     }
 
     /// <summary>Computes the SHA-crypt digest in <paramref name="current"/>, whose length is the length of the hash.</summary>
@@ -708,33 +756,30 @@ public sealed class HtpasswdFile
 
     private static bool VerifySha1(ReadOnlySpan<char> password, ReadOnlySpan<char> expectedHash)
     {
-        var byteCount = Encoding.UTF8.GetByteCount(password);
-        byte[]? rentedBytes = null;
+        // VerifyCredentials rejects a longer password
+        Span<byte> passwordBytes = stackalloc byte[MaxPasswordLengthInBytes];
+        passwordBytes = passwordBytes[..Encoding.UTF8.GetBytes(password, passwordBytes)];
 
-        var passwordBytes = byteCount <= 256
-            ? stackalloc byte[byteCount]
-            : (rentedBytes = ArrayPool<byte>.Shared.Rent(byteCount)).AsSpan(0, byteCount);
-
-        try
-        {
-            _ = Encoding.UTF8.GetBytes(password, passwordBytes);
-
-            Span<byte> hashBytes = stackalloc byte[20];
+        Span<byte> hashBytes = stackalloc byte[20];
 #pragma warning disable CA5350 // SHA1 is required to support the htpasswd {SHA} format
-            _ = SHA1.HashData(passwordBytes, hashBytes);
+        _ = SHA1.HashData(passwordBytes, hashBytes);
 #pragma warning restore CA5350
 
-            Span<char> base64 = stackalloc char[28];
-            _ = Convert.TryToBase64Chars(hashBytes, base64, out var charsWritten);
+        Span<char> base64 = stackalloc char[28];
+        _ = Convert.TryToBase64Chars(hashBytes, base64, out var charsWritten);
 
-            return FixedTimeEquals(expectedHash, base64[..charsWritten]);
-        }
-        finally
-        {
-            if (rentedBytes is not null)
-            {
-                ArrayPool<byte>.Shared.Return(rentedBytes, clearArray: true);
-            }
-        }
+        return FixedTimeEquals(expectedHash, base64[..charsWritten]);
+    }
+
+    /// <summary>The kinds of hashes whose verification costs differ.</summary>
+    private enum HashKind
+    {
+        /// <summary>Verified without hashing the password: plaintext, an unrecognized format or a malformed hash.</summary>
+        None,
+        Sha1,
+        Md5Crypt,
+        Sha256Crypt,
+        Sha512Crypt,
+        Bcrypt,
     }
 }

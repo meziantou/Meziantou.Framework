@@ -9,7 +9,7 @@ namespace Meziantou.Framework.WasmEngine.Wasi.Fuzz;
 /// <summary>
 /// The targets of <c>wasi:sockets</c> and <c>wasi:http</c> of WASI 0.3:
 /// <list type="bullet">
-/// <item>The syntax of the HTTP fields, paths, authorities and schemes never throws, and agrees with its definitions.</item>
+/// <item>The syntax of the HTTP fields, paths, authorities, schemes and content lengths never throws, and agrees with its definitions.</item>
 /// <item>The addresses of the sockets (<c>ip-socket-address</c>) round-trip through <see cref="IPEndPoint"/>.</item>
 /// <item>The sockets of a <see cref="WasiInMemoryNetwork"/> only fail with a <see cref="SocketException"/>, never bind two
 /// sockets to the same port of the same address, and deliver the datagrams and the bytes they send.</item>
@@ -19,7 +19,7 @@ internal static class WasiNetworkFuzzTargets
 {
     private const int MaxOperations = 64;
 
-    private static readonly string[] HttpTokens = ["\n", "/", "?", "#", "%20", ":", "@", "[", "]", "::1", "127.0.0.1", "example.com", ":8080", ":99999", "*", "http", "https", "coap+tcp", "content-type", "transfer-encoding", "\r\n", "\t", " ", "\u0080", "é", "<", "{", "\""];
+    private static readonly string[] HttpTokens = ["\n", "/", "?", "#", "%20", ":", "@", "[", "]", "::1", "127.0.0.1", "example.com", ":8080", ":99999", "*", "http", "https", "coap+tcp", "content-type", "content-length", "transfer-encoding", "0", "9", "18446744073709551616", "-", "+", "\r\n", "\t", " ", "\u0080", "é", "<", "{", "\""];
 
     private static readonly IPAddress[] Addresses = [IPAddress.Loopback, IPAddress.Any, IPAddress.IPv6Loopback, IPAddress.IPv6Any, IPAddress.Parse("127.0.0.2"), IPAddress.Parse("192.0.2.1")];
 
@@ -39,6 +39,7 @@ internal static class WasiNetworkFuzzTargets
         yield return FuzzSeed.FromText("paths", "/a/b?c=d&e\n?foo\n/café\na/b\n/a b\n/<\n/a#b");
         yield return FuzzSeed.FromText("authorities", "example.com:8080\nuser@[::1]:443\nexample.com/path\nexample.com:99999\n[not-ipv6]");
         yield return FuzzSeed.FromText("schemes", "coap+tcp\n1http\nHTTPS");
+        yield return FuzzSeed.FromText("content-lengths", "0\n48\n 48\t\n999999999999999999\n1000000000000000000\n-1\n+1\n4 8\n48, 48\n0x10");
     }
 
     private static void HttpSyntaxTarget(ReadOnlySpan<byte> data)
@@ -62,7 +63,29 @@ internal static class WasiNetworkFuzzTargets
 
             FuzzAssert.Equal(text.Length > 0 && Uri.CheckSchemeName(text), WasiHttpSyntax.IsValidScheme(text), "IsValidScheme(" + FuzzAssert.Format(text) + ")");
             _ = WasiHttpSyntax.IsValidFieldValue(System.Text.Encoding.Latin1.GetBytes(text));
+            CheckContentLength(System.Text.Encoding.Latin1.GetBytes(text));
         }
+    }
+
+    /// <summary>Checks the parsing of a <c>content-length</c> field against <see cref="long.Parse(string, IFormatProvider)"/>, and its check against the body.</summary>
+    private static void CheckContentLength(byte[] value)
+    {
+        var text = System.Text.Encoding.Latin1.GetString(value).Trim(' ', '\t');
+        var isValid = text.Length is > 0 and <= 18 && text.All(char.IsAsciiDigit);
+        FuzzAssert.Equal(isValid, WasiHttpSyntax.TryParseContentLength(value, out var length), "TryParseContentLength(" + FuzzAssert.Format(text) + ")");
+        FuzzAssert.True(WasiHttp.HasValidContentLength([], 1, HttpMethod.Get, 200), "A response without content-length can have any body");
+        if (!isValid)
+        {
+            FuzzAssert.False(WasiHttp.HasValidContentLength([("content-length", value)], 0, HttpMethod.Get, 200), "A content-length that is not a number is not valid: " + FuzzAssert.Format(text));
+            return;
+        }
+
+        FuzzAssert.Equal(long.Parse(text, System.Globalization.CultureInfo.InvariantCulture), length, "The content length of " + FuzzAssert.Format(text));
+        FuzzAssert.True(WasiHttp.HasValidContentLength([("Content-Length", value), ("content-length", "0"u8.ToArray()), ("content-length", value)], length, HttpMethod.Get, 200) == (length == 0), "Two different content-length are not valid: " + FuzzAssert.Format(text));
+        FuzzAssert.True(WasiHttp.HasValidContentLength([("content-length", value)], length, HttpMethod.Get, 200), "The body has the declared length: " + FuzzAssert.Format(text));
+        FuzzAssert.False(WasiHttp.HasValidContentLength([("content-length", value)], length + 1, HttpMethod.Get, 200), "The body is longer than the declared length: " + FuzzAssert.Format(text));
+        FuzzAssert.True(WasiHttp.HasValidContentLength([("content-length", value)], 0, HttpMethod.Head, 200), "The response to HEAD has no body: " + FuzzAssert.Format(text));
+        FuzzAssert.False(WasiHttp.HasValidContentLength([("content-length", value)], 1, HttpMethod.Get, 304), "The response 304 has no body: " + FuzzAssert.Format(text));
     }
 
     private static IEnumerable<FuzzSeed> GetAddressSeeds()

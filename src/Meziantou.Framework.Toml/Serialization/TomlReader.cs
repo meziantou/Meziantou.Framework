@@ -689,17 +689,13 @@ public sealed class TomlReader
         {
             case TokenSource.Key:
             {
-                // The comments of a header are before the header, and the comments of a key are before the key
+                // The comments and the blank lines of a header are before the header, and those of a key are before the key
                 var isHeader = row.Kind is TomlDocument.RowKind.ArrayOfTables || (row.Kind == TomlDocument.RowKind.Table && row.Token.Type == Utf8TomlTokenType.TableHeader);
                 TomlTriviaMetadata[]? leading = null;
                 if (row.TriviaStart >= 0)
                 {
                     var end = isHeader ? row.Token.Start : row.KeyTokenStart;
                     leading = TomlTriviaScanner.GetLeading(buffer, row.TriviaStart, end, skipEndOfPreviousLine: row.TriviaStart > document.ByteOrderMarkLength);
-                    if (isHeader)
-                    {
-                        leading = TrimLeadingNewLines(leading);
-                    }
                 }
 
                 // A later element of an array of tables has no key of its own: the comments of its header go to its first key
@@ -777,7 +773,8 @@ public sealed class TomlReader
         return TomlTriviaScanner.GetTrailing(buffer, headerEnd);
     }
 
-    // The blank lines before the comments of a header are not kept: the writer separates the tables itself
+    // The blank lines before the header of a later element of an array of tables are not kept: its comments are written after
+    // the header, and the writer already separates the elements with a blank line
     private static TomlTriviaMetadata[]? TrimLeadingNewLines(TomlTriviaMetadata[]? trivia)
     {
         if (trivia is null)

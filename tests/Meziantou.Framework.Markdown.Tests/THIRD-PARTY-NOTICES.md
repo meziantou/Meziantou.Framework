@@ -1,7 +1,8 @@
 # Third-Party Notices
 
-The test project, and the fuzz project that uses its examples as seeds, include third-party test data. The original
-copyright notices and the licenses under which the respective authors made them available are reproduced below.
+The test project, the fuzz project that uses its examples as seeds, and the tests of `Meziantou.Framework.HtmlToMarkdown`
+that round-trip the examples of some extensions, include third-party test data. The original copyright notices and the
+licenses under which the respective authors made them available are reproduced below.
 
 ---
 
@@ -28,7 +29,7 @@ copyright notices and the licenses under which the respective authors made them 
 - Project: Markdig
 - Source: <https://github.com/xoofx/markdig>
 - License: <https://github.com/xoofx/markdig/blob/main/license.txt>
-- Commit: 56e9c238584a44a169f174c881855c049768634c
+- Commit: 737d147b92b8c430546be704258499f451677882
 - Files: most of the examples of the extensions (`Specs/Extensions/*.md`), from the tests of Markdig
 
 ```

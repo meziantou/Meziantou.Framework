@@ -1160,6 +1160,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public Meziantou.Framework.Yaml.Mark Start { get => throw null; }
         public string? Tag { get => throw null; }
         public Meziantou.Framework.Yaml.Serialization.YamlTokenType TokenType { get => throw null; }
+        public Meziantou.Framework.Yaml.Serialization.YamlReader BufferCurrentNodeAndRemoveDiscriminator(string? discriminatorPropertyName, bool removeTag, out string? discriminatorValue) => throw null;
         public static string BufferCurrentNodeToString(Meziantou.Framework.Yaml.Serialization.YamlReader reader) => throw null;
         public static string BufferCurrentNodeToStringAndFindDiscriminator(Meziantou.Framework.Yaml.Serialization.YamlReader reader, string discriminatorPropertyName, out string? discriminatorValue) => throw null;
         public static string BufferCurrentNodeToStringAndRemoveDiscriminator(Meziantou.Framework.Yaml.Serialization.YamlReader reader, string? discriminatorPropertyName, bool removeTag, out string? discriminatorValue) => throw null;
@@ -1303,6 +1304,7 @@ namespace Meziantou.Framework.Yaml.Serialization
     public static class YamlTypeClassification
     {
         public static System.Type? Classify(Meziantou.Framework.Yaml.Serialization.YamlReader reader, Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierContext context, out string? bufferedNode) => throw null;
+        public static System.Type? ClassifyBufferedNode(Meziantou.Framework.Yaml.Serialization.YamlReader bufferedReader, Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierContext context) => throw null;
         public static System.Type? ClassifyBufferedNode(Meziantou.Framework.Yaml.Serialization.YamlReader reader, string bufferedNode, Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierContext context) => throw null;
     }
 
@@ -1488,6 +1490,7 @@ namespace Meziantou.Framework.Yaml.Syntax
         AnchorAlias = 22,
         VersionDirective = 23,
         TagDirective = 24,
+        ReservedDirective = 25,
     }
 
     public abstract class YamlSyntaxNode

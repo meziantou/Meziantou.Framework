@@ -1,6 +1,6 @@
 ---
 title: Redirects
-description: HstsClientHandler follows redirects itself so that every hop is upgraded; how it reconfigures the inner handler and how to avoid it.
+description: HstsClientHandler follows redirects itself so that every hop is upgraded; how it reconfigures the inner handler, how to avoid it, and how it keeps the credentials of the inner handler from other origins.
 ---
 
 ## Why the handler follows redirects
@@ -26,9 +26,40 @@ The redirects are followed with the rules of `SocketsHttpHandler`:
   redirect response is returned.
 - `300`, `301` and `302` turn a `POST` into a `GET`, and `303` turns any method other than `GET` and `HEAD` into a
   `GET`; the body is dropped with the method. `307` and `308` keep the method and the body.
-- The `Authorization` header is removed: the credentials were meant for the host that answered, not for the one it
-  points to.
+- The `Authorization` and `Proxy-Authorization` headers are removed: the credentials were meant for the host that
+  answered, not for the one it points to.
 - The fragment of the original URL carries over to a `Location` that has none.
+
+## Redirects and credentials
+
+An inner `SocketsHttpHandler` or `HttpClientHandler` that has `Credentials`, or `UseDefaultCredentials` set, answers
+the authentication challenge of the host it sends a request to, whichever host that is. So when its credentials are not
+a `CredentialCache`, [HstsClientHandler](cref:Meziantou.Framework.Http.HstsClientHandler) does not follow a redirect to another origin (another scheme, host or
+port): it returns the redirect response, and you decide what to do with it. A redirect to the same origin is followed.
+This applies whether the handler took the redirects over or you passed `maxAutomaticRedirections`.
+
+`SocketsHttpHandler`, when it follows the redirects itself, follows such a redirect without the credentials. Nothing
+lets [HstsClientHandler](cref:Meziantou.Framework.Http.HstsClientHandler) turn the credentials off for one request, so it stops instead.
+
+A `CredentialCache` ties each credential to a URI prefix and an authentication scheme, so the inner handler only
+answers the challenges of the URIs it lists. With one, every redirect is followed:
+
+<!-- ref:../../../samples/Meziantou.Framework.Http.HstsSample/ReadmeExamples.cs;region=HstsClientHandler_CredentialCache;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The inner handler only answers the challenges of the URIs under https://intranet.example.com/,
+// so HstsClientHandler follows the redirects to other origins too
+var credentials = new CredentialCache
+{
+    { new Uri("https://intranet.example.com/"), "Negotiate", CredentialCache.DefaultNetworkCredentials },
+};
+var inner = new SocketsHttpHandler { Credentials = credentials };
+using var client = new HttpClient(new HstsClientHandler(inner, policies), disposeHandler: true);
+```
+<!-- endref -->
+
+[HstsClientHandler](cref:Meziantou.Framework.Http.HstsClientHandler) cannot see the credentials of an inner handler of another type, such as a `WinHttpHandler`. With
+`maxAutomaticRedirections`, it follows the redirects to every origin, and such a handler answers the challenges of the
+redirect targets with its credentials.
 
 ## The inner handler is modified
 

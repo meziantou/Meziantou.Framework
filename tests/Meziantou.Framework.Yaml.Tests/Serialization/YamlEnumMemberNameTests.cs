@@ -47,7 +47,7 @@ public sealed class YamlEnumMemberNameTests
     {
         var value = Enum.ToObject(type, 1);
         Assert.Throws<InvalidOperationException>(() => YamlSerializer.Serialize(value, type));
-        Assert.Throws<InvalidOperationException>(() => YamlSerializer.Deserialize(yaml, type));
+        Assert.IsType<InvalidOperationException>(Assert.Throws<YamlException>(() => YamlSerializer.Deserialize(yaml, type)).InnerException);
         Assert.Throws<InvalidOperationException>(() => YamlSerializer.Serialize(new Dictionary<object, int> { [value] = 1 }));
     }
 

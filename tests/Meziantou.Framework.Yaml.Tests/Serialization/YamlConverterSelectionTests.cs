@@ -1,3 +1,7 @@
+using System.Collections;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.Yaml.Serialization;
 
 namespace Meziantou.Framework.Yaml.Tests.Serialization;
@@ -217,6 +221,55 @@ public sealed class YamlConverterSelectionTests
             Assert.Equal("n", roundTrip.Name);
             Assert.Equal(3, roundTrip.Count);
         });
+    }
+
+    [Fact]
+    public void CollectibleTypeUnloadsAfterTheDefaultOptionsSerializedIt()
+    {
+        var type = UseCollectibleType(YamlSerializerOptions.Default);
+
+        Assert.False(IsAliveAfterCollections(type));
+    }
+
+    [Fact]
+    public void CollectibleTypeUnloadsWhileTheOptionsThatSerializedItAreStillUsed()
+    {
+        var options = new YamlSerializerOptions { IndentSize = 4 };
+        var type = UseCollectibleType(options);
+
+        Assert.False(IsAliveAfterCollections(type));
+        Assert.Equal("- 1\n", YamlSerializer.Serialize(new List<int> { 1 }, options));
+    }
+
+    private static bool IsAliveAfterCollections(WeakReference reference)
+    {
+        for (var i = 0; i < 10 && reference.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        return reference.IsAlive;
+    }
+
+    // Not inlined, so that no local of the caller keeps the type alive
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference UseCollectibleType(YamlSerializerOptions options)
+    {
+        var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Collectible" + Guid.NewGuid().ToString("N")), AssemblyBuilderAccess.RunAndCollect);
+        var type = assembly.DefineDynamicModule("Module").DefineType("Model", TypeAttributes.Public).CreateType();
+        var instance = Activator.CreateInstance(type)!;
+        var listType = typeof(List<>).MakeGenericType(type);
+        var list = (IList)Activator.CreateInstance(listType)!;
+        list.Add(instance);
+
+        Assert.True(type.IsCollectible);
+        Assert.Equal("{}\n", YamlSerializer.Serialize(instance, type, options));
+        Assert.Equal("- {}\n", YamlSerializer.Serialize(list, listType, options));
+        Assert.IsType(type, YamlSerializer.Deserialize("{}", type, options));
+        Assert.Single((IList)YamlSerializer.Deserialize("- {}\n", listType, options)!);
+
+        return new WeakReference(type);
     }
 
     private sealed class Payload

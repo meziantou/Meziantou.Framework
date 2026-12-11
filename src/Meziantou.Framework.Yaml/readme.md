@@ -925,6 +925,8 @@ default derived type or the usual failure.
 
 `YamlTypeClassification.Classify` and `YamlTypeClassification.ClassifyBufferedNode` expose the buffering logic used
 internally, so a classifier can inspect a node and let the deserializer replay it afterwards.
+`YamlReader.BufferCurrentNodeAndRemoveDiscriminator` keeps the events of a polymorphic value, without its discriminator,
+and returns a reader over them, so an error in the value is reported at its position in the document.
 
 ## Anchors, aliases, and merge keys
 

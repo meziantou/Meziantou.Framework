@@ -11,7 +11,7 @@ available are reproduced below.
 - Project: .NET Runtime (dotnet/runtime)
 - Source: <https://github.com/dotnet/runtime>
 - License: <https://github.com/dotnet/runtime/blob/main/LICENSE.TXT>
-- Commit: 5ec6efc171b19c0e2d591fbd451920e8f43a1552
+- Commit: 6552dd31a4cb488f79850863cf0a117ca5f8575f
 
 Files derived from this project:
 

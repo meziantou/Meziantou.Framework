@@ -160,7 +160,7 @@ internal ref struct YamlSyntaxTokenReader
             case Utf8YamlTokenKind.Directive:
             {
                 var directive = _utf8.Slice(start, length);
-                AddAfterPendingBlockEnds(IsDirective(directive, "%YAML"u8) ? YamlSyntaxKind.VersionDirective : IsDirective(directive, "%TAG"u8) ? YamlSyntaxKind.TagDirective : YamlSyntaxKind.Unknown, start, length);
+                AddAfterPendingBlockEnds(IsDirective(directive, "%YAML"u8) ? YamlSyntaxKind.VersionDirective : IsDirective(directive, "%TAG"u8) ? YamlSyntaxKind.TagDirective : YamlSyntaxKind.ReservedDirective, start, length);
                 return;
             }
 

@@ -226,7 +226,7 @@ Assert.Equal("""
 | `RespectNullableAnnotations` | `true` | Rejects `null` in members and constructor parameters declared as non-nullable reference types, when reading and writing. The check applies before `DefaultIgnoreCondition`, so such a member throws instead of being skipped, unless the member itself has `[TomlIgnore(Condition = WhenWritingNull)]` or `WhenWritingDefault`. |
 | `MaxInputLength` | `0` (no limit) | Maximum length of the input, in characters for a `string` or a `TextReader` and in bytes for UTF-8 bytes or a `Stream`. Longer input throws `TomlException`, and a `TextReader` or a `Stream` is not read further. `TomlSerializer` and `TomlReader.Create` apply it; `TomlDocumentOptions.MaxInputLength` sets the same limit for `TomlDocument.Parse` and `TomlTable.Parse`. |
 | `MaxDepth` | `0` (64) | Maximum nesting depth of tables and arrays. With a larger value, a document nested deeper than the stack of the current thread allows throws `TomlException` instead of overflowing the stack. |
-| `WriteIndented` | `false` | Indents the header and the key/value pairs of a table once for each table it is nested in. |
+| `WriteIndented` | `false` | Indents the header and the key/value pairs of a table once for each table it is nested in, including the tables whose header is not written. |
 | `IndentSize` | `2` | Number of spaces per indentation level. |
 | `NewLine` | `Lf` | Line ending style (`Lf` or `CrLf`). |
 | `MappingOrder` | `OrderThenDeclaration` | Member order: `Declaration`, `Alphabetical`, `OrderThenDeclaration`, or `OrderThenAlphabetical`. Declaration order lists the members of the base types first, then in each type the fields and then the properties. The default honors `[TomlPropertyOrder]`, like `System.Text.Json` honors `[JsonPropertyOrder]`. |
@@ -238,7 +238,7 @@ Assert.Equal("""
 | `PolymorphismOptions` | `$type` discriminator | Discriminator property name, unknown derived type handling, and runtime derived type mappings. |
 | `Converters` | Empty | Custom converters. They take precedence over the built-in converters. |
 | `TypeInfoResolver` | `null` | Metadata resolver, for example a source-generated context. |
-| `MetadataStore` | `null` | Captures comments and source locations when reading. See [Metadata and trivia](#metadata-and-trivia). |
+| `MetadataStore` | `null` | Captures comments, blank lines and source locations when reading, and writes the comments and the blank lines back. See [Metadata and trivia](#metadata-and-trivia). |
 | `SourceName` | `null` | File name reported in `TomlException` messages. |
 
 `options.GetTypeInfo<T>()` returns the `TomlTypeInfo<T>` the options resolve for a type, from the converters, the

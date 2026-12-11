@@ -146,6 +146,7 @@ Assert.Equal("| Name | Role |\n| --- | --- |\n| Alex | Developer |", AdfToMarkdo
   empty cells.
 - `Html` writes an HTML table, which keeps the spans and the blocks of the cells. [Auto](cref:Meziantou.Framework.AtlassianDataFormat.AdfTableStyle.Auto) writes a pipe table when every
   cell holds only inline content and no cell spans, and an HTML table otherwise.
+- A node of a row that is not a cell, such as a paragraph, is written as the content of its own cell.
 
 ## Mentions, statuses and dates
 
@@ -189,7 +190,9 @@ Assert.Equal("[Alex](https://example.atlassian.net/people/557058:1) moved it to 
 - In [StatusFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.StatusFormat), `{text}` is the text of the lozenge and `{color}` its color. The default format, `` `{text}` ``,
   writes the text in a code span, delimited by more backticks than the text holds in a row, so a backtick of the text
   cannot end it. An empty status is written as nothing, and a space separates two code spans that follow each other,
-  such as two statuses: their backticks would join into one run, which ends neither. In any other format, both values
+  such as two statuses: their backticks would join into one run, which ends neither. A code span whose text ends with a
+  backslash is padded with a space on each side, which the parser removes, so that its closing fence is not taken for an
+  escaped backtick. In any other format, both values
   are escaped like the text of the document: put them outside a code span, where the backslashes would show. In both
   cases, their line endings become spaces.
 - [DateFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.DateFormat) is a `DateTimeOffset` format string, applied with the invariant culture to the date in UTC. When the timestamp is not a number, or is outside the range of `DateTimeOffset`, the

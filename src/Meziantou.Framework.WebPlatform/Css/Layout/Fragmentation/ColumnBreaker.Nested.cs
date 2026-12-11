@@ -427,6 +427,22 @@ internal static partial class ColumnBreaker
                     column.BlockSize = Math.Max(columnBlockSize, result.ContentEnd - lastStart + lastDisplayOffset);
                 }
 
+                if (!isFinished && columns < columnCount && !overflows && !_columns.HasOpenParallelFlows)
+                {
+                    // As in Blink, the columns of the row after the one moved to the next outer fragmentainer are laid out: the
+                    // content does not progress in them, but the boxes broken at the break have a fragment in each of them (WPT
+                    // css/css-multicol/multicol-nested-016.html)
+                    var skipped = columnCount - columns;
+                    var skippedStart = _columns.Position;
+                    for (; columns < columnCount; columns++)
+                    {
+                        _nested.Columns.Add(new NestedColumn { OuterIndex = index, Start = skippedStart, End = skippedStart, DisplayOffset = _columns.DisplayOffset, IndexInRow = columns, BlockOffset = offset, BlockSize = columnBlockSize });
+                        _nested.Fragmentainers.BlockSizes.Add(columnBlockSize);
+                    }
+
+                    _columns.SkipFragmentainers(skipped);
+                }
+
                 _hasContent |= !isEmpty;
                 _hasContentInFragmentainer |= !isEmpty;
 

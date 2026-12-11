@@ -12,6 +12,10 @@
 
   <ItemGroup>
     <EmbeddedResource Include="TestData/**/*" />
+    <!-- The examples of the extensions that the round trip supports, from the tests of the Markdown library -->
+    <EmbeddedResource Include="../Meziantou.Framework.Markdown.Tests/Specs/Extensions/AutoLinks.md;../Meziantou.Framework.Markdown.Tests/Specs/Extensions/EmphasisExtraSpecs.md;../Meziantou.Framework.Markdown.Tests/Specs/Extensions/HardlineBreakSpecs.md;../Meziantou.Framework.Markdown.Tests/Specs/Extensions/ListExtraSpecs.md;../Meziantou.Framework.Markdown.Tests/Specs/Extensions/PipeTableSpecs.md;../Meziantou.Framework.Markdown.Tests/Specs/Extensions/TaskListSpecs.md"
+                      LogicalName="Meziantou.Framework.HtmlToMarkdownTests.TestData.Specs.%(Filename)%(Extension)"
+                      Link="TestData/Specs/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

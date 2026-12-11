@@ -114,6 +114,178 @@ public sealed class YamlReaderBufferingTests
         }
     }
 
+    // Sequences whose items are buffered one by one
+    [Theory]
+    [InlineData("- $type: dog\n  Name: Rex\n- $type: cat\n  Name: Mittens\n")]
+    [InlineData("- Name: Rex\n  $type: dog\n  Tags: [a, b, {c: d}]\n  Notes: |\n    line 1\n    line 2\n  Folded: >\n    a\n    b\n")]
+    [InlineData("- &a {$type: dog, Name: &n Rex}\n- {$type: cat, Friend: *a, Name: *n}\n- *a\n")]
+    [InlineData("- &x [1, 2]\n- $type: dog\n  Values: *x\n  Other: &y {k: v}\n  Again: *y\n  Name: &x again\n- *x\n")]
+    [InlineData("- &s one\n- {$type: dog, A: *s, B: &s two, C: *s}\n")]
+    [InlineData("- $type: dog\n  Nothing: ~\n  Empty:\n  Text: 'single'\n  More: \"double\\n\"\n  Tagged: !!str 12\n  Number: 0x1F\n")]
+    [InlineData("- !dog\n  Name: Rex\n  Multi: a\n    b\n\n    c\n- plain scalar\n- [1, [2, [3]]]\n- {}\n- []\n- !!str\n")]
+    [InlineData("- !dog\n  $type: dog\n- &a !cat {$type: cat}\n")]
+    [InlineData("- $type: [not, a, scalar]\n")]
+    [InlineData("- Nested:\n    $type: cat\n  $type: dog\n  $type: second\n")]
+    public void BufferCurrentNodeAndRemoveDiscriminator_ReadsTheTokensOfTheNodeWrittenBackToText(string yaml)
+    {
+        foreach (var referenceHandling in new[] { YamlReferenceHandling.None, YamlReferenceHandling.Preserve })
+        {
+            foreach (var removeTag in new[] { false, true })
+            {
+                var options = new YamlSerializerOptions { ReferenceHandling = referenceHandling };
+                var fromEvents = YamlReader.Create(yaml, options);
+                var fromText = YamlReader.Create(yaml, options);
+                Assert.True(fromEvents.Read() && fromEvents.Read());
+                Assert.True(fromText.Read() && fromText.Read());
+
+                while (fromText.TokenType != YamlTokenType.EndSequence)
+                {
+                    string expected;
+                    try
+                    {
+                        var buffered = YamlReader.BufferCurrentNodeToStringAndRemoveDiscriminator(fromText, "$type", removeTag, out var expectedDiscriminator);
+                        expected = expectedDiscriminator + "\n" + ReadTokens(fromText.CreateReader(buffered));
+                    }
+                    catch (YamlException exception)
+                    {
+                        // The same failure, where the node is in its document
+                        var actualException = Assert.Throws<YamlException>(() => fromEvents.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag, out _));
+                        Assert.Equal(exception.Message, actualException.Message);
+                        break;
+                    }
+
+                    var reader = fromEvents.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag, out var discriminator);
+                    Assert.Equal(expected, discriminator + "\n" + ReadTokens(reader));
+                    Assert.Equal(fromText.TokenType, fromEvents.TokenType);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("$type: dog\nName: Rex\n", false, "dog")]
+    [InlineData("Name: Rex\n$type: dog\n", false, "dog")]
+    [InlineData("Nested:\n  $type: cat\nItems:\n  - $type: fish\n$type: dog\n", false, "dog")]
+    [InlineData("? {$type: cat}\n: {$type: fish}\n$type: dog\n", false, "dog")]
+    [InlineData("$type: dog\n$type: cat\n", false, "dog")]
+    [InlineData("$type:\nName: Rex\n", false, "")]
+    [InlineData("Name: $type\n$type: dog\n", false, "dog")]
+    [InlineData("Name: $type\nOther: dog\n", false, null)]
+    [InlineData("$TYPE: dog\n", false, null)]
+    [InlineData("$TYPE: dog\n", true, "dog")]
+    [InlineData("[$type, dog]\n", false, null)]
+    [InlineData("$type\n", false, null)]
+    public void BufferCurrentNodeAndRemoveDiscriminator_FindsTheDiscriminatorOfTheRootMappingOnly(string yaml, bool caseInsensitive, string? expected)
+    {
+        var reader = YamlReader.Create(yaml, new YamlSerializerOptions { PropertyNameCaseInsensitive = caseInsensitive });
+        Assert.True(reader.Read());
+
+        reader.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: false, out var discriminator);
+
+        Assert.Equal(expected, discriminator);
+        Assert.Equal(YamlTokenType.None, reader.TokenType);
+    }
+
+    [Fact]
+    public void BufferCurrentNodeAndRemoveDiscriminator_RejectsADiscriminatorThatIsNotAScalarWhereItIs()
+    {
+        var reader = YamlReader.Create("Name: Rex\n$type:\n  - dog\n");
+        Assert.True(reader.Read());
+
+        var exception = Assert.Throws<YamlException>(() => reader.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: false, out _));
+
+        Assert.Equal(2, exception.Start.Line);
+    }
+
+    [Fact]
+    public void BufferCurrentNodeAndRemoveDiscriminator_RejectsTheEndOfACollection()
+    {
+        var reader = YamlReader.Create("[]\n");
+        Assert.True(reader.Read() && reader.Read());
+        Assert.Equal(YamlTokenType.EndSequence, reader.TokenType);
+
+        var exception = Assert.Throws<YamlException>(() => reader.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: false, out _));
+
+        Assert.Equal(YamlTokenType.EndSequence, reader.TokenType);
+        Assert.Contains("Unexpected token 'EndSequence'", exception.Message);
+    }
+
+    [Fact]
+    public void BufferCurrentNodeAndRemoveDiscriminator_ReportsThePositionsOfTheNodeInItsDocument()
+    {
+        var reader = YamlReader.Create("Animals:\n  - $type: dog\n    Name: Rex\n");
+        Assert.True(reader.Read() && reader.Read() && reader.Read() && reader.Read());
+        Assert.Equal(YamlTokenType.StartMapping, reader.TokenType);
+
+        var buffered = reader.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: false, out _);
+
+        Assert.True(buffered.Read());
+        Assert.Equal(YamlTokenType.StartMapping, buffered.TokenType);
+        Assert.Equal(1, buffered.Start.Line);
+        Assert.Equal(4, buffered.Start.Column);
+
+        Assert.True(buffered.Read() && buffered.Read());
+        Assert.Equal("Rex", buffered.ScalarValue);
+        Assert.Equal(2, buffered.Start.Line);
+        Assert.Equal(10, buffered.Start.Column);
+    }
+
+    [Fact]
+    public void BufferCurrentNodeAndRemoveDiscriminator_NodesBufferedOneAfterTheOtherAreIndependent()
+    {
+        // The readers of two nodes are read after both were buffered, and the first one after the second
+        var reader = YamlReader.Create("- {$type: dog, Name: Rex, Age: 3}\n- {$type: cat, Name: Tom, Age: 4}\n");
+        Assert.True(reader.Read() && reader.Read());
+
+        var first = reader.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: false, out var firstDiscriminator);
+        var second = reader.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: false, out var secondDiscriminator);
+
+        Assert.Equal("dog", firstDiscriminator);
+        Assert.Equal("cat", secondDiscriminator);
+        Assert.Equal("StartMapping||||\nScalar|Name|||\nScalar|Tom|||\nScalar|Age|||\nScalar|4|||\nEndMapping||||", ReadTokens(second));
+        Assert.Equal("StartMapping||||\nScalar|Name|||\nScalar|Rex|||\nScalar|Age|||\nScalar|3|||\nEndMapping||||", ReadTokens(first));
+    }
+
+    [Fact]
+    public void BufferCurrentNodeAndRemoveDiscriminator_KeepsTheKeysThatAreNotScalars()
+    {
+        var reader = YamlReader.Create("$type: dog\n? [complex, key]\n: value\n? {a: b}\n: other\n");
+        Assert.True(reader.Read());
+
+        var buffered = reader.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: false, out var discriminator);
+
+        Assert.Equal("dog", discriminator);
+        Assert.Equal(
+            "StartMapping||||\nStartSequence||||\nScalar|complex|||\nScalar|key|||\nEndSequence||||\nScalar|value|||\nStartMapping||||\nScalar|a|||\nScalar|b|||\nEndMapping||||\nScalar|other|||\nEndMapping||||",
+            ReadTokens(buffered));
+    }
+
+    [Fact]
+    public void BufferCurrentNodeAndRemoveDiscriminator_CountsTheItemsOfAnAnchoredSequenceOfTheNode()
+    {
+        var reader = YamlReader.Create("$type: dog\nValues: &v [1, [2, 3], {a: b}]\n", new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve });
+        Assert.True(reader.Read());
+        var buffered = reader.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: false, out _);
+        Assert.True(buffered.Read() && buffered.Read() && buffered.Read());
+        Assert.Equal(YamlTokenType.StartSequence, buffered.TokenType);
+
+        var array = buffered.CreateAnchoredArray<object>();
+
+        Assert.NotNull(array);
+        Assert.HasCount(3, array);
+    }
+
+    private static string ReadTokens(YamlReader reader)
+    {
+        var tokens = new List<string>();
+        while (reader.Read())
+        {
+            tokens.Add($"{reader.TokenType}|{reader.ScalarValue}|{reader.Tag}|{reader.Anchor}|{reader.Alias}");
+        }
+
+        return string.Join("\n", tokens);
+    }
+
     private static List<(YamlTokenType TokenType, string? Value, ScalarStyle Style, string? Tag, string? Anchor, string? Alias)> ReadTokens(string yaml, YamlSerializerOptions options)
     {
         var tokens = new List<(YamlTokenType, string?, ScalarStyle, string?, string?, string?)>();

@@ -30,7 +30,17 @@ internal readonly struct CoercedAwaitableInfo
     {
         if (AwaitableInfo.IsTypeAwaitable(type, out var directlyAwaitableInfo))
         {
-            info = new CoercedAwaitableInfo(directlyAwaitableInfo);
+            // An F# Task<unit> or ValueTask<unit> is awaited as a Task or a ValueTask, which have no result
+            if (ObjectMethodExecutorFSharpSupport.TryBuildCoercerFromUnitAwaitableToVoidAwaitable(type, out var unitCoercerExpression, out var nonGenericAwaitableType)
+                && AwaitableInfo.IsTypeAwaitable(nonGenericAwaitableType, out var nonGenericAwaitableInfo))
+            {
+                info = new CoercedAwaitableInfo(unitCoercerExpression, nonGenericAwaitableType, nonGenericAwaitableInfo);
+            }
+            else
+            {
+                info = new CoercedAwaitableInfo(directlyAwaitableInfo);
+            }
+
             return true;
         }
 

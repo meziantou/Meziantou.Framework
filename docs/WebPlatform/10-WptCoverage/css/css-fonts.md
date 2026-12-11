@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-fonts, and why th
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 163 | 173 | 0 | 94% |
+| [Stable](#stable-tests) | 164 | 173 | 0 | 95% |
 | [Tentative](#tentative-tests) | 6 | 6 | 0 | 100% |
 | [Reftests](#reftests) | 365 | 390 | 0 | 94% |
 | [Crash tests](#crash-tests) | 12 | 12 | 0 | 100% |
-| **All** | **546** | **581** | **0** | **94%** |
+| **All** | **547** | **581** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (1 passed by two browsers or more)
+- **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 21 (5 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 6 (2 passed by two browsers or more)
 - **TEST RUNNER**: 6 (4 passed by two browsers or more)
@@ -188,7 +188,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`test_font_feature_values_parsing.html`](https://wpt.fyi/results/css/css-fonts/test_font_feature_values_parsing.html) | Pass | 302 / 302 | FS |  |  |
 | [`variable-in-font-variation-settings.html`](https://wpt.fyi/results/css/css-fonts/variable-in-font-variation-settings.html) | Pass | 1 / 1 | CFS |  |  |
 | [`variations/at-font-face-descriptors.html`](https://wpt.fyi/results/css/css-fonts/variations/at-font-face-descriptors.html) | Pass | 88 / 88 | none |  |  |
-| [`variations/at-font-face-font-matching.html`](https://wpt.fyi/results/css/css-fonts/variations/at-font-face-font-matching.html) | Fail | 106 / 107 | F | BUG | the library matches `font-style: oblique 0deg` as `normal` (`FontSlope.Parse` returns `Normal` for a zero angle), so it checks the italic faces before the oblique faces of negative angles: `oblique 0deg` is an oblique style (its computed value is `oblique 0deg`: https://drafts.csswg.org/css-fonts-4/#font-style-prop), matched with the steps of the angles between 0deg and 11deg (https://drafts.csswg.org/css-fonts-4/#font-style-matching), and an oblique request does not fall back to italic before the other oblique faces (https://github.com/w3c/csswg-drafts/issues/9389), so `oblique -40deg -30deg` is preferred over `italic`, as the library does for the other angles |
+| [`variations/at-font-face-font-matching.html`](https://wpt.fyi/results/css/css-fonts/variations/at-font-face-font-matching.html) | Pass | 107 / 107 | F |  |  |
 | [`variations/font-opentype-collections.html`](https://wpt.fyi/results/css/css-fonts/variations/font-opentype-collections.html) | Pass | 1 / 1 | CS |  |  |
 | [`variations/font-parse-numeric-stretch-style-weight.html`](https://wpt.fyi/results/css/css-fonts/variations/font-parse-numeric-stretch-style-weight.html) | Pass | 81 / 81 | CFS |  |  |
 | [`variations/font-shorthand.html`](https://wpt.fyi/results/css/css-fonts/variations/font-shorthand.html) | Pass | 22 / 22 | CFS |  |  |

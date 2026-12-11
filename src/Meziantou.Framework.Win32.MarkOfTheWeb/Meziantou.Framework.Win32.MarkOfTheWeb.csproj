@@ -10,6 +10,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The fuzz targets parse the content SetFileZone writes, which needs no file -->
+    <InternalsVisibleTo Include="Meziantou.Framework.Win32.MarkOfTheWeb.Fuzz" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="../../common/ComInitializationScope.cs" Link="ComInitializationScope.cs" />
   </ItemGroup>
 

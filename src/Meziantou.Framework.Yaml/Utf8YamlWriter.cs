@@ -604,7 +604,7 @@ public sealed class Utf8YamlWriter : IDisposable
 
         EnsureNoProperties();
         if (handle.Length < 1 || handle[0] != '!' || handle[^1] != '!' || (handle.Length > 2 && !IsWord(handle[1..^1])))
-            throw new ArgumentException("The handle must be '!', '!!', or '!' followed by letters, digits, '-' or '_' and '!'.", nameof(handle));
+            throw new ArgumentException("The handle must be '!', '!!', or '!' followed by letters, digits or '-' and '!'.", nameof(handle));
 
         if (prefix.IsEmpty)
             throw new ArgumentException("The prefix is empty.", nameof(prefix));
@@ -660,8 +660,8 @@ public sealed class Utf8YamlWriter : IDisposable
         {
             foreach (var c in value)
             {
-                // Like the reader, which also accepts '_'
-                if (!char.IsAsciiLetterOrDigit((char)c) && c is not ((byte)'-' or (byte)'_'))
+                // ns-word-char, as the reader requires: '_' is not a word character
+                if (!char.IsAsciiLetterOrDigit((char)c) && c is not (byte)'-')
                     return false;
             }
 

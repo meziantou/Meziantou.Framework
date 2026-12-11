@@ -78,6 +78,22 @@ public abstract partial class GlobalScope
     internal void GenerateAndQueueReport(ReportBody? body, string type, string destination) => GenerateAndQueueReport(body, type, destination, observedType: type);
 
     /// <summary>
+    /// https://w3c.github.io/reporting/#generate-a-report, steps 3 and 4: the URL of a report is the URL of the document or
+    /// of the worker without its credentials and its fragment, whatever its scheme (e.g. <c>about:blank</c>). Unlike the
+    /// URLs of the bodies of the <c>csp-violation</c> reports, it is not reduced to its scheme when it is not an HTTP(S) URL.
+    /// </summary>
+    internal static string SerializeUrlForReport(UrlRecord url)
+    {
+        if (url.Username.Length == 0 && url.Password.Length == 0)
+            return url.Serialize(excludeFragment: true);
+
+        var stripped = url.Clone();
+        stripped.Username = "";
+        stripped.Password = "";
+        return stripped.Serialize(excludeFragment: true);
+    }
+
+    /// <summary>
     /// Generates and queues a report (<see cref="GenerateAndQueueReport(ReportBody?, string, string)"/>) whose reporting
     /// observers receive it with another type, or do not receive it when <paramref name="observedType"/> is null: as in
     /// Chromium, the <c>coop</c> reports of the accesses between windows are observed as <c>coop-access-violation</c> reports.
@@ -88,7 +104,7 @@ public abstract partial class GlobalScope
         var report = new QueuedReport
         {
             Body = body,
-            Url = ContentSecurityPolicyViolation.StripUrlForUseInReports(EnvironmentDocument.UrlRecord),
+            Url = SerializeUrlForReport(EnvironmentDocument.UrlRecord),
             UserAgent = Options.EffectiveUserAgent,
             Destination = destination,
             Type = type,

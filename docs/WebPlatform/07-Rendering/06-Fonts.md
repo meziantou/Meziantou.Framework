@@ -31,6 +31,12 @@ The `@font-face` rules of the pages load their fonts through the [DocumentLoader
 and `document.fonts` (the CSS Font Loading API) loads them from scripts. A font face can also come from data
 (`new FontFace(name, bytes)`).
 
+The font faces of a family are chosen by the [font matching algorithm](https://drafts.csswg.org/css-fonts-4/#font-matching-algorithm)
+of CSS Fonts 4: the width first, then the style, then the weight. An oblique style, `oblique 0deg` included, prefers an
+oblique face of any angle to an italic face, as the [CSS Working Group resolved](https://github.com/w3c/csswg-drafts/issues/9389).
+`normal` prefers an italic face to an oblique face of a negative angle. `oblique 0deg` still serializes as `normal`, as in
+browsers.
+
 ## Fonts of the machine
 
 [BrowsingContextOptions.UseSystemFonts](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.UseSystemFonts) lets `font-family` and `local()` name the fonts installed on the machine:

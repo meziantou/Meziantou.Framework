@@ -213,6 +213,18 @@ public partial class Element
         var title = GetRoot() is Document ? GetAttributeValue("title") : null;
         var sheet = new CssStyleSheet(this, text, GetAttributeValue("media"), title);
         rareData.StyleSheet = sheet;
+
+        // https://html.spec.whatwg.org/multipage/semantics.html#update-a-style-block: "If element's media attribute's value
+        // matches the environment and element is potentially render-blocking, then block rendering on element", until the
+        // critical subresources of the style sheet (its imported style sheets) are fetched. The rendering is blocked before
+        // the imported style sheets are fetched: their requests are render-blocking while the element is render-blocking.
+        if (this is HtmlStyleElement { IsPotentiallyRenderBlocking: true } && NodeDocument is { AllowsAddingRenderBlockingElements: true } blockedDocument
+            && (GetAttributeValue("media") is not { } styleMedia || MediaQueryEvaluator.Matches(styleMedia, Css.Cascade.StyleEngine.CreateEnvironment(blockedDocument))))
+        {
+            rareData.DocumentWhoseRenderingIsBlocked = blockedDocument;
+            blockedDocument.BlockRendering(this);
+        }
+
         CssImportFetching.FetchImports(sheet);
 
         // https://html.spec.whatwg.org/multipage/semantics.html#contributes-a-script-blocking-style-sheet: the style sheet of a
@@ -234,21 +246,23 @@ public partial class Element
             };
         }
 
-        // https://html.spec.whatwg.org/multipage/semantics.html#update-a-style-block: "If element's media attribute's value
-        // matches the environment and element is potentially render-blocking, then block rendering on element", until the
-        // critical subresources of the style sheet (its imported style sheets) are fetched
-        if (this is HtmlStyleElement { IsPotentiallyRenderBlocking: true } && sheet.ImportLoadState is { Pending: > 0 } importState && NodeDocument is { AllowsAddingRenderBlockingElements: true } blockedDocument
-            && (GetAttributeValue("media") is not { } styleMedia || MediaQueryEvaluator.Matches(styleMedia, Css.Cascade.StyleEngine.CreateEnvironment(blockedDocument))))
+        // "Once the attempts to obtain the style sheet's critical subresources, if any, are complete [...] Unblock rendering on element"
+        if (rareData.DocumentWhoseRenderingIsBlocked is not null)
         {
-            rareData.DocumentWhoseRenderingIsBlocked = blockedDocument;
-            blockedDocument.BlockRendering(this);
-            importState.Completed += () =>
+            if (sheet.ImportLoadState is { Pending: > 0 } importState)
             {
-                if (rareData.StyleSheet == sheet)
+                importState.Completed += () =>
                 {
-                    StopBlockingRendering(rareData);
-                }
-            };
+                    if (rareData.StyleSheet == sheet)
+                    {
+                        StopBlockingRendering(rareData);
+                    }
+                };
+            }
+            else
+            {
+                StopBlockingRendering(rareData);
+            }
         }
 
         if (queueLoadEvent)

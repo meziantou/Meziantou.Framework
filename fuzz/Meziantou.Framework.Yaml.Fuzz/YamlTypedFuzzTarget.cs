@@ -310,6 +310,8 @@ internal static class YamlTypedFuzzTarget
             "Shape: {Radius: 1}\n",
             "base: &s {$type: circle, Radius: 1}\nShape: *s\nShapes: [*s, *s]\n",
             "Shape: {<<: {$type: circle}, Radius: 2}\n",
+            "base: &d {Side: 1}\nShape: {$type: square, Inner: {$type: square, <<: *d}, Label: &d x, Side: 2}\n",
+            "Shape: {$type: square, Inner: {$type: square, Inner: &d {$type: square, Side: 1}, Label: &l a}, Side: 2}\nShapes: [{$type: square, <<: *d}, &d {$type: square, Side: 3}, {$type: square, <<: *d}]\n",
             "Shape: {$type: !!int 3}\n",
             "Animal: !dog {Name: rex, Volume: 3}\n",
             "Animal: {kind: puppy, Name: p, Tiny: true}\n",

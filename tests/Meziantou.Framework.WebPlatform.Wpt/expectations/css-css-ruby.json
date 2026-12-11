@@ -323,7 +323,7 @@
     "crashtest": "PASS"
   },
   "css/css-ruby/ruby-inlinize-recursive-simple.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-ruby/ruby-intra-level-whitespace-001.html": {
     "reftest": "PASS"

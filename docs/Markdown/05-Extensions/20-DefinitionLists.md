@@ -22,7 +22,8 @@ Assert.Equal("<dl>\n<dt>Apple</dt>\n<dt>Pear</dt>\n<dd>A fruit.</dd>\n<dd>A tree
 
 ## Syntax
 
-- The content of the definition starts four columns from the start of the line, such as `: definition`.
+- The marker is followed by at least one space or tab, such as `: definition`: `:definition` is not a definition. The
+  content starts after this whitespace, at most four columns from the start of the line.
 - The next lines of a definition are indented by four columns, so that a definition can have several blocks.
 - Another marker starts the next definition of the same terms.
 

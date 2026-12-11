@@ -89,7 +89,9 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-`yes` is not quoted: under the default [schema](11-Schemas.md), it is a string.
+`yes` is not quoted: under the default [schema](11-Schemas.md), it is a string. The numbers include the integers of any
+size, in any base, that reading into `object` creates as a `ulong` or a `BigInteger`, such as `0x10000000000000000`
+or a long `0b` number, with every schema and whether [UseSchema](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.UseSchema) is set or not.
 
 [ScalarStylePreferences](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ScalarStylePreferences) controls quoting:
 

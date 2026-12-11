@@ -1275,7 +1275,7 @@ public static partial class TomlFuzzTargets
     /// <summary>
     /// Bytes 0 and 1: the serializer options. Then the UTF-8 bytes of a document. The overloads of the serializer (string,
     /// stream, UTF-8, <see cref="TomlDocument"/>, TextReader, Try*) accept the same documents and give the same model, which
-    /// serializes to TOML that deserializes to the same model.
+    /// serializes to TOML that deserializes to the same model, with or without a <see cref="TomlMetadataStore"/>.
     /// </summary>
     private static void Deserialize(ReadOnlySpan<byte> data)
     {
@@ -1434,11 +1434,54 @@ public static partial class TomlFuzzTargets
                 reloaded = TomlSerializer.Deserialize<TomlTable>(serialized, options);
             }
 
+            CheckMetadataStore(toml, options, expected);
             return;
         }
 
         FuzzAssert.Equal(expected, Canonicalize(reloaded), $"The serialized model deserializes to a different model: {FuzzAssert.Format(serialized)}");
         FuzzAssert.Equal(serialized, TomlSerializer.Serialize(reloaded, options), "Serializing the reloaded model gives a different text");
+        CheckMetadataStore(toml, options, expected);
+    }
+
+    // A metadata store writes back the comments and the blank lines of the document, and the headers it needs for them,
+    // without changing the values: the written document reads back to the same model. The style a value takes from the
+    // metadata can fall back to another one the first time, such as a literal string with a tab, so the text is only
+    // stable after a few round trips, and it must not grow, such as an indentation added again at each round trip.
+    // With TableArrayStyle.InlineArrayOfTables, the round trips turn the arrays of tables into TomlArray, one nesting
+    // level at a time: only the TOML value is kept, and the text takes a round trip per nesting level to be stable.
+    private static void CheckMetadataStore(string toml, TomlSerializerOptions options, string expected)
+    {
+        var inlineArraysOfTables = options.TableArrayStyle is TomlTableArrayStyle.InlineArrayOfTables;
+        var metadataOptions = options with { MetadataStore = new TomlMetadataStore(), DuplicateKeyHandling = TomlDuplicateKeyHandling.Error };
+        var model = TomlSerializer.Deserialize<TomlTable>(toml, options with { MetadataStore = metadataOptions.MetadataStore });
+        FuzzAssert.Equal(expected, Canonicalize(model), "A metadata store changes the deserialized model");
+        if (inlineArraysOfTables)
+        {
+            expected = Canonicalize(model, tableArraysAsArrays: true);
+        }
+
+        var serialized = TomlSerializer.Serialize(model, metadataOptions);
+        for (var i = 0; ; i++)
+        {
+            TomlTable? reloaded;
+            try
+            {
+                // The serializer never writes a key twice
+                reloaded = TomlSerializer.Deserialize<TomlTable>(serialized, metadataOptions);
+            }
+            catch (TomlException ex)
+            {
+                throw new FuzzAssertionException($"The model serialized with a metadata store cannot be deserialized: {FuzzAssert.Format(serialized)}", ex);
+            }
+
+            FuzzAssert.Equal(expected, Canonicalize(reloaded, inlineArraysOfTables), $"The model serialized with a metadata store deserializes to a different model: {FuzzAssert.Format(serialized)}");
+            var next = TomlSerializer.Serialize(reloaded, metadataOptions);
+            if (next == serialized)
+                break;
+
+            FuzzAssert.True(i < (inlineArraysOfTables ? 70 : 3), $"Serializing the reloaded model with a metadata store does not converge: {FuzzAssert.Format(serialized)} / {FuzzAssert.Format(next)}");
+            serialized = next;
+        }
     }
 
     private static TomlSerializerOptions ReadSerializerOptions(ref ReadOnlySpan<byte> data)

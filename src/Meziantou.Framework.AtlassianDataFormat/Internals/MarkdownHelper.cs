@@ -309,8 +309,10 @@ internal static class MarkdownHelper
         var fence = CreateFence(text, '`', minimumLength: 1);
 
         // A backtick next to the fence would lengthen it, and the parser removes one space on each side when both sides
-        // are spaces, unless the content is only spaces
-        var padding = text[0] is '`' || text[^1] is '`' || (text[0] is ' ' && text[^1] is ' ' && text.AsSpan().ContainsAnyExcept(' ')) ? " " : "";
+        // are spaces, unless the content is only spaces. A backslash before the closing fence does not escape it, but the
+        // fence would end as an escaped backtick does ("\`"): a space keeps them apart, so that a backtick that follows
+        // the Markdown of a text (escaped) can be told apart from the end of a code span.
+        var padding = text[0] is '`' || text[^1] is '`' or '\\' || (text[0] is ' ' && text[^1] is ' ' && text.AsSpan().ContainsAnyExcept(' ')) ? " " : "";
         return fence + padding + text + padding + fence;
     }
 

@@ -228,15 +228,15 @@ public abstract class YamlReaderWriterBase
         }
 
         converter = null;
-        _converterCache.CustomConverters.TryAdd(typeToConvert, null);
+        _converterCache.CustomConverters.GetOrAdd(typeToConvert, null);
         return false;
     }
 
     private sealed class ConverterCache
     {
-        public ConcurrentDictionary<Type, YamlConverter> Converters { get; } = new();
+        public YamlTypeCache<YamlConverter> Converters { get; } = new();
 
-        public ConcurrentDictionary<Type, YamlConverter?> CustomConverters { get; } = new();
+        public YamlTypeCache<YamlConverter?> CustomConverters { get; } = new();
     }
 
     internal static class YamlBuiltInConverters

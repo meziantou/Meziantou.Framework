@@ -117,9 +117,28 @@ Assert.Equal(root, directory.FullPath.Parent);
 
 - The root folder is created if it does not exist. It is not deleted: only the unique folder created in it is.
 - The name of the unique folder is the UTC date and time (`yyyyMMdd_HHmmss`), an underscore and a GUID.
-- On Linux and macOS, only the current user can access the root folder. When it already exists and other users can
-  access it, its permissions are tightened. When it belongs to another user, [Create](cref:Meziantou.Framework.TemporaryDirectory.Create) throws an
-  `UnauthorizedAccessException`: choose a root folder of your own.
+- On Linux and macOS, only the current user can access the root folder. The root folder must be a folder of the
+  current user: [Create](cref:Meziantou.Framework.TemporaryDirectory.Create) throws an `UnauthorizedAccessException` when it belongs to another user, or when it is a
+  symbolic link, even one that points to a folder of the current user, and an `IOException` when it is a file. When the
+  root folder belongs to the current user and other users can access it, its permissions are tightened.
+
+### The shared root folder on Linux
+
+When the `TMPDIR` environment variable is not set, the temporary folder of every user of a Linux machine is `/tmp`, so
+the default root folder, `/tmp/MezTD`, is shared. Another user could create it first, as a folder of their own or as a
+symbolic link, to read or replace your temporary files. [Create](cref:Meziantou.Framework.TemporaryDirectory.Create) never uses such a root folder:
+
+- It reads the root folder without following a symbolic link, and uses it only when it is a folder of the current user.
+- It creates a missing root folder, then checks it again: a folder that another user created in the meantime is
+  rejected.
+- It never changes the permissions of the target of a symbolic link.
+
+When another user created `/tmp/MezTD` first, [Create](cref:Meziantou.Framework.TemporaryDirectory.Create) throws an `UnauthorizedAccessException`. Set `TMPDIR` to a folder of
+your own, or pass a root folder of your own. On macOS, `TMPDIR` is usually a folder of the current user.
+
+The owner of the root folder is read with `statx` on Linux and `lstat` on macOS. With an older C library that has no
+`statx` function, the owner is not known: symbolic links are still rejected, and a root folder that other users can
+access is accepted only when the current user can tighten its permissions.
 
 ## Deletion
 

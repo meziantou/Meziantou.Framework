@@ -1758,7 +1758,10 @@ an atomic inline laid out while its parent collects its items rents another inst
   wrapping `preserve` hang ([phase II](https://drafts.csswg.org/css-text-4/#white-space-phase-2)); the leaves of the line
   (text parts, atomic inlines, the `br` line breaks, the hyphen, the empty inline boxes) get the levels of rule L1 (as in
   Blink and Gecko, the spaces that `white-space: break-spaces` preserves at the end of a line, which take space, are not its
-  trailing white space: they keep their level and stay next to the text they follow, `GetBreakSpacesTrailingLength`) and are
+  trailing white space: they keep their level and stay next to the text they follow, `GetBreakSpacesTrailingLength`; as in
+  Gecko, the soft hyphen that ends a hyphenated line keeps the level of the text before it, and the hyphen displayed after it
+  gets that level too, so it stays in the direction of that text, e.g. on the left of Hebrew letters in a left-to-right
+  paragraph, `KeepHyphenatedTextLevels`) and are
   reordered by rule L2; they are placed from the line-left edge in visual order, nested in the fragments of their inline
   boxes (`BoxFragment` children of the `LineBoxFragment`; an inline box whose content is not contiguous after the reordering
   has several fragments on the line). The spacing of the line (the tab stops, the edges of the line, the justification) is
@@ -1906,8 +1909,9 @@ an atomic inline laid out while its parent collects its items rents another inst
     its overhang, and reduces the overhang until the tab at that position is as large as it.
   - *Block axis* (`PlaceRubyAnnotations`): "ruby annotation containers do not contribute to measured line height"
     ([line-height](https://drafts.csswg.org/css-ruby-1/#line-height)): each annotation box is the root of an aligned subtree whose extent
-    is the one of its content (the content areas of its texts and the margin boxes of its atomic inlines, not the line height
-    of its boxes, as Blink) with its block-axis margins, borders and paddings, placed against the over (under) edge of the content of the bases of its column (the content areas
+    is the one of its content (the content areas of its texts and of the inline boxes in it, and the margin boxes of its atomic
+    inlines, not the line height of its boxes, as Blink: an inline box whose content is the inline-blocks of inlinified blocks is
+    as tall as its content area, but the content area of the annotation box itself is only its extent when it is empty) with its block-axis margins, borders and paddings, placed against the over (under) edge of the content of the bases of its column (the content areas
     of their texts, the margin boxes of their atomic inlines, the annotations of the ruby containers in them; the content area
     of the base box when the base is empty), the levels stacked outward (the emphasis marks are placed the same way, see
     [Painting](#painting-csslayoutpainting)). Then, as Blink, the line box is extended by the annotations that overflow it
@@ -2464,13 +2468,16 @@ algorithm (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs)
   rows come from its parent gives them to its nested subgrids before it sizes its columns). The standalone axis of a subgrid
   is also sized when the subgrid is created, before the parent sizes the subgridded axis: the contributions of its items to
   the tracks of the parent depend on it (the orthogonal items of a subgrid, the items of an orthogonal subgrid). It is sized
-  with the block size of the subgrid when it is a length, else with the size of its grid area when the parent knows it (a
+  with the size of the subgrid in that axis when it is a length (its block size, or the inline size of an orthogonal subgrid),
+  else with the size of its grid area when the parent knows it (a
   stretched subgrid in tracks with a definite max track sizing function, the content box of a grid lanes container in its
   stacking axis; not less than the min-content size of its columns when its automatic minimum size applies), else under a
   max-content constraint ([§12.1](https://drafts.csswg.org/css-grid-2/#algo-grid-sizing): "assume the available space that it
   would have if any row with a definite max track sizing function had that size and all other rows were infinite"); an item
   measured before the columns of its subgrid are known is laid out in its max-content inline size. The parent sizes its
-  columns again when the contribution of an item of a subgrid changed once its rows are known. A subgrid is
+  columns again when the contribution of an item of a subgrid changed once its rows are known: the standalone axis of a subgrid
+  is then sized with the size of its grid area, or with its preferred size when it is a length or a percentage (of the grid
+  area), clamped by its minimum and maximum sizes. A subgrid is
   stretched in its subgridded axes (its alignment and its sizes are ignored) and its `justify-content`/`align-content` do not apply
   there. The resolved value of a subgridded track list is `subgrid` with the names of its lines. For the absolutely positioned
   boxes of a subgrid, the lines at the edges of a subgridded axis are the edges of its content box.
@@ -2560,7 +2567,8 @@ aliases of `flex-start`/`flex-end`.
   of the subgrid (`AddLanesHoistedItems`, `GridSizingItem.IsHypothetical`: it takes no part in the baseline alignment of the
   parent) with the extra margins of the edge of the subgrid where they are the largest (both edges when it spans the subgrid).
   The containing block of the items in the stacking axis, while the parent measures them, is the content box of the subgrid
-  when it fills a grid area of a known size. The tracks of the subgridded axis are not in the scrollable overflow of the
+  when it fills a grid area of a known size, or when its preferred size in that axis is a length (or a percentage, once the
+  grid area is known). The tracks of the subgridded axis are not in the scrollable overflow of the
   subgrid (they include its extra margins: its borders, paddings and scrollbar gutters), as in a grid.
 - **Fragmentation in the stacking axis** ([§7.1](https://drafts.csswg.org/css-grid-3/#fragmentation): "Each grid axis track is
   fragmented independently in the stacking axis [...] A grid item that is pushed, however, is placed again by the next grid
@@ -2760,8 +2768,13 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   boxes whose block size does not follow their contents; the nested multi-column containers are laid out again in their
   rows; the strip is laid out again when floats are pushed to the next fragmentainer (see *Floats* below) and when the items
   of a grid lanes container are placed again in the fragmentainers (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs);
-  the rows of a container whose lanes are rows are parallel flows when an item is monolithic, so the overflow of this item does not
-  prevent the other items from breaking); the slicer adds
+  the rows of a container whose lanes are rows are tracks of parallel flows, as in a grid, when its items do not break at the
+  same positions of the strip: an item is monolithic (its overflow does not prevent the other items from breaking), has a forced
+  break inside it (the other items of its row are not broken there, nor its row when the row is fixed) or a negative block-start
+  margin (it starts with its row, not in an earlier fragment of the container); as in Blink, an item that spans several rows
+  keeps their block size in the strip, it does not grow with the rows that are pushed to the next fragmentainers or grow there,
+  but it grows with a row that breaks inside it in a fragmentainer where the item is (to the end of that fragmentainer);
+  the other containers are fragmented as block content, their items placed by the flow of the container); the slicer adds
   the repeated table headers and footers. This choice keeps the layout of the content that is not fragmented untouched (the
   formatting contexts do not carry break tokens nor constraint spaces of fragmentainers: nothing is slower when nothing
   breaks, and a strip without float to push is laid out once), and every formatting context is fragmented by the same code;
@@ -2899,7 +2912,8 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     `break-after` values of the items of a track are propagated to it, also the ones of all the items of a lane of a grid
     lanes container whose lanes are rows, and from the first and last tracks to the container)
     and a break inside a track at the end of the fragmentainer, whose appeal is the worst one of the breaks of its items (an
-    item with `break-inside: avoid` that is broken, monolithic content that overflows; not the `orphans`/`widows` of an item,
+    item with `break-inside: avoid` that is broken, also a grid item stretched in its row when another item that ends in the
+    row continues in the next fragmentainer, as in Blink; monolithic content that overflows; not the `orphans`/`widows` of an item,
     as in Blink): a line or a row is pushed to the next fragmentainer when that violates fewer rules. An item that is offset
     in its track (`align-self: end`, a margin) and does not fit is pushed alone; in a grid, only when it has no possible
     break (as in Blink, a break before the first content of a row is not a possible break: the item is rather broken
@@ -2912,7 +2926,9 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     A monolithic item that overflows the fragmentainer ends its track after it (the flow does not break beside it; the items
     whose block size follows the track end with it), unless another item of the track continues in the next fragmentainer
     (its contents, or its definite block size, which is broken at the end of the fragmentainer): the track is then broken
-    at the end of the fragmentainer, beside the item that overflows. The fragments of a parallel flow that are broken end
+    at the end of the fragmentainer, beside the item that overflows. When the track of a grid grows with a monolithic item
+    that overflows its grid area (a fixed row), the break before the next track is after the overflow: the next track
+    starts the next fragmentainer. The fragments of a parallel flow that are broken end
     where that flow is broken (`FlowMap.GetBreakEnd`), not where the unbreakable content of another flow that overflows the
     fragmentainer ends. A forced break between two tracks is taken beside (and after) the monolithic item of the first
     one that overflows the fragmentainer.
@@ -3120,7 +3136,9 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   - A column that would break where a rule is violated (`orphans`/`widows`, `avoid`, content that overflows) ends the row
     before it and is placed in the next outer fragmentainer, unless a break that is as bad was already taken in the columns
     of the row before it; the first column of the first row is compared with the break before the container (an `avoid`
-    there accepts the violations of `orphans`/`widows` and `avoid`). When no content fits after the start of the container,
+    there accepts the violations of `orphans`/`widows` and `avoid`). As in Blink, the columns of the row from the one that is
+    moved are laid out without content progress (`FlowCursor.SkipFragmentainers`): the boxes broken at the break before the
+    moved content have an empty fragment in each of them. When no content fits after the start of the container,
     the outer flow breaks before the container if it can. As in Blink (`MinBreakAppeal`), in a column after the first one of
     a row whose breaks violate no rule, a break before the first content of a box that resumes there is a possible break
     (`FlowCursor.StartBreakAppeal`): an item at the start of a track that starts the column is pushed alone to the next
@@ -3587,7 +3605,8 @@ the properties: the decorations take no space.
   insets: the cap insets at the bounds of the gap and at the points where the occupancy of a gap of a grid lanes container
   changes (with a percentage basis of 0), and, when the rules are painted `between` the items, at the junctions where the
   crossing gap has no decoration, as in Blink; the junction insets elsewhere; `overlap-join` extends the segment by half
-  the junction plus half the width of the crossing rule when this rule paints (only half the junction for the gaps between the flex lines and the rows
+  the junction plus half the width of the crossing rule when this rule paints (the widest of the two when the gutters of the
+  two tracks of a grid lanes container are at the same position; only half the junction for the gaps between the flex lines and the rows
   of columns, which the crossing gaps abut). The rectangle of a decoration is centered on the gap, as wide as the rule.
 - **Painting**: `Painter.PaintGapDecorations` paints them just above the border of the container (`BorderPainter.PaintRule`:
   `inset`/`outset` as `ridge`/`groove`), the column decorations first unless `rule-overlap: column-over-row`; in a scroll container
@@ -5458,11 +5477,20 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   through a translucent border between two shapes), `background-clip: border-area` is the area of the shaped border (also
   outside of the border box; an image layer is masked by the border painted in a `destination-in` layer), the backgrounds
   of the rows and of the columns painted in a cell are clipped by the shape of the cell; the outline follows the outer
-  path at the distance of `outline-offset` (a rounded rectangle is outlined as a box with border radii, with all the
-  outline styles; for the other shapes `double` is two bands, `dotted` and `dashed` are a dashed stroke and the other
-  styles are solid). Unlike Blink, the contents are also hit tested in the inner path (Blink tests them in the outer one),
-  and `overflow-clip-margin` offsets the path by its length instead of resolving the shapes in an expanded reference box.
-  The stroke of a rectangle with circular corners (or of a circle) is painted as the ring of a border and the edges of a
+  path at the distance of `outline-offset`, and its styles are painted along the whole shape, whose sides cannot be told
+  apart: `solid` is one band, `double` two bands of a third of the width, `inset` and `outset` one band of the darker or
+  the lighter shade of the color (the shades of the 3D border styles), `groove` and `ridge` two bands of half the width,
+  the outer one of the darker shade for `groove` (of the lighter one for `ridge`) and the inner one of the other shade,
+  `dotted` and `dashed` a dashed stroke along the middle of the outline, clipped to it, whose dots and dashes are spaced
+  as Blink spaces them along a path (`BorderPainter.GetPathDashes`, from the length of the path). The path of an ellipse
+  starts at its rightmost point, and the one of another rounded rectangle at the bottom end of its left side (the paths of
+  Blink), so the dots are at the same positions; the bands of a rounded rectangle, and its `double` and `dashed`
+  outlines, are painted as the border of a box with border radii. Unlike Blink, the contents are also hit tested in the
+  inner path (Blink tests them in the outer one), and `overflow-clip-margin` offsets the path by its length instead of
+  resolving the shapes in an expanded reference box. The stroke of a `circle()` or an `ellipse()` is the stroke of its
+  path (as the stroke of an SVG circle), the stroke of a rounded rectangle with circular corners (`inset()`, `rect()`,
+  `xywh()`) is painted as the ring of a border (as the border of a box with border radii: the backends approximate the
+  curves of a ring and of a stroke differently), and the edges of a
   rounded rectangle stay rounded rectangles (`PathOperations.Offset`: the radii grow or shrink, the edges of an ellipse
   are ellipses, an approximation of its stroke); the edges of the other shapes are computed by `PathOperations`: the
   stroke is the union of the quadrilaterals of its flattened segments and of its joins, and the unions and the differences

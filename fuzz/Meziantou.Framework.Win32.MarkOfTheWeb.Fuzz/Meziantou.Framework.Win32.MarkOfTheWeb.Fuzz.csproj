@@ -1,0 +1,20 @@
+<Project Sdk="Meziantou.NET.Sdk">
+  <!-- SharpFuzz targets of Meziantou.Framework.Win32.MarkOfTheWeb. See fuzz/README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+    <!-- Not Meziantou.Framework.Win32.MarkOfTheWeb.Fuzz: the namespace would hide the MarkOfTheWeb type -->
+    <RootNamespace>Meziantou.Framework.Win32.MarkOfTheWebFuzz</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The streams and the URLs of the unit tests are the seeds -->
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Win32.MarkOfTheWeb.Tests\MarkOfTheWebTests.cs" LogicalName="MarkOfTheWebTests.cs" Link="Seeds\MarkOfTheWebTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Win32.MarkOfTheWeb\Meziantou.Framework.Win32.MarkOfTheWeb.csproj" />
+  </ItemGroup>
+</Project>

@@ -580,6 +580,31 @@ public sealed class BrowsingContextTests
         Assert.Equal(DocumentReadyState.Complete, document.ReadyState);
     }
 
+    [Fact]
+    public void Stop_WhileAStyleSheetIsLoading_CompletesTheDocumentWithoutTheLoadEvent()
+    {
+        // As in the browsers, whose stop cancels the fetch of the style sheet: the style sheet no longer delays the completion
+        var styleSheet = new TaskCompletionSource<DocumentResource?>();
+        var loader = new DelegateDocumentLoader((url, _) => url.EndsWith(".css", StringComparison.Ordinal) ? new ValueTask<DocumentResource?>(styleSheet.Task) : ValueTask.FromResult<DocumentResource?>(new DocumentResource("<link rel=stylesheet href=slow.css>")));
+        using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = loader });
+        context.Navigate("https://example.com/");
+        context.EventLoop.RunUntilIdle();
+        var document = context.Document;
+        var events = new List<string>();
+        document.AddEventListener("readystatechange", _ => events.Add(document.ReadyState.ToString()));
+        context.Window.AddEventListener("load", _ => events.Add("load"));
+        Assert.Equal(DocumentReadyState.Interactive, document.ReadyState);
+
+        context.Window.Stop();
+        context.EventLoop.RunUntilIdle();
+
+        Assert.Equal(DocumentReadyState.Complete, document.ReadyState);
+        Assert.Equal(["Complete"], events);
+        styleSheet.SetResult(new DocumentResource("p { color: red }"));
+        context.EventLoop.RunUntilIdle();
+        Assert.Equal(["Complete"], events);
+    }
+
     private static HtmlImageElement CreateImage(Document document, List<string> events, Window? stop)
     {
         var image = (HtmlImageElement)document.CreateElement("img");
@@ -2440,6 +2465,45 @@ public sealed class BrowsingContextTests
 
         Assert.Equal("2", context.Document.Body!.TextContent);
         Assert.Equal("https://example.com/", context.Document.Url);
+    }
+
+    [Fact]
+    public void Reload_KeepsTheReferrerOfTheDocument()
+    {
+        // The referrer policy of the reloaded document does not apply to the request of the reload: it is the one of the
+        // request that first fetched the document
+        var loader = new DelegateDocumentLoader((url, _) => ValueTask.FromResult<DocumentResource?>(new DocumentResource(url.EndsWith("/b", StringComparison.Ordinal) ? "<meta name=referrer content=no-referrer>" : "<a href='https://other.example/b'>b</a>")));
+        using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = loader });
+        context.Navigate("https://example.com/a");
+        context.EventLoop.RunUntilIdle();
+        ((HtmlElement)context.Document.QuerySelector("a")!).Click();
+        context.EventLoop.RunUntilIdle();
+        Assert.Equal("https://other.example/b", context.Document.Url);
+        Assert.Equal("https://example.com/", context.Document.Referrer);
+
+        context.Document.DefaultView!.Location.Reload();
+        context.EventLoop.RunUntilIdle();
+
+        var reload = loader.Requests[^1];
+        Assert.Equal("https://other.example/b", reload.Url);
+        Assert.Equal("https://example.com/", reload.Referrer);
+        Assert.Equal("https://example.com/", context.Document.Referrer);
+    }
+
+    [Fact]
+    public void Reload_OfADocumentLoadedWithoutReferrer_SendsNoReferrer()
+    {
+        var loader = new DelegateDocumentLoader((_, _) => ValueTask.FromResult<DocumentResource?>(new DocumentResource("<p>")));
+        using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = loader });
+        context.Navigate("https://example.com/");
+        context.EventLoop.RunUntilIdle();
+
+        context.Document.DefaultView!.Location.Reload();
+        context.EventLoop.RunUntilIdle();
+
+        Assert.Equal(2, loader.Requests.Count);
+        Assert.Null(loader.Requests[1].Referrer);
+        Assert.Equal("", context.Document.Referrer);
     }
 
     [Theory]

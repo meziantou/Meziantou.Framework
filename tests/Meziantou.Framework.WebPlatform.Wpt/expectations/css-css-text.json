@@ -1629,16 +1629,16 @@
     "reftest": "PASS"
   },
   "css/css-text/letter-spacing/letter-spacing-trim-end-005.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-text/letter-spacing/letter-spacing-trim-end-006.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-text/letter-spacing/letter-spacing-trim-end-007.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-text/letter-spacing/letter-spacing-trim-end-008.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-text/letter-spacing/letter-spacing-trim-end-009.html": {
     "reftest": "PASS"

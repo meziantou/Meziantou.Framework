@@ -102,7 +102,9 @@ Console.WriteLine(timeline.CurrentTime); // CSSUnitValue: 50%
 ```
 
 - `ScrollTimeline` (a scroll progress timeline: `source`, `axis`) and `ViewTimeline` (a view progress timeline: `subject`,
-  `startOffset`, `endOffset`, the `inset` of the options). A timeline is inactive (its current time is null) when its source
+  `startOffset`, `endOffset`, the `inset` of the options: a `view-timeline-inset` string, or a sequence of one or two
+  `CSSNumericValue` and `CSSKeywordish` items, where a string such as `"auto"` is a keyword, as the CSSWG resolved in
+  [w3c/csswg-drafts#11477](https://github.com/w3c/csswg-drafts/issues/11477)). A timeline is inactive (its current time is null) when its source
   is not a scroll container in its axis, has no scrollable overflow (a scroll timeline), or its subject has no box. The
   current time is the one of the last rendering update (https://drafts.csswg.org/scroll-animations-1/#event-loop); a
   timeline created by script is sampled at once.
@@ -122,7 +124,11 @@ Console.WriteLine(timeline.CurrentTime); // CSSUnitValue: 50%
   as a string or a `TimelineRangeOffset`: their computed offset is resolved from the timeline (null when it cannot be).
 - Web Animations 2: the auto-aligned start time, the playback control on a progress-based timeline (setting the timeline,
   play, pause, the playback rate that flips the start time), `CSSNumberish` percentages for the start and current times,
-  the [timeline boundary](https://drafts.csswg.org/web-animations-2/#at-timeline-boundary) rule.
+  the [timeline boundary](https://drafts.csswg.org/web-animations-2/#at-timeline-boundary) rule: when the scroll offset of
+  the timeline is the minimum or the maximum one, the before-active and active-after boundaries of the active interval are
+  inclusive, whichever limit it is (e.g. a view progress timeline at the end of its cover range when the scroll offset is 0),
+  so that the effect applies without a fill mode. As in Chrome, the rule only applies to an animation whose start time is
+  auto-aligned and whose playback rate is 1 or -1.
 - `WebPlatformFeatures.ScrollDrivenAnimationsEnabled` hides `ScrollTimeline`, `ViewTimeline` and the range attributes;
   the scroll and view timelines of the styles are then no timeline, so the layout is never computed for them.
 

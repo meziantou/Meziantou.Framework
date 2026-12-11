@@ -30,6 +30,7 @@ public static partial class WebPlatformFuzzTargets
         "list-item", "contents", "counter(", "counter-increment:", "attr(", "var(--", "--x:", "transition:", "animation:", "@keyframes",
         "@media", "@layer", "@scope", "@namespace", "box-sizing:", "color:", "width:", "float:", "position:", "!important", "stretch(", "fit-content(", "margin:", "height:",
         "@mixin --m", "@mixin --m(--x", "@apply --m", "@apply --m(", "@contents", "@private", "&", ".a", "{ }",
+        "font:", "font-style:", "oblique", "0deg", "italic", "@font-face",
     ];
 
     /// <summary>The names of the supported properties that are not aliases, in the order of the registry.</summary>
@@ -124,6 +125,8 @@ public static partial class WebPlatformFuzzTargets
         for (var i = 0; i < Math.Min(Math.Min(reversed.Length, repeated.Length), elements.Length); i++)
         {
             var style = window.GetComputedStyle(elements[i]);
+            // oblique 0deg is an oblique style for the font matching, but it serializes as normal
+            FuzzAssert.True(style.GetPropertyValue("font-style") != "oblique 0deg", $"The resolved font-style of <{elements[i].LocalName}> is oblique 0deg instead of normal");
             for (var j = 0; j < names.Length; j++)
             {
                 var value = style.GetPropertyValue(names[j]);

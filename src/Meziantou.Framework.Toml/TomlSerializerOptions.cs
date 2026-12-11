@@ -263,7 +263,8 @@ public sealed record TomlSerializerOptions
     /// <summary>Gets or sets a value indicating whether nested tables are indented.</summary>
     /// <remarks>
     /// The header of a table and its key/value pairs are indented by <see cref="IndentSize"/> spaces for each table they are
-    /// nested in: <c>[a]</c> is not indented, and <c>[a.b]</c> is indented once. The default is <see langword="false"/>.
+    /// nested in: <c>[a]</c> is not indented, and <c>[a.b]</c> is indented once, even when the header of <c>a</c> is not
+    /// written because <c>a</c> has no key of its own. The default is <see langword="false"/>.
     /// </remarks>
     public bool WriteIndented { get; init; }
 

@@ -67,7 +67,7 @@ public abstract class WasiTcpSocket : IDisposable
 
     /// <summary>Sends data to the peer of a connected socket.</summary>
     /// <param name="buffer">The data.</param>
-    /// <param name="cancellationToken">The token that is cancelled when the component cancels the copy.</param>
+    /// <param name="cancellationToken">The token that is cancelled when the store of the component is disposed.</param>
     /// <exception cref="SocketException">The connection is broken or reset.</exception>
     public abstract ValueTask SendAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken);
 

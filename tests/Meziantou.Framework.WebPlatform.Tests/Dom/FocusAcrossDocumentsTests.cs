@@ -71,6 +71,28 @@ public sealed class FocusAcrossDocumentsTests : IDisposable
     }
 
     [Fact]
+    public void DesignMode_DoesNotTakeTheFocusFromTheParentDocument()
+    {
+        var document = Load("<iframe id=frame srcdoc='<div>abc</div>'></iframe>");
+        var frame = (HtmlIFrameElement)document.GetElementById("frame")!;
+        var events = RecordWindowFocusEvents(("top", document.DefaultView!), ("frame", frame.ContentWindow!));
+
+        frame.ContentDocument!.DesignMode = "on";
+        Assert.Empty(events);
+        Assert.True(document.HasFocus());
+        Assert.False(frame.ContentDocument.HasFocus());
+
+        frame.ContentWindow!.Focus();
+        Assert.Equal(["top blur", "frame focus"], events);
+        Assert.True(frame.ContentDocument.HasFocus());
+
+        // The document has the focus: turning the design mode on again focuses its document element
+        frame.ContentDocument.DesignMode = "off";
+        frame.ContentDocument.DesignMode = "on";
+        Assert.Same(frame.ContentDocument.DocumentElement, frame.ContentDocument.ActiveElement);
+    }
+
+    [Fact]
     public void Inert_TheDocumentOfAnInertIFrameCanBeFocusedByItsScripts()
     {
         var document = Load("<div inert><iframe id=frame srcdoc='<input id=inner>'></iframe></div><input id=outer>");

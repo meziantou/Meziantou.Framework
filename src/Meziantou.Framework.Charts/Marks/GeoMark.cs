@@ -74,8 +74,11 @@ public sealed class GeoMark<T> : Mark<T>
         var joinsAntimeridian = system.JoinsMeridians(-180, 180);
         for (var i = 0; i < data.Count; i++)
         {
-            var areas = new PathBuilder();
-            var lines = new PathBuilder();
+            // Sized for a command per position and a close command per ring, the commands of the paths when every position
+            // projects and no segment gets intermediate points: the builders then neither grow nor copy their commands
+            var (areaCapacity, lineCapacity) = GetCapacities(data.Sets[i]);
+            var areas = new PathBuilder(areaCapacity);
+            var lines = new PathBuilder(lineCapacity);
             var points = new List<GeoPosition>();
             List<IReadOnlyList<GeoPosition>>? rings = joinsAntimeridian ? [] : null;
             foreach (var (code, positions) in Decode(data.Sets[i]))
@@ -157,32 +160,104 @@ public sealed class GeoMark<T> : Mark<T>
         }
     }
 
+    private static (int Areas, int Lines) GetCapacities(IReadOnlyList<double>? values)
+    {
+        if (values is null)
+            return (0, 0);
+
+        var areas = 0;
+        var lines = 0;
+        var index = 0;
+        while (index + 1 < values.Count)
+        {
+            var count = (int)values[index + 1];
+            switch (values[index])
+            {
+                case RingCode:
+                    areas += count + 1;
+                    break;
+
+                case LineCode:
+                    lines += count;
+                    break;
+            }
+
+            index += 2 + (2 * count);
+        }
+
+        return (areas, lines);
+    }
+
     private static double[] Encode(GeoGeometry? geometry)
     {
         if (geometry is null)
             return [];
 
-        var values = new List<double>();
-        void Add(double code, IReadOnlyList<GeoPosition> positions)
-        {
-            values.Add(code);
-            values.Add(positions.Count);
-            foreach (var position in positions)
-            {
-                values.Add(position.Longitude);
-                values.Add(position.Latitude);
-            }
-        }
-
-        var points = new List<GeoPosition>();
+        // The length is computed first so the numbers are written to their final array, without growing a list and
+        // copying it: a code and a count per ring or line string, then the points, after them, as one more part
+        var length = 0;
+        var pointCount = 0;
         foreach (var simple in geometry.GetSimpleGeometries())
         {
             switch (simple)
             {
                 case GeoPolygon polygon:
-                    foreach (var ring in polygon.Rings)
+                    var rings = polygon.Rings;
+                    for (var i = 0; i < rings.Count; i++)
                     {
-                        Add(RingCode, ring);
+                        length += 2 + (2 * rings[i].Count);
+                    }
+
+                    break;
+
+                case GeoLineString lineString:
+                    length += 2 + (2 * lineString.Positions.Count);
+                    break;
+
+                case GeoPoint:
+                    pointCount++;
+                    break;
+            }
+        }
+
+        if (pointCount > 0)
+        {
+            length += 2 + (2 * pointCount);
+        }
+
+        if (length is 0)
+            return [];
+
+        var values = new double[length];
+        var index = 0;
+        void Add(double code, IReadOnlyList<GeoPosition> positions)
+        {
+            values[index++] = code;
+            values[index++] = positions.Count;
+            for (var i = 0; i < positions.Count; i++)
+            {
+                var position = positions[i];
+                values[index++] = position.Longitude;
+                values[index++] = position.Latitude;
+            }
+        }
+
+        var pointIndex = length - (2 * pointCount);
+        if (pointCount > 0)
+        {
+            values[pointIndex - 2] = PointCode;
+            values[pointIndex - 1] = pointCount;
+        }
+
+        foreach (var simple in geometry.GetSimpleGeometries())
+        {
+            switch (simple)
+            {
+                case GeoPolygon polygon:
+                    var rings = polygon.Rings;
+                    for (var i = 0; i < rings.Count; i++)
+                    {
+                        Add(RingCode, rings[i]);
                     }
 
                     break;
@@ -192,17 +267,13 @@ public sealed class GeoMark<T> : Mark<T>
                     break;
 
                 case GeoPoint point:
-                    points.Add(point.Position);
+                    values[pointIndex++] = point.Position.Longitude;
+                    values[pointIndex++] = point.Position.Latitude;
                     break;
             }
         }
 
-        if (points.Count > 0)
-        {
-            Add(PointCode, points);
-        }
-
-        return [.. values];
+        return values;
     }
 
     private static IEnumerable<(double Code, GeoPosition[] Positions)> Decode(IReadOnlyList<double>? values)

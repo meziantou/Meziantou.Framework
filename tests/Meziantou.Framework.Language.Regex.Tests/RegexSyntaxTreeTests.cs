@@ -616,6 +616,40 @@ public sealed class RegexSyntaxTreeTests
         return [.. lines];
     }
 
+    [Fact]
+    public void SharedTokens_KeepTheirOwnPositions()
+    {
+        var tree = RegexSyntaxTree.ParseText(@"(\d)(\d)", RegexDialect.Net);
+        var root = tree.GetRoot();
+        var openParens = root.DescendantTokens().Where(token => token.IsKind(SyntaxKind.OpenParenToken)).ToArray();
+        var escapes = root.DescendantTokens().Where(token => token.Text == @"\d").ToArray();
+
+        Assert.HasCount(2, openParens);
+        Assert.True(openParens[0].IsIncrementallyIdenticalTo(openParens[1]));
+        Assert.NotEqual(openParens[0], openParens[1]);
+        Assert.Equal(new TextSpan(0, 1), openParens[0].Span);
+        Assert.Equal(new TextSpan(4, 1), openParens[1].Span);
+
+        Assert.HasCount(2, escapes);
+        Assert.True(escapes[0].IsIncrementallyIdenticalTo(escapes[1]));
+        Assert.Equal(new TextSpan(1, 2), escapes[0].Span);
+        Assert.Equal(new TextSpan(5, 2), escapes[1].Span);
+
+        var replaced = root.ReplaceToken(openParens[1], SyntaxFactory.Token(SyntaxKind.OpenParenToken, "(").WithLeadingTrivia(SyntaxFactory.Trivia(SyntaxKind.WhitespaceTrivia, " ")));
+        Assert.Equal(@"(\d) (\d)", replaced.ToFullString());
+        Assert.Equal(@"(\d)(\d)", root.ToFullString());
+
+        var other = RegexSyntaxTree.ParseText(@"(\d)(\d)", RegexDialect.Net);
+        Assert.True(tree.IsEquivalentTo(other));
+        Assert.False(tree.IsEquivalentTo(RegexSyntaxTree.ParseText(@"(\d)(\w)", RegexDialect.Net)));
+
+        var edited = tree.WithChanges(new TextChange(new TextSpan(4, 0), "("));
+        Assert.Equal(@"(\d)((\d)", edited.GetText().Text);
+        Assert.Equal(new TextSpan(4, 1), edited.GetRoot().DescendantTokens().Where(token => token.IsKind(SyntaxKind.OpenParenToken)).ElementAt(1).Span);
+        Assert.NotEmpty(edited.GetDiagnostics());
+        Assert.Equal(@"(\d)(\d)", tree.GetText().Text);
+    }
+
     #region RegexSyntaxTree_Rewriter
     private sealed class RenameGroup(string oldName, string newName) : RegexSyntaxRewriter
     {

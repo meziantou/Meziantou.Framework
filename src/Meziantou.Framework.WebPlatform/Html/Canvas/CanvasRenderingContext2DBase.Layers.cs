@@ -89,6 +89,23 @@ public abstract partial class CanvasRenderingContext2DBase
         // applies in the coordinates of the transformation matrix of the layer (unlike the filter of the state).
         var alpha = _state.GlobalAlpha;
         var transform = _state.Transform;
+
+        // With source-over and no filter, the layer over its shadow is one image, as the shadow of drawImage() (Chromium draws
+        // the layer with a drop shadow filter). The layer is drawn from an image of the layer filtered by its own filter, as the
+        // browsers draw the texture of the layer: the backend draws the layer twice when its shadow is cast from farther than
+        // the margin of the filter (once for the layer, once for the shadow), which would double the work at each nested
+        // layer. When the image cannot be created, the shadow is drawn on its own.
+        if (ShadowIsMergedWithDrawing && _state.Filter is "none" && RasterizeLayer(builder => AddLayerFilters(builder, content)) is { } layerImage)
+        {
+            DrawShape(builder =>
+            {
+                builder.SaveLayer(new SaveLayerItem(alpha, BlendMode.Normal, Filters: null));
+                builder.AddList(layerImage);
+                builder.Restore();
+            }, mergeShadow: true);
+            return;
+        }
+
         // With a shadow, the drawings of the layer must not be added twice to the parent (once for the shadow, once for the
         // layer): a shadow at each nested layer would double the size of the display list at each level. The shadow is drawn
         // from an image of the layer instead, as the browsers draw the texture of the layer.
@@ -111,6 +128,13 @@ public abstract partial class CanvasRenderingContext2DBase
         void AddLayer(DisplayListBuilder builder, DisplayList list)
         {
             builder.SaveLayer(new SaveLayerItem(alpha, BlendMode.Normal, Filters: null));
+            AddLayerFilters(builder, list);
+            builder.Restore();
+        }
+
+        // The drawings of the layer filtered by its own filter, in the coordinates of its transformation matrix
+        void AddLayerFilters(DisplayListBuilder builder, DisplayList list)
+        {
             if (layer.Filters is { } filters && Invert(transform) is { } inverse)
             {
                 builder.Save();
@@ -125,8 +149,6 @@ public abstract partial class CanvasRenderingContext2DBase
             {
                 builder.AddList(list);
             }
-
-            builder.Restore();
         }
     }
 
@@ -146,6 +168,35 @@ public abstract partial class CanvasRenderingContext2DBase
             return (image, false);
 
         return (Rasterize(target, addFilteredLayer), true);
+    }
+
+    /// <summary>
+    /// Returns an image of a layer drawn over its shadow as one image: the canvas and the area that the shadow moves onto it
+    /// (the backend filters the drawings beyond the edges of the image within the reach of the filters of the layer). When the
+    /// two areas are apart, they are two images, so that the size of the images does not grow with the offset of the shadow.
+    /// Returns null when an image cannot be created.
+    /// </summary>
+    private DisplayList? RasterizeLayer(Action<DisplayListBuilder> addLayer)
+    {
+        var reach = Math.Ceiling(_state.ShadowBlur * 1.5) + 1;
+        var canvas = new PhysicalRect(0, 0, Bitmap.Width, Bitmap.Height);
+        var shadowSource = canvas.Translate(new PhysicalOffset(-_state.ShadowOffsetX, -_state.ShadowOffsetY)).Expand(new Sides<double>(reach, reach, reach, reach));
+
+        // The images cover whole pixels (see Rasterize): two images that share a pixel would draw it twice
+        var left = Math.Floor(shadowSource.Left);
+        var top = Math.Floor(shadowSource.Top);
+        var right = Math.Ceiling(shadowSource.Right);
+        var bottom = Math.Ceiling(shadowSource.Bottom);
+        if (right > 0 && bottom > 0 && left < Bitmap.Width && top < Bitmap.Height)
+            return Rasterize(canvas.Union(shadowSource), addLayer);
+
+        if (Rasterize(canvas, addLayer) is not { } layerImage || Rasterize(shadowSource, addLayer) is not { } shadowImage)
+            return null;
+
+        var builder = new DisplayListBuilder();
+        builder.AddList(layerImage);
+        builder.AddList(shadowImage);
+        return builder.ToDisplayList(new PhysicalSize(Bitmap.Width, Bitmap.Height));
     }
 
     /// <summary>

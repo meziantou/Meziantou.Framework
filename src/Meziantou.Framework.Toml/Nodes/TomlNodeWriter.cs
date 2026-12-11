@@ -40,7 +40,11 @@ internal static class TomlNodeWriter
             if (value is TomlTable { IsInline: false } subTable)
             {
                 path.Add(key);
-                writer.WriteTableHeader(CollectionsMarshal.AsSpan(path));
+                if (!IsDefinedBySubTables(subTable))
+                {
+                    writer.WriteTableHeader(CollectionsMarshal.AsSpan(path));
+                }
+
                 WriteTableBody(writer, subTable, path);
                 path.RemoveAt(path.Count - 1);
             }
@@ -60,6 +64,26 @@ internal static class TomlNodeWriter
                 path.RemoveAt(path.Count - 1);
             }
         }
+    }
+
+    // A table that has no key/value of its own, only sub-tables or arrays of tables, gets no header: theirs define it, like
+    // [a.b] defines a. An empty table keeps its header. TomlSerializer writes the same headers.
+    private static bool IsDefinedBySubTables(TomlTable table)
+    {
+        if (table.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var (_, value) in table)
+        {
+            if (value is not (TomlTable { IsInline: false } or TomlTableArray { Count: > 0 }))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static void WriteValue(Utf8TomlWriter writer, TomlNode node)

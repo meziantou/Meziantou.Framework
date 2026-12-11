@@ -54,6 +54,10 @@ using var screenshot = canvas.TakeScreenshot();
 - The result of a filter that reads other pixels than the one it computes (a blur, a shadow, most SVG primitives) is rounded
   to 8-bit components multiplied by their alpha, as the browsers draw it on an 8-bit texture: the result of the same filter
   in a canvas and on an element of the page is the same. Color filters (`invert()`, `feColorMatrix`...) are not rounded.
+- [DrawImage()](cref:Meziantou.Framework.WebPlatform.Dom.CanvasRenderingContext2DBase.DrawImage) draws an image with its shadow as Chromium does, when no filter applies and the operator is
+  `source-over`: the image over its shadow is one image, rounded as the result of a drop shadow filter, then composited
+  once. So does [EndLayer()](cref:Meziantou.Framework.WebPlatform.Dom.CanvasRenderingContext2DBase.EndLayer) for a layer with a shadow. Otherwise, and for the other shapes, the shadow is
+  composited before the shape. Under a translucent image, the colors can differ by 1 level from a shadow drawn on its own.
 - A canvas is rendered only when scripting is enabled: as in a browser, a page without scripting shows the fallback
   content of the `canvas` element. Set [ScriptingEnabled](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.ScriptingEnabled) (or give a script engine) when you draw from .NET.
 - [OffscreenCanvas](cref:Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas) works the same way, also in the workers.

@@ -163,6 +163,16 @@ enabled = true
         Assert.Contains("level = \"very-high\"", toml, StringComparison.Ordinal);
     }
 
+    // The AOT compiler ignores #pragma: only these attributes suppress its warnings
+    [Fact]
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The test checks that the reflection-based API fails")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The test checks that the reflection-based API fails")]
+    public void ReflectionIsDisabled()
+    {
+        Assert.False(TomlSerializer.IsReflectionEnabledByDefault);
+        Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<HealthConfig>("CooldownSeconds = 1\n"));
+    }
+
     internal sealed class RootConfig
     {
         public ServerConfig? Server { get; set; }

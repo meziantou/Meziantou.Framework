@@ -16,9 +16,4 @@
     <None Include="$(OutputPath)/../../Meziantou.Framework.Csv.SourceGenerator/$(Configuration.ToLowerInvariant())_netstandard2.0/Meziantou.Framework.Csv.SourceGenerator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="Meziantou.Framework.Csv.targets" Pack="true" PackagePath="buildTransitive/Meziantou.Framework.Csv.targets" />
   </ItemGroup>
-
-  <ItemGroup>
-    <EmbeddedResource Include="ILLink.Substitutions.xml" LogicalName="ILLink.Substitutions.xml" />
-  </ItemGroup>
-
 </Project>

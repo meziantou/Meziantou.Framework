@@ -45,6 +45,16 @@ public sealed class YamlSerializerAotTests
         var yaml = YamlSerializer.Serialize(generic, typeInfo);
         Assert.Contains("name: generic", yaml, StringComparison.Ordinal);
     }
+
+    // The AOT compiler ignores #pragma: only these attributes suppress its warnings
+    [Fact]
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The test checks that the reflection-based API fails")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The test checks that the reflection-based API fails")]
+    public void ReflectionIsDisabled()
+    {
+        Assert.False(YamlSerializer.IsReflectionEnabledByDefault);
+        Assert.Throws<InvalidOperationException>(() => YamlSerializer.Deserialize<SmokeConfig>("name: aot\n"));
+    }
 }
 
 internal sealed class SmokeConfig

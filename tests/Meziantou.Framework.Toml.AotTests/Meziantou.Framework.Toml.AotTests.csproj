@@ -22,4 +22,7 @@
   <ItemGroup>
     <None Include="twitter.toml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- The package sets the feature switch with its buildTransitive targets; a project reference does not import them -->
+  <Import Project="..\..\src\Meziantou.Framework.Toml\Meziantou.Framework.Toml.targets" />
 </Project>

@@ -448,6 +448,7 @@ namespace Meziantou.Framework.Yaml
 
     public static class YamlSerializer
     {
+        [System.Diagnostics.CodeAnalysis.FeatureSwitchDefinition("Meziantou.Framework.Yaml.YamlSerializer.IsReflectionEnabledByDefault")]
         public static bool IsReflectionEnabledByDefault { get => throw null; }
         public static object? Deserialize(System.IO.Stream utf8Stream, Meziantou.Framework.Yaml.YamlTypeInfo typeInfo) => throw null;
         public static object? Deserialize(System.IO.TextReader reader, Meziantou.Framework.Yaml.YamlTypeInfo typeInfo) => throw null;

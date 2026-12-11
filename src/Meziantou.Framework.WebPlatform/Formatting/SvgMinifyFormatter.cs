@@ -17,6 +17,15 @@ namespace Meziantou.Framework.WebPlatform.Formatting;
 /// <see cref="StyleElementFormatter"/> or <see cref="StyleAttributeFormatter"/> is set (e.g. to a
 /// <see cref="CssMinifyFormatter"/>). The scripts are not considered: an attribute that a script reads may be removed.
 /// </para>
+/// <para>
+/// The style sheets of the document are considered: the value of an attribute that an attribute selector tests is written
+/// as is, as the selector compares its text, and the values of all the attributes are written as is when the document has an
+/// external style sheet or a style sheet that uses <c>attr()</c>. When a style sheet may match the elements by their
+/// siblings or their children (<c>:nth-child()</c>, <c>+</c>, <c>~</c>, <c>:empty</c>, <c>:has()</c>...), or when the
+/// document has an external style sheet, the elements are all kept, and so is the whitespace of the elements without
+/// element children. A node that is not in a document is written with the style sheets and the animations of its own tree
+/// and of its document.
+/// </para>
 /// </remarks>
 public sealed partial class SvgMinifyFormatter : XmlFormatter
 {
@@ -29,7 +38,8 @@ public sealed partial class SvgMinifyFormatter : XmlFormatter
     /// <summary>
     /// Whether the <c>metadata</c> elements are removed: they are not rendered, but they may contain the license or the author
     /// of the document (e.g. in RDF). A <c>metadata</c> element that contains a <c>style</c>, <c>script</c> or animation
-    /// element is kept, as they apply wherever they are. The default is true.
+    /// element is kept, as they apply wherever they are, and so are all the <c>metadata</c> elements when a style sheet may
+    /// match the elements by their siblings. The default is true.
     /// </summary>
     public bool RemoveMetadata { get; init; } = true;
 
@@ -37,7 +47,7 @@ public sealed partial class SvgMinifyFormatter : XmlFormatter
     /// Whether the elements, the attributes and the namespace declarations of the namespaces of the editors (Inkscape, Sodipodi,
     /// Adobe Illustrator, Sketch, Figma, CorelDRAW...) and of the metadata vocabularies (RDF, Dublin Core, Creative Commons) are
     /// removed. The renderers ignore them. An element that contains a <c>style</c>, <c>script</c> or animation element is
-    /// kept. The default is true.
+    /// kept, and so are all the elements when a style sheet may match the elements by their siblings. The default is true.
     /// </summary>
     public bool RemoveEditorData { get; init; } = true;
 
@@ -45,7 +55,9 @@ public sealed partial class SvgMinifyFormatter : XmlFormatter
     /// Whether the text nodes that contain only whitespace are removed from the elements that do not render text (e.g.
     /// between the children of a <c>g</c> element), and the whitespace of the <c>class</c> attributes is collapsed. The text
     /// of the text content elements (<c>text</c>, <c>tspan</c>, <c>textPath</c>), of the <c>title</c>, <c>desc</c>,
-    /// <c>style</c>, <c>script</c> and <c>foreignObject</c> elements is not modified. The default is true.
+    /// <c>style</c>, <c>script</c> and <c>foreignObject</c> elements is not modified. The whitespace of an element without
+    /// element children is kept when a style sheet may match the elements by their children (<c>:empty</c>). The default is
+    /// true.
     /// </summary>
     public bool CollapseWhitespace { get; init; } = true;
 
@@ -71,15 +83,17 @@ public sealed partial class SvgMinifyFormatter : XmlFormatter
     /// sets the same value, as the SVG may inherit other values from where it is used: an HTML page that inlines it may set
     /// <c>svg { fill: currentColor }</c>, and the elements that a <c>use</c> element references inherit from it. So it is not
     /// removed either when the element, or an element between it and the ancestor, has an identifier, when a style sheet
-    /// sets the property, or when the document has animations.
+    /// sets the property, or when the document has animations. When an element is written without its ancestors, the
+    /// ancestor must be the written element or one of its descendants.
     /// </para>
     /// </remarks>
     public bool RemoveDefaultAttributes { get; init; } = true;
 
     /// <summary>
     /// Whether the <c>g</c> and <c>defs</c> elements that have no attributes and no children (once the other nodes are
-    /// removed) are removed, unless they are children of a <c>switch</c> element or a style sheet has a structural selector
-    /// (such as <c>:nth-child()</c> or a sibling combinator). The default is true.
+    /// removed) are removed, unless they are children of a <c>switch</c> element, a style sheet has a structural selector
+    /// (such as <c>:nth-child()</c> or a sibling combinator), or the document has an external style sheet. The default is
+    /// true.
     /// </summary>
     public bool RemoveEmptyContainers { get; init; } = true;
 

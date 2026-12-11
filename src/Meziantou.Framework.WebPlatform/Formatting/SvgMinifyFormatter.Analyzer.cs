@@ -68,6 +68,21 @@ public sealed partial class SvgMinifyFormatter
         /// <summary>The segments of the path data that can be replaced or removed.</summary>
         public PathSimplification PathSimplification { get; set; }
 
+        /// <summary>Whether the value of every attribute is written as is: an external style sheet or <c>attr()</c> may read any of them.</summary>
+        public bool KeepAttributeValues { get; set; }
+
+        /// <summary>The names of the attributes that the attribute selectors test: their value is written as is, so the selectors match the same elements.</summary>
+        public HashSet<string>? SelectedAttributes { get; set; }
+
+        /// <summary>
+        /// Whether a style sheet may match the elements by their siblings or their children (<c>:nth-child()</c>, <c>+</c>,
+        /// <c>:empty</c>...): the elements and the whitespace whose removal could change the matching are kept.
+        /// </summary>
+        public bool KeepStructure { get; set; }
+
+        /// <summary>Whether the value of an attribute is written as is because a style sheet may test or read it.</summary>
+        public bool IsAttributeValueKept(string localName) => KeepAttributeValues || (SelectedAttributes is { } selected && selected.Contains(localName));
+
         /// <summary>Whether the attribute is not written: it is in the namespace of an editor, or it has no effect.</summary>
         public bool IsAttributeRemoved(Element element, int index)
         {
@@ -83,7 +98,9 @@ public sealed partial class SvgMinifyFormatter
             if (text.Data.Length == 0)
                 return true;
 
-            return formatter.CollapseWhitespace && text.ParentNode is Element parent && IsWhitespace(text.Data) && IsWhitespaceInsignificant(parent);
+            // Whitespace makes an element without element children not match :empty
+            return formatter.CollapseWhitespace && text.ParentNode is Element parent && IsWhitespace(text.Data) && IsWhitespaceInsignificant(parent) &&
+                !(KeepStructure && parent.FirstElementChild is null);
         }
 
         private static bool IsWhitespace(string value)
@@ -125,6 +142,9 @@ public sealed partial class SvgMinifyFormatter
         /// <summary>Whether a style sheet uses <c>revert</c>, <c>revert-layer</c> or <c>attr()</c>, which could read the attributes: the attributes are not removed.</summary>
         public bool HasAttributeDependentValues { get; set; }
 
+        /// <summary>Whether a style sheet uses <c>attr()</c>, which reads the text of an attribute: the attribute values are written as is.</summary>
+        public bool ReadsAttributeValues { get; set; }
+
         /// <summary>Whether a style sheet has a selector that depends on the siblings or the children of the elements.</summary>
         public bool HasStructuralSelectors { get; set; }
 
@@ -147,7 +167,11 @@ public sealed partial class SvgMinifyFormatter
         /// <summary>Whether the document has an <c>animateMotion</c> element, which may move an element along the vertices of a path.</summary>
         public bool HasMotionAnimations { get; set; }
 
-        public static DocumentFacts Collect(Document document)
+        /// <summary>
+        /// Collects the facts of a document, and of the tree of the written node when it is not in the document (a detached
+        /// element, a document fragment, a shadow tree): the style sheets of both may apply to the written node.
+        /// </summary>
+        public static DocumentFacts Collect(Document document, Node treeRoot)
         {
             var facts = new DocumentFacts();
             if (document.AdoptedStyleSheets.Count > 0)
@@ -165,51 +189,14 @@ public sealed partial class SvgMinifyFormatter
 
             foreach (var element in EnumerateElements(document))
             {
-                for (var i = 0; i < element.AttributeCount; i++)
-                {
-                    var attributeName = element.GetAttributeLocalName(i);
-                    if (attributeName.StartsWith("marker", StringComparison.Ordinal) ||
-                        (attributeName == "style" && element.GetAttributeValue(i).Contains("marker", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        facts.HasMarkers = true;
-                    }
-                }
+                facts.AddElement(element);
+            }
 
-                if (element.IsSvgNamespace)
+            if (!ReferenceEquals(treeRoot, document))
+            {
+                foreach (var element in EnumerateElements(treeRoot))
                 {
-                    var localName = element.LocalName;
-                    if (localName == "style")
-                    {
-                        facts.AddStyleSheet(element.GetChildTextContent());
-                    }
-                    else if (localName == "marker")
-                    {
-                        facts.HasMarkers = true;
-                    }
-                    else if (AnimationElements.Contains(localName))
-                    {
-                        facts.HasAnimations = true;
-                        if (localName == "animateMotion")
-                        {
-                            facts.HasMotionAnimations = true;
-                        }
-
-                        if (element.GetAttributeValue("attributeName") is { } attributeName)
-                        {
-                            facts.AnimatedAttributes.Add(InfraAscii.StripLeadingAndTrailingAsciiWhitespace(attributeName).ToString());
-                        }
-                    }
-                }
-                else if (element.IsHtmlNamespace)
-                {
-                    if (element.LocalName == "style")
-                    {
-                        facts.AddStyleSheet(element.GetChildTextContent());
-                    }
-                    else if (element.LocalName == "link" && IsStyleSheetLink(element.GetAttributeValue("rel")))
-                    {
-                        facts.HasUnknownStyleSheets = true;
-                    }
+                    facts.AddElement(element);
                 }
             }
 
@@ -219,6 +206,56 @@ public sealed partial class SvgMinifyFormatter
             }
 
             return facts;
+        }
+
+        private void AddElement(Element element)
+        {
+            for (var i = 0; i < element.AttributeCount; i++)
+            {
+                var attributeName = element.GetAttributeLocalName(i);
+                if (attributeName.StartsWith("marker", StringComparison.Ordinal) ||
+                    (attributeName == "style" && element.GetAttributeValue(i).Contains("marker", StringComparison.OrdinalIgnoreCase)))
+                {
+                    HasMarkers = true;
+                }
+            }
+
+            if (element.IsSvgNamespace)
+            {
+                var localName = element.LocalName;
+                if (localName == "style")
+                {
+                    AddStyleSheet(element.GetChildTextContent());
+                }
+                else if (localName == "marker")
+                {
+                    HasMarkers = true;
+                }
+                else if (AnimationElements.Contains(localName))
+                {
+                    HasAnimations = true;
+                    if (localName == "animateMotion")
+                    {
+                        HasMotionAnimations = true;
+                    }
+
+                    if (element.GetAttributeValue("attributeName") is { } attributeName)
+                    {
+                        AnimatedAttributes.Add(InfraAscii.StripLeadingAndTrailingAsciiWhitespace(attributeName).ToString());
+                    }
+                }
+            }
+            else if (element.IsHtmlNamespace)
+            {
+                if (element.LocalName == "style")
+                {
+                    AddStyleSheet(element.GetChildTextContent());
+                }
+                else if (element.LocalName == "link" && IsStyleSheetLink(element.GetAttributeValue("rel")))
+                {
+                    HasUnknownStyleSheets = true;
+                }
+            }
         }
 
         private static bool IsStyleSheetLink(string? rel)
@@ -287,6 +324,7 @@ public sealed partial class SvgMinifyFormatter
                         if (InfraAscii.EqualsIgnoreAsciiCase(token.Value, "attr"))
                         {
                             HasAttributeDependentValues = true;
+                            ReadsAttributeValues = true;
                         }
 
                         if (token.Value.StartsWith("nth-", StringComparison.OrdinalIgnoreCase) || InfraAscii.EqualsIgnoreAsciiCase(token.Value, "has"))
@@ -378,10 +416,14 @@ public sealed partial class SvgMinifyFormatter
 
         private DocumentFacts? _facts;
 
-        private DocumentFacts Facts => _facts ??= DocumentFacts.Collect(root as Document ?? root.NodeDocument);
+        private DocumentFacts Facts => _facts ??= DocumentFacts.Collect(root as Document ?? root.NodeDocument, root.GetRootNode());
 
         public Analysis Analyze()
         {
+            var facts = Facts;
+            _analysis.KeepAttributeValues = facts.HasUnknownStyleSheets || facts.ReadsAttributeValues;
+            _analysis.SelectedAttributes = facts.SelectedAttributes;
+            _analysis.KeepStructure = facts.HasStructuralSelectors || facts.HasUnknownStyleSheets;
             foreach (var element in EnumerateElements(root, IsRemovedSubtree))
             {
                 if (!_analysis.RemovedElements.Contains(element))
@@ -436,10 +478,13 @@ public sealed partial class SvgMinifyFormatter
                 : PathSimplification.All;
         }
 
-        /// <summary>Marks the metadata and the elements of the editors as removed: their subtree is not written.</summary>
+        /// <summary>
+        /// Marks the metadata and the elements of the editors as removed: their subtree is not written. They are kept when a
+        /// style sheet may match the elements by their siblings or their children, as removing them would change the matching.
+        /// </summary>
         private bool IsRemovedSubtree(Element element)
         {
-            if (ReferenceEquals(element, root))
+            if (ReferenceEquals(element, root) || _analysis.KeepStructure)
                 return false;
 
             var removed = (formatter.RemoveMetadata && element.IsSvgNamespace && element.LocalName == "metadata") ||
@@ -477,7 +522,7 @@ public sealed partial class SvgMinifyFormatter
         /// </summary>
         private void RemoveEmptyContainers()
         {
-            if (Facts.HasStructuralSelectors)
+            if (_analysis.KeepStructure)
                 return;
 
             for (var i = _elements.Count - 1; i >= 0; i--)
@@ -627,6 +672,8 @@ public sealed partial class SvgMinifyFormatter
                 element.Remove();
             }
 
+            // The ancestors of the written element are not written: an inherited value must be set by the written element or one of its descendants
+            var writtenRoot = root is Element rootElement ? copies.GetValueOrDefault(rootElement) : null;
             var engine = copy.GetStyleEngine();
             foreach (var (element, index, property) in candidates)
             {
@@ -645,7 +692,7 @@ public sealed partial class SvgMinifyFormatter
                     continue;
 
                 var inherited = longhands.Exists(name => CssPropertyRegistry.Get(name)?.Inherited == true);
-                if (inherited && !CanRemoveInheritedProperty(facts, copyElement, longhands, engine))
+                if (inherited && !CanRemoveInheritedProperty(facts, copyElement, writtenRoot, longhands, engine))
                     continue;
 
                 var before = GetComputedValues(engine, copyElement, longhands);
@@ -673,9 +720,10 @@ public sealed partial class SvgMinifyFormatter
         /// and an ancestor sets it (a presentation attribute or a style attribute), so the value that the element inherits
         /// without the attribute does not depend on where the document is used (e.g. a <c>use</c> element of another document,
         /// or an HTML document that inlines the SVG). The elements between them have no identifier, so a <c>use</c> element
-        /// cannot reference them.
+        /// cannot reference them. When an element is written without its ancestors, the ancestor must be the written element or
+        /// one of its descendants (<paramref name="writtenRoot"/>).
         /// </summary>
-        private static bool CanRemoveInheritedProperty(DocumentFacts facts, Element element, List<string> properties, StyleEngine engine)
+        private static bool CanRemoveInheritedProperty(DocumentFacts facts, Element element, Element? writtenRoot, List<string> properties, StyleEngine engine)
         {
             if (facts.HasAnimations || facts.DeclaresAnyProperty || properties.Exists(facts.DeclaredProperties.Contains))
                 return false;
@@ -685,7 +733,7 @@ public sealed partial class SvgMinifyFormatter
                 if (!ReferenceEquals(current, element) && properties.TrueForAll(property => IsSet(current, property)))
                     return true;
 
-                if (current.HasAttribute("id"))
+                if (ReferenceEquals(current, writtenRoot) || current.HasAttribute("id"))
                     return false;
             }
 

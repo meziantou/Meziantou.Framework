@@ -500,6 +500,8 @@ public static partial class WebPlatformFuzzTargets
             "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M 0 0 Q 10 10 20 0 T 40 0 A 10 10 0 0 1 60 0 L 60 0 Z m 5 5 h 10 v 10\"><animate attributeName=\"d\" values=\"M0 0\"/></path></svg>",
             "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M 0 0 L 5 0 L 10 0 C 12 0 18 0 20 0 L 20 10 L 0 0 Z M 0 0 L 0 -10 M 5 5\"/><path d=\"M 0 0 C 10 10 20 10 30 0 S 50 -10 60 0 A 0 5 0 0 1 70 0\"/></svg>",
             "<svg xmlns=\"http://www.w3.org/2000/svg\"><marker id=\"m\"/><path d=\"M 0 0 L 5 0 L 10 0 L 10 0 C 12 0 18 0 20 0\" marker-mid=\"url(#m)\"/></svg>",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><style>[fill=\"#ff0000\"]{stroke:blue} text::after{content:attr(x)}</style><rect width=\"10.0\" height=\"10\" fill=\"#ff0000\"/><text x=\"1.0\">a</text></svg>",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:sodipodi=\"http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd\">\n<style>rect:nth-child(4){fill:red} g:empty+rect{fill:blue}</style>\n<metadata/><sodipodi:namedview/>\n<g> </g><rect width=\"10\" height=\"10\"/>\n</svg>",
         ];
 
         for (var i = 0; i < documents.Length; i++)

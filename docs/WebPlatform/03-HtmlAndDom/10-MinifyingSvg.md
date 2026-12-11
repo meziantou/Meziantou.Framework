@@ -49,10 +49,19 @@ Each transformation has an option, true by default:
 | [ShortenColors](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.ShortenColors) | Writes the colors in their shortest notation: `#ff0000` is written `red`, `white` is written `#fff` |
 
 A value is rewritten only when the result is shorter, so minifying the output again gives the same output. A value
-that a renderer does not read to the end (path data with an error, an invalid transform) is written as it is.
+that a renderer does not read to the end (path data with an error, an invalid transform) is written as it is. An
+attribute selector compares the text of the attribute, not its meaning, so the value of an attribute that a selector
+tests (`[fill="#ff0000"]`) is written as it is. So are the values of all the attributes when the document has an
+external style sheet or a style sheet that uses `attr()`.
 
 A `metadata` element or an editor element that contains a `style`, `script` or animation element is kept: a style
 sheet applies wherever it is in the document, and an animation can target another element.
+
+Removing an element changes the position of its siblings, and removing the whitespace of an element without element
+children makes it match `:empty`. So when a style sheet has a selector that depends on the siblings or the children of
+the elements (`:nth-child()`, `:first-child`, `+`, `~`, `:empty`, `:has()`...), or when the document has an external
+style sheet, the `metadata` elements, the editor elements and the empty containers are kept, and so is the whitespace
+of the elements without element children.
 
 The text of `text`, `tspan`, `textPath`, `title`, `desc`, `style` and `script`, and the content of `foreignObject`, keep
 their whitespace. The output is XML without an XML declaration: save it in UTF-8.
@@ -68,9 +77,12 @@ is used: an HTML page that inlines it may set `svg { fill: currentColor }`, and 
 references inherit from that `use` element. So the attribute of an inherited property is removed only when an ancestor
 sets the same value: `fill="black"` on a `path` whose parent has no `fill` is kept. It is also kept when the element or
 an element between it and the ancestor has an `id`, when a style sheet sets the property, and when the document has
-animations.
+animations. When an element is written without its ancestors (`element.ToXml(new SvgMinifyFormatter())`), the
+ancestor must be the written element or one of its descendants.
 
-The scripts are not taken into account: a script that reads an attribute may not find it.
+An element that is not in a document (a detached element, an element of a document fragment) is written with the
+style sheets and the animations of its own tree and of its document. The scripts are not taken into account: a script
+that reads an attribute may not find it.
 
 ## Path data
 

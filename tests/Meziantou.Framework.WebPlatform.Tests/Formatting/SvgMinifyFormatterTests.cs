@@ -26,6 +26,10 @@ public sealed class SvgMinifyFormatterTests
     [InlineData($"<svg {Ns}><metadata><style>rect{{fill:red}}</style></metadata><rect width=\"1\" height=\"1\"/></svg>", $"<svg {Ns}><metadata><style>rect{{fill:red}}</style></metadata><rect width=\"1\" height=\"1\"/></svg>")]
     [InlineData($"<svg {Ns} xml:space=\"preserve\"><metadata><text>a  b</text></metadata><rect width=\"1\" height=\"1\"/></svg>", $"<svg {Ns}><rect width=\"1\" height=\"1\"/></svg>")]
     [InlineData($"<svg {Ns}><g/><metadata><style>g:first-child{{fill:red}}</style></metadata></svg>", $"<svg {Ns}><g/><metadata><style>g:first-child{{fill:red}}</style></metadata></svg>")]
+    [InlineData($"<svg {Ns}><style>rect:nth-child(3){{fill:red}}</style><metadata/><rect width=\"10\" height=\"10\"/></svg>", $"<svg {Ns}><style>rect:nth-child(3){{fill:red}}</style><metadata/><rect width=\"10\" height=\"10\"/></svg>")]
+    [InlineData($"<svg {Ns} xmlns:sodipodi=\"http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd\"><sodipodi:namedview/><rect width=\"1\" height=\"1\"/><style>rect:nth-child(2){{fill:red}}</style></svg>", $"<svg {Ns} xmlns:sodipodi=\"http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd\"><sodipodi:namedview/><rect width=\"1\" height=\"1\"/><style>rect:nth-child(2){{fill:red}}</style></svg>")]
+    [InlineData($"<?xml-stylesheet href=\"a.css\" ?><svg {Ns}><metadata/><g/><rect width=\"1.0\" height=\"1\" fill=\"#ff0000\"/></svg>", $"<?xml-stylesheet href=\"a.css\" ?><svg {Ns}><metadata/><g/><rect width=\"1.0\" height=\"1\" fill=\"#ff0000\"/></svg>")]
+    [InlineData($"<svg {Ns}>\n<style>g:empty+rect{{fill:red}}</style>\n<g> </g>\n<rect width=\"1\" height=\"1\"/>\n</svg>", $"<svg {Ns}><style>g:empty+rect{{fill:red}}</style><g> </g><rect width=\"1\" height=\"1\"/></svg>")]
     [InlineData($"<svg {Ns} xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" xmlns:sodipodi=\"http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd\" inkscape:version=\"1.0\"><sodipodi:namedview pagecolor=\"#fff\"/><g inkscape:label=\"Layer 1\" inkscape:groupmode=\"layer\"><rect width=\"1\" height=\"1\"/></g></svg>", $"<svg {Ns}><g><rect width=\"1\" height=\"1\"/></g></svg>")]
     // Namespaces
     [InlineData($"<svg {Ns} xmlns:xlink=\"http://www.w3.org/1999/xlink\"><rect width=\"1\" height=\"1\"/></svg>", $"<svg {Ns}><rect width=\"1\" height=\"1\"/></svg>")]
@@ -69,6 +73,8 @@ public sealed class SvgMinifyFormatterTests
     [InlineData($"<svg {Ns}><g fill=\"red\"><g id=\"a\"><rect id=\"b\" width=\"1\" height=\"1\" fill=\"red\"/></g><rect id=\"c\" width=\"1\" height=\"1\" fill=\"red\"/></g></svg>", $"<svg {Ns}><g fill=\"red\"><g id=\"a\"><rect id=\"b\" width=\"1\" height=\"1\" fill=\"red\"/></g><rect id=\"c\" width=\"1\" height=\"1\" fill=\"red\"/></g></svg>")]
     [InlineData($"<svg {Ns}><style>.a{{fill:blue}}</style><g fill=\"red\"><rect class=\"a\" width=\"1\" height=\"1\" fill=\"red\"/></g></svg>", $"<svg {Ns}><style>.a{{fill:blue}}</style><g fill=\"red\"><rect class=\"a\" width=\"1\" height=\"1\" fill=\"red\"/></g></svg>")]
     [InlineData($"<svg {Ns}><style>[opacity]{{fill:blue}}</style><rect width=\"1\" height=\"1\" opacity=\"1\"/></svg>", $"<svg {Ns}><style>[opacity]{{fill:blue}}</style><rect width=\"1\" height=\"1\" opacity=\"1\"/></svg>")]
+    [InlineData($"<svg {Ns}><style>[fill=\"#ff0000\"]{{stroke:blue}}</style><rect width=\"10.0\" height=\"10\" fill=\"#ff0000\"/></svg>", $"<svg {Ns}><style>[fill=\"#ff0000\"]{{stroke:blue}}</style><rect width=\"10\" height=\"10\" fill=\"#ff0000\"/></svg>")]
+    [InlineData($"<svg {Ns}><style>text::after{{content:attr(x)}}</style><text x=\"1.0\" fill=\"#ff0000\">a</text></svg>", $"<svg {Ns}><style>text::after{{content:attr(x)}}</style><text x=\"1.0\" fill=\"#ff0000\">a</text></svg>")]
     [InlineData($"<svg {Ns} xml:space=\"preserve\"><rect width=\"1\" height=\"1\"/></svg>", $"<svg {Ns}><rect width=\"1\" height=\"1\"/></svg>")]
     [InlineData($"<svg {Ns} xml:space=\"preserve\"><text>a  b</text></svg>", $"<svg {Ns} xml:space=\"preserve\"><text>a  b</text></svg>")]
     // Escaping
@@ -325,6 +331,27 @@ public sealed class SvgMinifyFormatterTests
     {
         var document = Parse($"<svg {Ns}><g id=\"a\">\n  <rect width=\"1.0\" height=\"1\"/>\n</g></svg>");
         Assert.Equal($"<g {Ns} id=\"a\"><rect width=\"1\" height=\"1\"/></g>", document.GetElementById("a")!.ToXml(new SvgMinifyFormatter()));
+    }
+
+    [Fact]
+    public void Minify_Element_KeepsInheritedAttributesOfAncestorsThatAreNotWritten()
+    {
+        var document = Parse($"<svg {Ns} fill=\"red\"><g><rect width=\"10\" height=\"10\" fill=\"red\"/></g><g fill=\"red\"><rect width=\"10\" height=\"10\" fill=\"red\"/></g></svg>");
+        var groups = document.DocumentElement!.Children;
+
+        Assert.Equal($"<svg {Ns} fill=\"red\"><g><rect width=\"10\" height=\"10\"/></g><g><rect width=\"10\" height=\"10\"/></g></svg>", document.ToXml(new SvgMinifyFormatter()));
+        Assert.Equal($"<g {Ns}><rect width=\"10\" height=\"10\" fill=\"red\"/></g>", groups[0].ToXml(new SvgMinifyFormatter()));
+        Assert.Equal($"<g {Ns} fill=\"red\"><rect width=\"10\" height=\"10\"/></g>", groups[1].ToXml(new SvgMinifyFormatter()));
+    }
+
+    [Fact]
+    public void Minify_DetachedElement()
+    {
+        var document = Parse($"<svg {Ns}><path d=\"M 0 0 L 10 0\"><animate attributeName=\"d\" to=\"M 0 0 L 20 0\"/></path></svg>");
+        var svg = document.DocumentElement!;
+        svg.Remove();
+
+        Assert.Equal($"<svg {Ns}><path d=\"M 0 0 L 10 0\"><animate attributeName=\"d\" to=\"M 0 0 L 20 0\"/></path></svg>", svg.ToXml(new SvgMinifyFormatter()));
     }
 
     [Theory]

@@ -84,7 +84,8 @@ public sealed partial class SvgMinifyFormatter
             var value = element.GetAttributeValue(index);
             if (ns == Namespaces.Xmlns)
             {
-                if (_formatter.RemoveEditorData && EditorNamespaces.Contains(value))
+                // The editor elements that are kept (see Analyzer.IsRemovedSubtree) keep the declaration of their namespace
+                if (_formatter.RemoveEditorData && EditorNamespaces.Contains(value) && CurrentAnalysis.UsedNamespaces?.Contains(value) != true)
                     return null;
 
                 // A prefix declaration whose namespace is not used (the default namespace declarations are handled by the serialization algorithm)
@@ -97,7 +98,9 @@ public sealed partial class SvgMinifyFormatter
             if (CurrentAnalysis.IsAttributeRemoved(element, index))
                 return null;
 
-            return ns is null ? MinifyAttribute(element, element.GetAttributeLocalName(index), value) : value;
+            // An attribute selector or attr() compares or reads the text of the attribute, not its meaning
+            var localName = element.GetAttributeLocalName(index);
+            return ns is null && !CurrentAnalysis.IsAttributeValueKept(localName) ? MinifyAttribute(element, localName, value) : value;
         }
 
         private string MinifyAttribute(Element element, string name, string value)

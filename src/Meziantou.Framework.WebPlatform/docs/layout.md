@@ -2864,7 +2864,10 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     fragmentainer (`ParallelGroup.ForcedBreakSequences`).
   - The block-end margin of the last child of a box (in a block formatting context root, before a block-end padding) is
     truncated when a break is in it or after it ([§5.2](https://drafts.csswg.org/css-break-3/#break-margins)): the box ends at
-    the end of the fragmentainer (`FlowMap.AddTruncation`) and the content after it starts the next one.
+    the end of the fragmentainer (`FlowMap.AddTruncation`) and the content after it starts the next one. The margins at a
+    break, between two boxes or at the end of a box, include the ones of the descendants that collapse through the edges of
+    the boxes (`BoxFragment.CollapsedMargins`), so the margin of the last paragraph of a document does not add an empty page.
+    As in Blink, the space added by a minimum block size is not truncated.
   - A box that follows, with a negative margin, a sibling that is broken is placed in the fragmentainer where its sibling
     ends, at a negative offset (`FragmentSlicer`: the fragmentainer of a box is not before the one where its previous in-flow
     sibling ends).

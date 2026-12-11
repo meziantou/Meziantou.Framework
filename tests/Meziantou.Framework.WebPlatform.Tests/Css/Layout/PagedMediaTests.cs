@@ -62,6 +62,35 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal([(0, new PhysicalRect(0, 0, 300, 200)), (1, new PhysicalRect(0, 0, 300, 200)), (2, new PhysicalRect(0, 0, 300, 100))], GetPageRects(pages, document.GetElementById("a")!));
     }
 
+    [Theory]
+    // The margin at the end of the document, also collapsed with the margins of its ancestors
+    [InlineData("<p id=a style='margin-bottom: 200px'>", 1)]
+    [InlineData("<div><div style='margin-bottom: 200px'><p id=a></div></div>", 1)]
+    [InlineData("<div><div><p id=a style='margin-bottom: 200px'></div></div>", 1)]
+    [InlineData("<p id=a style='margin-bottom: 900px'>", 1)]
+    [InlineData("<style>body { margin-bottom: 200px }</style><p id=a>", 1)]
+    [InlineData("<div style='display: flow-root'><div><p id=a style='margin-bottom: 200px'></div></div>", 1)]
+    // The margins between two boxes
+    [InlineData("<div><p id=a style='margin-bottom: 40px'></div><p id=b>", 2)]
+    [InlineData("<div><p id=a style='margin-bottom: 900px'></div><p id=b>", 2)]
+    [InlineData("<p id=a><div><p id=b style='margin-top: 40px'></div>", 2)]
+    // As in Chromium, the minimum height and the margin in a flex item are not truncated at the end of the document
+    [InlineData("<style>body { min-height: 250px }</style><p id=a style='margin-bottom: 200px'>", 2)]
+    [InlineData("<div style='display: flex'><div><p id=a style='margin-bottom: 200px'></div></div>", 2)]
+    public void Pages_MarginsAreTruncatedAtUnforcedBreaks(string content, int expectedPageCount)
+    {
+        // https://drafts.csswg.org/css-break-3/#break-margins: the expected pages are the ones of Chromium
+        var document = Parse("<style>p { margin: 0; width: 100px; height: 20px }</style><div style='height: 150px'></div>" + content);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(expectedPageCount, pages.Count);
+        Assert.Equal([(0, new PhysicalRect(0, 150, 100, 20))], GetPageRects(pages, document.GetElementById("a")!));
+        if (document.GetElementById("b") is { } next)
+        {
+            Assert.Equal([(1, new PhysicalRect(0, 0, 100, 20))], GetPageRects(pages, next));
+        }
+    }
+
     [Fact]
     public void Pages_PrintMediaTypeAndViewportUnits()
     {

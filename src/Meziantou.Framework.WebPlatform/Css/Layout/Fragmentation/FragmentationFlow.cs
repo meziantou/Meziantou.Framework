@@ -822,7 +822,7 @@ internal sealed class FragmentationFlow
             if (children[i] is BoxFragment last && !MultiColumnFlow.IsColumnSpanner(last.Box))
             {
                 var (_, bottom, _) = GetBlockRange(last, stripSize, writingDirection, parentTop: 0);
-                var marginEnd = Math.Min(writingDirection.ToLogical(stripSize).Block, bottom + writingDirection.ToLogical(last.Margin).BlockEnd);
+                var marginEnd = Math.Min(writingDirection.ToLogical(stripSize).Block, bottom + GetCollapsedBlockEndMargin(last, writingDirection));
                 if (marginEnd > bottom + Epsilon)
                 {
                     (_gaps ??= []).Add((bottom, marginEnd));
@@ -2185,8 +2185,10 @@ internal sealed class FragmentationFlow
             AddCandidate(new BreakCandidate(bottom - edges.BlockEnd, Math.Max(lastInFlowEnd, contentStart), BreakAppeal.Avoid) { IsBeforeEndEdges = !hasCaretLine }, childContext);
         }
 
+        // (the space that the minimum block size of the box adds after its contents is not a margin)
+        var marginLimit = double.IsNaN(box.IntrinsicBlockSize) ? contentEnd : Math.Min(contentEnd, top + box.IntrinsicBlockSize - edges.BlockEnd);
         if (contentEnd - lastInFlowEnd > Epsilon && !HasDefiniteBlockSize(box) && GetLastInFlowChild(box) is BoxFragment lastChild
-            && Math.Min(contentEnd, lastInFlowEnd + _writingDirection.ToLogical(lastChild.Margin).BlockEnd) is var marginEnd && marginEnd > lastInFlowEnd + Epsilon)
+            && Math.Min(marginLimit, lastInFlowEnd + GetCollapsedBlockEndMargin(lastChild, _writingDirection)) is var marginEnd && marginEnd > lastInFlowEnd + Epsilon)
         {
             // The block-end margin of the last child, in the box (a block formatting context root, a box with a block-end padding):
             // it is truncated when it adjoins a break (https://drafts.csswg.org/css-break-3/#break-margins)
@@ -2581,8 +2583,8 @@ internal sealed class FragmentationFlow
         }
 
         // The space between the boxes is made of their margins (not of clearance, nor of the offset of a box that avoids floats)
-        var margins = (previous is BoxFragment previousBox ? Math.Max(0, previousBox.Margin.Get(_writingDirection.BlockEnd)) : 0)
-            + (next is BoxFragment followingBox ? Math.Max(0, followingBox.Margin.Get(_writingDirection.BlockStart)) : 0);
+        var margins = (previous is BoxFragment previousBox ? Math.Max(0, GetCollapsedBlockEndMargin(previousBox, _writingDirection)) : 0)
+            + (next is BoxFragment followingBox ? Math.Max(0, ReferenceEquals(followingBox.CollapsedMargins, CollapsedBlockMargins.None) ? followingBox.Margin.Get(_writingDirection.BlockStart) : followingBox.CollapsedMargins.Start.Sum) : 0);
         var avoid = context.Avoid || IsAvoidBreak(after) || IsAvoidBreak(before);
         AddCandidate(new BreakCandidate(nextTop, previousBottom, avoid ? BreakAppeal.Avoid : BreakAppeal.Perfect) { IsBetweenMargins = nextTop - previousBottom <= margins + Epsilon, EndsWithContent = endsWithContent, IsAfterRepeatedHeader = isAfterRepeatedHeader }, context);
     }
@@ -2656,6 +2658,16 @@ internal sealed class FragmentationFlow
             PhysicalSide.Right => parent.Size.Width - child.Offset.X - child.Size.Width,
             _ => parent.Size.Height - child.Offset.Y - child.Size.Height,
         };
+    }
+
+    /// <summary>
+    /// Returns the block-end margin of a box, collapsed with the block-end margins of its last in-flow descendants that collapse
+    /// through its block-end edge (https://drafts.csswg.org/css2/#collapsing-margins).
+    /// </summary>
+    private static double GetCollapsedBlockEndMargin(BoxFragment box, WritingDirection writingDirection)
+    {
+        // (the boxes that do not participate in a block formatting context have no collapsed margins)
+        return ReferenceEquals(box.CollapsedMargins, CollapsedBlockMargins.None) ? box.Margin.Get(writingDirection.BlockEnd) : box.CollapsedMargins.End.Sum;
     }
 
     /// <summary>

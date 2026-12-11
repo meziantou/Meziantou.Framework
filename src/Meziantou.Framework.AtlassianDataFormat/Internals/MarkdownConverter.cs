@@ -429,13 +429,19 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
 
                 // More than one block, or anything that is not a plain paragraph, cannot be
                 // represented in a pipe table cell without flattening it.
-                if (cell.Content.Count > 1 || cell.Content.Any(c => c is not AdfParagraph))
+                if (GetCellContent(cell) is not ([] or [AdfParagraph]))
                     return false;
             }
         }
 
         return true;
     }
+
+    /// <summary>
+    /// Returns the blocks of a cell. Another node met in a row, such as a paragraph, is the content of its cell: its own
+    /// content would be converted as blocks, each text node as a paragraph.
+    /// </summary>
+    private static IReadOnlyList<AdfNode> GetCellContent(AdfNode cell) => cell is AdfTableCell or AdfTableHeader ? cell.Content : [cell];
 
     private static int GetSpan(AdfNode cell, string kind) => cell switch
     {
@@ -446,7 +452,7 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
 
     private string ConvertPipeTable(List<AdfTableRow> rows)
     {
-        var cells = rows.Select(r => r.Content.Select(c => MarkdownHelper.EscapeTableCellPipes(ConvertBlocksOnOneLine(c.Content))).ToList()).ToList();
+        var cells = rows.Select(r => r.Content.Select(c => MarkdownHelper.EscapeTableCellPipes(ConvertBlocksOnOneLine(GetCellContent(c)))).ToList()).ToList();
         var columnCount = cells.Max(r => r.Count);
 
         var sb = new StringBuilder();
@@ -516,7 +522,7 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
                     sb.Append(" rowspan=\"").Append(rowspan.ToString(CultureInfo.InvariantCulture)).Append('"');
                 }
 
-                sb.Append(">\n\n").Append(ConvertBlocks(cell.Content)).Append("\n\n</").Append(tag).Append('>');
+                sb.Append(">\n\n").Append(ConvertBlocks(GetCellContent(cell))).Append("\n\n</").Append(tag).Append('>');
             }
 
             sb.Append("\n</tr>");
@@ -607,9 +613,11 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
         // Two code spans written one after the other, such as two statuses, would join their backticks into a longer run,
         // which ends neither of them: the first one would end at a backtick in the second one, whose content would be read
         // as Markdown or raw HTML. A space keeps them apart. Only a code span starts with a backtick that is not escaped.
+        // An escaped backtick ("\`") is not a code span: the parser reads a code span that follows it as such, and a space
+        // would be read as text. A code span never ends with "\`" (see MarkdownHelper.CodeSpan).
         static void AppendSeparated(ref StringAccumulator target, string value)
         {
-            if (value is ['`', ..] && target.EndsWith('`'))
+            if (value is ['`', ..] && target.EndsWith('`') && !target.EndsWith("\\`"))
             {
                 target.Append(" ");
             }

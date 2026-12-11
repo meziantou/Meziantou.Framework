@@ -191,6 +191,11 @@ directory that untrusted processes can change there. A symbolic link is moved by
 it to another file system (a mount point inside the directory) fails with `xdev`, instead of copying the file that it
 points to.
 
+On Windows, a file that is a reparse point but not a link (a file of OneDrive, a deduplicated file) is opened through
+its file system filter, then checked to be the file that WASI checked before: it is created or truncated only after
+this check, so a process that replaces it with a link in between cannot make WASI create or truncate the target of
+the link.
+
 ## Your own file system
 
 Derive from [WasiFileSystem](cref:Meziantou.Framework.WasmEngine.Wasi.WasiFileSystem) to give the program other files,

@@ -558,16 +558,9 @@ internal sealed partial class GridLayoutAlgorithm
             if (item.Subgrid is not { } subgrid || subgrid._input is null)
                 continue;
 
-            var preferred = GetPreferredSize(item, _stackAxis);
-            if (!preferred.IsLengthPercentage || preferred.Value.HasPercentage)
+            if (GetDefiniteContentSize(item, _stackAxis) is not { } size)
                 continue;
 
-            var horizontal = IsHorizontal(_stackAxis);
-            var boxModel = item.Style.Box;
-            var edges = FormattingContext.ResolvePadding(boxModel, _inlineSize ?? 0).Add(boxModel.BorderWidth);
-            var paddingAndBorder = horizontal ? edges.HorizontalSum() : edges.VerticalSum();
-            var value = preferred.Value.Resolve(0);
-            var size = Math.Max(0, item.Style.BoxSizing == BoxSizing.BorderBox ? value - paddingAndBorder : value);
             var subgridAxis = GetParentAxis(item, _stackAxis);
             if (subgrid._isLanes)
             {

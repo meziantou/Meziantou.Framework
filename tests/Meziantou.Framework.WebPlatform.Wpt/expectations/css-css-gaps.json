@@ -639,7 +639,7 @@
     "reftest": "PASS"
   },
   "css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join-multi-width.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join.html": {
     "reftest": "PASS"

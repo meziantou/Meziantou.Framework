@@ -103,7 +103,7 @@ Assert.Equal(first, second);
 
 - The realms of an engine share its generator, unless a realm has its own:
   [JsRealm.Random](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Random) overrides it for the `Math.random` of that
-  realm, whatever the realm that calls it.
+  realm, whatever the realm that calls it. The realm of a `ShadowRealm` gets the generator of the realm that creates it.
 - The engine calls a generator under a lock on the instance (`Random.Shared` is thread-safe already), so the engines of
   several threads can share one generator. Its values are then drawn in the order the threads call it.
 - The generator is set for the whole life of the engine: setting it on `engine.Options` throws an

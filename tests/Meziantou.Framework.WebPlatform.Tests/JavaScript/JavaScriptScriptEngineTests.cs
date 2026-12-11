@@ -129,6 +129,22 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Random_ShadowRealmUsesGeneratorOfBrowsingContext()
+    {
+        string GetValues(int seed)
+        {
+            var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, Random = new Random(seed) });
+            var document = context.Navigate("https://example.com/", _ => "<script>document.title = new ShadowRealm().evaluate('Math.random()');</script>");
+            _contexts.EventLoop.RunUntilIdle();
+            Assert.StartsWith("0.", document.Title, StringComparison.Ordinal);
+            return document.Title;
+        }
+
+        Assert.Equal(GetValues(42), GetValues(42));
+        Assert.NotEqual(GetValues(42), GetValues(43));
+    }
+
+    [Fact]
     public async Task Random_WorkersUseGeneratorOfBrowsingContext()
     {
         async Task<string[]> RunAsync(int seed)

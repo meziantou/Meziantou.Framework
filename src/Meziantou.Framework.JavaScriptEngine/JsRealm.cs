@@ -54,7 +54,8 @@ public sealed partial class JsRealm
     /// <summary>
     /// Gets or sets the generator of <c>Math.random()</c> in this realm, or null to use the generator of the engine
     /// (<see cref="JsEngineOptions.Random"/>). A host sets it to give each global object its own source of randomness (e.g. a
-    /// seeded generator in tests). The engine calls it under a lock on the instance (except <see cref="System.Random.Shared"/>).
+    /// seeded generator in tests). The realm of a <c>ShadowRealm</c> gets the generator of the realm that creates it. The
+    /// engine calls it under a lock on the instance (except <see cref="System.Random.Shared"/>).
     /// </summary>
     public Random? Random { get; set; }
 

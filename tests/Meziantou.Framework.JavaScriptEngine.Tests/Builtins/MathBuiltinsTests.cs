@@ -246,6 +246,25 @@ public sealed class MathBuiltinsTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Test data")]
+    public void Random_ShadowRealmUsesGeneratorOfCreatingRealm()
+    {
+        var expected = new Random(2);
+        using var engine = new JsEngine(new JsEngineOptions { Random = new Random(1) });
+        var realm = engine.CreateRealm();
+        realm.Random = new Random(2);
+
+        // The ShadowRealm, and a ShadowRealm it creates, draw from the generator of the realm that created them
+        var result = realm.Execute("""
+            const outer = new ShadowRealm();
+            const inner = outer.evaluate('new ShadowRealm().evaluate("Math.random()")');
+            [inner, outer.evaluate('Math.random()'), Math.random()].join()
+            """).AsString();
+        var values = result.Split(',').Select(value => double.Parse(value, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        Assert.Equal([expected.NextDouble(), expected.NextDouble(), expected.NextDouble()], values);
+    }
+
+    [Fact]
     public void Random_CannotChangeGeneratorOfEngine()
     {
         using var engine = new JsEngine(new JsEngineOptions { Random = new Random(42) });

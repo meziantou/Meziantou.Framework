@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of subresource-integrity, an
 
 [WPT coverage](01-Overview.md) of the tests of [`subresource-integrity`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/subresource-integrity) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 6 | 8 | 0 | 75% |
-| [Tentative](#tentative-tests) | 13 | 18 | 0 | 72% |
+| [Stable](#stable-tests) | 135 | 137 | 0 | 99% |
+| [Tentative](#tentative-tests) | 334 | 358 | 0 | 93% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **19** | **26** | **0** | **73%** |
+| **All** | **469** | **495** | **0** | **95%** |
 
 ## Failure reasons
 

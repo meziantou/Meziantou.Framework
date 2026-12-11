@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of screen-details, and why t
 
 [WPT coverage](01-Overview.md) of the tests of [`screen-details`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/screen-details) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1 | 1 | 0 | 100% |
-| [Tentative](#tentative-tests) | 1 | 2 | 0 | 50% |
+| [Stable](#stable-tests) | 2 | 2 | 0 | 100% |
+| [Tentative](#tentative-tests) | 5 | 7 | 0 | 71% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **2** | **3** | **0** | **67%** |
+| **All** | **7** | **9** | **0** | **78%** |
 
 ## Failure reasons
 

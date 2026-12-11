@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of accname, and why the test
 
 [WPT coverage](01-Overview.md) of the tests of [`accname`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/accname) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 17 | 17 | 0 | 100% |
-| [Tentative](#tentative-tests) | 4 | 5 | 0 | 80% |
+| [Stable](#stable-tests) | 483 | 483 | 0 | 100% |
+| [Tentative](#tentative-tests) | 29 | 32 | 0 | 91% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **21** | **22** | **0** | **95%** |
+| **All** | **512** | **515** | **0** | **99%** |
 
 ## Failure reasons
 

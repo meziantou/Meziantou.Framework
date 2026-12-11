@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of client-hints, and why the
 
 [WPT coverage](01-Overview.md) of the tests of [`client-hints`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/client-hints) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 122 | 132 | 0 | 92% |
+| [Stable](#stable-tests) | 198 | 209 | 0 | 95% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **122** | **132** | **0** | **92%** |
+| **All** | **198** | **209** | **0** | **95%** |
 
 ## Failure reasons
 
@@ -71,8 +71,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`accept-ch/meta/resource-in-markup-delegate-ch.https.html`](https://wpt.fyi/results/client-hints/accept-ch/meta/resource-in-markup-delegate-ch.https.html) | Fail | 0 / 1 | C | TEST BUG | the `<meta http-equiv="Delegate-CH">` element follows two `script` elements that have executed: step 2 of the Delegate-CH algorithm of the spec ignores the element once a `link`, `style` or `script` element has begun to execute; only Chromium applies it |
 | [`accept-ch/no-feature-policy.sub.https.html`](https://wpt.fyi/results/client-hints/accept-ch/no-feature-policy.sub.https.html) | Pass | 2 / 2 | C |  |  |
 | [`accept-ch/non-secure.http.html`](https://wpt.fyi/results/client-hints/accept-ch/non-secure.http.html) | Pass | 1 / 1 | CFS |  |  |
-| [`accept-ch/permissions-policy-navigation/no-permissions-policy.https.html`](https://wpt.fyi/results/client-hints/accept-ch/permissions-policy-navigation/no-permissions-policy.https.html) | Error | 0 / 0 | none | TEST BUG | the tests load `/client-hints/resources/permissions-policy-navigation.js`, which does not exist (the file is `feature-policy-navigation.js`): `test_frame` is not defined, and the harness reports the unhandled rejection as an error in every browser |
-| [`accept-ch/permissions-policy-navigation/permissions-policy.https.html`](https://wpt.fyi/results/client-hints/accept-ch/permissions-policy-navigation/permissions-policy.https.html) | Error | 0 / 0 | none | TEST BUG | the tests load `/client-hints/resources/permissions-policy-navigation.js`, which does not exist (the file is `feature-policy-navigation.js`): `test_frame` is not defined, and the harness reports the unhandled rejection as an error in every browser |
+| [`accept-ch/permissions-policy-navigation/no-permissions-policy.https.html`](https://wpt.fyi/results/client-hints/accept-ch/permissions-policy-navigation/no-permissions-policy.https.html) | Error | 0 / 1 | none | TEST BUG | the tests load `/client-hints/resources/permissions-policy-navigation.js`, which does not exist (the file is `feature-policy-navigation.js`): `test_frame` is not defined, and the harness reports the unhandled rejection as an error in every browser |
+| [`accept-ch/permissions-policy-navigation/permissions-policy.https.html`](https://wpt.fyi/results/client-hints/accept-ch/permissions-policy-navigation/permissions-policy.https.html) | Error | 0 / 1 | none | TEST BUG | the tests load `/client-hints/resources/permissions-policy-navigation.js`, which does not exist (the file is `feature-policy-navigation.js`): `test_frame` is not defined, and the harness reports the unhandled rejection as an error in every browser |
 | [`accept-ch/permissions-policy.sub.https.html`](https://wpt.fyi/results/client-hints/accept-ch/permissions-policy.sub.https.html) | Fail | 0 / 2 | none | TEST BUG | the `Permissions-Policy` header that the test expects is in `feature-policy.sub.https.html.headers`, which is not the headers file of the test: without it `Sec-CH-DPR` is sent to the origin of the document and no hint is delegated to the other origin (the test fails in every browser) |
 | [`clear-site-data/clear-site-data-all.https.html`](https://wpt.fyi/results/client-hints/clear-site-data/clear-site-data-all.https.html) | Pass | 1 / 1 | C |  |  |
 | [`clear-site-data/clear-site-data-cache.https.html`](https://wpt.fyi/results/client-hints/clear-site-data/clear-site-data-cache.https.html) | Pass | 1 / 1 | C |  |  |
@@ -113,7 +113,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`critical-ch/request-count.multiple.https.window.js`](https://wpt.fyi/results/client-hints/critical-ch/request-count.multiple.https.window.js) | Pass | 1 / 1 | C |  |  |
 | [`critical-ch/subresource.https.window.js`](https://wpt.fyi/results/client-hints/critical-ch/subresource.https.window.js) | Pass | 2 / 2 | CFS |  |  |
 | [`critical-ch/unsafe-method.https.window.js`](https://wpt.fyi/results/client-hints/critical-ch/unsafe-method.https.window.js) | Pass | 2 / 2 | CFS |  |  |
-| [`http-equiv-accept-ch-iframe.https.html`](https://wpt.fyi/results/client-hints/http-equiv-accept-ch-iframe.https.html) | Error | 0 / 0 | none | TEST BUG | the test loads `resources/permissions-policy-navigation.js`, which does not exist (the file is `feature-policy-navigation.js`): `test_frame` is not defined, and the harness reports the unhandled rejection as an error in every browser |
+| [`http-equiv-accept-ch-iframe.https.html`](https://wpt.fyi/results/client-hints/http-equiv-accept-ch-iframe.https.html) | Error | 0 / 1 | none | TEST BUG | the test loads `resources/permissions-policy-navigation.js`, which does not exist (the file is `feature-policy-navigation.js`): `test_frame` is not defined, and the harness reports the unhandled rejection as an error in every browser |
 | [`http-equiv-accept-ch-malformed-header.https.html`](https://wpt.fyi/results/client-hints/http-equiv-accept-ch-malformed-header.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`http-equiv-accept-ch-merge.https.html`](https://wpt.fyi/results/client-hints/http-equiv-accept-ch-merge.https.html) | Pass | 1 / 1 | C |  |  |
 | [`http-equiv-accept-ch-non-secure.http.html`](https://wpt.fyi/results/client-hints/http-equiv-accept-ch-non-secure.http.html) | Pass | 1 / 1 | CFS |  |  |
@@ -122,7 +122,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`inner-delegation/accept_ch_delegation_to_self.sub.https.html`](https://wpt.fyi/results/client-hints/inner-delegation/accept_ch_delegation_to_self.sub.https.html) | Pass | 1 / 1 | C |  |  |
 | [`inner-delegation/accept_ch_delegation_to_some.sub.https.html`](https://wpt.fyi/results/client-hints/inner-delegation/accept_ch_delegation_to_some.sub.https.html) | Pass | 1 / 1 | C |  |  |
 | [`inner-delegation/accept_ch_delegation_to_src.sub.https.html`](https://wpt.fyi/results/client-hints/inner-delegation/accept_ch_delegation_to_src.sub.https.html) | Pass | 1 / 1 | C |  |  |
-| [`meta-equiv-delegate-ch-iframe.https.html`](https://wpt.fyi/results/client-hints/meta-equiv-delegate-ch-iframe.https.html) | Error | 0 / 0 | none | TEST BUG | the test loads `resources/permissions-policy-navigation.js`, which does not exist (the file is `feature-policy-navigation.js`): `test_frame` is not defined, and the harness reports the unhandled rejection as an error in every browser |
+| [`meta-equiv-delegate-ch-iframe.https.html`](https://wpt.fyi/results/client-hints/meta-equiv-delegate-ch-iframe.https.html) | Error | 0 / 1 | none | TEST BUG | the test loads `resources/permissions-policy-navigation.js`, which does not exist (the file is `feature-policy-navigation.js`): `test_frame` is not defined, and the harness reports the unhandled rejection as an error in every browser |
 | [`meta-equiv-delegate-ch-injection.https.html`](https://wpt.fyi/results/client-hints/meta-equiv-delegate-ch-injection.https.html) | Pass | 1 / 1 | FS |  |  |
 | [`meta-equiv-delegate-ch-malformed-header.https.html`](https://wpt.fyi/results/client-hints/meta-equiv-delegate-ch-malformed-header.https.html) | Pass | 1 / 1 | FS |  |  |
 | [`meta-equiv-delegate-ch-merge.https.html`](https://wpt.fyi/results/client-hints/meta-equiv-delegate-ch-merge.https.html) | Pass | 1 / 1 | C |  |  |

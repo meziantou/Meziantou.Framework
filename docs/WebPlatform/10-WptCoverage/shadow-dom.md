@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of shadow-dom, and why the t
 
 [WPT coverage](01-Overview.md) of the tests of [`shadow-dom`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/shadow-dom) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 233 | 241 | 0 | 97% |
-| [Tentative](#tentative-tests) | 57 | 110 | 0 | 52% |
+| [Stable](#stable-tests) | 8,990 | 8,999 | 0 | 99.8% |
+| [Tentative](#tentative-tests) | 6,219 | 6,404 | 0 | 97% |
 | [Reftests](#reftests) | 28 | 28 | 0 | 100% |
 | [Crash tests](#crash-tests) | 45 | 45 | 0 | 100% |
-| **All** | **363** | **424** | **0** | **86%** |
+| **All** | **15,282** | **15,476** | **0** | **99%** |
 
 ## Failure reasons
 

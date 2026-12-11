@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of subapps, and why the test
 
 [WPT coverage](01-Overview.md) of the tests of [`subapps`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/subapps) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | Stable | 0 | 0 | 0 | – |
-| [Tentative](#tentative-tests) | 0 | 8 | 0 | 0% |
+| [Tentative](#tentative-tests) | 11 | 51 | 0 | 22% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **0** | **8** | **0** | **0%** |
+| **All** | **11** | **51** | **0** | **22%** |
 
 ## Failure reasons
 

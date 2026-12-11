@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of clear-site-data, and why 
 
 [WPT coverage](01-Overview.md) of the tests of [`clear-site-data`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/clear-site-data) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 12 | 13 | 0 | 92% |
-| [Tentative](#tentative-tests) | 2 | 2 | 0 | 100% |
+| [Stable](#stable-tests) | 44 | 46 | 0 | 96% |
+| [Tentative](#tentative-tests) | 12 | 12 | 0 | 100% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **14** | **15** | **0** | **93%** |
+| **All** | **56** | **58** | **0** | **97%** |
 
 ## Failure reasons
 

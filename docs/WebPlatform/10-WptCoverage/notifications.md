@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of notifications, and why th
 
 [WPT coverage](01-Overview.md) of the tests of [`notifications`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/notifications) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 19 | 21 | 1 | 95% |
-| [Tentative](#tentative-tests) | 3 | 4 | 0 | 75% |
+| [Stable](#stable-tests) | 338 | 361 | 1 | 94% |
+| [Tentative](#tentative-tests) | 6 | 7 | 0 | 86% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 2 | 2 | 0 | 100% |
-| **All** | **24** | **27** | **1** | **92%** |
+| **All** | **346** | **370** | **1** | **94%** |
 
 ## Failure reasons
 

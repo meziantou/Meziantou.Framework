@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of websockets, and why the t
 
 [WPT coverage](01-Overview.md) of the tests of [`websockets`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/websockets) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 197 | 204 | 0 | 97% |
-| [Tentative](#tentative-tests) | 9 | 12 | 0 | 75% |
+| [Stable](#stable-tests) | 2,187 | 2,227 | 0 | 98% |
+| [Tentative](#tentative-tests) | 489 | 492 | 0 | 99% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **206** | **216** | **0** | **95%** |
+| **All** | **2,676** | **2,719** | **0** | **98%** |
 
 ## Failure reasons
 

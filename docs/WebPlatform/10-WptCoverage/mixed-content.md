@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of mixed-content, and why th
 
 [WPT coverage](01-Overview.md) of the tests of [`mixed-content`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/mixed-content) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 385 | 385 | 0 | 100% |
-| [Tentative](#tentative-tests) | 4 | 4 | 0 | 100% |
+| [Stable](#stable-tests) | 2,275 | 2,275 | 0 | 100% |
+| [Tentative](#tentative-tests) | 9 | 9 | 0 | 100% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **389** | **389** | **0** | **100%** |
+| **All** | **2,284** | **2,284** | **0** | **100%** |
 
 ## Stable tests
 

@@ -10,7 +10,8 @@ namespace SpecUpdate;
 /// web-platform-tests, the testharness.js tests that run in a window or in a dedicated or shared worker and the reftests (from the manifest
 /// of the pinned revision) and the crash tests, the tests that are run and pass (from the expectations), and why the other tests do not pass
 /// (wpt-skip.json and wpt-reasons.json). The tentative tests (experimental features, not yet required by a specification), the reftests and
-/// the crash tests are reported separately from the stable testharness.js tests.
+/// the crash tests are reported separately from the stable testharness.js tests. The overviews follow the hierarchy of the results
+/// of wpt.fyi (the top-level directories, then the sections of css and html) and count the subtests as its default view does.
 /// </summary>
 internal static partial class WptCoverage
 {
@@ -153,6 +154,7 @@ internal static partial class WptCoverage
     /// (the variants of a file are merged). The result of a reftest (<c>{ "reftest": "FAIL" }</c>) is a test with one subtest,
     /// whose harness status is <c>OK</c> when the comparisons ran (<c>PASS</c> or <c>FAIL</c>). The result of a crash test
     /// (<c>{ "crashtest": "PASS" }</c>) is a test with one subtest, whose harness status is its status unless it passes.
+    /// The subtests are also counted as the default view of wpt.fyi counts them (<see cref="TestResult.SubtestPasses"/>).
     /// </summary>
     private static (Dictionary<string, TestResult> Tests, Dictionary<string, TestResult> Reftests, Dictionary<string, TestResult> Crashtests) ReadExpectations(string expectationsDirectory)
     {
@@ -168,33 +170,39 @@ internal static partial class WptCoverage
                 if (test.Value.TryGetProperty("crashtest", out var crashtestElement))
                 {
                     var status = crashtestElement.GetString()!;
-                    var crashtest = new TestResult(1, status is "PASS" ? 0 : 1, status is "PASS" ? "OK" : status);
-                    crashtests[path] = crashtests.TryGetValue(path, out var previous)
-                        ? new TestResult(previous.Total + 1, previous.Failures + crashtest.Failures, previous.Harness is "OK" ? crashtest.Harness : previous.Harness)
-                        : crashtest;
+                    Merge(crashtests, path, new TestResult(1, status is "PASS" ? 0 : 1, status is "PASS" ? "OK" : status, status is "PASS" ? 1 : 0, 1));
                     continue;
                 }
 
                 if (test.Value.TryGetProperty("reftest", out var reftestElement))
                 {
                     var status = reftestElement.GetString()!;
-                    var reftest = new TestResult(1, status is "PASS" ? 0 : 1, status is "PASS" or "FAIL" ? "OK" : status);
-                    reftests[path] = reftests.TryGetValue(path, out var previous)
-                        ? new TestResult(previous.Total + 1, previous.Failures + reftest.Failures, previous.Harness is "OK" ? reftest.Harness : previous.Harness)
-                        : reftest;
+                    Merge(reftests, path, new TestResult(1, status is "PASS" ? 0 : 1, status is "PASS" or "FAIL" ? "OK" : status, status is "PASS" ? 1 : 0, 1));
                     continue;
                 }
 
                 var total = test.Value.GetProperty("total").GetInt32();
                 var failures = test.Value.TryGetProperty("failures", out var failuresElement) ? failuresElement.EnumerateObject().Count() : 0;
                 var harness = test.Value.TryGetProperty("harness", out var harnessElement) ? harnessElement.GetString()! : "OK";
-                result[path] = result.TryGetValue(path, out var existing)
-                    ? new TestResult(existing.Total + total, existing.Failures + failures, existing.Harness is "OK" ? harness : existing.Harness)
-                    : new TestResult(total, failures, harness);
+
+                // wpt.fyi counts the subtests of a test, or its status as one subtest when it has none (that passes when the status is PASS, which a testharness.js test never has)
+                Merge(result, path, total > 0 ? new TestResult(total, failures, harness, total - failures, total) : new TestResult(total, failures, harness, 0, 1));
             }
         }
 
         return (result, reftests, crashtests);
+
+        static void Merge(Dictionary<string, TestResult> results, string path, TestResult variant)
+        {
+            results[path] = results.TryGetValue(path, out var previous)
+                ? new TestResult(
+                    previous.Total + variant.Total,
+                    previous.Failures + variant.Failures,
+                    previous.Harness is "OK" ? variant.Harness : previous.Harness,
+                    previous.SubtestPasses + variant.SubtestPasses,
+                    previous.SubtestTotal + variant.SubtestTotal)
+                : variant;
+        }
     }
 
     /// <summary>Reads the reasons of a pattern: an array of <c>{ "kind": "...", "features": [...], "description": "..." }</c>. The invalid reasons are added to <paramref name="errors"/>.</summary>
@@ -316,7 +324,13 @@ internal static partial class WptCoverage
     /// <summary>A reason why a test does not pass. <see cref="Features"/> are the missing features of a <see cref="RequiresKind"/> reason.</summary>
     private sealed record Reason(string Kind, IReadOnlyList<string> Features, string Description);
 
-    private sealed record TestResult(int Total, int Failures, string Harness)
+    /// <summary>
+    /// The result of a test (its variants merged). <see cref="SubtestPasses"/> and <see cref="SubtestTotal"/> count the subtests as the
+    /// default view of <see href="https://wpt.fyi">wpt.fyi</see> does: the subtests of every variant, or one subtest for a variant
+    /// that has none (a reftest, a crash test, or a testharness.js test whose harness did not report any subtest), which passes when
+    /// its status is <c>PASS</c>.
+    /// </summary>
+    private sealed record TestResult(int Total, int Failures, string Harness, int SubtestPasses, int SubtestTotal)
     {
         public bool IsPassing => Harness is "OK" && Failures == 0;
     }
@@ -381,27 +395,31 @@ internal static partial class WptCoverage
         }
     }
 
-    private sealed record Stats(int Passing, int Tests, int Disabled)
+    /// <summary>The passing subtests and the subtests of the tests that are run (counted as wpt.fyi does), and the tests that are not run.</summary>
+    private sealed record Stats(int Passing, int Subtests, int Disabled)
     {
         public static Stats From(IEnumerable<TestEntry> tests)
         {
-            int passing = 0, count = 0, disabled = 0;
+            int passing = 0, subtests = 0, disabled = 0;
             foreach (var test in tests)
             {
-                count++;
-                if (test.IsDisabled)
+                if (test.Result is { } result)
+                {
+                    passing += result.SubtestPasses;
+                    subtests += result.SubtestTotal;
+                }
+                else
                 {
                     disabled++;
                 }
-                else if (test.IsPassing)
-                {
-                    passing++;
-                }
             }
 
-            return new Stats(passing, count, disabled);
+            return new Stats(passing, subtests, disabled);
         }
     }
+
+    /// <summary>A row of the table of an overview: a directory, the page that gives its results, and its tests.</summary>
+    private sealed record IndexRow(string Name, string Link, List<TestEntry> Tests);
 
     private sealed class Writer(List<TestEntry> tests, string commit, WptBrowsers.BrowserResults browsers)
     {
@@ -410,8 +428,15 @@ internal static partial class WptCoverage
         public Dictionary<string, string> Write()
         {
             var sections = tests.GroupBy(t => GetSection(t.Path), StringComparer.Ordinal)
-                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(g => g.Key, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+
+            // The overview lists the top-level directories of the test suite, as the root of wpt.fyi: a directory split in
+            // sections (css, html) has its own overview, which lists its sections
+            var topLevelRows = sections
+                .GroupBy(s => GetTopLevelDirectory(s.Key), StringComparer.Ordinal)
+                .Select(g => g.Any(s => s.Key.Contains('/', StringComparison.Ordinal))
+                    ? new IndexRow(g.Key, GetIndexPath(g.Key), [.. g.SelectMany(s => s.Value)])
+                    : new IndexRow(g.Key, GetPagePath(g.Key), g.Single().Value))
                 .ToList();
 
             var output = new StringBuilder();
@@ -419,13 +444,15 @@ internal static partial class WptCoverage
 
             Line("---");
             Line("title: WPT coverage");
-            Line("description: The pass rate of the web-platform-tests, the conformance test suite of the browsers, per section.");
+            Line("description: The pass rate of the web-platform-tests, the conformance test suite of the browsers, per directory.");
             Line("---");
             Line();
             Line($"<!-- Generated by '{Command}'. Do not edit. -->");
             Line();
             Line("The library is tested against the [web-platform-tests](https://github.com/web-platform-tests/wpt) (WPT), the conformance test suite shared by the browsers, " +
-                $"at the revision [`{commit[..12]}`](https://github.com/web-platform-tests/wpt/tree/{commit}). This page gives the pass rate of each section of the test suite. " +
+                $"at the revision [`{commit[..12]}`](https://github.com/web-platform-tests/wpt/tree/{commit}). This page gives the pass rate of each directory of the test suite, " +
+                "with the same hierarchy and the same counts as the results of the browsers on [wpt.fyi](https://wpt.fyi/results/?label=master&label=experimental&aligned). " +
+                "The directories `css` and `html` are split in sections, each of them with its own page. " +
                 "The page of a section lists its tests, with the reason why each test that does not pass fails.");
             Line();
             Line("The tests are split in four groups:");
@@ -441,27 +468,32 @@ internal static partial class WptCoverage
             Line("- **Crash tests**: the [crash tests](https://web-platform-tests.org/writing-tests/crashtest.html) (tentative ones included), which pass when the page is loaded and rendered " +
                 "without crashing or hanging: an exception of the library is a crash.");
             Line();
-            Line("The columns:");
+            Line("The tests are the testharness.js test files that run in a window or in a dedicated or shared worker (or in a service worker for the tests of `service-workers`), the reftests and the crash tests, according to the " +
+                "[WPT manifest](https://github.com/web-platform-tests/wpt/releases) of the revision, and the other files that are run. " +
+                "Visual tests, manual tests, WebDriver tests, the variants that run in a ShadowRealm, and the variants outside of `service-workers` that run in service workers are not counted: " +
+                "the library has no ShadowRealm, and the service workers are only tested by the tests of `service-workers`. The columns:");
             Line();
-            Line("- **Tests**: the testharness.js test files of the section that run in a window or in a dedicated or shared worker (or in a service worker for the tests of `service-workers`) the reftests and the crash tests, according to the " +
-                "[WPT manifest](https://github.com/web-platform-tests/wpt/releases) of the revision, and the other files that are run (a file with several variants counts once: " +
-                "a `.any.js` test passes when it passes in all its globals, a reftest or a crash test when all its variants pass). " +
-                "Visual tests, manual tests, WebDriver tests, the tests that only run in a ShadowRealm, and the tests outside of `service-workers` that only run in service workers are not counted: " +
-                "the library has no ShadowRealm, and the service workers are only tested by the tests of `service-workers`.");
-            Line("- **Passing**: the testharness.js tests whose harness status is `OK` and whose subtests all pass with the JavaScript engine (`Meziantou.Framework.JavaScriptEngine`), the reftests whose rendering matches their references, and the crash tests that complete.");
-            Line("- **Disabled**: the tests that are not run: they are skipped, or the runner cannot run them. The page of the section gives the reason.");
-            Line("- **Pass rate**: the passing tests among the tests that are run (the tests that are not disabled).");
+            Line("- **Passing subtests** and **Subtests**: the subtests of the tests that are run, counted as the default view of wpt.fyi counts them: " +
+                "the subtests of every variant of a test (a `.any.js` test has a variant per global, a test can have variants with different queries), " +
+                "or one subtest for a variant that has none (a reftest, a crash test, or a testharness.js test whose harness reports no subtest), which passes when its status is `PASS`. " +
+                "A subtest passes when its status is `PASS` with the JavaScript engine (`Meziantou.Framework.JavaScriptEngine`), a reftest when its rendering matches its references, and a crash test when it completes. " +
+                "The number of subtests can differ from the ones of the browsers: some tests create their subtests at runtime, and a harness error stops a test before its last subtests.");
+            Line("- **Disabled tests**: the test files that are not run: they are skipped, or the runner cannot run them. Their subtests are not counted. The page of the section gives the reason.");
+            Line("- **Pass rate**: the passing subtests among the subtests of the tests that are run.");
+            Line();
+            Line("The pages of the sections list the test files: a test passes when the harness status of every variant is `OK` and all its subtests pass.");
             if (browsers.Revision is { } browsersRevision)
             {
-                Line("- **Passed by** (in the pages of the sections): the browsers that pass every variant of the test on [wpt.fyi](https://wpt.fyi): " +
+                Line("Their **Passed by** column gives the browsers that pass every variant of the test on [wpt.fyi](https://wpt.fyi): " +
                     string.Join(", ", WptBrowsers.Browsers.Select(b => $"`{b.Letter}` {b.Name}")) + $", `none` when no browser passes it, and `{WptBrowsers.Unknown}` after the letter of a browser that does not run every variant of the test and passes the ones it runs. " +
                     $"The results are the ones of the first aligned runs of wpt.fyi after the revision of the tests, at the revision [`{browsersRevision[..Math.Min(12, browsersRevision.Length)]}`](https://github.com/web-platform-tests/wpt/tree/{browsersRevision}) " +
                     $"({string.Join(", ", browsers.Runs.Select(r => $"{WptBrowsers.Browsers.FirstOrDefault(b => b.Product == r.Product).Name ?? r.Product} {r.Version}"))}). " +
                     "A test that the browsers pass while its reason says that the test is wrong (`TEST BUG`) or that the library will not support it (`OUT OF SCOPE`) deserves a second look.");
             }
+
             Line();
             Line("The pages of the sections give, for each test that does not pass, the **Kind** and the **Description** of the reasons why it does not pass " +
-                "(a test can have several reasons), and the **Failure reasons** section of each page (this one included) counts the tests that do not pass per kind and per feature. The kinds:");
+                "(a test can have several reasons), and the **Failure reasons** section of each page (this one included) counts the test files that do not pass per kind and per feature. The kinds:");
             Line();
             foreach (var (name, description) in Kinds)
             {
@@ -476,55 +508,96 @@ internal static partial class WptCoverage
                 Line($"- `{name}`: {description}.");
             }
 
-            Line();
-            Line("## Summary");
-            Line();
-            Line("| Group | Passing | Tests | Disabled | Pass rate |");
-            Line("|---|--:|--:|--:|--:|");
-            Line(Row("[Stable](#stable-tests)", Stats.From(tests.Where(t => t.Group is TestGroup.Stable))));
-            Line(Row("[Tentative](#tentative-tests)", Stats.From(tests.Where(t => t.Group is TestGroup.Tentative))));
-            Line(Row("[Reftests](#reftests)", Stats.From(tests.Where(t => t.Group is TestGroup.Reftest))));
-            Line(Row("[Crash tests](#crash-tests)", Stats.From(tests.Where(t => t.Group is TestGroup.Crashtest))));
-            Line(Row("**All**", Stats.From(tests), bold: true));
+            WriteIndexBody(Line, tests, topLevelRows);
+            _pages[IndexPath] = output.ToString();
 
-            WriteFailureReasons(Line, tests);
-
-            WriteIndexTable(Line, "Stable tests", sections, TestGroup.Stable);
-            WriteIndexTable(Line, "Tentative tests", sections, TestGroup.Tentative);
-            WriteIndexTable(Line, "Reftests", sections, TestGroup.Reftest);
-            WriteIndexTable(Line, "Crash tests", sections, TestGroup.Crashtest);
-
-            foreach (var section in sections)
+            foreach (var directory in topLevelRows.Where(row => row.Link == GetIndexPath(row.Name)))
             {
-                WriteSection(GetPagePath(section.Key), section.Key, [.. section]);
+                WriteDirectoryIndex(directory.Name, [.. sections.Where(s => GetTopLevelDirectory(s.Key) == directory.Name).Select(s => new IndexRow(s.Key[(directory.Name.Length + 1)..], s.Key[(directory.Name.Length + 1)..] + ".md", s.Value))]);
             }
 
-            _pages[IndexPath] = output.ToString();
+            foreach (var (section, sectionTests) in sections)
+            {
+                WriteSection(GetPagePath(section), section, sectionTests);
+            }
+
             WriteFolderFiles();
             return _pages;
         }
 
-        private static void WriteIndexTable(Action<string> line, string title, List<IGrouping<string, TestEntry>> sections, TestGroup group)
+        /// <summary>The overview of a directory split in sections (css, html): the counts of its sections, as its page on wpt.fyi.</summary>
+        private void WriteDirectoryIndex(string directory, List<IndexRow> rows)
         {
-            var rows = sections.Select(s => (Section: s.Key, Tests: s.Where(t => t.Group == group).ToList())).Where(s => s.Tests.Count > 0).ToList();
+            var output = new StringBuilder();
+            void Line(string value = "") => output.Append(value).Append('\n');
+
+            var directoryTests = rows.SelectMany(r => r.Tests).ToList();
+            Line("---");
+            Line("title: Overview");
+            Line($"description: \"The pass rate of the web-platform-tests of {directory}, per section.\"");
+            Line("---");
+            Line();
+            Line($"<!-- Generated by '{Command}'. Do not edit. -->");
+            Line();
+            Line($"[WPT coverage](../{IndexPath}) of the tests of [`{directory}`](https://github.com/web-platform-tests/wpt/tree/{commit}/{directory}) at the revision `{commit[..12]}`, per section " +
+                $"(see their [results on wpt.fyi](https://wpt.fyi/results/{directory}?label=master&label=experimental&aligned)). " +
+                $"The [overview](../{IndexPath}) defines the groups, the columns and the kinds of the failure reasons.");
+
+            WriteIndexBody(Line, directoryTests, rows);
+            _pages[GetIndexPath(directory)] = output.ToString();
+        }
+
+        /// <summary>The summary of the groups, the failure reasons, and a table of the directories per group.</summary>
+        private void WriteIndexBody(Action<string> line, List<TestEntry> indexTests, List<IndexRow> rows)
+        {
+            line("");
+            line("## Summary");
+            line("");
+            line("| Group | Passing subtests | Subtests | Disabled tests | Pass rate |");
+            line("|---|--:|--:|--:|--:|");
+            line(Row("[Stable](#stable-tests)", Stats.From(indexTests.Where(t => t.Group is TestGroup.Stable))));
+            line(Row("[Tentative](#tentative-tests)", Stats.From(indexTests.Where(t => t.Group is TestGroup.Tentative))));
+            line(Row("[Reftests](#reftests)", Stats.From(indexTests.Where(t => t.Group is TestGroup.Reftest))));
+            line(Row("[Crash tests](#crash-tests)", Stats.From(indexTests.Where(t => t.Group is TestGroup.Crashtest))));
+            line(Row("**All**", Stats.From(indexTests), bold: true));
+
+            WriteFailureReasons(line, indexTests);
+
+            WriteIndexTable(line, "Stable tests", rows, TestGroup.Stable);
+            WriteIndexTable(line, "Tentative tests", rows, TestGroup.Tentative);
+            WriteIndexTable(line, "Reftests", rows, TestGroup.Reftest);
+            WriteIndexTable(line, "Crash tests", rows, TestGroup.Crashtest);
+        }
+
+        private static void WriteIndexTable(Action<string> line, string title, List<IndexRow> rows, TestGroup group)
+        {
+            var groupRows = rows
+                .Select(r => (r.Name, r.Link, Tests: r.Tests.Where(t => t.Group == group).ToList()))
+                .Where(r => r.Tests.Count > 0)
+                .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => r.Name, StringComparer.Ordinal)
+                .ToList();
+            if (groupRows.Count == 0)
+                return;
+
             line("");
             line("## " + title);
             line("");
-            line("| Section | Passing | Tests | Disabled | Pass rate |");
+            line("| Directory | Passing subtests | Subtests | Disabled tests | Pass rate |");
             line("|---|--:|--:|--:|--:|");
-            foreach (var (section, sectionTests) in rows)
+            var anchor = group switch
             {
-                var anchor = group switch
-                {
-                    TestGroup.Tentative => "#tentative-tests",
-                    TestGroup.Reftest => "#reftests",
-                    TestGroup.Crashtest => "#crash-tests",
-                    _ => "",
-                };
-                line(Row($"[`{section}`]({GetPagePath(section)}{anchor})", Stats.From(sectionTests)));
+                TestGroup.Tentative => "#tentative-tests",
+                TestGroup.Reftest => "#reftests",
+                TestGroup.Crashtest => "#crash-tests",
+                _ => "",
+            };
+            foreach (var (name, link, groupTests) in groupRows)
+            {
+                line(Row($"[`{name}`]({link}{anchor})", Stats.From(groupTests)));
             }
 
-            line(Row($"**Total ({Number(rows.Count)} sections)**", Stats.From(rows.SelectMany(r => r.Tests)), bold: true));
+            line(Row($"**Total ({Number(groupRows.Count)} {(groupRows.Count == 1 ? "directory" : "directories")})**", Stats.From(groupRows.SelectMany(r => r.Tests)), bold: true));
         }
 
         /// <summary>
@@ -580,6 +653,8 @@ internal static partial class WptCoverage
             var reftests = sectionTests.Where(t => t.Group is TestGroup.Reftest).ToList();
             var crashtests = sectionTests.Where(t => t.Group is TestGroup.Crashtest).ToList();
             var indexLink = string.Concat(Enumerable.Repeat("../", pagePath.Count(c => c == '/'))) + IndexPath;
+            var directory = GetTopLevelDirectory(section);
+            var parentLink = section.Contains('/', StringComparison.Ordinal) ? $" (in [`{directory}`]({IndexPath}))" : "";
             Line("---");
             Line($"title: \"{section}\"");
             Line($"description: \"The results of the web-platform-tests of {section}, and why the tests that do not pass fail.\"");
@@ -587,11 +662,11 @@ internal static partial class WptCoverage
             Line();
             Line($"<!-- Generated by '{Command}'. Do not edit. -->");
             Line();
-            Line($"[WPT coverage]({indexLink}) of the tests of [`{section}`](https://github.com/web-platform-tests/wpt/tree/{commit}/{section}) " +
+            Line($"[WPT coverage]({indexLink}) of the tests of [`{section}`](https://github.com/web-platform-tests/wpt/tree/{commit}/{section}){parentLink} " +
                 $"at the revision `{commit[..12]}`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). " +
                 $"The [tentative tests]({indexLink}#tentative-tests) (experimental features), the [reftests]({indexLink}#reftests) and the [crash tests]({indexLink}#crash-tests) are listed separately from the stable tests.");
             Line();
-            Line("| Group | Passing | Tests | Disabled | Pass rate |");
+            Line("| Group | Passing subtests | Subtests | Disabled tests | Pass rate |");
             Line("|---|--:|--:|--:|--:|");
             Line(Row(stableTests.Count > 0 ? "[Stable](#stable-tests)" : "Stable", Stats.From(stableTests)));
             Line(Row(tentativeTests.Count > 0 ? "[Tentative](#tentative-tests)" : "Tentative", Stats.From(tentativeTests)));
@@ -621,7 +696,7 @@ internal static partial class WptCoverage
                 foreach (var test in tableTests)
                 {
                     var name = test.Path[(section.Length + 1)..];
-                    var subtests = test.Result is { } result ? $"{Number(result.Total - result.Failures)} / {Number(result.Total)}" : "–";
+                    var subtests = test.Result is { } result ? $"{Number(result.SubtestPasses)} / {Number(result.SubtestTotal)}" : "–";
                     var (kind, description) = test.IsPassing ? ("", "")
                         : test.Reasons is null ? ("", "*No reason documented*")
                         : (FormatKinds(test.Reasons), Escape(string.Join("; ", test.Reasons.Select(r => r.Description))));
@@ -687,6 +762,11 @@ internal static partial class WptCoverage
         // The pages of the sections keep the names of the WPT directories, so they are not numbered as the other pages of the documentation
         private static string GetPagePath(string section) => section + ".md";
 
+        /// <summary>The overview of a directory split in sections (css, html).</summary>
+        private static string GetIndexPath(string directory) => directory + "/" + IndexPath;
+
+        private static string GetTopLevelDirectory(string section) => section.Split('/')[0];
+
         /// <summary>The section of a test: its top-level directory, or its first two directories for css and html (as the expectation files).</summary>
         private static string GetSection(string path)
         {
@@ -711,7 +791,7 @@ internal static partial class WptCoverage
 
         private static string Row(string name, Stats stats, bool bold = false)
         {
-            string[] values = [Number(stats.Passing), Number(stats.Tests), Number(stats.Disabled), PassRate(stats)];
+            string[] values = [Number(stats.Passing), Number(stats.Subtests), Number(stats.Disabled), PassRate(stats)];
             return $"| {name} | " + string.Join(" | ", values.Select(v => bold ? "**" + v + "**" : v)) + " |";
         }
 
@@ -719,7 +799,7 @@ internal static partial class WptCoverage
 
         private static string Number(int value) => value.ToString("N0", CultureInfo.InvariantCulture);
 
-        private static string PassRate(Stats stats) => Percent(stats.Passing, stats.Tests - stats.Disabled);
+        private static string PassRate(Stats stats) => Percent(stats.Passing, stats.Subtests);
 
         // A ratio is rounded to an integer, except when it would hide that it is not 0% or 100%
         private static string Percent(int value, int total)

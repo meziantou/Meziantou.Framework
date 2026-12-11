@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of bluetooth, and why the te
 
 [WPT coverage](01-Overview.md) of the tests of [`bluetooth`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/bluetooth) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 154 | 157 | 0 | 98% |
-| [Tentative](#tentative-tests) | 0 | 1 | 0 | 0% |
+| [Stable](#stable-tests) | 169 | 172 | 0 | 98% |
+| [Tentative](#tentative-tests) | 164 | 209 | 0 | 78% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **154** | **158** | **0** | **97%** |
+| **All** | **333** | **381** | **0** | **87%** |
 
 ## Failure reasons
 

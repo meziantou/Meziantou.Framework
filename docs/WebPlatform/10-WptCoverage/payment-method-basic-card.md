@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of payment-method-basic-card
 
 [WPT coverage](01-Overview.md) of the tests of [`payment-method-basic-card`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/payment-method-basic-card) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1 | 4 | 0 | 25% |
+| [Stable](#stable-tests) | 3 | 6 | 0 | 50% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **1** | **4** | **0** | **25%** |
+| **All** | **3** | **6** | **0** | **50%** |
 
 ## Failure reasons
 
@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`apply_the_modifiers.html`](https://wpt.fyi/results/payment-method-basic-card/apply_the_modifiers.html) | Timeout | 0 / 0 | none | TEST RUNNER | manual test (a person must click the buttons that start the subtests, and check the payment sheet), it times out |
+| [`apply_the_modifiers.html`](https://wpt.fyi/results/payment-method-basic-card/apply_the_modifiers.html) | Timeout | 0 / 1 | none | TEST RUNNER | manual test (a person must click the buttons that start the subtests, and check the payment sheet), it times out |
 | [`historical.https.html`](https://wpt.fyi/results/payment-method-basic-card/historical.https.html) | Pass | 1 / 1 | CS |  |  |
 | [`payment-request-canmakepayment-method.https.html`](https://wpt.fyi/results/payment-method-basic-card/payment-request-canmakepayment-method.https.html) | Fail | 2 / 3 | none | TEST BUG | the test constructs a request with 500 `this-is-not-supported` payment methods, whose duplicates the constructor rejects with a `RangeError` (https://w3c.github.io/payment-request/#constructor: "If seenPMIs contains pmi throw a RangeError"); Chromium fails it too |
-| [`steps_for_selecting_the_payment_handler.html`](https://wpt.fyi/results/payment-method-basic-card/steps_for_selecting_the_payment_handler.html) | Timeout | 0 / 0 | none | TEST RUNNER | manual test (a person must click the buttons that start the subtests, and check the payment sheet), it times out |
+| [`steps_for_selecting_the_payment_handler.html`](https://wpt.fyi/results/payment-method-basic-card/steps_for_selecting_the_payment_handler.html) | Timeout | 0 / 1 | none | TEST RUNNER | manual test (a person must click the buttons that start the subtests, and check the payment sheet), it times out |

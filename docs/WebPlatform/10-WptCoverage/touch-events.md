@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of touch-events, and why the
 
 [WPT coverage](01-Overview.md) of the tests of [`touch-events`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/touch-events) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 10 | 12 | 0 | 83% |
-| [Tentative](#tentative-tests) | 1 | 2 | 0 | 50% |
+| [Stable](#stable-tests) | 945 | 975 | 0 | 97% |
+| [Tentative](#tentative-tests) | 20 | 21 | 0 | 95% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **12** | **15** | **0** | **80%** |
+| **All** | **966** | **997** | **0** | **97%** |
 
 ## Failure reasons
 

@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of clipboard-apis, and why t
 
 [WPT coverage](01-Overview.md) of the tests of [`clipboard-apis`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/clipboard-apis) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 37 | 41 | 0 | 90% |
-| [Tentative](#tentative-tests) | 11 | 18 | 0 | 61% |
+| [Stable](#stable-tests) | 205 | 209 | 0 | 98% |
+| [Tentative](#tentative-tests) | 33 | 46 | 0 | 72% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **48** | **59** | **0** | **81%** |
+| **All** | **238** | **255** | **0** | **93%** |
 
 ## Failure reasons
 

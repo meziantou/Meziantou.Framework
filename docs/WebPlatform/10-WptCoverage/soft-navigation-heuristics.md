@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of soft-navigation-heuristic
 
 [WPT coverage](01-Overview.md) of the tests of [`soft-navigation-heuristics`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/soft-navigation-heuristics) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 1 | 1 | 0 | 100% |
-| [Tentative](#tentative-tests) | 91 | 95 | 0 | 96% |
+| [Tentative](#tentative-tests) | 121 | 126 | 0 | 96% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **92** | **96** | **0** | **96%** |
+| **All** | **122** | **127** | **0** | **96%** |
 
 ## Failure reasons
 

@@ -224,6 +224,26 @@ public sealed class TomlDocumentTests
         Assert.Equal(6, span.End.Column);
     }
 
+    [Theory]
+    [InlineData("[[a]]  # 𝔂")]
+    [InlineData("[a] # 𝓪𝔂")]
+    public void GetSourceSpan_HeaderEndsWithCharacterOutsideBmp(string text)
+    {
+        using var document = TomlDocument.Parse("x = 1\n" + text + "\nb = 1");
+        var element = document.RootElement.GetProperty("a");
+        if (element.ValueKind is TomlValueKind.Array)
+        {
+            element = element[0];
+        }
+
+        var span = element.GetSourceSpan()!.Value;
+        Assert.Equal(text, element.GetRawText());
+        Assert.Equal(6, span.Start.Offset);
+        Assert.Equal(text.Length, span.Length);
+        Assert.Equal(1, span.End.Line);
+        Assert.Equal(text.Length - 1, span.End.Column);
+    }
+
     [Fact]
     public void Dispose_ElementsCannotBeUsed()
     {

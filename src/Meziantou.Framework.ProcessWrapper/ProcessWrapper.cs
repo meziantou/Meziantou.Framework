@@ -171,6 +171,12 @@ public sealed class ProcessWrapper
     }
 
     /// <summary>Creates a new <see cref="ProcessWrapper"/> for the specified executable.</summary>
+    /// <remarks>
+    /// On Windows, a batch file (<c>.bat</c>, <c>.cmd</c>), including one that a bare name such as <c>npm</c> finds through
+    /// <c>PATHEXT</c>, runs through cmd.exe with its arguments escaped, so that cmd.exe does not interpret <c>&amp;</c>, <c>|</c>,
+    /// <c>%variable%</c>, ... An argument that contains a line break or a null character cannot be passed to a batch file:
+    /// starting it throws an <see cref="ArgumentException"/>.
+    /// </remarks>
     public static ProcessWrapper Create(string fileName) => new(fileName);
 
     /// <summary>Creates a pipeline between 2 commands.</summary>
@@ -543,6 +549,8 @@ public sealed class ProcessWrapper
         startInfo.FileName = ResolveFileName(startInfo.FileName, GetExecutableSearchDirectory(startInfo));
         ApplyProcessStartInfoInterceptors(startInfo);
 
+        // Windows runs a batch file through cmd.exe, which would interpret the metacharacters of the arguments
+        WindowsBatchFile.ApplyTo(startInfo);
         return Process.StartAndForget(startInfo);
     }
 #endif

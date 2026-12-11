@@ -21,6 +21,41 @@ Assert.Equal(@"dotnet build ""My Project.csproj""", command.ToString());
 ```
 <!-- endref -->
 
+## Batch files on Windows
+
+On Windows, a batch file (`.bat` or `.cmd`) runs through cmd.exe, which reads the command line again: `&`, `|`, `<`,
+`>` and `^` start other commands or redirections, and `%NAME%` is replaced by the value of an environment variable. A
+bare name can resolve to a batch file: `ProcessWrapper.Create("npm")` runs `npm.cmd`, found through `PATH` and
+`PATHEXT`.
+
+[ProcessWrapper](cref:Meziantou.Framework.ProcessWrapper) starts a batch file as `cmd.exe /d /e:on /v:off /s /c ""batch file" arguments"`, with the arguments escaped
+for cmd.exe. An argument such as `x&calc.exe`, `"&calc.exe` or `%PATH%` reaches the batch file as one argument, and
+runs or expands nothing:
+
+- An argument is quoted unless it only contains ASCII letters, digits and `#$*+-./:?@\_`. A quote inside it is doubled,
+  and so are the backslashes before a quote or at the end.
+- `%` is written `%%cd:~,%`, which cmd.exe turns back into `%` without expanding a variable.
+- `/v:off` disables the delayed expansion of `!NAME!`, and `/d` skips the AutoRun commands of the registry.
+
+What the batch file receives:
+
+- `%*` holds all the arguments. A program that the batch file passes them to, as `npm.cmd` passes them to `node.exe`,
+  reads the arguments you wrote, quotes and backslashes included.
+- `%1`, `%2`, ... hold one argument each, quoted when needed, and `%~1` removes the quotes. In `%~1`, a quote stays
+  doubled (`a"b` gives `a""b`), and so do the backslashes before a quote or at the end (`C:\dir\` gives `C:\dir\\`).
+- The batch file still has to read its arguments with care: a line such as `echo %~1` makes cmd.exe interpret the
+  value again, and so does `%1` once the batch file enables the delayed expansion.
+
+A line break or a null character cannot reach a batch file: cmd.exe ends the command at a line break. Starting a batch
+file with such an argument throws an `ArgumentException`, and no process starts. A quote in the path of the batch file
+throws too.
+
+The escaping applies to [ExecuteAsync](cref:Meziantou.Framework.ProcessWrapper.ExecuteAsync), [ExecuteBufferedAsync](cref:Meziantou.Framework.ProcessWrapper.ExecuteBufferedAsync) and [StartAndForget](cref:Meziantou.Framework.ProcessWrapper.StartAndForget). The command line that
+[ToString](cref:Meziantou.Framework.ProcessWrapper.ToString), the results and the exceptions show is the batch file and its arguments, not the command line of
+cmd.exe. A process factory and a start-info interceptor receive the batch file and its arguments too: the escaping
+happens when [SystemProcessFactory](cref:Meziantou.Framework.SystemProcessFactory) starts the process. A command line that an interceptor writes to
+`ProcessStartInfo.Arguments` is passed as it is.
+
 ## Working directory
 
 <!-- ref:../../samples/Meziantou.Framework.ProcessWrapper.Samples/ReadmeExamples.cs;region=ProcessWrapper_WorkingDirectory;format=md-fenced-code-block;dedent=true -->

@@ -7,9 +7,13 @@ namespace Meziantou.Framework.ProcessWrapperFuzz;
 /// <list type="bullet">
 /// <item><description><c>processwrapper-output</c>: the text targets split and decode an output written in chunks as <see cref="StringReader"/> and <see cref="Encoding"/> do with the whole output;</description></item>
 /// <item><description><c>processwrapper-text-reader</c>: the source of a <see cref="TextReader"/> that returns its text in chunks gives the bytes of the whole text, whatever the size of the buffers.</description></item>
+/// <item><description><c>processwrapper-batch-arguments</c>: the command line of cmd.exe that runs a batch file expands no variable, leaves no metacharacter outside quotes, gives each argument to the batch file as one argument (<c>%1</c>), and gives the original arguments to a program that receives <c>%*</c>.</description></item>
 /// </list>
 /// </summary>
-/// <remarks>The inputs start with two bytes that give the sizes of the chunks, followed by the output or the text.</remarks>
+/// <remarks>
+/// The inputs of the first two targets start with two bytes that give the sizes of the chunks, followed by the output or the text.
+/// The input of <c>processwrapper-batch-arguments</c> is a text: the path of the batch file, then each argument, separated by <c>U+001E</c>.
+/// </remarks>
 public static class ProcessWrapperFuzzTargets
 {
     private static readonly string[] Tokens = ["\r", "\n", "\r\n", "\u00e9", "\u20ac", "\ud83d\ude00", "\ud83d", "\ude00", "\ufeff"];
@@ -35,10 +39,47 @@ public static class ProcessWrapperFuzzTargets
         "\ufeffline",
     ];
 
+    private const char ArgumentSeparator = '\u001e';
+    private const string DefaultBatchFilePath = @"C:\scripts\run.cmd";
+    private const string CommandPrefix = "/d /e:on /v:off /s /c \"";
+
+    // The characters that cmd.exe does not interpret and that do not separate the arguments of a batch file
+    private const string UnquotedSymbols = "#$*+-./:?@\\_";
+
+    private static readonly string[] BatchTokens =
+    [
+        "\u001e", "\"", "\\", "\\\"", "\"\"", "%", "%%", "%cd:~,%", "%PATH%", "!", "!PATH!", "^", "&", "|", "<", ">", "(", ")", " ", "\t", ",", ";", "=",
+        "@", "\r", "\n", "\0", "\u001a", "\u00a0", "\u00e9", ".bat", ".cmd", @"C:\", "&calc.exe", "\"&calc.exe",
+    ];
+
+    private static readonly string[][] BatchArguments =
+    [
+        [],
+        [""],
+        ["install", "@scope/package", "--save-dev", @"a.b:c?d#e$f*g+h_i\j"],
+        ["a b"],
+        ["x&calc.exe"],
+        ["\"&calc.exe"],
+        ["\"&calc.exe&\""],
+        ["\" \"&calc.exe&\" \""],
+        ["a|b", "a<b", "a>b", "a^b", "(a)", "x^&calc.exe"],
+        ["!PATH!", "!"],
+        ["%PATH%", "100%", "%%", "%", "%cd:~,%", "%cd%", "%~dp0", "%1", "%*"],
+        ["a,b;c=d", " ", "a\tb"],
+        [@"C:\dir\", @"C:\dir\\", @"a\""b", "a\"b", "\"\"", @"\""", @"a\\b"],
+        ["\u00e9\u20ac\ud83d\ude00", "%\u00e9%", "\u00a0", "\u0001\u001a&calc.exe", "\ud83d", "\ude00"],
+        ["a\nb"],
+        ["a\r\nb"],
+        ["a\0b"],
+    ];
+
+    private static readonly string[] BatchFilePaths = ["", "run.bat", "RUN.CMD", @"""C:\my scripts\run.cmd""", @"C:\a""b\run.cmd", @"C:\100%\%USERNAME%\run.cmd", @"C:\a&b^c!d(1)\run.cmd", @"C:\scripts\", @"C:\scripts\..", "run.bat. ", ".", "\"\""];
+
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("processwrapper-output", Output) { Seeds = GetOutputSeeds, Dictionary = Tokens },
         new("processwrapper-text-reader", ReadText) { Seeds = GetTextSeeds, Dictionary = Tokens },
+        new("processwrapper-batch-arguments", BatchArgumentsTarget) { Seeds = GetBatchArgumentsSeeds, Dictionary = BatchTokens },
     ];
 
     private static void Output(ReadOnlySpan<byte> data)
@@ -125,6 +166,219 @@ public static class ProcessWrapperFuzzTargets
 
         FuzzAssert.True(expected.AsSpan().SequenceEqual(actual.ToArray()), "The source does not give the bytes of the text");
         FuzzAssert.Equal(0, read(buffer), "The source gives bytes after its end");
+    }
+
+    private static void BatchArgumentsTarget(ReadOnlySpan<byte> data)
+    {
+        var parts = FuzzInput.ReadText(data).Split(ArgumentSeparator);
+        var batchFilePath = parts[0].Length is 0 ? DefaultBatchFilePath : parts[0];
+        var arguments = parts[1..];
+
+        _ = WindowsBatchFile.IsBatchFile(batchFilePath);
+
+        // Windows ignores the quotes around the file name and the trailing dots and spaces of a file name
+        var path = batchFilePath.Trim();
+        if (path.Length >= 2 && path[0] is '"' && path[^1] is '"')
+        {
+            path = path[1..^1];
+        }
+
+        path = path.TrimEnd('.', ' ');
+        var isPathValid = path.Length > 0 && path.AsSpan().IndexOfAny("\"\0\r\n") < 0 && !path.EndsWith('\\', StringComparison.Ordinal);
+        var areArgumentsValid = arguments.All(argument => argument.AsSpan().IndexOfAny("\0\r\n") < 0);
+
+        string commandLine;
+        try
+        {
+            commandLine = WindowsBatchFile.GetCommandProcessorArguments(batchFilePath, arguments);
+        }
+        catch (ArgumentException ex)
+        {
+            FuzzAssert.True(!isPathValid || !areArgumentsValid, $"The path {FuzzAssert.Format(batchFilePath)} and the arguments are valid, but they throw: {ex.Message}");
+            FuzzAssert.Equal(isPathValid ? "arguments" : "batchFilePath", ex.ParamName, "The exception does not name the invalid parameter");
+            return;
+        }
+
+        FuzzAssert.True(isPathValid && areArgumentsValid, $"The path {FuzzAssert.Format(batchFilePath)} or an argument cannot be escaped, but the command line {FuzzAssert.Format(commandLine)} is returned");
+        FuzzAssert.True(commandLine.StartsWith(CommandPrefix, StringComparison.Ordinal) && commandLine.EndsWith('"', StringComparison.Ordinal), $"The command line {FuzzAssert.Format(commandLine)} does not start with the options of cmd.exe or does not end with a quote");
+
+        // cmd /s /c removes the first and the last quotes, then expands %variable%, then reads the metacharacters outside quotes
+        var command = ExpandPercents(commandLine[CommandPrefix.Length..^1]);
+        var tokens = SplitBatchArguments(command);
+
+        FuzzAssert.Equal(arguments.Length + 1, tokens.Count, $"The batch file does not receive one argument per argument: {FuzzAssert.Format(command)}");
+        FuzzAssert.Equal('"' + path + '"', tokens[0].Text, "The first token is not the quoted path of the batch file");
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            // %~1 removes the quotes around the argument; a quote stays doubled, as do the backslashes before a quote or at the end
+            var token = tokens[i + 1].Text;
+            var unquoted = token.Length >= 2 && token[0] is '"' && token[^1] is '"' ? token[1..^1] : token;
+            if (arguments[i].AsSpan().IndexOfAny('"', '\\') < 0)
+            {
+                FuzzAssert.True(unquoted == arguments[i], $"%~{i + 1} is {FuzzAssert.Format(unquoted)} instead of {FuzzAssert.Format(arguments[i])}");
+            }
+        }
+
+        // A program that receives %* splits it as the C runtime does, and reads the original arguments
+        var forwardedArguments = ParseCommandLineArguments(command[tokens[0].End..]);
+        FuzzAssert.Equal(arguments.Length, forwardedArguments.Count, $"%* gives {forwardedArguments.Count} arguments instead of {arguments.Length}: {FuzzAssert.Format(command)}");
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            FuzzAssert.True(forwardedArguments[i] == arguments[i], $"%* gives {FuzzAssert.Format(forwardedArguments[i])} instead of {FuzzAssert.Format(arguments[i])} for the argument {i}");
+        }
+    }
+
+    // Percent expansion of a command line (not a batch file): %name% is replaced by the value of the variable, and %% is not an
+    // escape. Any variable is considered defined, except the empty name: the first % then stays, and the second can start a name.
+    // Only %cd:~,%, which the escaping inserts, is allowed, and it expands to nothing.
+    private static string ExpandPercents(string commandLine)
+    {
+        var result = new StringBuilder(commandLine.Length);
+        var index = 0;
+        while (index < commandLine.Length)
+        {
+            if (commandLine[index] is not '%')
+            {
+                result.Append(commandLine[index]);
+                index++;
+                continue;
+            }
+
+            var end = commandLine.IndexOf('%', index + 1, StringComparison.Ordinal);
+            if (end < 0)
+            {
+                result.Append(commandLine, index, commandLine.Length - index);
+                break;
+            }
+
+            var name = commandLine.AsSpan(index + 1, end - index - 1);
+            if (name.IsEmpty)
+            {
+                result.Append('%');
+                index = end;
+                continue;
+            }
+
+            FuzzAssert.True(name.SequenceEqual("cd:~,"), $"cmd.exe expands the variable %{name.ToString()}% of the command line {FuzzAssert.Format(commandLine)}");
+            index = end + 1;
+        }
+
+        return result.ToString();
+    }
+
+    // Splits the command as cmd.exe splits the arguments of a batch file: the delimiters outside quotes separate the tokens.
+    // Every character outside quotes must be one that cmd.exe does not interpret, or the space between the arguments.
+    private static List<(string Text, int End)> SplitBatchArguments(string command)
+    {
+        var tokens = new List<(string Text, int End)>();
+        var inQuotes = false;
+        var start = -1;
+        for (var i = 0; i < command.Length; i++)
+        {
+            var c = command[i];
+            if (c is '"')
+            {
+                inQuotes = !inQuotes;
+            }
+            else if (!inQuotes)
+            {
+                if (c is ' ')
+                {
+                    if (start >= 0)
+                    {
+                        tokens.Add((command[start..i], i));
+                        start = -1;
+                    }
+
+                    continue;
+                }
+
+                FuzzAssert.True(char.IsAsciiLetterOrDigit(c) || UnquotedSymbols.Contains(c, StringComparison.Ordinal), $"The character U+{(int)c:X4} is outside quotes in {FuzzAssert.Format(command)}");
+            }
+
+            if (start < 0)
+            {
+                start = i;
+            }
+        }
+
+        FuzzAssert.False(inQuotes, $"The quotes are not balanced in {FuzzAssert.Format(command)}");
+        if (start >= 0)
+        {
+            tokens.Add((command[start..], command.Length));
+        }
+
+        return tokens;
+    }
+
+    // Splits a command line as the C runtime of Windows (UCRT) splits the arguments of main
+    private static List<string> ParseCommandLineArguments(string commandLine)
+    {
+        var result = new List<string>();
+        var index = 0;
+        while (true)
+        {
+            while (index < commandLine.Length && commandLine[index] is ' ' or '\t')
+            {
+                index++;
+            }
+
+            if (index == commandLine.Length)
+                return result;
+
+            var argument = new StringBuilder();
+            var inQuotes = false;
+            while (true)
+            {
+                var backslashes = 0;
+                while (index < commandLine.Length && commandLine[index] is '\\')
+                {
+                    index++;
+                    backslashes++;
+                }
+
+                var copyCharacter = true;
+                if (index < commandLine.Length && commandLine[index] is '"')
+                {
+                    if (backslashes % 2 == 0)
+                    {
+                        if (inQuotes && index + 1 < commandLine.Length && commandLine[index + 1] is '"')
+                        {
+                            index++;
+                        }
+                        else
+                        {
+                            copyCharacter = false;
+                            inQuotes = !inQuotes;
+                        }
+                    }
+
+                    backslashes /= 2;
+                }
+
+                argument.Append('\\', backslashes);
+                if (index == commandLine.Length || (!inQuotes && commandLine[index] is ' ' or '\t'))
+                    break;
+
+                if (copyCharacter)
+                {
+                    argument.Append(commandLine[index]);
+                }
+
+                index++;
+            }
+
+            result.Add(argument.ToString());
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetBatchArgumentsSeeds()
+    {
+        for (var i = 0; i < BatchArguments.Length; i++)
+            yield return FuzzSeed.FromText($"arguments-{i}", string.Join(ArgumentSeparator, ["", .. BatchArguments[i]]));
+
+        for (var i = 0; i < BatchFilePaths.Length; i++)
+            yield return FuzzSeed.FromText($"path-{i}", string.Join(ArgumentSeparator, [BatchFilePaths[i], "a&b", "%PATH%"]));
     }
 
     private static IEnumerable<FuzzSeed> GetOutputSeeds()

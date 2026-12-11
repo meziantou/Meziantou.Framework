@@ -2160,6 +2160,365 @@ public class ProcessWrapperTests
     }
 #endif
 
+    [Theory]
+    [InlineData("run.bat", true)]
+    [InlineData("run.cmd", true)]
+    [InlineData("RUN.CMD", true)]
+    [InlineData(@"C:\scripts\run.Bat", true)]
+    [InlineData(@"""C:\my scripts\run.cmd""", true)]
+    [InlineData("run.bat.", true)]
+    [InlineData("run.cmd . .", true)]
+    [InlineData(" run.bat ", true)]
+    [InlineData("run", false)]
+    [InlineData("run.exe", false)]
+    [InlineData("run.bat.exe", false)]
+    [InlineData("run.batch", false)]
+    [InlineData("run.cmd\\", false)]
+    [InlineData("bat", false)]
+    public void WindowsBatchFile_IsBatchFile(string fileName, bool expected)
+    {
+        Assert.Equal(expected, WindowsBatchFile.IsBatchFile(fileName));
+    }
+
+    [Theory]
+    [InlineData(new string[] { }, "")]
+    [InlineData(new[] { "install", "@scope/package", "--save-dev", "a.b:c?d#e$f*g+h_i\\j" }, @" install @scope/package --save-dev a.b:c?d#e$f*g+h_i\j")]
+    [InlineData(new[] { "" }, @" """"")]
+    [InlineData(new[] { "a b" }, @" ""a b""")]
+    [InlineData(new[] { "x&calc.exe" }, @" ""x&calc.exe""")]
+    [InlineData(new[] { "\"&calc.exe" }, @" """"""&calc.exe""")]
+    [InlineData(new[] { "a|b", "a<b", "a>b", "a^b", "(a)" }, @" ""a|b"" ""a<b"" ""a>b"" ""a^b"" ""(a)""")]
+    [InlineData(new[] { "!PATH!" }, @" ""!PATH!""")]
+    [InlineData(new[] { "%PATH%" }, @" ""%%cd:~,%PATH%%cd:~,%""")]
+    [InlineData(new[] { "100%" }, @" ""100%%cd:~,%""")]
+    [InlineData(new[] { "a,b;c=d" }, @" ""a,b;c=d""")]
+    [InlineData(new[] { @"C:\dir\" }, @" ""C:\dir\\""")]
+    [InlineData(new[] { @"a\""b" }, @" ""a\\""""b""")]
+    [InlineData(new[] { @"a\\b" }, @" a\\b")]
+    [InlineData(new[] { "caf\u00e9" }, " \"caf\u00e9\"")]
+    [InlineData(new[] { "a\tb" }, " \"a\tb\"")]
+    public void WindowsBatchFile_GetCommandProcessorArguments(string[] arguments, string expectedArguments)
+    {
+        var result = WindowsBatchFile.GetCommandProcessorArguments(@"C:\scripts\run.cmd", arguments);
+
+        Assert.Equal(@"/d /e:on /v:off /s /c """"C:\scripts\run.cmd""" + expectedArguments + @"""", result);
+    }
+
+    [Theory]
+    [InlineData(@" ""C:\my scripts\run.cmd"" ", @"""C:\my scripts\run.cmd""")]
+    [InlineData("run.cmd. . ", @"""run.cmd""")]
+    [InlineData(@"C:\a&b^c!d(1)\run.cmd", @"""C:\a&b^c!d(1)\run.cmd""")]
+    [InlineData(@"C:\100%\%USERNAME%\run.cmd", @"""C:\100%%cd:~,%\%%cd:~,%USERNAME%%cd:~,%\run.cmd""")]
+    public void WindowsBatchFile_GetCommandProcessorArguments_Path(string path, string expectedPath)
+    {
+        var result = WindowsBatchFile.GetCommandProcessorArguments(path, ["a"]);
+
+        Assert.Equal(@"/d /e:on /v:off /s /c """ + expectedPath + @" a""", result);
+    }
+
+    [Theory]
+    [InlineData("a\nb")]
+    [InlineData("a\rb")]
+    [InlineData("a\r\nb")]
+    [InlineData("a\0b")]
+    public void WindowsBatchFile_GetCommandProcessorArguments_ArgumentCannotBeEscaped_Throws(string argument)
+    {
+        var exception = Assert.Throws<ArgumentException>("arguments", () => WindowsBatchFile.GetCommandProcessorArguments(@"C:\scripts\run.cmd", ["valid", argument]));
+
+        Assert.Contains("index 1", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(@"C:\a""b\run.cmd")]
+    [InlineData("C:\\a\nb\\run.cmd")]
+    [InlineData(@"C:\scripts\")]
+    [InlineData(@"C:\scripts\..")]
+    [InlineData("")]
+    [InlineData(@"""""")]
+    public void WindowsBatchFile_GetCommandProcessorArguments_InvalidPath_Throws(string path)
+    {
+        _ = Assert.Throws<ArgumentException>("batchFilePath", () => WindowsBatchFile.GetCommandProcessorArguments(path, []));
+    }
+
+    [Fact]
+    public void WindowsBatchFile_ApplyTo_DoesNotChangeOtherFiles()
+    {
+        var startInfo = new ProcessStartInfo("run.exe") { UseShellExecute = false };
+        startInfo.ArgumentList.Add("a&b");
+
+        WindowsBatchFile.ApplyTo(startInfo);
+
+        Assert.Equal("run.exe", startInfo.FileName);
+        Assert.Equal(new[] { "a&b" }, startInfo.ArgumentList);
+    }
+
+    [Fact]
+    public void WindowsBatchFile_ApplyTo_BatchFile()
+    {
+        var startInfo = new ProcessStartInfo(@"C:\scripts\run.cmd") { UseShellExecute = false };
+        startInfo.ArgumentList.Add("a&b");
+
+        WindowsBatchFile.ApplyTo(startInfo);
+
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal(Path.Combine(Environment.SystemDirectory, "cmd.exe"), startInfo.FileName);
+            Assert.Empty(startInfo.ArgumentList);
+            Assert.Equal(@"/d /e:on /v:off /s /c """"C:\scripts\run.cmd"" ""a&b""""", startInfo.Arguments);
+        }
+        else
+        {
+            // Other operating systems do not run a .cmd file through cmd.exe
+            Assert.Equal(@"C:\scripts\run.cmd", startInfo.FileName);
+            Assert.Equal(new[] { "a&b" }, startInfo.ArgumentList);
+        }
+    }
+
+    [Fact]
+    public void WindowsBatchFile_ApplyTo_RawArguments_AreNotChanged()
+    {
+        var startInfo = new ProcessStartInfo(@"C:\scripts\run.cmd", "a&b") { UseShellExecute = false };
+
+        WindowsBatchFile.ApplyTo(startInfo);
+
+        Assert.Equal(@"C:\scripts\run.cmd", startInfo.FileName);
+        Assert.Equal("a&b", startInfo.Arguments);
+    }
+
+    public static TheoryData<string[]> BatchFileArguments => new()
+    {
+        { ["x&echo INJECTED"] },
+        { ["\"&echo INJECTED"] },
+        { ["\"&echo INJECTED&\""] },
+        { ["x|echo INJECTED"] },
+        { ["x>injected.txt"] },
+        { ["x<injected.txt"] },
+        { ["x^&echo INJECTED"] },
+        { ["(echo INJECTED)"] },
+        { ["%PATH%", "%TEST_BATCH_VAR%", "100%", "%%", "%"] },
+        { ["!PATH!", "!TEST_BATCH_VAR!", "!"] },
+        { ["a b", "", " ", "a\tb", "a,b;c=d"] },
+        { ["@scope/package", "--option=value", "C:\\dir\\file.txt"] },
+        { ["a\"b", "\"\"", "\\\"", "a\\\"b", "C:\\dir\\", "C:\\dir\\\\"] },
+        { ["\u00e9\u20ac\ud83d\ude00", "%\u00e9%", "\u00a0", "\u0001\u001a&echo INJECTED"] },
+        { ["\" \"&echo INJECTED&\" \""] },
+        { ["%cd:~,%", "%cd%", "%~dp0", "%1", "%*"] },
+    };
+
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [MemberData(nameof(BatchFileArguments))]
+    public async Task ExecuteBufferedAsync_BatchFile_ArgumentsArriveUnchanged(string[] arguments)
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var batchFilePath = CreateArgumentsBatchFile(temporaryDirectory);
+
+        var result = await ProcessWrapper.Create(batchFilePath)
+            .WithArguments(arguments)
+            .WithWorkingDirectory(temporaryDirectory.FullPath.Value)
+            .WithEnvironmentVariables(env => env.Set("TEST_BATCH_VAR", "expanded"))
+            .ExecuteBufferedAsync();
+
+        AssertBatchFileOutput(temporaryDirectory, arguments, result.Output.StandardOutput.Select(line => line.Text).ToArray());
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData("a&b^c!d(1)%TEST_BATCH_VAR%e")]
+    [InlineData("a;b,c=d %%")]
+    public async Task ExecuteBufferedAsync_BatchFileInDirectoryWithMetacharacters_ArgumentsArriveUnchanged(string directoryName)
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var batchFilePath = temporaryDirectory.CreateTextFile(Path.Combine(directoryName, "print-arguments.cmd"), CreateArgumentsBatchFileContent()).Value;
+        string[] arguments = ["x&echo INJECTED", "%TEST_BATCH_VAR%"];
+
+        var result = await ProcessWrapper.Create(batchFilePath)
+            .WithArguments(arguments)
+            .WithEnvironmentVariables(env => env.Set("TEST_BATCH_VAR", "expanded"))
+            .ExecuteBufferedAsync();
+
+        AssertBatchFileOutput(temporaryDirectory, arguments, result.Output.StandardOutput.Select(line => line.Text).ToArray());
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public async Task ExecuteBufferedAsync_BatchFileWithTrailingDot_ArgumentsArriveUnchanged()
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var batchFilePath = CreateArgumentsBatchFile(temporaryDirectory);
+        string[] arguments = ["\"&echo INJECTED"];
+
+        // Windows ignores the trailing dots and spaces, so it would run the file through cmd.exe too
+        var result = await ProcessWrapper.Create(batchFilePath + ". ")
+            .WithArguments(arguments)
+            .ExecuteBufferedAsync();
+
+        AssertBatchFileOutput(temporaryDirectory, arguments, result.Output.StandardOutput.Select(line => line.Text).ToArray());
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public async Task ExecuteBufferedAsync_BatchFileFoundFromPathExt_ArgumentsArriveUnchanged()
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        _ = CreateArgumentsBatchFile(temporaryDirectory);
+        string[] arguments = ["x&echo INJECTED", "\"&echo INJECTED", "%PATH%"];
+
+        // The bare name resolves to print-arguments.cmd through PATHEXT, as "npm" resolves to "npm.cmd"
+        var result = await ProcessWrapper.Create("print-arguments")
+            .WithArguments(arguments)
+            .WithWorkingDirectory(temporaryDirectory.FullPath.Value)
+            .WithSearchWorkingDirectory()
+            .ExecuteBufferedAsync();
+
+        AssertBatchFileOutput(temporaryDirectory, arguments, result.Output.StandardOutput.Select(line => line.Text).ToArray());
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData("a\nb")]
+    [InlineData("a\r\nb")]
+    [InlineData("a\0b")]
+    public async Task ExecuteBufferedAsync_BatchFile_ArgumentCannotBeEscaped_Throws(string argument)
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var batchFilePath = CreateArgumentsBatchFile(temporaryDirectory);
+
+        _ = await Assert.ThrowsAsync<ArgumentException>("arguments", async () => await ProcessWrapper.Create(batchFilePath)
+            .WithArguments(argument)
+            .ExecuteBufferedAsync());
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public async Task ExecuteBufferedAsync_BatchFile_ReportsTheBatchFile()
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var batchFilePath = CreateArgumentsBatchFile(temporaryDirectory);
+
+        var command = ProcessWrapper.Create(batchFilePath).WithArguments("a&b");
+        var result = await command.ExecuteBufferedAsync();
+
+        // The logs show the batch file and its arguments, not the command line of cmd.exe
+        Assert.Equal(CommandLineBuilder.WindowsQuotedArgument(batchFilePath) + @" a&b", command.ToString());
+        Assert.Contains(batchFilePath, result.ToString(), StringComparison.Ordinal);
+    }
+
+#if NET11_0_OR_GREATER
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public async Task StartAndForget_BatchFile_ArgumentsArriveUnchanged()
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var outputPath = Path.Combine(temporaryDirectory.FullPath.Value, "output.txt");
+        var batchFilePath = temporaryDirectory.CreateTextFile("start-and-forget.cmd", "@echo off\r\n>\"%~dp0output.tmp\" echo(%*\r\nmove /y \"%~dp0output.tmp\" \"%~dp0output.txt\" >nul\r\n").Value;
+        string[] arguments = ["x&echo INJECTED>\"%~dp0injected.txt\"", "\"&echo INJECTED>\"%~dp0injected.txt\"", "%PATH%"];
+
+        var processId = ProcessWrapper.Create(batchFilePath)
+            .WithArguments(arguments)
+            .WithWorkingDirectory(temporaryDirectory.FullPath.Value)
+            .StartAndForget();
+
+        Assert.True(processId > 0);
+        var output = await WaitForFileTextAsync(outputPath);
+        Assert.Equal(arguments, ParseCommandLineArguments(output.TrimEnd('\r', '\n')));
+        Assert.False(File.Exists(Path.Combine(temporaryDirectory.FullPath.Value, "injected.txt")));
+    }
+#endif
+
+    // Prints %~1 when there is one argument, then %*. They are copied to variables and printed with the delayed expansion, so
+    // that the batch file itself does not run the metacharacters they contain.
+    private static string CreateArgumentsBatchFile(TemporaryDirectory temporaryDirectory)
+    {
+        return temporaryDirectory.CreateTextFile("print-arguments.cmd", CreateArgumentsBatchFileContent()).Value;
+    }
+
+    private static string CreateArgumentsBatchFileContent()
+    {
+        return """
+            @echo off
+            setlocal DisableDelayedExpansion
+            set "FIRST_ARGUMENT=%~1"
+            set ALL_ARGUMENTS=%*
+            setlocal EnableDelayedExpansion
+            echo(first=!FIRST_ARGUMENT!
+            echo(all=!ALL_ARGUMENTS!
+
+            """.ReplaceLineEndings("\r\n");
+    }
+
+    private static void AssertBatchFileOutput(TemporaryDirectory temporaryDirectory, string[] arguments, string[] output)
+    {
+        // An injected command would print more lines or create a file
+        Assert.HasCount(2, output);
+        Assert.DoesNotContain(Directory.GetFiles(temporaryDirectory.FullPath.Value, "*", SearchOption.AllDirectories).Select(Path.GetFileName), name => name is not "print-arguments.cmd");
+
+        // %~1 removes the quotes around the argument. A quote stays doubled, as do the backslashes before it or at the end.
+        Assert.StartsWith("first=", output[0], StringComparison.Ordinal);
+        if (arguments[0].IndexOfAny(['"', '\\']) < 0)
+        {
+            Assert.Equal(arguments[0], output[0]["first=".Length..]);
+        }
+
+        // A program that receives %* reads the original arguments
+        Assert.StartsWith("all=", output[1], StringComparison.Ordinal);
+        Assert.Equal(arguments, ParseCommandLineArguments(output[1]["all=".Length..]));
+    }
+
+    // Splits a command line as the C runtime of Windows (UCRT) does for the arguments of main
+    private static List<string> ParseCommandLineArguments(string commandLine)
+    {
+        var result = new List<string>();
+        var index = 0;
+        while (true)
+        {
+            while (index < commandLine.Length && commandLine[index] is ' ' or '\t')
+            {
+                index++;
+            }
+
+            if (index == commandLine.Length)
+                return result;
+
+            var argument = new StringBuilder();
+            var inQuotes = false;
+            while (true)
+            {
+                var backslashes = 0;
+                while (index < commandLine.Length && commandLine[index] is '\\')
+                {
+                    index++;
+                    backslashes++;
+                }
+
+                var copyCharacter = true;
+                if (index < commandLine.Length && commandLine[index] is '"')
+                {
+                    if (backslashes % 2 == 0)
+                    {
+                        if (inQuotes && index + 1 < commandLine.Length && commandLine[index + 1] is '"')
+                        {
+                            index++;
+                        }
+                        else
+                        {
+                            copyCharacter = false;
+                            inQuotes = !inQuotes;
+                        }
+                    }
+
+                    backslashes /= 2;
+                }
+
+                argument.Append('\\', backslashes);
+                if (index == commandLine.Length || (!inQuotes && commandLine[index] is ' ' or '\t'))
+                    break;
+
+                if (copyCharacter)
+                {
+                    argument.Append(commandLine[index]);
+                }
+
+                index++;
+            }
+
+            result.Add(argument.ToString());
+        }
+    }
+
     [Fact]
     public void ProcessPipe_WithInvalidMaxBufferSize_Throws()
     {

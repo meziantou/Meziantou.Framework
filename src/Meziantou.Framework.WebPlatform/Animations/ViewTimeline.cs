@@ -25,7 +25,9 @@ public sealed class ViewTimelineOptions
 
     /// <summary>
     /// Gets the insets of the view progress visibility range: a string parsed as a <c>view-timeline-inset</c> value (e.g.
-    /// "auto", "10px 20%"), or a sequence of one or two <see cref="CssNumericValue"/> or <see cref="CssKeywordValue"/> ("auto").
+    /// "auto", "10px 20%"), or a sequence of one or two <see cref="CssNumericValue"/>, <see cref="CssKeywordValue"/> or keyword
+    /// strings ("auto", compared ASCII case-insensitively): the items are <c>CSSKeywordish</c>, as resolved by the CSSWG
+    /// (https://github.com/w3c/csswg-drafts/issues/11477).
     /// </summary>
     /// <seealso href="https://drafts.csswg.org/scroll-animations-1/#dom-viewtimelineoptions-inset"/>
     [IdlMember("inset", "https://drafts.csswg.org/scroll-animations-1/#dom-viewtimelineoptions-inset")]
@@ -102,7 +104,9 @@ public sealed class ViewTimeline : ScrollTimeline
     /// <summary>
     /// Parses the inset of the options (https://drafts.csswg.org/scroll-animations-1/#dom-viewtimeline-viewtimeline): a string is
     /// a <c>view-timeline-inset</c> value; a sequence has one or two values (the second one defaults to the first one), which
-    /// are lengths, percentages or the keyword auto. The lengths must be absolute.
+    /// are lengths, percentages or the keyword auto. The lengths must be absolute. A string in the sequence is a keyword
+    /// (<c>CSSKeywordish</c>, https://github.com/w3c/csswg-drafts/issues/11477): it is rectified to a <c>CSSKeywordValue</c>,
+    /// so it is not parsed as a length.
     /// </summary>
     private static (LengthPercentage? Start, LengthPercentage? End) ParseInset(object? inset)
     {
@@ -120,6 +124,7 @@ public sealed class ViewTimeline : ScrollTimeline
                     LengthPercentage? item = value switch
                     {
                         CssKeywordValue keyword when InfraAscii.EqualsIgnoreAsciiCase(keyword.Value, "auto") => null,
+                        string keyword when InfraAscii.EqualsIgnoreAsciiCase(keyword, "auto") => null,
                         CssNumericValue numeric => ParseInsetString(numeric.ToString()) is ({ } start, _) ? start : throw new TypeErrorException("'" + numeric + "' is not a valid inset."),
                         _ => throw new TypeErrorException("The inset must be a length, a percentage or auto."),
                     };

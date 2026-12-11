@@ -49,18 +49,18 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,609 | 30,392 | 78 | 94% |
+| [Stable](#stable-tests) | 28,611 | 30,392 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,822 | 3,153 | 173 | 61% |
-| [Reftests](#reftests) | 29,158 | 29,987 | 70 | 97% |
+| [Reftests](#reftests) | 29,157 | 29,987 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,189 | 2,201 | 2 | 99.5% |
-| **All** | **61,778** | **65,733** | **323** | **94%** |
+| **All** | **61,779** | **65,733** | **323** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 99 (33 passed by two browsers or more)
-- **TEST BUG**: 1,165 (234 passed by two browsers or more)
+- **BUG**: 97 (31 passed by two browsers or more)
+- **TEST BUG**: 1,166 (234 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2,512 (329 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
@@ -340,7 +340,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`screen-details`](screen-details.md) | 1 | 1 | 0 | 100% |
 | [`screen-orientation`](screen-orientation.md) | 13 | 15 | 0 | 87% |
 | [`screen-wake-lock`](screen-wake-lock.md) | 17 | 18 | 0 | 94% |
-| [`scroll-animations`](scroll-animations.md) | 148 | 154 | 0 | 96% |
+| [`scroll-animations`](scroll-animations.md) | 150 | 154 | 0 | 97% |
 | [`scroll-to-text-fragment`](scroll-to-text-fragment.md) | 25 | 26 | 0 | 96% |
 | [`secure-contexts`](secure-contexts.md) | 11 | 11 | 0 | 100% |
 | [`secure-payment-confirmation`](secure-payment-confirmation.md) | 15 | 20 | 0 | 75% |
@@ -415,7 +415,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 329 | 332 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 13 | 0 | 92% |
-| **Total (342 sections)** | **28,609** | **30,392** | **78** | **94%** |
+| **Total (342 sections)** | **28,611** | **30,392** | **78** | **94%** |
 
 ## Tentative tests
 
@@ -713,7 +713,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`quirks`](quirks.md#reftests) | 34 | 36 | 0 | 94% |
 | [`referrer-policy`](referrer-policy.md#reftests) | 1 | 1 | 0 | 100% |
 | [`resize-observer`](resize-observer.md#reftests) | 3 | 3 | 0 | 100% |
-| [`scroll-animations`](scroll-animations.md#reftests) | 33 | 37 | 0 | 89% |
+| [`scroll-animations`](scroll-animations.md#reftests) | 32 | 37 | 0 | 86% |
 | [`scroll-to-text-fragment`](scroll-to-text-fragment.md#reftests) | 1 | 1 | 0 | 100% |
 | [`selection`](selection.md#reftests) | 20 | 20 | 0 | 100% |
 | [`service-workers`](service-workers.md#reftests) | 1 | 1 | 0 | 100% |
@@ -724,7 +724,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 194 | 254 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (130 sections)** | **29,158** | **29,987** | **70** | **97%** |
+| **Total (130 sections)** | **29,157** | **29,987** | **70** | **97%** |
 
 ## Crash tests
 

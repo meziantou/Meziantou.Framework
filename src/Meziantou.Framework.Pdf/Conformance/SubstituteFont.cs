@@ -4,6 +4,7 @@ using System.Text;
 using Meziantou.Framework.Fonts;
 using Meziantou.Framework.Pdf.Fonts;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Rendering.Fonts;
 
 namespace Meziantou.Framework.Pdf.Conformance;
 
@@ -130,13 +131,11 @@ internal static class SubstituteFont
             _ => "Regular",
         };
 
-        using var stream = typeof(SubstituteFont).Assembly.GetManifestResourceStream("Meziantou.Framework.Pdf.Rendering.Fonts." + family + "-" + style + ".woff2");
-        if (stream is null)
+        var data = SubstitutionFontData.Get(family, style);
+        if (data.IsEmpty)
             return null;
 
-        using var buffer = new MemoryStream();
-        stream.CopyTo(buffer);
-        var faces = FontLoader.Load(buffer.ToArray(), new PooledFontEnvironment(FontResourceLimits.Default, MaxFontAllocationBytes));
+        var faces = FontLoader.Load(data, new PooledFontEnvironment(FontResourceLimits.Default, MaxFontAllocationBytes));
         return faces.Length > 0 ? faces[0] : null;
     }
 

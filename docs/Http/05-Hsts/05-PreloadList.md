@@ -45,5 +45,5 @@ loads it then, [HstsDomainPolicyCollection.Default](cref:Meziantou.Framework.Htt
 </ItemGroup>
 ```
 
-With `Trim="true"`, a trimmed application also drops the code that loads the list. The embedded data still ships in
-the assembly: the switch only stops it from being read.
+With `Trim="true"`, a trimmed application also drops the code that loads the list and the list itself, about 520 KB.
+An application that is not trimmed keeps the list in the assembly: the switch only stops it from being read.

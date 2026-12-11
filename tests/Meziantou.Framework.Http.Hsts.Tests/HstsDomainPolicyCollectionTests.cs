@@ -1053,25 +1053,16 @@ public sealed class HstsDomainPolicyCollectionTests
     [Fact]
     public void PreloadResources_AnInconsistentResourceIsRejected()
     {
-        var data = ReadPreloadResource();
         var count = HstsPreloadList.Shared.GetEntries().Count();
 
-        var list = HstsPreloadList.Create(data, count);
+        var list = HstsPreloadList.Create(HstsPreloadData.PreloadBytes, count);
         Assert.True(list.TryGetValue("github.com", 2, out var includeSubdomains));
         Assert.True(includeSubdomains);
 
-        Assert.Throws<InvalidOperationException>(() => HstsPreloadList.Create(data, count + 1));
-        Assert.Throws<InvalidOperationException>(() => HstsPreloadList.Create(data.AsSpan(0, data.Length - 1), count));
-        Assert.Throws<InvalidOperationException>(() => HstsPreloadList.Create([.. data, 0], count));
+        Assert.Throws<InvalidOperationException>(() => HstsPreloadList.Create(HstsPreloadData.PreloadBytes, count + 1));
+        Assert.Throws<InvalidOperationException>(() => HstsPreloadList.Create(HstsPreloadData.PreloadBytes[..^1], count));
+        Assert.Throws<InvalidOperationException>(() => HstsPreloadList.Create([.. HstsPreloadData.PreloadBytes, 0], count));
         Assert.Throws<InvalidOperationException>(() => HstsPreloadList.Create([], count));
-    }
-
-    private static byte[] ReadPreloadResource()
-    {
-        using var stream = typeof(HstsPreloadList).Assembly.GetManifestResourceStream("preload.bin")!;
-        using var result = new MemoryStream();
-        stream.CopyTo(result);
-        return result.ToArray();
     }
 
     private static List<(string Host, bool IncludeSubdomains)> ReadCommittedManifest()

@@ -14,9 +14,4 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.Http.Hsts.Tests" />
   </ItemGroup>
-
-  <!-- Read in place, so it is not compressed. See HstsPreloadList.cs. -->
-  <ItemGroup>
-    <EmbeddedResource Include="preload.bin" LogicalName="preload.bin" />
-  </ItemGroup>
 </Project>

@@ -3338,37 +3338,11 @@ public sealed partial class NodeJsHostTests
     private sealed partial class NodeJsTestJsonContext : JsonSerializerContext;
 
     [Fact]
-    public void CompressedResource_ReadsEveryResourceOfTheBuild()
+    public void BootstrapScript_IsUtf8WithoutByteOrderMark()
     {
-        var assembly = typeof(NodeJsHost).Assembly;
-        Span<byte> signature = stackalloc byte[4];
-        var count = 0;
-        foreach (var name in assembly.GetManifestResourceNames())
-        {
-            // The build compresses a resource into a zip archive whose only entry is named "content" (eng/CompressedEmbeddedResources.targets)
-            using var resourceStream = assembly.GetManifestResourceStream(name)!;
-            if (resourceStream.ReadAtLeast(signature, signature.Length, throwOnEndOfStream: false) != signature.Length || !signature.SequenceEqual("PK\u0003\u0004"u8))
-                continue;
-
-            resourceStream.Position = 0;
-            using var archive = new System.IO.Compression.ZipArchive(resourceStream, System.IO.Compression.ZipArchiveMode.Read);
-            if (archive.Entries is not [{ FullName: "content" } entry])
-                continue;
-
-            using var expected = new MemoryStream();
-            using (var entryStream = entry.Open())
-            {
-                entryStream.CopyTo(expected);
-            }
-
-            using var stream = CompressedResource.Open(assembly, name);
-            using var actual = new MemoryStream();
-            stream.CopyTo(actual);
-            Assert.Equal(expected.ToArray(), actual.ToArray());
-            count++;
-        }
-
-        // The bootstrap script
-        Assert.Equal(1, count);
-    }
-}
+        // The bytes are written as they are to the standard input, which Node.js reads as UTF-8 without a byte order mark
+        var script = NodeJsHostData.BootstrapBytes;
+        Assert.False(script.IsEmpty);
+        Assert.False(script.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]));
+        Assert.True(System.Text.Unicode.Utf8.IsValid(script));
+    }}

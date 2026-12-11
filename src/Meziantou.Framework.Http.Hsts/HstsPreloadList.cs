@@ -9,8 +9,8 @@ namespace Meziantou.Framework.Http;
 
 // The preload list is a large immutable data set: ~95,000 host names that never expire and carry a single
 // bit of information each. It is stored in a form that is searched where it is, so loading it copies and
-// decompresses nothing: the embedded resource is mapped with the assembly, and the heap it costs is the decoding
-// tables and an index of the blocks, a few tens of kilobytes.
+// decompresses nothing: the data is compiled in the assembly (HstsPreloadData.g.cs) and mapped with it, and the
+// heap it costs is the decoding tables and an index of the blocks, a few tens of kilobytes.
 //
 // The names are stored with their labels reversed ("www.example.com" as "com.example.www") and sorted, so the
 // names of a domain are next to each other and share their beginning. They are cut into blocks: the first name
@@ -18,10 +18,10 @@ namespace Meziantou.Framework.Http;
 // the rest, their suffix. The characters are Huffman coded with one code per previous character, which holds the
 // list in less space than Zstandard holds the names. Each suffix is preceded by its length in bits, so a lookup
 // binary-searches the first names of the blocks, then walks one block and decodes only the suffixes that can
-// match. See tools/Meziantou.Framework.Http.Hsts.Generator, which writes the resource, for its layout.
+// match. See tools/Meziantou.Framework.Http.Hsts.Generator, which writes the data, for its layout.
 internal sealed partial class HstsPreloadList
 {
-    // A host name is at most 253 bytes, so a name the decoder writes on the stack is bounded by it and a resource
+    // A host name is at most 253 bytes, so a name the decoder writes on the stack is bounded by it and data
     // claiming to hold anything longer is rejected rather than trusted.
     private const int MaxHostNameLength = 253;
 
@@ -30,10 +30,9 @@ internal sealed partial class HstsPreloadList
 
     private const int FormatVersion = 1;
     private const int PairFastBits = 11;
-    private const string ResourceName = "preload.bin";
     private const string IncludePreloadListSwitchName = "Meziantou.Framework.Http.Hsts.IncludePreloadList";
 
-    // Keeps alive the memory _data points into: the resource stream, or a pinned copy of the resource
+    // Keeps alive the memory _data points into: the assembly that holds the data, or a pinned copy of the data
     private readonly object _owner;
     private readonly byte* _data;
     private readonly int _length;
@@ -203,16 +202,15 @@ internal sealed partial class HstsPreloadList
     }
 
     /// <summary>Gets the instance shared by every collection built with the preload list.</summary>
-    /// <remarks>Loading reads the header of the embedded resource and indexes its blocks, which is cheap, but it is still paid only if something asks for it. The data is immutable, so sharing it is safe.</remarks>
+    /// <remarks>Loading reads the header of the data and indexes its blocks, which is cheap, but it is still paid only if something asks for it. The data is immutable, so sharing it is safe.</remarks>
     public static HstsPreloadList Shared => SharedHolder.Instance;
 
     /// <summary>Gets a value indicating whether the preload data is available in this application.</summary>
     /// <remarks>
     /// An application can stop the preload list being loaded at all by setting the
-    /// <c>Meziantou.Framework.Http.Hsts.IncludePreloadList</c> feature switch to <see langword="false"/>. The embedded
-    /// resource still ships in the assembly either way. See readme.md.
+    /// <c>Meziantou.Framework.Http.Hsts.IncludePreloadList</c> feature switch to <see langword="false"/>. See readme.md.
     /// <see cref="FeatureSwitchDefinitionAttribute"/> lets the trimmer substitute the value when the switch is set
-    /// with <c>Trim="true"</c>, and drop the code that loads the list.
+    /// with <c>Trim="true"</c>, and drop the code that loads the list with the data it reads.
     /// </remarks>
     [FeatureSwitchDefinition(IncludePreloadListSwitchName)]
     public static bool IsSupported
@@ -568,7 +566,7 @@ internal sealed partial class HstsPreloadList
 
     // The next 64 bits of the stream from `position`, of which at least 57 are valid: enough for any code. The
     // positions never pass the end of the stream, which the 8 bytes of padding follow, so the read stays within
-    // the resource.
+    // the data.
     private ulong ReadWindow(int position)
     {
         var value = unsafe(Unsafe.ReadUnaligned<ulong>(_data + _bitsOffset + (position >> 3)));
@@ -622,33 +620,18 @@ internal sealed partial class HstsPreloadList
         => (data[_flagsOffset + (index >> 3)] & (1 << (index & 7))) != 0;
 
     private static InvalidOperationException CreateInvalidResourceException(string reason)
-        => new($"The embedded resource '{ResourceName}' is invalid: {reason}.");
+        => new($"The HSTS preload data is invalid: {reason}.");
 
-    // The resource is mapped with the assembly, so the stream gives the address of its bytes and the list is read
-    // there, for as long as the assembly is loaded: the stream is kept only to tie its lifetime to this instance.
-    // A stream that does not give an address is copied once, to memory the GC does not move.
+    // The data is an RVA field: its bytes are in the image of the assembly, which the GC never moves, so the list is
+    // read there, for as long as the assembly is loaded. The type of this instance keeps the assembly loaded, even in
+    // a collectible load context. The trimmer removes the data with this method when nothing can load the list.
     private static HstsPreloadList Load()
     {
-        var stream = typeof(HstsPreloadList).Assembly.GetManifestResourceStream(ResourceName)
-            ?? throw new InvalidOperationException($"The embedded resource '{ResourceName}' is missing from the assembly.");
-
-        if (stream is UnmanagedMemoryStream unmanaged)
-        {
-            unsafe
-            {
-                return new HstsPreloadList(unmanaged, unmanaged.PositionPointer, checked((int)(unmanaged.Length - unmanaged.Position)), ExpectedEntryCount);
-            }
-        }
-
-        using (stream)
-        {
-            var copy = GC.AllocateArray<byte>(checked((int)stream.Length), pinned: true);
-            stream.ReadExactly(copy);
-            return FromPinnedArray(copy, ExpectedEntryCount);
-        }
+        var data = HstsPreloadData.PreloadBytes;
+        return new HstsPreloadList(typeof(HstsPreloadList).Assembly, unsafe((byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(data))), data.Length, ExpectedEntryCount);
     }
 
-    /// <summary>Reads a list from a copy of <paramref name="data"/>, in the format of the embedded resource.</summary>
+    /// <summary>Reads a list from a copy of <paramref name="data"/>, in the format of <see cref="HstsPreloadData.PreloadBytes"/>.</summary>
     /// <exception cref="InvalidOperationException"><paramref name="data"/> is not a valid list of <paramref name="expectedEntryCount"/> entries.</exception>
     internal static HstsPreloadList Create(ReadOnlySpan<byte> data, int expectedEntryCount)
     {

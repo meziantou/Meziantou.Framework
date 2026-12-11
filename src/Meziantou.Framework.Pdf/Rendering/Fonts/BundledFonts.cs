@@ -27,16 +27,14 @@ internal static class BundledFonts
             _ => "Regular",
         };
 
-        return Faces.GetOrAdd(family + "-" + style, name =>
+        return Faces.GetOrAdd(family + "-" + style, static (_, state) =>
         {
-            using var stream = typeof(BundledFonts).Assembly.GetManifestResourceStream("Meziantou.Framework.Pdf.Rendering.Fonts." + name + ".woff2");
-            if (stream is null)
+            var data = SubstitutionFontData.Get(state.Family, state.Style);
+            if (data.IsEmpty)
                 return null;
 
-            using var buffer = new MemoryStream();
-            stream.CopyTo(buffer);
-            var faces = FontLoader.Load(buffer.ToArray(), cache.FontEnvironment);
+            var faces = FontLoader.Load(data, state.Cache.FontEnvironment);
             return faces.Length > 0 ? faces[0] : null;
-        });
+        }, (Family: family, Style: style, Cache: cache));
     }
 }

@@ -487,6 +487,107 @@ public class TemporaryDirectoryTests
         Assert.Equal(root, second.FullPath.Parent);
     }
 
+    [Theory]
+    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute)]
+    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute)]
+    public void CreateRejectsASymbolicLinkRootDirectory(UnixFileMode targetMode)
+    {
+        if (OperatingSystem.IsWindows())
+            return; // Unix file modes only
+
+        using var parent = TemporaryDirectory.Create();
+        var target = parent.CreateDirectory("target");
+        File.SetUnixFileMode(target.Value, targetMode);
+        var root = parent.GetFullPath("root");
+        Directory.CreateSymbolicLink(root, target);
+
+        Assert.Throws<UnauthorizedAccessException>(() => TemporaryDirectory.Create(root));
+
+        // The target of the link keeps its permissions, and nothing is created in it
+        Assert.Equal(targetMode, File.GetUnixFileMode(target.Value));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(target));
+    }
+
+    [Fact]
+    public void CreateRejectsADanglingSymbolicLinkRootDirectory()
+    {
+        if (OperatingSystem.IsWindows())
+            return; // Unix file modes only
+
+        using var parent = TemporaryDirectory.Create();
+        var target = parent.GetFullPath("missing");
+        var root = parent.GetFullPath("root");
+        Directory.CreateSymbolicLink(root, target);
+
+        Assert.Throws<UnauthorizedAccessException>(() => TemporaryDirectory.Create(root));
+        Assert.False(Directory.Exists(target));
+    }
+
+    [Fact]
+    public void CreateRejectsARootDirectoryThatIsAFile()
+    {
+        if (OperatingSystem.IsWindows())
+            return; // The root directory is validated on Unix only
+
+        using var parent = TemporaryDirectory.Create();
+        var root = parent.CreateTextFile("root", "content");
+
+        Assert.Throws<IOException>(() => TemporaryDirectory.Create(root));
+        Assert.Equal("content", File.ReadAllText(root));
+    }
+
+    [Fact]
+    public void CheckRootDirectory()
+    {
+        const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        const UnixFileMode Shared = OwnerOnly | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+
+        Assert.Equal(RootDirectoryCheck.Missing, TemporaryPaths.CheckRootDirectory(status: null));
+        Assert.Equal(RootDirectoryCheck.Valid, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, OwnerOnly, IsOwnedByCurrentUser: true)));
+        Assert.Equal(RootDirectoryCheck.AccessibleByOtherUsers, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, Shared, IsOwnedByCurrentUser: true)));
+        Assert.Equal(RootDirectoryCheck.AccessibleByOtherUsers, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, OwnerOnly | UnixFileMode.OtherWrite | UnixFileMode.StickyBit, IsOwnedByCurrentUser: true)));
+
+        // A directory of another user is rejected even when only its owner can access it
+        Assert.Equal(RootDirectoryCheck.OwnedByAnotherUser, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, OwnerOnly, IsOwnedByCurrentUser: false)));
+        Assert.Equal(RootDirectoryCheck.OwnedByAnotherUser, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, Shared, IsOwnedByCurrentUser: false)));
+
+        // A symbolic link is rejected whoever owns it
+        Assert.Equal(RootDirectoryCheck.SymbolicLink, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.SymbolicLink, Shared, IsOwnedByCurrentUser: true)));
+        Assert.Equal(RootDirectoryCheck.SymbolicLink, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.SymbolicLink, Shared, IsOwnedByCurrentUser: false)));
+        Assert.Equal(RootDirectoryCheck.NotADirectory, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Other, OwnerOnly, IsOwnedByCurrentUser: true)));
+
+        // Without the owner (the C library does not give it), only changing the mode tells whether the current user owns it
+        Assert.Equal(RootDirectoryCheck.Valid, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, OwnerOnly, IsOwnedByCurrentUser: null)));
+        Assert.Equal(RootDirectoryCheck.AccessibleByOtherUsers, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, Shared, IsOwnedByCurrentUser: null)));
+    }
+
+    [Fact]
+    public void GetStatusDoesNotFollowSymbolicLinks()
+    {
+        if (OperatingSystem.IsWindows())
+            return; // Unix file modes only
+
+        const UnixFileMode Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.OtherExecute;
+        using var parent = TemporaryDirectory.Create();
+        var directory = parent.CreateDirectory("directory");
+        File.SetUnixFileMode(directory.Value, Mode);
+        var file = parent.CreateTextFile("file.txt", "content");
+        var link = parent.GetFullPath("link");
+        Directory.CreateSymbolicLink(link, directory);
+        var missing = parent.GetFullPath("missing");
+
+        Assert.Equal(new RootDirectoryStatus(RootDirectoryKind.Directory, Mode, IsOwnedByCurrentUser: true), TemporaryPaths.GetStatus(directory));
+        Assert.Equal(RootDirectoryKind.SymbolicLink, TemporaryPaths.GetStatus(link)?.Kind);
+        Assert.Equal(RootDirectoryKind.Other, TemporaryPaths.GetStatus(file)?.Kind);
+        Assert.Null(TemporaryPaths.GetStatus(missing));
+
+        // The .NET APIs give the same kinds and mode, but not the owner
+        Assert.Equal(new RootDirectoryStatus(RootDirectoryKind.Directory, Mode, IsOwnedByCurrentUser: null), TemporaryPaths.GetManagedStatus(directory));
+        Assert.Equal(RootDirectoryKind.SymbolicLink, TemporaryPaths.GetManagedStatus(link)?.Kind);
+        Assert.Equal(RootDirectoryKind.Other, TemporaryPaths.GetManagedStatus(file)?.Kind);
+        Assert.Null(TemporaryPaths.GetManagedStatus(missing));
+    }
+
     [Fact]
     public void UsingADisposedTemporaryDirectoryThrows()
     {

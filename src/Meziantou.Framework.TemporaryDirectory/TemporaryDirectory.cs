@@ -54,7 +54,8 @@ public sealed class TemporaryDirectory : IDisposable, IAsyncDisposable
     /// The directory name includes a timestamp and GUID to ensure uniqueness.
     /// On Unix, the directories are created so that only the current user can access them.
     /// </remarks>
-    /// <exception cref="UnauthorizedAccessException">The "MezTD" directory already exists and is accessible to other users.</exception>
+    /// <exception cref="UnauthorizedAccessException">On Unix, the "MezTD" directory is a symbolic link, belongs to another user, or is accessible to other users and its permissions cannot be restricted.</exception>
+    /// <exception cref="IOException">The "MezTD" path exists and is not a directory.</exception>
     public static TemporaryDirectory Create()
     {
         return Create(FullPath.Combine(Path.GetTempPath(), "MezTD"));
@@ -67,7 +68,8 @@ public sealed class TemporaryDirectory : IDisposable, IAsyncDisposable
     /// The directory name includes a timestamp (yyyyMMdd_HHmmss) and GUID to ensure uniqueness.
     /// On Unix, the directories are created so that only the current user can access them.
     /// </remarks>
-    /// <exception cref="UnauthorizedAccessException"><paramref name="rootDirectory"/> already exists and is accessible to other users.</exception>
+    /// <exception cref="UnauthorizedAccessException">On Unix, <paramref name="rootDirectory"/> is a symbolic link, belongs to another user, or is accessible to other users and its permissions cannot be restricted.</exception>
+    /// <exception cref="IOException"><paramref name="rootDirectory"/> exists and is not a directory.</exception>
     public static TemporaryDirectory Create(FullPath rootDirectory)
     {
         var folderName = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + "_" + Guid.NewGuid().ToString("N");

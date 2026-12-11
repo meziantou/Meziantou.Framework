@@ -57,7 +57,8 @@ jobs:
             git push origin update-emoji-shortcodes --force
             $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             $body = "Update emoji shortcode mappings`n`nCreated by: $runUrl"
-            $openPr = gh pr list --head update-emoji-shortcodes --state open --json number --jq '.[0].number // empty'
+            # --head also matches the pull requests from forks that use the same branch name
+            $openPr = gh pr list --head update-emoji-shortcodes --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty'
             if ($openPr) {
               gh pr edit $openPr --title "Update emoji shortcode mappings" --body $body
             } else {

@@ -12,3 +12,17 @@ type public Say() =
             let! _ = System.Threading.Tasks.Task.Delay(15) |> Async.AwaitTask
             ()
         }
+
+    member this.taskUnit =
+        task {
+            do! System.Threading.Tasks.Task.Delay(15)
+        }
+
+    member this.valueTaskUnit =
+        System.Threading.Tasks.ValueTask<unit>(this.taskUnit)
+
+    member this.failingTaskUnit : System.Threading.Tasks.Task<unit> =
+        task {
+            do! System.Threading.Tasks.Task.Delay(15)
+            invalidOp "failed"
+        }

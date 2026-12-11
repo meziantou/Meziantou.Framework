@@ -13,6 +13,8 @@ A method is asynchronous ([IsMethodAsync](cref:Meziantou.Framework.ObjectMethodE
 - F# `Async<T>` (`FSharpAsync<T>`), which is started as a task. The executor finds the F# types at run time, so
   applications that do not use F# do not need FSharp.Core.
 
+An F# `Async<unit>`, `Task<unit>` or `ValueTask<unit>` is awaited as a `Task` or a `ValueTask`, which have no result.
+
 [ExecuteAsync](cref:Meziantou.Framework.ObjectMethodExecutor.ExecuteAsync) returns an [ObjectMethodExecutorAwaitable](cref:Meziantou.Framework.ObjectMethodExecutorAwaitable). Awaiting it gives the result of the method as an `object`,
 or `null` when the awaitable has no result, such as a `Task` or an F# `Async<unit>`.
 

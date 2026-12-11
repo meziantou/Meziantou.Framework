@@ -338,6 +338,7 @@
     <ProjectReference Include="..\..\src\Meziantou.Framework.NtpClient\Meziantou.Framework.NtpClient.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.NtpServer\Meziantou.Framework.NtpServer.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.NuGetPackageValidation\Meziantou.Framework.NuGetPackageValidation.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.ObjectMethodExecutor\Meziantou.Framework.ObjectMethodExecutor.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Pdf\Meziantou.Framework.Pdf.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Pdf.JavaScript\Meziantou.Framework.Pdf.JavaScript.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Pdf.VectorGraphics\Meziantou.Framework.Pdf.VectorGraphics.csproj" />
@@ -709,6 +710,7 @@
     <TrimmerRootAssembly Include="Meziantou.Framework.NtpClient" />
     <TrimmerRootAssembly Include="Meziantou.Framework.NtpServer" />
     <TrimmerRootAssembly Include="Meziantou.Framework.NuGetPackageValidation" />
+    <TrimmerRootAssembly Include="Meziantou.Framework.ObjectMethodExecutor" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Pdf" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Pdf.JavaScript" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Pdf.VectorGraphics" />

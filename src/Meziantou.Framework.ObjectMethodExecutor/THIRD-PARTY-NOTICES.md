@@ -9,9 +9,9 @@ available are reproduced below.
 ## ASP.NET Core ObjectMethodExecutor
 
 - Project: ASP.NET Core (dotnet/aspnetcore)
-- Source: <https://github.com/dotnet/aspnetcore/tree/23a7696881946e8a1158fc81e2e21a3f2c66a1c4/src/Shared/ObjectMethodExecutor>
+- Source: <https://github.com/dotnet/aspnetcore/tree/f5b1c4753df80c9774b04b69ff908e0360a5b223/src/Shared/ObjectMethodExecutor>
 - License: <https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt>
-- Commit: 23a7696881946e8a1158fc81e2e21a3f2c66a1c4
+- Commit: f5b1c4753df80c9774b04b69ff908e0360a5b223
 
 ```
 The MIT License (MIT)

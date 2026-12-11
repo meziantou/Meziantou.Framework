@@ -557,6 +557,155 @@ public sealed class WasiComponentContextTests
         Assert.Empty(await second.Content.ReadAsByteArrayAsync());
     }
 
+    /// <summary>
+    /// A component of the world wasi:http/service: its handler responds with a body of <paramref name="chunks"/> chunks
+    /// of 16 bytes (or until the host drops the body), and the field content-length when it is not null.
+    /// </summary>
+    private static string HttpBodyComponent(int chunks, string? contentLength) => $$"""
+        (component
+          (import "wasi:http/types@0.3.2" (instance $types
+            (export "fields" (type $fields (sub resource)))
+            (export "request" (type $request (sub resource)))
+            (export "response" (type $response (sub resource)))
+            (type $error-code (variant (case "internal-error" (option string)) (case "HTTP-response-body-size" (option u64))))
+            (export "error-code" (type $error-code-export (eq $error-code)))
+            (type $header-error (variant (case "invalid-syntax") (case "forbidden") (case "immutable")))
+            (export "header-error" (type $header-error-export (eq $header-error)))
+            (export "[constructor]fields" (func (result (own $fields))))
+            (export "[method]fields.append" (func (param "self" (borrow $fields)) (param "name" string) (param "value" (list u8)) (result (result (error $header-error-export)))))
+            (export "[static]response.new" (func (param "headers" (own $fields)) (param "contents" (option (stream u8)))
+              (param "trailers" (future (result (option (own $fields)) (error $error-code-export))))
+              (result (tuple (own $response) (future (result (error $error-code-export)))))))))
+          (alias export $types "fields" (type $fields))
+          (alias export $types "request" (type $request))
+          (alias export $types "response" (type $response))
+          (alias export $types "error-code" (type $error-code))
+          (type $trailers (future (result (option (own $fields)) (error $error-code))))
+          (type $bytes (stream u8))
+          (type $handle-result (result (own $response) (error $error-code)))
+          (core module $Memory (memory (export "memory") 1))
+          (core instance $memory (instantiate $Memory))
+          (core func $fields-new (canon lower (func $types "[constructor]fields")))
+          (core func $fields-append (canon lower (func $types "[method]fields.append") (memory (core memory $memory "memory"))))
+          (core func $response-new (canon lower (func $types "[static]response.new") (memory (core memory $memory "memory"))))
+          (core func $request-drop (canon resource.drop $request))
+          (core func $body-new (canon stream.new $bytes))
+          (core func $body-write (canon stream.write $bytes (memory (core memory $memory "memory"))))
+          (core func $body-drop (canon stream.drop-writable $bytes))
+          (core func $trailers-new (canon future.new $trailers))
+          (core func $trailers-write (canon future.write $trailers async (memory (core memory $memory "memory"))))
+          (core func $task-return (canon task.return (result $handle-result) (memory (core memory $memory "memory"))))
+          (core module $M
+            (import "" "memory" (memory 1))
+            (import "" "fields-new" (func $fields-new (result i32)))
+            (import "" "fields-append" (func $fields-append (param i32 i32 i32 i32 i32 i32)))
+            (import "" "response-new" (func $response-new (param i32 i32 i32 i32 i32)))
+            (import "" "request-drop" (func $request-drop (param i32)))
+            (import "" "body-new" (func $body-new (result i64)))
+            (import "" "body-write" (func $body-write (param i32 i32 i32) (result i32)))
+            (import "" "body-drop" (func $body-drop (param i32)))
+            (import "" "trailers-new" (func $trailers-new (result i64)))
+            (import "" "trailers-write" (func $trailers-write (param i32 i32) (result i32)))
+            (import "" "task-return" (func $task-return (param i32 i32 i32 i64 i32)))
+            (data (i32.const 64) "0123456789abcdef")
+            (data (i32.const 128) "content-length")
+            (data (i32.const 160) "{{contentLength}}")
+            (func (export "handle") (param $request i32)
+              (local $body i64)
+              (local $trailers i64)
+              (local $fields i32)
+              (local $i i32)
+              (call $request-drop (local.get $request))
+              (local.set $body (call $body-new))
+              (local.set $trailers (call $trailers-new))
+              ;; The trailers are ok(none) (zeros at 256): the write completes when the host reads them
+              (drop (call $trailers-write (i32.wrap_i64 (i64.shr_u (local.get $trailers) (i64.const 32))) (i32.const 256)))
+              (local.set $fields (call $fields-new))
+              (if (i32.const {{(contentLength is null ? 0 : 1)}})
+                (then (call $fields-append (local.get $fields) (i32.const 128) (i32.const 14) (i32.const 160) (i32.const {{contentLength?.Length ?? 0}}) (i32.const 32))))
+              ;; The response with the readable end of the body: its handle and the future of its transmission are at 16
+              (call $response-new (local.get $fields) (i32.const 1) (i32.wrap_i64 (local.get $body)) (i32.wrap_i64 (local.get $trailers)) (i32.const 16))
+              (call $task-return (i32.const 0) (i32.load (i32.const 16)) (i32.const 0) (i64.const 0) (i32.const 0))
+              ;; The chunks of the body: each write completes when the host reads it, or reports that it dropped the body
+              (block $done
+                (loop $write
+                  (br_if $done (i32.ge_u (local.get $i) (i32.const {{chunks}})))
+                  (br_if $done (i32.and (call $body-write (i32.wrap_i64 (i64.shr_u (local.get $body) (i64.const 32))) (i32.const 64) (i32.const 16)) (i32.const 0xf)))
+                  (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                  (br $write)))
+              (call $body-drop (i32.wrap_i64 (i64.shr_u (local.get $body) (i64.const 32))))))
+          (core instance $m (instantiate $M (with "" (instance
+            (export "memory" (memory $memory "memory"))
+            (export "fields-new" (func $fields-new))
+            (export "fields-append" (func $fields-append))
+            (export "response-new" (func $response-new))
+            (export "request-drop" (func $request-drop))
+            (export "body-new" (func $body-new))
+            (export "body-write" (func $body-write))
+            (export "body-drop" (func $body-drop))
+            (export "trailers-new" (func $trailers-new))
+            (export "trailers-write" (func $trailers-write))
+            (export "task-return" (func $task-return))))))
+          (func $handle async (param "request" (own $request)) (result $handle-result) (canon lift (core func $m "handle") async (memory (core memory $memory "memory"))))
+          (instance $handler (export "handle" (func $handle)))
+          (export "wasi:http/handler@0.3.2" (instance $handler)))
+        """;
+
+    [Theory]
+    [InlineData("GET", 3, null, HttpStatusCode.OK, 48)]
+    [InlineData("GET", 62, null, HttpStatusCode.OK, 992)]
+    [InlineData("GET", 63, null, HttpStatusCode.InternalServerError, 0)]
+    [InlineData("GET", 1000, null, HttpStatusCode.InternalServerError, 0)]
+    [InlineData("GET", 3, "48", HttpStatusCode.OK, 48)]
+    [InlineData("GET", 3, "47", HttpStatusCode.InternalServerError, 0)]
+    [InlineData("GET", 3, "49", HttpStatusCode.InternalServerError, 0)]
+    [InlineData("GET", 3, "4x", HttpStatusCode.InternalServerError, 0)]
+    [InlineData("GET", 0, "-0", HttpStatusCode.InternalServerError, 0)]
+    [InlineData("HEAD", 0, "48", HttpStatusCode.OK, 0)]
+    [InlineData("HEAD", 3, "48", HttpStatusCode.InternalServerError, 0)]
+    public async Task HttpService_ResponseBodyIsLimitedAndMatchesItsContentLength(string method, int chunks, string? contentLength, HttpStatusCode expectedStatus, int expectedLength)
+    {
+        Assert.Equal(64L * 1024 * 1024, new WasiOptions().MaxHttpResponseBodySize);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasiOptions { MaxHttpResponseBodySize = -1 });
+
+        // The body is read in memory: a larger body, or a body whose length is not its content-length, is an error 500
+        using var runtime = new WasmRuntime();
+        var component = runtime.CompileComponent(WasmRuntime.WatToWasm(HttpBodyComponent(chunks, contentLength)));
+        var wasi = new WasiComponentContext(new WasiOptions { MaxHttpResponseBodySize = 1000 });
+        using var store = runtime.CreateStore();
+        var instance = store.InstantiateComponent(component, wasi.DefineImports());
+        using var request = new HttpRequestMessage(new HttpMethod(method), "http://localhost/");
+        using var response = wasi.HandleHttpRequest(instance, request);
+        Assert.Equal(expectedStatus, response.StatusCode);
+        Assert.HasCount(expectedLength, await response.Content.ReadAsByteArrayAsync());
+        if (expectedStatus == HttpStatusCode.OK && contentLength is not null)
+        {
+            Assert.Equal(long.Parse(contentLength, System.Globalization.CultureInfo.InvariantCulture), response.Content.Headers.ContentLength);
+        }
+    }
+
+    [Theory]
+    [InlineData("0", 0L)]
+    [InlineData("48", 48L)]
+    [InlineData(" 48\t", 48L)]
+    [InlineData("999999999999999999", 999999999999999999L)]
+    [InlineData("1000000000000000000", null)]
+    [InlineData("", null)]
+    [InlineData("-1", null)]
+    [InlineData("+1", null)]
+    [InlineData("4 8", null)]
+    [InlineData("48, 48", null)]
+    [InlineData("0x10", null)]
+    public void HttpSyntax_ContentLength(string value, long? expected)
+    {
+        var valid = Components.WasiHttpSyntax.TryParseContentLength(Encoding.ASCII.GetBytes(value), out var length);
+        Assert.Equal(expected is not null, valid);
+        if (expected is { } expectedLength)
+        {
+            Assert.Equal(expectedLength, length);
+        }
+    }
+
     [Fact]
     public void HttpService_WithoutHandler()
     {

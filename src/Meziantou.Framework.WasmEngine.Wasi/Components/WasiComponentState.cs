@@ -36,6 +36,7 @@ internal sealed class WasiComponentState
         Preopens = [.. options.PreopenedDirectories.Select(directory => (directory.GuestPath, directory.FileSystem))];
         Network = options.Network;
         HttpClient = options.HttpClient;
+        MaxHttpResponseBodySize = Math.Min(options.MaxHttpResponseBodySize, Array.MaxLength);
         _startTimestamp = TimeProvider.GetTimestamp();
     }
 
@@ -58,6 +59,9 @@ internal sealed class WasiComponentState
     public WasiNetwork? Network { get; }
 
     public WasiHttpClient? HttpClient { get; }
+
+    /// <summary>The maximum size of the body of a response of a handler (see <see cref="WasiOptions.MaxHttpResponseBodySize"/>).</summary>
+    public long MaxHttpResponseBodySize { get; }
 
     /// <summary>The time of the monotonic clock, in nanoseconds since the creation of the context.</summary>
     public ulong MonotonicNow()

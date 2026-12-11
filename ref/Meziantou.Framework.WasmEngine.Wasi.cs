@@ -320,6 +320,7 @@ namespace Meziantou.Framework.WasmEngine.Wasi
         public System.Collections.Generic.IList<string> Arguments { get => throw null; init { } }
         public System.Collections.Generic.IDictionary<string, string> EnvironmentVariables { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.Wasi.WasiHttpClient? HttpClient { get => throw null; init { } }
+        public long MaxHttpResponseBodySize { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.Wasi.WasiNetwork? Network { get => throw null; init { } }
         public System.Collections.Generic.IList<Meziantou.Framework.WasmEngine.Wasi.WasiPreopenedDirectory> PreopenedDirectories { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.Wasi.WasiRandomSource? RandomSource { get => throw null; init { } }

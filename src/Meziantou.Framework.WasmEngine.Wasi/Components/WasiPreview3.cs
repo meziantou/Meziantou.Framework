@@ -22,7 +22,7 @@ internal sealed class WasiPreview3
     {
         _state = state;
         _descriptor = new("descriptor", resource => ((WasiFileDescriptor)resource.Representation!).Close());
-        Http = new WasiHttp(state.HttpClient);
+        Http = new WasiHttp(state.HttpClient, state.MaxHttpResponseBodySize);
     }
 
     /// <summary>The interfaces of wasi:http, whose resource types the calls of the handlers of the components use.</summary>

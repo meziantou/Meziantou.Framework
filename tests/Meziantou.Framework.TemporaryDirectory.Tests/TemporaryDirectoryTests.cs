@@ -576,7 +576,15 @@ public class TemporaryDirectoryTests
         Directory.CreateSymbolicLink(link, directory);
         var missing = parent.GetFullPath("missing");
 
-        Assert.Equal(new RootDirectoryStatus(RootDirectoryKind.Directory, Mode, IsOwnedByCurrentUser: true), TemporaryPaths.GetStatus(directory));
+        // The owner is unknown (null) when the C library has no statx and the .NET APIs are used instead
+        var status = TemporaryPaths.GetStatus(directory);
+        Assert.Equal(RootDirectoryKind.Directory, status?.Kind);
+        Assert.Equal(Mode, status?.Mode);
+        Assert.NotEqual(false, status?.IsOwnedByCurrentUser);
+        if (OperatingSystem.IsMacOS())
+        {
+            Assert.Equal(true, status?.IsOwnedByCurrentUser);
+        }
         Assert.Equal(RootDirectoryKind.SymbolicLink, TemporaryPaths.GetStatus(link)?.Kind);
         Assert.Equal(RootDirectoryKind.Other, TemporaryPaths.GetStatus(file)?.Kind);
         Assert.Null(TemporaryPaths.GetStatus(missing));

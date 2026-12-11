@@ -235,8 +235,9 @@ internal sealed class WasiPreview3
     {
         var code = WasiComponentFiles.GetErrorCode(WasiComponentFiles.GetErrno(exception));
 
-        // WASI 0.3 has no would-block: the operations are asynchronous
-        return code == "would-block" ? ComponentValue.FromCase("other", ComponentValue.Some(String(exception.Message))) : ComponentValue.FromCase(code);
+        // WASI 0.3 has no would-block: the operations are asynchronous. The message of the exception is not given, as it
+        // can contain details of the host, such as the path of a file on the disk
+        return code == "would-block" ? ComponentValue.FromCase("other", ComponentValue.Some(String(WasiPreview2.GetDebugString(exception)))) : ComponentValue.FromCase(code);
     }
 
     private static ComponentValue Result(Func<ComponentValue?> operation)

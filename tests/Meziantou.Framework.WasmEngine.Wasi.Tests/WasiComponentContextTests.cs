@@ -707,6 +707,17 @@ public sealed class WasiComponentContextTests
     }
 
     [Fact]
+    public void Preview2_ErrorDebugStringHasNoDetailOfTheHost()
+    {
+        // The message of an exception of the host can contain the path of a file on the disk
+        var debugString = Components.WasiPreview2.GetDebugString(new IOException("Disk full : /home/user/secret/data.bin"));
+        Assert.DoesNotContain("secret", debugString, StringComparison.Ordinal);
+        Assert.EndsWith("(IOException)", debugString, StringComparison.Ordinal);
+        Assert.Equal("access (UnauthorizedAccessException)", Components.WasiPreview2.GetDebugString(new UnauthorizedAccessException("Access to the path '/home/user/secret' is denied.")));
+        Assert.Equal("insufficient-space (WasiException)", Components.WasiPreview2.GetDebugString(new WasiException(WasiErrno.NoSpace)));
+    }
+
+    [Fact]
     public void HttpService_WithoutHandler()
     {
         using var runtime = new WasmRuntime();

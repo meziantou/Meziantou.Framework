@@ -170,11 +170,17 @@ internal sealed class WasiPreview2
         }
     }
 
+    /// <summary>
+    /// Describes an error of a stream for the component: its error code and the type of the exception. The message of the
+    /// exception is not given, as it can contain details of the host, such as the path of a file on the disk.
+    /// </summary>
+    internal static string GetDebugString(Exception exception) => WasiComponentFiles.GetErrorCode(WasiComponentFiles.GetErrno(exception)) + " (" + exception.GetType().Name + ")";
+
     private void DefineIo(ComponentImports imports)
     {
         imports.Define(Name("wasi:io/error"), new ComponentImports()
             .Define("error", _error)
-            .Define("[method]error.to-debug-string", Function((context, arguments) => String(Get<Exception>(arguments[0]).Message))));
+            .Define("[method]error.to-debug-string", Function((context, arguments) => String(GetDebugString(Get<Exception>(arguments[0]))))));
 
         imports.Define(Name("wasi:io/poll"), new ComponentImports()
             .Define("pollable", _pollable)

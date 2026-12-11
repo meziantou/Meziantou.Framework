@@ -59,6 +59,10 @@ streams in the background, while the component runs.
 
 A component can ask for 64 MiB of random bytes in one call (`get-random-bytes`): a larger request traps.
 
+The errors of the streams of WASI 0.2 (`wasi:io/error`) give the component the code of the error and the type of the
+.NET exception, such as `insufficient-space (IOException)`, from `to-debug-string`: never the message of the exception,
+which can contain the paths of the files of the host.
+
 ## What is not supported
 
 - `wasi:sockets` and `wasi:http` of WASI 0.2: a component that imports them cannot be instantiated (a

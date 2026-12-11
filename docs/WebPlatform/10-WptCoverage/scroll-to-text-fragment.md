@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of scroll-to-text-fragment, 
 
 [WPT coverage](01-Overview.md) of the tests of [`scroll-to-text-fragment`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/scroll-to-text-fragment) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 25 | 26 | 0 | 96% |
+| [Stable](#stable-tests) | 205 | 206 | 0 | 99.5% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 1 | 1 | 0 | 100% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **26** | **27** | **0** | **96%** |
+| **All** | **206** | **207** | **0** | **99.5%** |
 
 ## Failure reasons
 

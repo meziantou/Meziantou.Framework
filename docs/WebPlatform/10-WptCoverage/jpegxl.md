@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of jpegxl, and why the tests
 
 [WPT coverage](01-Overview.md) of the tests of [`jpegxl`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/jpegxl) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 11 | 12 | 0 | 92% |
+| [Stable](#stable-tests) | 16 | 17 | 0 | 94% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 47 | 51 | 0 | 92% |
 | [Crash tests](#crash-tests) | 2 | 2 | 0 | 100% |
-| **All** | **60** | **65** | **0** | **92%** |
+| **All** | **65** | **70** | **0** | **93%** |
 
 ## Failure reasons
 

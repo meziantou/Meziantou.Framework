@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of mediacapture-streams, and
 
 [WPT coverage](01-Overview.md) of the tests of [`mediacapture-streams`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/mediacapture-streams) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 53 | 60 | 0 | 88% |
+| [Stable](#stable-tests) | 482 | 493 | 0 | 98% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **54** | **61** | **0** | **89%** |
+| **All** | **483** | **494** | **0** | **98%** |
 
 ## Failure reasons
 

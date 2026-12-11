@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of generic-sensor, and why t
 
 [WPT coverage](01-Overview.md) of the tests of [`generic-sensor`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/generic-sensor) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3 | 3 | 0 | 100% |
+| [Stable](#stable-tests) | 46 | 46 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **3** | **3** | **0** | **100%** |
+| **All** | **46** | **46** | **0** | **100%** |
 
 ## Stable tests
 

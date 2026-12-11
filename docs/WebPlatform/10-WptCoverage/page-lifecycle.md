@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of page-lifecycle, and why t
 
 [WPT coverage](01-Overview.md) of the tests of [`page-lifecycle`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/page-lifecycle) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2 | 2 | 0 | 100% |
-| [Tentative](#tentative-tests) | 2 | 3 | 1 | 100% |
+| [Stable](#stable-tests) | 20 | 20 | 0 | 100% |
+| [Tentative](#tentative-tests) | 2 | 2 | 1 | 100% |
 | [Reftests](#reftests) | 1 | 1 | 0 | 100% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **5** | **6** | **1** | **100%** |
+| **All** | **23** | **23** | **1** | **100%** |
 
 ## Failure reasons
 

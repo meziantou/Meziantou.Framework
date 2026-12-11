@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of storage-access-api, and w
 
 [WPT coverage](01-Overview.md) of the tests of [`storage-access-api`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/storage-access-api) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 34 | 37 | 0 | 92% |
-| [Tentative](#tentative-tests) | 1 | 5 | 0 | 20% |
+| [Stable](#stable-tests) | 125 | 128 | 0 | 98% |
+| [Tentative](#tentative-tests) | 6 | 12 | 0 | 50% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **35** | **42** | **0** | **83%** |
+| **All** | **131** | **140** | **0** | **94%** |
 
 ## Failure reasons
 

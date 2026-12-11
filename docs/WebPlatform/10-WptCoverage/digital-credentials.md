@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of digital-credentials, and 
 
 [WPT coverage](01-Overview.md) of the tests of [`digital-credentials`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/digital-credentials) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28 | 31 | 0 | 90% |
-| [Tentative](#tentative-tests) | 1 | 3 | 0 | 33% |
+| [Stable](#stable-tests) | 172 | 179 | 0 | 96% |
+| [Tentative](#tentative-tests) | 16 | 24 | 0 | 67% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **29** | **34** | **0** | **85%** |
+| **All** | **188** | **203** | **0** | **93%** |
 
 ## Failure reasons
 

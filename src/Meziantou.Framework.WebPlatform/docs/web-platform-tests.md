@@ -410,8 +410,12 @@
 
 ## Test groups
 
-See [the WPT coverage](../../../docs/WebPlatform/10-WptCoverage/01-Overview.md) for the coverage of the test suite per section, and the page of each section
-(`docs/WebPlatform/10-WptCoverage/`) for the result of each test and the reason why it does not pass. Each page has a
+See [the WPT coverage](../../../docs/WebPlatform/10-WptCoverage/01-Overview.md) for the coverage of the test suite per directory, and the page of each section
+(`docs/WebPlatform/10-WptCoverage/`) for the result of each test and the reason why it does not pass. The overviews
+follow the hierarchy of the results on [wpt.fyi](https://wpt.fyi/results/?label=master&label=experimental&aligned): the
+top-level directories, then the sections of `css` and `html` (`css/01-Overview.md`, `html/01-Overview.md`). They
+count the subtests as the default view of wpt.fyi does: the subtests of every variant, or one subtest for a variant that
+has none (a reftest, a crash test). Each page has a
 **Failure reasons** section that counts the tests that do not pass (failing or disabled) per kind of reason, and per feature
 for `REQUIRES`. The tentative tests (`.tentative.`
 in the file name or a `tentative` directory: experimental features that no specification requires yet) are reported

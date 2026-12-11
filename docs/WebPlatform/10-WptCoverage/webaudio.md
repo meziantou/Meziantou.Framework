@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of webaudio, and why the tes
 
 [WPT coverage](01-Overview.md) of the tests of [`webaudio`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/webaudio) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 294 | 301 | 0 | 98% |
-| [Tentative](#tentative-tests) | 2 | 5 | 0 | 40% |
+| [Stable](#stable-tests) | 5,806 | 5,819 | 0 | 99.7% |
+| [Tentative](#tentative-tests) | 14 | 50 | 0 | 28% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 9 | 9 | 0 | 100% |
-| **All** | **305** | **315** | **0** | **97%** |
+| **All** | **5,829** | **5,878** | **0** | **99%** |
 
 ## Failure reasons
 

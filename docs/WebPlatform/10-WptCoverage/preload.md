@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of preload, and why the test
 
 [WPT coverage](01-Overview.md) of the tests of [`preload`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/preload) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 69 | 72 | 0 | 96% |
-| [Tentative](#tentative-tests) | 1 | 1 | 0 | 100% |
+| [Stable](#stable-tests) | 756 | 760 | 0 | 99% |
+| [Tentative](#tentative-tests) | 196 | 196 | 0 | 100% |
 | [Reftests](#reftests) | 1 | 1 | 0 | 100% |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **72** | **75** | **0** | **96%** |
+| **All** | **954** | **958** | **0** | **99.5%** |
 
 ## Failure reasons
 

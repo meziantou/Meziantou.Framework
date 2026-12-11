@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of performance-timeline, and
 
 [WPT coverage](01-Overview.md) of the tests of [`performance-timeline`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/performance-timeline) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 32 | 44 | 0 | 73% |
-| [Tentative](#tentative-tests) | 6 | 9 | 0 | 67% |
+| [Stable](#stable-tests) | 269 | 281 | 0 | 96% |
+| [Tentative](#tentative-tests) | 6 | 10 | 0 | 60% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **38** | **53** | **0** | **72%** |
+| **All** | **275** | **291** | **0** | **95%** |
 
 ## Failure reasons
 
@@ -38,7 +38,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`multiple-buffered-flag-observers.any.js`](https://wpt.fyi/results/performance-timeline/multiple-buffered-flag-observers.any.js) | Pass | 2 / 2 | CFS |  |  |
 | [`navigation-id-worker-created-entries.html`](https://wpt.fyi/results/performance-timeline/navigation-id-worker-created-entries.html) | Pass | 1 / 1 | C |  |  |
 | [`not-clonable.html`](https://wpt.fyi/results/performance-timeline/not-clonable.html) | Pass | 1 / 1 | CFS |  |  |
-| [`not-restored-reasons/abort-block-bfcache.window.js`](https://wpt.fyi/results/performance-timeline/not-restored-reasons/abort-block-bfcache.window.js) | Timeout | 0 / 0 | C | NOT IMPLEMENTED | `PerformanceNavigationTiming.notRestoredReasons` (the `NotRestoredReasons` interfaces) |
+| [`not-restored-reasons/abort-block-bfcache.window.js`](https://wpt.fyi/results/performance-timeline/not-restored-reasons/abort-block-bfcache.window.js) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | `PerformanceNavigationTiming.notRestoredReasons` (the `NotRestoredReasons` interfaces) |
 | [`not-restored-reasons/attributes.window.js`](https://wpt.fyi/results/performance-timeline/not-restored-reasons/attributes.window.js) | Fail | 0 / 1 | C | NOT IMPLEMENTED | `PerformanceNavigationTiming.notRestoredReasons` (the `NotRestoredReasons` interfaces) |
 | [`not-restored-reasons/bfcache-reasons-stay.window.js`](https://wpt.fyi/results/performance-timeline/not-restored-reasons/bfcache-reasons-stay.window.js) | Fail | 0 / 1 | C | NOT IMPLEMENTED | `PerformanceNavigationTiming.notRestoredReasons` (the `NotRestoredReasons` interfaces) |
 | [`not-restored-reasons/bfcache.window.js`](https://wpt.fyi/results/performance-timeline/not-restored-reasons/bfcache.window.js) | Fail | 0 / 1 | C | NOT IMPLEMENTED | `PerformanceNavigationTiming.notRestoredReasons` (the `NotRestoredReasons` interfaces) |

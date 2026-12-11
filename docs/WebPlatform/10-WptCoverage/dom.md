@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of dom, and why the tests th
 
 [WPT coverage](01-Overview.md) of the tests of [`dom`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/dom) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 686 | 695 | 0 | 99% |
-| [Tentative](#tentative-tests) | 33 | 58 | 0 | 57% |
+| [Stable](#stable-tests) | 65,852 | 66,178 | 0 | 99.5% |
+| [Tentative](#tentative-tests) | 558 | 769 | 0 | 73% |
 | [Reftests](#reftests) | 5 | 5 | 0 | 100% |
 | [Crash tests](#crash-tests) | 48 | 49 | 0 | 98% |
-| **All** | **772** | **807** | **0** | **96%** |
+| **All** | **66,463** | **67,001** | **0** | **99%** |
 
 ## Failure reasons
 

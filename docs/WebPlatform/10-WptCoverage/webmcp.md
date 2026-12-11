@@ -7,13 +7,13 @@ description: "The results of the web-platform-tests of webmcp, and why the tests
 
 [WPT coverage](01-Overview.md) of the tests of [`webmcp`](https://github.com/web-platform-tests/wpt/tree/77889c948cfaee768a59a901275acebc3f0ff3fe/webmcp) at the revision `77889c948cfa`. The tests link to their results in the browsers on [wpt.fyi](https://wpt.fyi). The [tentative tests](01-Overview.md#tentative-tests) (experimental features), the [reftests](01-Overview.md#reftests) and the [crash tests](01-Overview.md#crash-tests) are listed separately from the stable tests.
 
-| Group | Passing | Tests | Disabled | Pass rate |
+| Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 43 | 81 | 26 | 78% |
-| [Tentative](#tentative-tests) | 0 | 3 | 0 | 0% |
+| [Stable](#stable-tests) | 177 | 202 | 26 | 88% |
+| [Tentative](#tentative-tests) | 0 | 7 | 0 | 0% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 5 | 5 | 0 | 100% |
-| **All** | **48** | **89** | **26** | **76%** |
+| **All** | **182** | **214** | **26** | **85%** |
 
 ## Failure reasons
 

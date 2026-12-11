@@ -25,6 +25,6 @@ The policies are kept in an [HstsDomainPolicyCollection](cref:Meziantou.Framewor
   the `Strict-Transport-Security` header.
 - [Managing policies](03-ManagingPolicies.md): add, check and remove policies, share or isolate a collection, and the
   limits that protect it.
-- [Redirects](04-Redirects.md): how the handler follows redirects so that every hop is upgraded, and what it changes on
-  your inner handler.
+- [Redirects](04-Redirects.md): how the handler follows redirects so that every hop is upgraded, what it changes on
+  your inner handler, and why it stops at a redirect to another origin when your inner handler has credentials.
 - [The preload list](05-PreloadList.md): what the built-in list contains and how to turn it off.

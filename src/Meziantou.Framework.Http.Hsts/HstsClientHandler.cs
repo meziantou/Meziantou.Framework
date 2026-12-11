@@ -22,6 +22,13 @@ namespace Meziantou.Framework.Http;
 /// An inner handler already configured not to follow redirects, or of a type this handler does not recognize,
 /// keeps returning the redirect responses as is unless <c>maxAutomaticRedirections</c> is given.
 /// </para>
+/// <para>
+/// When the inner <see cref="SocketsHttpHandler"/> or <see cref="HttpClientHandler"/> has <c>Credentials</c> that
+/// are not a <see cref="CredentialCache"/>, or <c>UseDefaultCredentials</c> set, a redirect to another origin
+/// (scheme, host and port) is not followed: the redirect response is returned. The inner handler would answer an
+/// authentication challenge of the redirect target with those credentials. A <see cref="CredentialCache"/> ties
+/// each credential to a URI prefix, so the redirects are followed and the cache decides where the credentials go.
+/// </para>
 /// </remarks>
 /// <example>
 /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../samples/Meziantou.Framework.Http.HstsSample/Examples.cs" ref:region="HstsClientHandler_Example" ref:dedent="true">
@@ -124,6 +131,16 @@ public sealed class HstsClientHandler : DelegatingHandler
             if (location is null)
                 return response;
 
+            // Compare origins on the URI the next hop is sent to
+            location = GetUpgradedUri(location);
+
+            // A SocketsHttpHandler that follows redirects itself does not authenticate the redirected requests,
+            // unless its credentials are a CredentialCache, whose credentials are tied to URIs. The inner handler
+            // cannot be told to skip authentication for one request, so a hop to another origin would get the
+            // credentials as soon as the target asks for them: hand the redirect back to the caller instead.
+            if (!IsSameOrigin(request.RequestUri!, location) && HasCredentialsNotScopedToAUri(InnerHandler))
+                return response;
+
             remainingRedirections--;
             PrepareRedirect(request, response, location);
 
@@ -163,12 +180,7 @@ public sealed class HstsClientHandler : DelegatingHandler
         if (OperatingSystem.IsBrowser())
             return 0;
 
-        while (handler is DelegatingHandler delegatingHandler)
-        {
-            handler = delegatingHandler.InnerHandler;
-        }
-
-        switch (handler)
+        switch (GetPrimaryHandler(handler))
         {
             case SocketsHttpHandler socketsHttpHandler when socketsHttpHandler.AllowAutoRedirect:
                 try
@@ -209,12 +221,56 @@ public sealed class HstsClientHandler : DelegatingHandler
             "Set AllowAutoRedirect to false on the inner handler before it is used, and pass maxAutomaticRedirections to the HstsClientHandler constructor.",
             innerException);
 
+    // The handler that sends the requests, below the DelegatingHandlers of a pipeline such as the one AddHttpClient builds
+    private static HttpMessageHandler? GetPrimaryHandler(HttpMessageHandler? handler)
+    {
+        while (handler is DelegatingHandler delegatingHandler)
+        {
+            handler = delegatingHandler.InnerHandler;
+        }
+
+        return handler;
+    }
+
+    // SocketsHttpHandler answers the authentication challenge of any host with credentials that are not a
+    // CredentialCache. UseDefaultCredentials sets Credentials to CredentialCache.DefaultCredentials, which is not one.
+    private static bool HasCredentialsNotScopedToAUri(HttpMessageHandler? handler)
+    {
+        // On the browser (WebAssembly), this handler does not follow redirects
+        if (OperatingSystem.IsBrowser())
+            return false;
+
+        var credentials = GetPrimaryHandler(handler) switch
+        {
+            SocketsHttpHandler socketsHttpHandler => socketsHttpHandler.Credentials,
+            HttpClientHandler { UseDefaultCredentials: true } => CredentialCache.DefaultCredentials,
+            HttpClientHandler httpClientHandler => httpClientHandler.Credentials,
+            _ => null,
+        };
+
+        return credentials is not null and not CredentialCache;
+    }
+
+    // https://datatracker.ietf.org/doc/html/rfc6454#section-4
+    // Uri.Port is the default port of the scheme when the URI has none, so http://host and http://host:80 match
+    private static bool IsSameOrigin(Uri left, Uri right)
+        => string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase)
+        && left.Port == right.Port;
+
     private void UpgradeRequest(HttpRequestMessage request)
     {
+        if (request.RequestUri is { } uri)
+        {
+            request.RequestUri = GetUpgradedUri(uri);
+        }
+    }
+
+    private Uri GetUpgradedUri(Uri uri)
+    {
         // Use IdnHost: the preload list stores internationalized domains in their Punycode form
-        var uri = request.RequestUri;
-        if (uri?.Scheme != Uri.UriSchemeHttp || !_configuration.MustUpgradeRequest(uri.IdnHost))
-            return;
+        if (uri.Scheme != Uri.UriSchemeHttp || !_configuration.MustUpgradeRequest(uri.IdnHost))
+            return uri;
 
         // https://datatracker.ietf.org/doc/html/rfc6797#section-8.3
         // The default port becomes 443; an explicit port is kept as is. AbsoluteUri leaves out the default
@@ -222,7 +278,7 @@ public sealed class HstsClientHandler : DelegatingHandler
         // A textual edit rather than UriBuilder, which cannot rebuild every URI System.Uri accepts: an empty
         // user name in the userinfo component, as in http://:password@host/, makes it throw.
         var absoluteUri = uri.AbsoluteUri;
-        request.RequestUri = new Uri(string.Concat("https://", absoluteUri.AsSpan(HttpPrefix.Length)), UriKind.Absolute);
+        return new Uri(string.Concat("https://", absoluteUri.AsSpan(HttpPrefix.Length)), UriKind.Absolute);
     }
 
     private void ProcessStrictTransportSecurityHeader(HttpRequestMessage request, HttpResponseMessage response)
@@ -319,8 +375,10 @@ public sealed class HstsClientHandler : DelegatingHandler
             }
         }
 
-        // The credentials were granted to the origin that answered, not to the one it points at
+        // The credentials were granted to the origin that answered, not to the one it points at. The proxy
+        // credentials go too, matching SocketsHttpHandler: the target may be reached without the proxy.
         request.Headers.Authorization = null;
+        request.Headers.ProxyAuthorization = null;
 
         request.RequestUri = location;
     }

@@ -343,18 +343,21 @@ public sealed class HstsClientHandlerTests
     }
 
     [Fact]
-    public async Task Redirect_ClearsTheAuthorizationHeader()
+    public async Task Redirect_ClearsTheAuthorizationHeaders()
     {
         var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
         var inner = new RecordingHttpMessageHandler(Redirect(HttpStatusCode.Found, "http://other.example/final"));
         using var client = new HttpClient(new HstsClientHandler(inner, hsts, maxAutomaticRedirections: 50), disposeHandler: true);
         using var request = new HttpRequestMessage(HttpMethod.Get, "http://example.com/start");
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "secret");
+        request.Headers.ProxyAuthorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", "proxy-secret");
 
         using var response = await client.SendAsync(request, XunitCancellationToken);
 
         Assert.Equal("Bearer secret", inner.Requests[0].Authorization);
+        Assert.Equal("Basic proxy-secret", inner.Requests[0].ProxyAuthorization);
         Assert.Null(inner.Requests[1].Authorization);
+        Assert.Null(inner.Requests[1].ProxyAuthorization);
     }
 
     [Fact]
@@ -487,6 +490,124 @@ public sealed class HstsClientHandlerTests
         Assert.True(shared.AllowAutoRedirect);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.HasCount(2, pipeline.Requests);
+    }
+
+    [Theory]
+    [InlineData("http://other.example/final")]
+    [InlineData("https://example.com/final")]
+    [InlineData("http://example.com:8080/final")]
+    public async Task RedirectTakeOver_DoesNotFollowARedirectToAnotherOriginWhenTheInnerHandlerHasCredentials(string location)
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        var primary = new SocketsHttpHandler { Credentials = new NetworkCredential("user", "password") };
+        var pipeline = new ShortCircuitHandler(Redirect(HttpStatusCode.Found, location)) { InnerHandler = primary };
+        using var client = new HttpClient(new HstsClientHandler(pipeline, hsts), disposeHandler: true);
+
+        using var response = await client.GetAsync("http://example.com/start", XunitCancellationToken);
+
+        // The inner handler would answer an authentication challenge of the target with the credentials
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Single(pipeline.Requests);
+        Assert.False(primary.AllowAutoRedirect);
+    }
+
+    [Fact]
+    public async Task RedirectTakeOver_DoesNotFollowARedirectToAnotherOriginWithTheDefaultCredentials()
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        var pipeline = new ShortCircuitHandler(Redirect(HttpStatusCode.Found, "http://other.example/final")) { InnerHandler = new HttpClientHandler { UseDefaultCredentials = true } };
+        using var client = new HttpClient(new HstsClientHandler(pipeline, hsts), disposeHandler: true);
+
+        using var response = await client.GetAsync("http://example.com/start", XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Single(pipeline.Requests);
+    }
+
+    [Fact]
+    public async Task RedirectTakeOver_DoesNotFollowARedirectToAnotherOriginWithTheCredentialsOfAnHttpClientHandler()
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        var pipeline = new ShortCircuitHandler(Redirect(HttpStatusCode.Found, "http://other.example/final")) { InnerHandler = new HttpClientHandler { Credentials = new NetworkCredential("user", "password") } };
+        using var client = new HttpClient(new HstsClientHandler(pipeline, hsts), disposeHandler: true);
+
+        using var response = await client.GetAsync("http://example.com/start", XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Single(pipeline.Requests);
+    }
+
+    [Fact]
+    public async Task RedirectTakeOver_ExplicitCountDoesNotFollowARedirectToAnotherOriginWhenTheInnerHandlerHasCredentials()
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        var primary = new SocketsHttpHandler { AllowAutoRedirect = false, Credentials = new NetworkCredential("user", "password") };
+        var pipeline = new ShortCircuitHandler(Redirect(HttpStatusCode.Found, "http://other.example/final")) { InnerHandler = primary };
+        using var client = new HttpClient(new HstsClientHandler(pipeline, hsts, maxAutomaticRedirections: 5), disposeHandler: true);
+
+        using var response = await client.GetAsync("http://example.com/start", XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Single(pipeline.Requests);
+    }
+
+    [Theory]
+    [InlineData("/final")]
+    [InlineData("http://EXAMPLE.com:80/final")]
+    public async Task RedirectTakeOver_FollowsARedirectToTheSameOriginWhenTheInnerHandlerHasCredentials(string location)
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        var pipeline = new ShortCircuitHandler(Redirect(HttpStatusCode.Found, location)) { InnerHandler = new SocketsHttpHandler { Credentials = new NetworkCredential("user", "password") } };
+        using var client = new HttpClient(new HstsClientHandler(pipeline, hsts), disposeHandler: true);
+
+        using var response = await client.GetAsync("http://example.com/start", XunitCancellationToken);
+
+        // The credentials were already offered to that origin
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal([new Uri("http://example.com/start"), new Uri("http://example.com/final")], pipeline.Requests);
+    }
+
+    [Fact]
+    public async Task RedirectTakeOver_FollowsARedirectToAnotherOriginWhenTheCredentialsAreACredentialCache()
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        var credentials = new CredentialCache
+        {
+            { new Uri("http://example.com/"), "Basic", new NetworkCredential("user", "password") },
+        };
+        var pipeline = new ShortCircuitHandler(Redirect(HttpStatusCode.Found, "http://other.example/final")) { InnerHandler = new SocketsHttpHandler { Credentials = credentials } };
+        using var client = new HttpClient(new HstsClientHandler(pipeline, hsts), disposeHandler: true);
+
+        using var response = await client.GetAsync("http://example.com/start", XunitCancellationToken);
+
+        // A CredentialCache ties each credential to a URI prefix, so it decides where the credentials go
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal([new Uri("http://example.com/start"), new Uri("http://other.example/final")], pipeline.Requests);
+    }
+
+    [Fact]
+    public async Task RedirectTakeOver_ComparesTheOriginOfTheUpgradedLocation()
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        var pipeline = new ShortCircuitHandler(Redirect(HttpStatusCode.Found, "http://example.com/final")) { InnerHandler = new SocketsHttpHandler { Credentials = new NetworkCredential("user", "password") } };
+
+        // Another request learns the policy of example.com while the first hop is in flight, so the next hop goes to https://example.com
+        var learning = new LearnPolicyHandler(hsts, "example.com") { InnerHandler = pipeline };
+        using var client = new HttpClient(new HstsClientHandler(learning, hsts), disposeHandler: true);
+
+        using var response = await client.GetAsync("http://example.com/start", XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Single(pipeline.Requests);
+    }
+
+    private sealed class LearnPolicyHandler(HstsDomainPolicyCollection policies, string host) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            policies.Add(host, TimeSpan.FromDays(1), includeSubdomains: false);
+            return base.SendAsync(request, cancellationToken);
+        }
     }
 
     private sealed class PassThroughHandler : DelegatingHandler
@@ -857,12 +978,12 @@ public sealed class HstsClientHandlerTests
     {
         private readonly Queue<HttpResponseMessage> _responses = new(responses);
 
-        public List<(Uri Uri, HttpMethod Method, string? Authorization, string? Body, bool? Chunked)> Requests { get; } = [];
+        public List<(Uri Uri, HttpMethod Method, string? Authorization, string? ProxyAuthorization, string? Body, bool? Chunked)> Requests { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-            Requests.Add((request.RequestUri!, request.Method, request.Headers.Authorization?.ToString(), body, request.Headers.TransferEncodingChunked));
+            Requests.Add((request.RequestUri!, request.Method, request.Headers.Authorization?.ToString(), request.Headers.ProxyAuthorization?.ToString(), body, request.Headers.TransferEncodingChunked));
 
             var response = _responses.Count > 0 ? _responses.Dequeue() : new HttpResponseMessage(HttpStatusCode.OK);
             response.RequestMessage = request;

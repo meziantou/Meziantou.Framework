@@ -776,6 +776,30 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Compute_SkipsTheRightOperandOfTheShortCircuitedOperators()
+    {
+        // The evaluation of the right operands would fail (sqrt of a negative number, division by zero): they are not evaluated
+        var result = Run(CreateDevice + RunCompute + """
+            const code = `
+                const zero = 0i;
+                @group(0) @binding(0) var<storage, read_write> output: array<u32, 4>;
+
+                @compute @workgroup_size(1)
+                fn main() {
+                    let x = f32(output[3]);
+                    output[0] = select(0u, 1u, true || sqrt(-1.0) <= 0.0);
+                    output[1] = select(0u, 1u, false && (1 / zero) == 0);
+                    output[2] = select(0u, 1u, true || x + 2 * sqrt(-1.0) > 0.0);
+                    output[3] = select(0u, 1u, true || vec2(sqrt(-1.0)).x > 0.0);
+                }`;
+            const values = new Uint32Array(await runCompute(code, 16, 1));
+            document.title = Array.from(values).join();
+            """);
+
+        Assert.Equal("1,0,1,1", result);
+    }
+
+    [Fact]
     public void Compute_UsesTheLinearIndicesAndTheBufferViews()
     {
         var result = Run(CreateDevice + RunCompute + """

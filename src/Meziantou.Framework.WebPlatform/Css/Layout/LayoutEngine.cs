@@ -617,18 +617,15 @@ internal sealed partial class LayoutEngine
             root = LayoutViewport(context, viewport, ScrollContainers.GetScrollbarSides(scrollbars, overflow, writingDirection, gutter, thickness), scrollbars);
         }
 
-        for (var pass = 0; pass < 2; pass++)
+        var triedScrollbars = ScrollContainers.AddTriedScrollbars(0, scrollbars);
+        for (var pass = 0; pass < ScrollContainers.MaxScrollbarPasses; pass++)
         {
-            var needed = ScrollContainers.GetNeededScrollbars(overflow, root.GetScrollingArea(), root.PaddingBoxRect);
-            if (pass > 0)
-            {
-                needed |= scrollbars;
-            }
-
+            var needed = ScrollContainers.GetNextScrollbars(ScrollContainers.GetNeededScrollbars(overflow, root.GetScrollingArea(), root.PaddingBoxRect), scrollbars, triedScrollbars);
             if (needed == scrollbars)
                 break;
 
             scrollbars = needed;
+            triedScrollbars = ScrollContainers.AddTriedScrollbars(triedScrollbars, scrollbars);
             root = LayoutViewport(context, viewport, ScrollContainers.GetScrollbarSides(scrollbars, overflow, writingDirection, gutter, thickness), scrollbars);
         }
 

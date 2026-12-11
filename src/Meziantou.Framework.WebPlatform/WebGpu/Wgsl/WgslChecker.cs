@@ -31,6 +31,9 @@ internal sealed partial class WgslChecker
     /// <summary>The depth of the right operands of the short-circuited operators being checked: their const-evaluation errors are ignored.</summary>
     private int _shortCircuitDepth;
 
+    /// <summary>The number of placeholder values created for the short-circuited operands whose evaluation failed.</summary>
+    private int _placeholderCount;
+
     private WgslChecker(WgslTranslationUnit unit, WgslDiagnostics diagnostics, WgslCompileOptions options)
     {
         _unit = unit;

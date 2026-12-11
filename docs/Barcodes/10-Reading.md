@@ -18,7 +18,9 @@ bars.
 and rMQR codes of an image and decodes them. It gives each one once, with its
 [Result](cref:Meziantou.Framework.Imaging.Barcodes.QRCodeImageResult.Result) and its
 [Corners](cref:Meziantou.Framework.Imaging.Barcodes.QRCodeImageResult.Corners) in the image. A symbol without data (an
-empty text) is not read: in an image, it comes from modules that error correction turned into a valid symbol.
+empty text) is not read: in an image, it comes from modules that error correction turned into a valid symbol. Symbols do
+not overlap: a Micro QR or rMQR code whose finder pattern is inside a symbol already read (the data of a QR code can draw
+a finder-like pattern) is not a result.
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Barcodes.Tests/ImageRendererTests.cs;region=ImagingBarcodes_ReadQRCodes;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -264,7 +266,9 @@ that scan lines cross. A scan line is the widths of its light and dark runs, sta
 such as the pixels of a row of an image. The decoder reads each line in both directions, measures the widths relative to
 each other, corrects bars that are uniformly too wide or too narrow, and requires the quiet zones around a symbol. The
 rows of a stacked GS1 DataBar symbol are put together from the lines that cross them. Barcodes do not overlap: a symbol
-read inside the bars of a symbol that has a check character, on the same lines, is not a result.
+read inside the bars of a symbol that has a check character, on the same lines, is not a result. A GS1 DataBar Limited
+symbol, whose check character is weak, can be read in a row of a GS1 DataBar Expanded Stacked symbol: the stacked symbol
+replaces it.
 
 <!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/BarCode128Tests.cs;region=BarcodeDecoder_DecodeScanLines;format=md-fenced-code-block;dedent=true -->
 ```csharp

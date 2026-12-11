@@ -279,6 +279,18 @@ public sealed class ScrollingTests : IDisposable
     }
 
     [Fact]
+    public void Viewport_RemovesTheScrollbarsOfThePreviousLayoutThatNoLayoutNeeds()
+    {
+        // The scrollbars of the previous layout are the first guess of the next one: without the horizontal scrollbar, the
+        // document needs the vertical scrollbar of a layout with the guess, but not of a layout without scrollbars
+        var document = Parse("<div id=w style='width: 900px; height: 10px'></div><div style='height: 580px'></div>");
+        Assert.Equal((785, 585), (document.DocumentElement!.ClientWidth, document.DocumentElement.ClientHeight));
+
+        Get(document, "w").SetAttribute("style", "width: 100px; height: 10px");
+        Assert.Equal((800, 600), (document.DocumentElement.ClientWidth, document.DocumentElement.ClientHeight));
+    }
+
+    [Fact]
     public void Viewport_FirstLayoutWithoutScrollbarWhenTheLongTextFits()
     {
         // The text is long enough for the vertical scrollbar to be assumed, but it is on a single line

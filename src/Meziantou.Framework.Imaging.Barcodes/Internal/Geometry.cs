@@ -255,6 +255,23 @@ internal static class Geometry
         return new PointD(a.Point.X + (t * a.Direction.X), a.Point.Y + (t * a.Direction.Y));
     }
 
+    /// <summary>Returns whether a point is strictly inside a convex polygon whose vertices are in order (in either direction).</summary>
+    public static bool IsInsideConvexPolygon(IReadOnlyList<PointD> polygon, PointD point)
+    {
+        var sign = 0;
+        for (var i = 0; i < polygon.Count; i++)
+        {
+            var cross = Cross(polygon[i], polygon[(i + 1) % polygon.Count], point);
+            var side = Math.Sign(cross);
+            if (side == 0 || (sign != 0 && side != sign))
+                return false;
+
+            sign = side;
+        }
+
+        return sign != 0;
+    }
+
     private static double Cross(PointD origin, PointD a, PointD b) => ((a.X - origin.X) * (b.Y - origin.Y)) - ((a.Y - origin.Y) * (b.X - origin.X));
 
     public static PointD Lerp(PointD a, PointD b, double t) => new(a.X + ((b.X - a.X) * t), a.Y + ((b.Y - a.Y) * t));

@@ -4309,7 +4309,9 @@ that are 0, the default alignment of `position-area`, the center of the default 
   horizontal one in a vertical writing mode) when `overflow` is `hidden`, `scroll` or `auto`, `both-edges` on the opposite edge
   too (`GetScrollbarSides`). `FormattingContext.Layout` lays out a scroll container with its forced scrollbars (`scroll`) and the
   `auto` scrollbars of its last layout (`ScrollState.Scrollbars`, the first guess), then again when its scrolling area needs
-  other `auto` scrollbars (at most twice; a scrollbar added by the second pass is kept, so the result cannot oscillate). The
+  other `auto` scrollbars (`ScrollContainers.GetNextScrollbars`: the needed scrollbars are laid out unless they were
+  already tried, in which case the scrollbars of both layouts are kept, so the result cannot oscillate; a scrollbar of the
+  first guess that no layout needs is removed, as in a layout that starts without scrollbars). The
   boxes that are sized from the intrinsic sizes of a scroll container before its layout (a shrink-to-fit ancestor, the flex
   layout of its parent: `IntrinsicSizing.GetScrollbarGutters`) assume the scrollbars of its last layout too: when a layout
   pass displays scrollbars that were not assumed (`ContainerBox.ScrollbarGuttersPass`/`AssumedScrollbars`, checked when the

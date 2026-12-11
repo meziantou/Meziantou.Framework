@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -781,6 +782,20 @@ public sealed class WasiComponentContextTests
         // The address check runs on the addresses of the connections: a name of a denied address fails
         using var loopbackOnly = new WasiHostHttpClient(new WasiHostHttpClientOptions { RequestCheck = WasiHostHttpClientOptions.AllowAll, AddressCheck = (endPoint, use) => false });
         await Assert.ThrowsAsync<HttpRequestException>(() => loopbackOnly.SendAsync(new HttpRequestMessage(HttpMethod.Get, "http://127.0.0.1:1/"), CancellationToken.None));
+
+        // An IPv4-mapped IPv6 address is checked as the IPv4 address that the client connects to
+        var checkedEndPoints = new ConcurrentQueue<IPEndPoint>();
+        using var mapped = new WasiHostHttpClient(new WasiHostHttpClientOptions
+        {
+            RequestCheck = WasiHostHttpClientOptions.AllowAll,
+            AddressCheck = (endPoint, use) =>
+            {
+                checkedEndPoints.Enqueue(endPoint);
+                return false;
+            },
+        });
+        await Assert.ThrowsAsync<HttpRequestException>(() => mapped.SendAsync(new HttpRequestMessage(HttpMethod.Get, "http://[::ffff:127.0.0.1]:1/"), CancellationToken.None));
+        Assert.Equal(new IPEndPoint(IPAddress.Loopback, 1), Assert.Single(checkedEndPoints));
     }
 
     [Theory]

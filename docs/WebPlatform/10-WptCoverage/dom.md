@@ -19,8 +19,7 @@ description: "The results of the web-platform-tests of dom, and why the tests th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
-- **TEST BUG**: 12 (4 passed by two browsers or more)
+- **TEST BUG**: 13 (4 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 21 (1 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
@@ -821,7 +820,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`nodes/crashtests/document-replaceChild-input-documentElement.html`](https://wpt.fyi/results/dom/nodes/crashtests/document-replaceChild-input-documentElement.html) | Pass | 1 / 1 | CFS |  |  |
 | [`nodes/crashtests/documentElement-remove-descendant-query.html`](https://wpt.fyi/results/dom/nodes/crashtests/documentElement-remove-descendant-query.html) | Pass | 1 / 1 | CFS |  |  |
 | [`nodes/crashtests/multiple-append-mutated-in-unload-document.https.html`](https://wpt.fyi/results/dom/nodes/crashtests/multiple-append-mutated-in-unload-document.https.html) | Pass | 1 / 1 | CFS |  |  |
-| [`nodes/crashtests/multiple-append-mutated-in-unload.https.html`](https://wpt.fyi/results/dom/nodes/crashtests/multiple-append-mutated-in-unload.https.html) | Timeout | 0 / 1 | C | BUG | the page navigates in a loop (the runner stops it after 2,000 documents): each `append(node1, node2)` of `runTest()` removes `#node2` (to put it in the fragment of the converted nodes) and inserts it again, so the iframe it contains loses its navigable (its unload handler moves `node1`) and gets a new one that loads the `srcdoc` again, whose load handler calls `runTest()` again, and the load event of the top-level document, which the crash test waits for, is delayed by each new iframe load. The test completes in Edge (the only browser of wpt.fyi with results) |
+| [`nodes/crashtests/multiple-append-mutated-in-unload.https.html`](https://wpt.fyi/results/dom/nodes/crashtests/multiple-append-mutated-in-unload.https.html) | Timeout | 0 / 1 | C | TEST BUG | the page navigates in a loop (the runner stops it after 2,000 documents): each `append(node1, node2)` of `runTest()` removes `#node2` (to put it in the fragment of the converted nodes) and inserts it again, so the iframe it contains gets a new navigable that loads the `srcdoc` again, whose load handler calls `runTest()` again. The iframe delays the load event of the top-level document, which the crash test waits for, while its new navigable is navigated (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element: "If, during the handling of the load event, element's content navigable is again navigated, that will further delay the load event"), so the load event is never fired. Only Chrome passes (Firefox and Safari fail) |
 | [`nodes/crashtests/replaceChild-host-including-ancestor-crash.html`](https://wpt.fyi/results/dom/nodes/crashtests/replaceChild-host-including-ancestor-crash.html) | Pass | 1 / 1 | CFS |  |  |
 | [`nodes/crashtests/replaceWith-blur-cross-document-crash.html`](https://wpt.fyi/results/dom/nodes/crashtests/replaceWith-blur-cross-document-crash.html) | Pass | 1 / 1 | CFS |  |  |
 | [`nodes/insertBefore-iframe-crash.html`](https://wpt.fyi/results/dom/nodes/insertBefore-iframe-crash.html) | Pass | 1 / 1 | CFS |  |  |

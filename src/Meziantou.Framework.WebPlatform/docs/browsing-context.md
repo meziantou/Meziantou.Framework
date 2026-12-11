@@ -2987,7 +2987,8 @@ context.ExitPointerLock();           // the unlock gesture of the host, or the s
 The editing hosts (`contenteditable` in the True or Plaintext-Only state, the document element in design mode) and the
 editable nodes follow https://w3c.github.io/editing/docs/execCommand/#editable: they define `isContentEditable` and
 `:read-write`. Turning `designMode` on puts the caret at the start of the document element when the selection is empty
-and focuses the document element. The design mode does not apply to the shadow trees: their `contenteditable` elements
+and focuses the document element when the document has the focus (as in the browsers, the focus does not move to the
+document of an iframe whose parent document has it). The design mode does not apply to the shadow trees: their `contenteditable` elements
 are editing hosts that can be focused.
 
 `document.execCommand()`, `queryCommandEnabled()`, `queryCommandIndeterm()`, `queryCommandState()`,

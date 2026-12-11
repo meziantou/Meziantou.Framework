@@ -2160,6 +2160,113 @@ public class ProcessWrapperTests
     }
 #endif
 
+    [Fact]
+    public async Task Documentation_MaxLineLength()
+    {
+        #region ProcessWrapper_MaxLineLength
+        // A process that writes 10 characters without a line break
+        var result = await ProcessWrapper.Create("my-command")
+            .WithProcessFactory(new FakeProcessFactory(_ => FakeProcess.Create(0, "0123456789", "")))
+            .WithMaxLineLength(4)
+            .ExecuteBufferedAsync();
+
+        // The line targets receive lines of at most 4 characters
+        Assert.Equal(new[] { "0123", "4567", "89" }, result.Output.StandardOutput.Select(line => line.Text));
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("0123456789", 4, new[] { "0123", "4567", "89" })]
+    [InlineData("abcd\nef", 4, new[] { "abcd", "ef" })]
+    [InlineData("abcd\r\nef\n", 4, new[] { "abcd", "ef" })]
+    [InlineData("abcde\r\nf", 2, new[] { "ab", "cd", "e", "f" })]
+    [InlineData("\n\nabc\n", 1, new[] { "", "", "a", "b", "c" })]
+    [InlineData("a\ud83d\ude00b", 2, new[] { "a", "\ud83d\ude00", "b" })]
+    [InlineData("ab\ud83d\ude00", 3, new[] { "ab", "\ud83d\ude00" })]
+    [InlineData("abc", 3, new[] { "abc" })]
+    public async Task WithMaxLineLength_SplitsLongerLines(string output, int maxLineLength, string[] expectedLines)
+    {
+        var lines = new List<string>();
+        using var writer = new StringWriter { NewLine = "\n" };
+        var builder = new StringBuilder();
+
+        var result = await ProcessWrapper.Create("my-command")
+            .WithProcessFactory(new FakeProcessFactory(_ => FakeProcess.Create(0, output, output)))
+            .WithMaxLineLength(maxLineLength)
+            .WithOutputStream(OutputTarget.ToTextDelegate(lines.Add), OutputTarget.ToTextWriter(writer), OutputTarget.ToStringBuilder(builder))
+            .WithValidation(ProcessValidationMode.None)
+            .ExecuteBufferedAsync();
+
+        Assert.Equal(expectedLines, lines);
+        Assert.Equal(string.Concat(expectedLines.Select(line => line + "\n")), writer.ToString());
+        Assert.Equal(expectedLines, result.Output.StandardOutput.Select(line => line.Text));
+        Assert.Equal(expectedLines, result.Output.StandardError.Select(line => line.Text));
+
+        // The other targets are not limited
+        Assert.Equal(output, builder.ToString());
+    }
+
+    [Fact]
+    public async Task WithMaxLineLength_One_SplitsSurrogatePairs()
+    {
+        // The halves of a surrogate pair cannot be in an attribute argument: attribute strings are stored as UTF-8
+        var result = await ProcessWrapper.Create("my-command")
+            .WithProcessFactory(new FakeProcessFactory(_ => FakeProcess.Create(0, "a\ud83d\ude00", "")))
+            .WithMaxLineLength(1)
+            .ExecuteBufferedAsync();
+
+        Assert.Equal(new[] { "a", "\ud83d", "\ude00" }, result.Output.StandardOutput.Select(line => line.Text));
+    }
+
+    [Fact]
+    public async Task WithMaxLineLength_Null_RemovesTheLimit()
+    {
+        var output = new string('a', 100_000);
+
+        var result = await ProcessWrapper.Create("my-command")
+            .WithProcessFactory(new FakeProcessFactory(_ => FakeProcess.Create(0, output, "")))
+            .WithMaxLineLength(10)
+            .WithMaxLineLength(null)
+            .ExecuteBufferedAsync();
+
+        Assert.Equal(output, result.Output.StandardOutput.Single().Text);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void WithMaxLineLength_InvalidValue_Throws(int maxLineLength)
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>(nameof(maxLineLength), () => ProcessWrapper.Create("my-command").WithMaxLineLength(maxLineLength));
+    }
+
+    [Fact]
+    public async Task WithMaxLineLength_ProcessWritesWithoutLineBreak_ReceivesBoundedLines()
+    {
+        const int Length = 100_000;
+        ProcessWrapper command;
+        if (OperatingSystem.IsWindows())
+        {
+            command = ProcessWrapper.Create("powershell.exe")
+                .WithArguments("-NoProfile", "-NonInteractive", "-Command", $"[Console]::Out.Write('a' * {Length})");
+        }
+        else
+        {
+            command = ProcessWrapper.Create("sh")
+                .WithArguments("-c", $"head -c {Length} /dev/zero | tr '\\0' a");
+        }
+
+        var lines = new List<string>();
+        _ = await command
+            .WithMaxLineLength(1000)
+            .WithOutputStream(OutputTarget.ToTextDelegate(lines.Add))
+            .ExecuteAsync();
+
+        Assert.HasCount(Length / 1000, lines);
+        Assert.DoesNotContain(lines, line => line.Length != 1000);
+        Assert.Equal(new string('a', Length), string.Concat(lines));
+    }
+
     [Theory]
     [InlineData("run.bat", true)]
     [InlineData("run.cmd", true)]

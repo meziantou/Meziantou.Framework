@@ -300,6 +300,10 @@ await ProcessWrapper.Create("my-command")
 ```
 <!-- endref -->
 
+The line targets (callbacks, `TextWriter`, `ProcessOutputCollection`) buffer a line until its line break. For a process
+that can write a lot of text without a line break, `WithMaxLineLength(n)` splits longer lines into lines of at most `n`
+characters, so the buffered line never holds more than `n` characters. There is no limit by default.
+
 ## Input stream
 
 <!-- ref:../../samples/Meziantou.Framework.ProcessWrapper.Samples/ReadmeExamples.cs;region=ProcessWrapper_InputStream;format=md-fenced-code-block;dedent=true -->

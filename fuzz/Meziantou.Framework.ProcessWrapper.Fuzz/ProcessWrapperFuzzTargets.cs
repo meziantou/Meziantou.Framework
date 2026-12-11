@@ -6,12 +6,14 @@ namespace Meziantou.Framework.ProcessWrapperFuzz;
 /// <summary>
 /// <list type="bullet">
 /// <item><description><c>processwrapper-output</c>: the text targets split and decode an output written in chunks as <see cref="StringReader"/> and <see cref="Encoding"/> do with the whole output;</description></item>
+/// <item><description><c>processwrapper-output-max-line-length</c>: with a maximum line length, the line targets split each line of <see cref="StringReader"/> into lines of at most that length, without separating a surrogate pair;</description></item>
 /// <item><description><c>processwrapper-text-reader</c>: the source of a <see cref="TextReader"/> that returns its text in chunks gives the bytes of the whole text, whatever the size of the buffers.</description></item>
 /// <item><description><c>processwrapper-batch-arguments</c>: the command line of cmd.exe that runs a batch file expands no variable, leaves no metacharacter outside quotes, gives each argument to the batch file as one argument (<c>%1</c>), and gives the original arguments to a program that receives <c>%*</c>.</description></item>
 /// </list>
 /// </summary>
 /// <remarks>
-/// The inputs of the first two targets start with two bytes that give the sizes of the chunks, followed by the output or the text.
+/// The inputs of the output and text-reader targets start with two bytes that give the sizes of the chunks, followed by the output or the text.
+/// The input of <c>processwrapper-output-max-line-length</c> starts with one more byte, before them: the maximum line length minus 1.
 /// The input of <c>processwrapper-batch-arguments</c> is a text: the path of the batch file, then each argument, separated by <c>U+001E</c>.
 /// </remarks>
 public static class ProcessWrapperFuzzTargets
@@ -78,11 +80,20 @@ public static class ProcessWrapperFuzzTargets
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("processwrapper-output", Output) { Seeds = GetOutputSeeds, Dictionary = Tokens },
+        new("processwrapper-output-max-line-length", OutputWithMaxLineLength) { Seeds = GetOutputWithMaxLineLengthSeeds, Dictionary = Tokens },
         new("processwrapper-text-reader", ReadText) { Seeds = GetTextSeeds, Dictionary = Tokens },
         new("processwrapper-batch-arguments", BatchArgumentsTarget) { Seeds = GetBatchArgumentsSeeds, Dictionary = BatchTokens },
     ];
 
-    private static void Output(ReadOnlySpan<byte> data)
+    private static void Output(ReadOnlySpan<byte> data) => CheckOutput(data, maxLineLength: null);
+
+    private static void OutputWithMaxLineLength(ReadOnlySpan<byte> data)
+    {
+        var maxLineLength = FuzzInput.ReadByte(ref data) + 1;
+        CheckOutput(data, maxLineLength);
+    }
+
+    private static void CheckOutput(ReadOnlySpan<byte> data, int? maxLineLength)
     {
         var firstChunkSize = FuzzInput.ReadByte(ref data) + 1;
         var otherChunkSize = FuzzInput.ReadByte(ref data) + 1;
@@ -92,13 +103,26 @@ public static class ProcessWrapperFuzzTargets
         using (var reader = new StringReader(text))
         {
             while (reader.ReadLine() is { } line)
-                expected.Add(line);
+            {
+                if (maxLineLength is { } max)
+                {
+                    SplitLine(expected, line, max);
+                }
+                else
+                {
+                    expected.Add(line);
+                }
+            }
         }
 
         var lines = new List<string>();
         var builder = new StringBuilder();
         using var writer = new StringWriter { NewLine = "\n" };
         OutputTarget[] targets = [OutputTarget.ToTextDelegate(lines.Add), OutputTarget.ToTextWriter(writer), OutputTarget.ToStringBuilder(builder)];
+        foreach (var target in targets)
+        {
+            target.SetMaxLineLength(maxLineLength);
+        }
 
         var chunkSize = firstChunkSize;
         while (!data.IsEmpty)
@@ -126,6 +150,32 @@ public static class ProcessWrapperFuzzTargets
 
         FuzzAssert.Equal(string.Concat(expected.Select(line => line + "\n")), writer.ToString(), "The writer does not receive the same lines");
         FuzzAssert.Equal(text, builder.ToString(), "The text is different");
+        if (maxLineLength is { } maxLength)
+        {
+            foreach (var line in lines)
+            {
+                FuzzAssert.True(line.Length <= maxLength, $"The line {FuzzAssert.Format(line)} is longer than {maxLength} characters");
+            }
+        }
+    }
+
+    // Splits a line into lines of at most maxLineLength characters, moving a high surrogate to the next line when the next
+    // character is its low surrogate
+    private static void SplitLine(List<string> lines, string line, int maxLineLength)
+    {
+        while (line.Length > maxLineLength)
+        {
+            var count = maxLineLength;
+            if (maxLineLength > 1 && char.IsHighSurrogate(line[count - 1]) && char.IsLowSurrogate(line[count]))
+            {
+                count--;
+            }
+
+            lines.Add(line[..count]);
+            line = line[count..];
+        }
+
+        lines.Add(line);
     }
 
     private static void ReadText(ReadOnlySpan<byte> data)
@@ -392,6 +442,17 @@ public static class ProcessWrapperFuzzTargets
         {
             for (byte chunk = 0; chunk < 4; chunk++)
                 yield return new FuzzSeed($"invalid-utf8-{i}-{chunk}", (byte[])[chunk, chunk, .. outputs[i]]);
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetOutputWithMaxLineLengthSeeds()
+    {
+        // Maximum line lengths of 1, 2, 3, 4 and 256
+        byte[] maxLineLengths = [0, 1, 2, 3, 255];
+        foreach (var maxLineLength in maxLineLengths)
+        {
+            foreach (var seed in GetOutputSeeds())
+                yield return new FuzzSeed($"max-{maxLineLength + 1}-{seed.Name}", (byte[])[maxLineLength, .. seed.Data.Span]);
         }
     }
 

@@ -272,6 +272,7 @@ namespace Meziantou.Framework
         public Meziantou.Framework.ProcessWrapper WithLimits(System.Action<Meziantou.Framework.ProcessLimits> configure) => throw null;
         public Meziantou.Framework.ProcessWrapper WithLinuxControlGroup(System.Action<Meziantou.Framework.Unix.ControlGroups.CGroup2> configure) => throw null;
         public Meziantou.Framework.ProcessWrapper WithLogVerbosity(Meziantou.Framework.ProcessLogVerbosity verbosity) => throw null;
+        public Meziantou.Framework.ProcessWrapper WithMaxLineLength(int? maxLineLength) => throw null;
         public Meziantou.Framework.ProcessWrapper WithOutputEncoding(System.Text.Encoding encoding) => throw null;
         public Meziantou.Framework.ProcessWrapper WithOutputStream(params System.ReadOnlySpan<Meziantou.Framework.OutputTarget> targets) => throw null;
         public Meziantou.Framework.ProcessWrapper WithProcessFactory(Meziantou.Framework.IProcessFactory processFactory) => throw null;

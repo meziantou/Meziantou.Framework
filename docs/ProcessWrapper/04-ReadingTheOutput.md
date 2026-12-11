@@ -120,3 +120,31 @@ as the process wrote them.
 The line targets end a line at `\n`, `\r\n` or `\r`, as `TextReader.ReadLine` does. A line break at the end of the output
 does not start another line. When a process writes a last line without a line break, the line targets still receive it
 when the stream closes.
+
+### Limit the length of a line
+
+A line target buffers a line until its line break, so a process that writes a lot of text without a line break, by
+mistake or on purpose, makes the current process hold all of it in memory, then in a single string.
+[WithMaxLineLength](cref:Meziantou.Framework.ProcessWrapper.WithMaxLineLength) sets the maximum number of characters of a line, for standard output and standard
+error. A longer line is received as several lines of at most that many characters, as soon as it exceeds the limit,
+instead of failing the execution:
+
+<!-- ref:../../tests/Meziantou.Framework.ProcessWrapper.Tests/ProcessWrapperTests.cs;region=ProcessWrapper_MaxLineLength;format=md-fenced-code-block;dedent=true -->
+```csharp
+// A process that writes 10 characters without a line break
+var result = await ProcessWrapper.Create("my-command")
+    .WithProcessFactory(new FakeProcessFactory(_ => FakeProcess.Create(0, "0123456789", "")))
+    .WithMaxLineLength(4)
+    .ExecuteBufferedAsync();
+
+// The line targets receive lines of at most 4 characters
+Assert.Equal(new[] { "0123", "4567", "89" }, result.Output.StandardOutput.Select(line => line.Text));
+```
+<!-- endref -->
+
+- There is no limit by default. `WithMaxLineLength(null)` removes the limit.
+- The limit applies to the line targets: a callback, a `TextWriter`, a [ProcessOutputCollection](cref:Meziantou.Framework.ProcessOutputCollection), and the output of
+  [ExecuteBufferedAsync](cref:Meziantou.Framework.ProcessWrapper.ExecuteBufferedAsync). A `StringBuilder` still receives the whole text, and the byte targets the bytes.
+- A line that is exactly as long as the limit stays one line: its line break does not start an empty line.
+- The two halves of a surrogate pair, such as an emoji, stay on the same line, so a line can be one character shorter
+  than the limit. With a limit of 1, each half is a line.

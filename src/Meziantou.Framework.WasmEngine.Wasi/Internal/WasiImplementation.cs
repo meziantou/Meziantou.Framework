@@ -285,7 +285,8 @@ internal sealed partial class WasiImplementation : IDisposable
     private const byte EventTypeFdWrite = 2;
     private const ushort SubscriptionClockAbsoluteTime = 1;
 
-    public WasiErrno PollOneoff(Span<byte> bytes, uint subscriptionsAddress, uint eventsAddress, uint count, uint eventCountAddress)
+    /// <summary>Reports the events of the subscriptions, or waits for the first clock: the wait checks the interruption of <paramref name="store"/>.</summary>
+    public WasiErrno PollOneoff(Span<byte> bytes, uint subscriptionsAddress, uint eventsAddress, uint count, uint eventCountAddress, WasmStore? store = null)
     {
         var memory = new WasiMemory(bytes);
         if (count == 0)
@@ -335,7 +336,7 @@ internal sealed partial class WasiImplementation : IDisposable
         if (events.Count == 0)
         {
             var delay = clocks.Min(clock => clock.Delay);
-            Sleep(delay);
+            Sleep(delay, store);
             foreach (var clock in clocks)
             {
                 if (clock.Delay <= delay)
@@ -399,7 +400,7 @@ internal sealed partial class WasiImplementation : IDisposable
         }
     }
 
-    private void Sleep(ulong nanoseconds)
+    private void Sleep(ulong nanoseconds, WasmStore? store)
     {
         // The delays longer than a day are slept one day at a time: the clock fires only once its whole delay elapsed
         var remaining = nanoseconds / 100;
@@ -410,15 +411,7 @@ internal sealed partial class WasiImplementation : IDisposable
             if (OperatingSystem.IsBrowser())
                 throw new WasiException(WasiErrno.NotSupported);
 
-            if (_timeProvider == TimeProvider.System)
-            {
-                Thread.Sleep(delay);
-                continue;
-            }
-
-            using var elapsed = new ManualResetEventSlim();
-            using var timer = _timeProvider.CreateTimer(state => ((ManualResetEventSlim)state!).Set(), elapsed, delay, Timeout.InfiniteTimeSpan);
-            elapsed.Wait();
+            WasiSleep.Wait(delay, _timeProvider, store);
         }
     }
 }

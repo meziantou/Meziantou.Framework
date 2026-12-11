@@ -164,7 +164,12 @@ internal sealed partial class WasiFunctions(WasiImplementation implementation)
     public int PathUnlinkFile(WasmCaller caller, int fd, uint path, uint pathLength) => Call(caller, memory => implementation.PathUnlinkFile(memory, fd, path, pathLength));
 
     [WasmImport(Module, "poll_oneoff")]
-    public int PollOneoff(WasmCaller caller, uint subscriptions, uint events, uint count, uint eventCount) => Call(caller, memory => implementation.PollOneoff(memory, subscriptions, events, count, eventCount));
+    public int PollOneoff(WasmCaller caller, uint subscriptions, uint events, uint count, uint eventCount)
+    {
+        // The sleep checks the interruption of the store of the module
+        var store = caller.Store;
+        return Call(caller, memory => implementation.PollOneoff(memory, subscriptions, events, count, eventCount, store));
+    }
 
     [WasmImport(Module, "proc_exit")]
     public void ProcExit(uint code) => implementation.ProcExit(code);

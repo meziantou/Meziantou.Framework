@@ -140,8 +140,8 @@ internal sealed class WasiComponentState
         return TimeSpan.FromTicks((long)Math.Min((remaining / 100) + (remaining % 100 == 0 ? 0UL : 1UL), (ulong)TimeSpan.FromDays(1).Ticks));
     }
 
-    /// <summary>Waits until the monotonic clock reaches <paramref name="deadline"/> (in nanoseconds).</summary>
-    public void SleepUntil(ulong deadline)
+    /// <summary>Waits until the monotonic clock reaches <paramref name="deadline"/> (in nanoseconds): the wait checks the interruption of <paramref name="store"/>.</summary>
+    public void SleepUntil(ulong deadline, WasmStore store)
     {
         // The timers can fire a little before the clock reaches the deadline: wait again until it does
         while (GetDelay(deadline) is { } delay)
@@ -149,15 +149,7 @@ internal sealed class WasiComponentState
             if (OperatingSystem.IsBrowser())
                 throw new PlatformNotSupportedException("The clocks cannot block on the browser");
 
-            if (TimeProvider == TimeProvider.System)
-            {
-                Thread.Sleep(delay);
-                continue;
-            }
-
-            using var elapsed = new ManualResetEventSlim();
-            using var timer = TimeProvider.CreateTimer(state => ((ManualResetEventSlim)state!).Set(), elapsed, delay, Timeout.InfiniteTimeSpan);
-            elapsed.Wait();
+            Internal.WasiSleep.Wait(delay, TimeProvider, store);
         }
     }
 

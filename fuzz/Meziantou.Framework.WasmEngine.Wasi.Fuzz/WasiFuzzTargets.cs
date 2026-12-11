@@ -23,6 +23,9 @@ public static class WasiFuzzTargets
     private const int MaxCalls = 256;
 
     // The segments of the paths: the separators, the parents, the names of the files and links of the targets, and the names reserved by Windows
+    /// <summary>The runtime of the stores whose interruption the sleeps check.</summary>
+    private static readonly WasmRuntime Runtime = new();
+
     private static readonly string[] PathTokens = ["/", "..", ".", "//", "../", "./", "\\", ":", "\0", "dir", "file.txt", "link", "loop", "escape", "parent", "secret.txt", "jail", "CON", "NUL", "COM1", "a.", "=", "\n", "é", "�"];
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
@@ -202,6 +205,9 @@ public static class WasiFuzzTargets
 
         var fileSystem = CreateFileSystem();
         var other = new WasiInMemoryFileSystem { MaxFileSize = 4096, MaxSize = 16 * 1024, MaxEntryCount = 32 };
+        var time = new InstantTimeProvider();
+        var interruptionChecks = 0;
+        using var store = Runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = () => interruptionChecks++ });
         using var output = new MemoryStream();
         using var input = new MemoryStream("input"u8.ToArray());
         using var wasi = new WasiImplementation(new WasiOptions
@@ -211,7 +217,7 @@ public static class WasiFuzzTargets
             StandardInput = input,
             StandardOutput = output,
             PreopenedDirectories = [new WasiPreopenedDirectory("/", fileSystem), new WasiPreopenedDirectory("/other", other)],
-            TimeProvider = InstantTimeProvider.Instance,
+            TimeProvider = time,
             RandomSource = buffer => buffer.Fill(1),
         });
 
@@ -221,7 +227,7 @@ public static class WasiFuzzTargets
             WasiErrno errno;
             try
             {
-                errno = Invoke(wasi, memory, call, ref reader);
+                errno = Invoke(wasi, store, memory, call, ref reader);
             }
             catch (WasiExitException)
             {
@@ -237,6 +243,7 @@ public static class WasiFuzzTargets
             FuzzAssert.True(wasi.FileDescriptorCount <= WasiImplementation.MaxFileDescriptors, "There are too many file descriptors");
             FuzzAssert.True(other.Size >= 0 && other.Size <= other.MaxSize, call.ToString() + " left the files holding " + other.Size.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes");
             FuzzAssert.True(other.EntryCount >= 0 && other.EntryCount <= other.MaxEntryCount, call.ToString() + " left " + other.EntryCount.ToString(System.Globalization.CultureInfo.InvariantCulture) + " entries");
+            FuzzAssert.True(interruptionChecks >= time.TimerCount, "A sleep did not check the interruption of the store");
         }
 
         fileSystem.CheckSecret();
@@ -265,7 +272,7 @@ public static class WasiFuzzTargets
         }
     }
 
-    private static WasiErrno Invoke(WasiImplementation wasi, byte[] memory, Call call, ref CallReader reader)
+    private static WasiErrno Invoke(WasiImplementation wasi, WasmStore store, byte[] memory, Call call, ref CallReader reader)
     {
         switch (call)
         {
@@ -418,7 +425,7 @@ public static class WasiFuzzTargets
                 return wasi.PathUnlinkFile(memory, reader.Fd(), reader.Pointer(), reader.Length());
 
             case Call.PollOneoff:
-                return wasi.PollOneoff(memory, reader.Pointer(), reader.Pointer(), (uint)(reader.U8() % 8), reader.Pointer());
+                return wasi.PollOneoff(memory, reader.Pointer(), reader.Pointer(), (uint)(reader.U8() % 8), reader.Pointer(), store);
 
             case Call.RandomGet:
                 return wasi.RandomGet(memory, reader.Pointer(), reader.Length());
@@ -488,6 +495,14 @@ public static class WasiFuzzTargets
             BinaryPrimitives.WriteUInt32LittleEndian(_memory.AsSpan(address), buffer);
             BinaryPrimitives.WriteUInt32LittleEndian(_memory.AsSpan(address + 4), length);
             return address;
+        }
+
+        /// <summary>Writes a subscription of <c>poll_oneoff</c> at <paramref name="address"/>: a relative timeout on a clock.</summary>
+        public void Subscription(ushort address, ulong userData, uint clockId, ulong timeout)
+        {
+            BinaryPrimitives.WriteUInt64LittleEndian(_memory.AsSpan(address), userData);
+            BinaryPrimitives.WriteUInt32LittleEndian(_memory.AsSpan(address + 16), clockId);
+            BinaryPrimitives.WriteUInt64LittleEndian(_memory.AsSpan(address + 24), timeout);
         }
 
         public CallWriter Call(Call call, params object[] arguments)
@@ -697,5 +712,12 @@ public static class WasiFuzzTargets
             .Call(Call.SockShutdown, new Fd(1))
             .Call(Call.ProcExit, (byte)3);
         yield return new FuzzSeed("process", process.ToArray());
+
+        // poll_oneoff sleeps until the first of two clocks: the sleep checks the interruption of the store
+        var sleep = new CallWriter();
+        sleep.Subscription(640, userData: 1, clockId: 1, timeout: 1_000_000);
+        sleep.Subscription(688, userData: 2, clockId: 0, timeout: 5_000_000);
+        sleep.Call(Call.PollOneoff, (ushort)640, (ushort)768, (byte)2, (ushort)80);
+        yield return new FuzzSeed("sleep", sleep.ToArray());
     }
 }

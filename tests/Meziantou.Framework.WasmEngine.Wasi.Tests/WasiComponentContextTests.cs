@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Meziantou.Framework.WasmEngine.Components;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WasmEngine.Wasi.Tests;
 
@@ -96,6 +98,56 @@ public sealed class WasiComponentContextTests
 
         Assert.Equal(0, WasiComponentContext.Run(instance));
         Assert.Equal("Hello, WASI!\n", Encoding.UTF8.GetString(output.ToArray()));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Preview2_LongSleepIsInterruptedByTheStore(bool clockThatNeverAdvances)
+    {
+        // The component blocks on a pollable of the monotonic clock for a minute: only the interruption action of the store
+        // ends the wait sooner
+        using var runtime = new WasmRuntime();
+        var component = runtime.CompileComponent(WasmRuntime.WatToWasm("""
+            (component
+              (import "wasi:io/poll@0.2.12" (instance $poll
+                (export "pollable" (type $pollable (sub resource)))
+                (export "[method]pollable.block" (func (param "self" (borrow $pollable))))))
+              (alias export $poll "pollable" (type $pollable))
+              (import "wasi:clocks/monotonic-clock@0.2.12" (instance $clock
+                (alias outer 1 $pollable (type $pollable))
+                (export "subscribe-duration" (func (param "when" u64) (result (own $pollable))))))
+
+              (core func $subscribe (canon lower (func $clock "subscribe-duration")))
+              (core func $block (canon lower (func $poll "[method]pollable.block")))
+              (core func $drop (canon resource.drop $pollable))
+              (core module $Main
+                (import "clock" "subscribe-duration" (func $subscribe (param i64) (result i32)))
+                (import "poll" "block" (func $block (param i32)))
+                (import "poll" "drop" (func $drop (param i32)))
+                (func (export "run") (result i32)
+                  (local $pollable i32)
+                  (local.set $pollable (call $subscribe (i64.const 60000000000)))
+                  (call $block (local.get $pollable))
+                  (call $drop (local.get $pollable))
+                  (i32.const 0)))
+              (core instance $main (instantiate $Main
+                (with "clock" (instance (export "subscribe-duration" (func $subscribe))))
+                (with "poll" (instance (export "block" (func $block)) (export "drop" (func $drop))))))
+              (type $run-result (result))
+              (func $run (result $run-result) (canon lift (core func $main "run")))
+              (instance $run-instance (export "run" (func $run)))
+              (export "wasi:cli/run@0.2.12" (instance $run-instance)))
+            """));
+
+        var wasi = new WasiComponentContext(new WasiOptions { TimeProvider = clockThatNeverAdvances ? new FakeTimeProvider() : TimeProvider.System });
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = cancellation.Token.ThrowIfCancellationRequested });
+        var instance = store.InstantiateComponent(component, wasi.DefineImports());
+
+        var stopwatch = Stopwatch.StartNew();
+        Assert.Throws<OperationCanceledException>(() => WasiComponentContext.Run(instance));
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30));
     }
 
     [Fact]

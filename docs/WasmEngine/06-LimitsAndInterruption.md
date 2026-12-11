@@ -62,6 +62,10 @@ Assert.Throws<OperationCanceledException>(() => run.Call());
 ```
 <!-- endref -->
 
+The sleeps of the [WASI](12-Wasi/01-Overview.md) functions call
+[CheckInterrupt](cref:Meziantou.Framework.WasmEngine.WasmStore.CheckInterrupt): `poll_oneoff`, and the clocks of WASI
+0.2 and 0.3.
+
 The runtime has one timer for its stores, which runs only while a store with a `CheckInterrupt` action exists: at
 each interval, it asks the code of these stores to call their action. The code of the other stores never calls an
 action, and its checks cost a read of a field.

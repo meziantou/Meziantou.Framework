@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-multicol, and why
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 95 | 96 | 0 | 99% |
 | [Tentative](#tentative-tests) | 0 | 2 | 0 | 0% |
-| [Reftests](#reftests) | 466 | 468 | 0 | 99.5% |
+| [Reftests](#reftests) | 467 | 468 | 0 | 99.7% |
 | [Crash tests](#crash-tests) | 165 | 165 | 0 | 100% |
-| **All** | **726** | **731** | **0** | **99%** |
+| **All** | **727** | **731** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (0 passed by two browsers or more)
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 1 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2 (2 passed by two browsers or more)
 
@@ -367,9 +367,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`multicol-nested-010.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-010.html) | Pass | 1 / 1 | CF |  |  |
 | [`multicol-nested-011.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-011.html) | Pass | 1 / 1 | CF |  |  |
 | [`multicol-nested-013.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-013.html) | Pass | 1 / 1 | CF |  |  |
-| [`multicol-nested-014.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-014.html) | Fail | 0 / 1 | C | BUG | a float in a multi-column container that is nested in another one and fragmented by the outer columns: the floats are only pushed alone to the next column (by a new layout of the strip) in the containers that are not nested, so the float and the monolithic content after it, which are at the same position of the inner strip, are both moved to the next outer column, where the float is expected to stay in the next two columns of the first row |
+| [`multicol-nested-014.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-014.html) | Fail | 0 / 1 | C | BUG | the floats of a multi-column container nested in another one are not fragmented apart from the content beside them: the 300% wide float and the monolithic block after it start at the same position of the inner strip, and the block is too tall for the inner row (50px) of the first outer column, so both are moved to the second outer column; as in Blink, the float is expected to be broken in the inner columns 2 and 3 of the first row (which it covers up to the fifth one), and only the monolithic block to start the row of the second outer column |
 | [`multicol-nested-015.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-015.html) | Pass | 1 / 1 | C |  |  |
-| [`multicol-nested-016.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-016.html) | Fail | 0 / 1 | C | BUG | a nested multi-column container (5 inner columns of 10px) that starts 70px down the first outer column (30px left): the 60px block fills the inner columns 1 and 2, and the three lines (inline-blocks 30px tall and 500% wide) cannot start the third inner column without violating `orphans: 2`/`widows: 2`, so the row ends after the second inner column and the lines and the last block are in the first inner column of the second outer column, as the comment of the test describes (the second outer column is all green). The inner columns 3 to 5 of the first outer column (30x30px) then show the red background of the outer container, where the reference is a filled green square: placing the lines in these columns (which would cover them) leaves the second outer column red instead, so the layout of the browsers that pass (Blink) is not reproduced by any analyzed placement |
+| [`multicol-nested-016.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-016.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol-nested-017.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-017.html) | Pass | 1 / 1 | CF |  |  |
 | [`multicol-nested-018.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-018.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol-nested-019.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-019.html) | Pass | 1 / 1 | CF |  |  |

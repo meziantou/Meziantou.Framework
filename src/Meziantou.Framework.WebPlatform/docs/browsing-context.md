@@ -59,8 +59,9 @@ document load completes. `RunUntilIdle()` (or `RunTask()`) runs the tasks that a
 The `load` event waits until nothing delays it, including the resources that the `DOMContentLoaded` listeners fetch (e.g.
 an image or an `iframe` they insert). As in the browsers, `window.stop()` (`Window.Stop()` in .NET) called after the
 parsing is finished and before the `load` event (e.g. by the `load` event handler of an image that delays it) completes
-the document without the `load` and `pageshow` events: its `readyState` becomes `complete`. The specification only aborts
-the fetches of the document.
+the document without the `load` and `pageshow` events: its `readyState` becomes `complete`, without waiting for the
+resources that still delay the `load` event (e.g. a slow style sheet), whose fetches the browsers cancel. The
+specification only aborts the fetches of the document.
 
 A `BrowsingContext` that has not navigated yet has an initial `about:blank` document.
 
@@ -818,6 +819,10 @@ of its parent document until the new document is loaded; a reload or a traversal
   `Referrer-Policy` header or `<meta name="referrer">` of the document, else `strict-origin-when-cross-origin` (the full
   URL for a same-origin request, the origin for a cross-origin request, nothing from `https:` to `http:`). It is also the
   `document.referrer` of the new document.
+  A reload, and a traversal that fetches a document again, send the referrer of the request that first fetched the
+  document, with its referrer policy (the request referrer of the document state), not the URL of the document: a
+  reloaded document keeps its `document.referrer`. A declarative refresh (`<meta http-equiv=refresh>` or the `Refresh`
+  header) to the URL of the document also reloads it, but sends the URL of the document as the referrer, as the browsers do.
 - The method returns a `DocumentResource`: the response, with the decoded text or the bytes of the document, its
   `StatusCode` (200 by default) and its `Headers`. The MIME type is the `Content-Type` header (`text/html` when there is
   none). The bytes are decoded as specified: byte order mark, `charset` parameter, then, for HTML, `<meta charset>`, the
@@ -2051,6 +2056,9 @@ of the embedder policy, the `coop` reports of the opener policy, the `permission
   specified (w3c/reporting#284), `Report` and the report bodies are dictionaries: the observers get plain objects
   (`JSON.stringify()` serializes them), without the `toJSON()` method and the `Report` interface of the browsers. The
   `coep` bodies, which have no IDL, are the objects of their JSON serialization.
+- The `url` of a report is the URL of the document or of the worker without its credentials and its fragment, whatever its
+  scheme (e.g. `about:blank` or `about:srcdoc`): unlike the URLs of the bodies of the `csp-violation` reports, it is
+  not reduced to its scheme when it is not an HTTP(S) URL.
 - The reports are delivered by a task queued on the event loop of the global object (it runs even if the document is
   unloaded in the meantime): the reports of an endpoint are sent together, one POST request (`application/reports+json`,
   a JSON array of `{age, type, url, user_agent, body}`) per endpoint and origin of the reports, whose destination is
@@ -3326,8 +3334,9 @@ choose them ("the user agent should allow the user to..."): they are the ones of
 - **Native picker and closed drop-down box with native appearance**: the arrow keys, Home and End pick the previous, the
   next, the first or the last option that is not disabled.
 - **List box with base appearance**: its options are boxes. A press on an option, and Enter or the space key on the
-  focused option, toggle the option of a multiple selection, and select the option of a single selection or unselect it
-  when it is selected. The arrow keys, Home, End and the type-ahead focus the other options without selecting them; the
+  focused option, toggle the option of a multiple selection. Enter and the space key select the option of a single
+  selection or unselect it when it is selected; a press selects it, and unselects it only with the Control or Meta key (as
+  in the list boxes of the browsers, a press on the selected option keeps it selected). The arrow keys, Home, End and the type-ahead focus the other options without selecting them; the
   options are a single stop of the sequential focus navigation (the first selected option that can be focused, else the
   first one).
 - **List box with native appearance**: its rows are the boxes of its options (see

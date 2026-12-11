@@ -292,17 +292,7 @@
     }
   },
   "html/cross-origin-embedder-policy/reporting-navigation.https.html": {
-    "total": 30,
-    "failures": {
-      "parent: |header(cross-origin-embedder-policy,require-corp), target: (none), with empty frame: true": "FAIL",
-      "parent: |header(cross-origin-embedder-policy,require-corp), target: |header(cross-origin-embedder-policy,require-corp), with empty frame: true": "FAIL",
-      "parent: |header(cross-origin-embedder-policy,require-corp), target: |header(cross-origin-embedder-policy-report-only,require-corp)|header(cross-origin-resource-policy,cross-origin), with empty frame: true": "FAIL",
-      "parent: |header(cross-origin-embedder-policy,require-corp), target: |header(cross-origin-resource-policy,cross-origin), with empty frame: true": "FAIL",
-      "parent: |header(cross-origin-embedder-policy,require-corp), target: |header(cross-origin-resource-policy,cross-origin)|header(x-frame-options,deny), with empty frame: true": "FAIL",
-      "parent: |header(cross-origin-embedder-policy-report-only,require-corp), target: (none), with empty frame: true": "FAIL",
-      "parent: |header(cross-origin-embedder-policy-report-only,require-corp), target: |header(cross-origin-embedder-policy,require-corp), with empty frame: true": "FAIL",
-      "parent: |header(cross-origin-embedder-policy-report-only,require-corp), target: |header(cross-origin-resource-policy,cross-origin), with empty frame: true": "FAIL"
-    }
+    "total": 30
   },
   "html/cross-origin-embedder-policy/reporting-report-to-must-be-string.https.window.js": {
     "total": 4

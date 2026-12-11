@@ -1441,7 +1441,8 @@ public sealed partial class BrowsingContext : IDisposable
     /// <param name="sourceElement">The element responsible for the navigation (a hyperlink, a submit button or a form), or null.</param>
     /// <param name="formData">The entry list of the submitted form of a form submission (the navigate event gets the one of a POST navigation), or null.</param>
     /// <param name="response">The response of the navigation, already fetched by the container (the <c>embed</c> and <c>object</c> elements), or null to fetch it.</param>
-    internal void Navigate(UrlRecord url, Document? sourceDocument, NavigationHistoryBehavior historyHandling, string? srcdoc = null, bool initialInsertion = false, string referrerPolicy = "", PostResource? postResource = null, SessionHistoryEntry? traversalEntry = null, bool exceptionsEnabled = false, bool? hasTransientActivation = null, NavigationApiStateValue? navigationApiState = null, NavigationApiMethodTracker? apiMethodTracker = null, UserNavigationInvolvement userInvolvement = UserNavigationInvolvement.None, Element? sourceElement = null, FormData? formData = null, DocumentResource? response = null, bool checkNavigationRateLimit = false)
+    /// <param name="reloadKeepsReferrer">Whether a reload sends the referrer of the document state of the entry (true), or the one of the source document (false, the declarative refresh).</param>
+    internal void Navigate(UrlRecord url, Document? sourceDocument, NavigationHistoryBehavior historyHandling, string? srcdoc = null, bool initialInsertion = false, string referrerPolicy = "", PostResource? postResource = null, SessionHistoryEntry? traversalEntry = null, bool exceptionsEnabled = false, bool? hasTransientActivation = null, NavigationApiStateValue? navigationApiState = null, NavigationApiMethodTracker? apiMethodTracker = null, UserNavigationInvolvement userInvolvement = UserNavigationInvolvement.None, Element? sourceElement = null, FormData? formData = null, DocumentResource? response = null, bool checkNavigationRateLimit = false, bool reloadKeepsReferrer = true)
     {
         if (IsDestroyed)
             return;
@@ -1724,7 +1725,7 @@ public sealed partial class BrowsingContext : IDisposable
 
             // The fetch of the navigation is part of its activity
             using var activityScope = WebPlatformTelemetry.EnterActivity(navigationActivity);
-            StartLoadingDocument(navigationId, url, sourceDocument, sourceHasTransientActivation, historyHandling, srcdoc, referrerPolicy, iframeElementReferrerPolicy, targetSandboxingFlags, requiredPolicy, blobUrlEntry, postResource, traversalEntry, response, isFormSubmission: formData is not null, fragmentDirective, userInvolvement);
+            StartLoadingDocument(navigationId, url, sourceDocument, sourceHasTransientActivation, historyHandling, srcdoc, referrerPolicy, iframeElementReferrerPolicy, targetSandboxingFlags, requiredPolicy, blobUrlEntry, postResource, traversalEntry, response, isFormSubmission: formData is not null, fragmentDirective, userInvolvement, reloadKeepsReferrer);
         });
     }
 
@@ -2040,7 +2041,7 @@ public sealed partial class BrowsingContext : IDisposable
     /// the srcdoc and about:blank documents are created immediately, the other documents are provided by
     /// <see cref="BrowsingContextOptions.DocumentLoader"/>, possibly asynchronously.
     /// </summary>
-    private void StartLoadingDocument(int navigationId, UrlRecord url, Document? sourceDocument, bool sourceHasTransientActivation, NavigationHistoryBehavior historyHandling, string? srcdoc, string referrerPolicy, string iframeElementReferrerPolicy, SandboxingFlags targetSandboxingFlags, string? requiredPolicy, FileApi.BlobUrlEntry? blobUrlEntry, PostResource? postResource, SessionHistoryEntry? traversalEntry, DocumentResource? fetchedResponse, bool isFormSubmission, string? fragmentDirective = null, UserNavigationInvolvement userInvolvement = UserNavigationInvolvement.None)
+    private void StartLoadingDocument(int navigationId, UrlRecord url, Document? sourceDocument, bool sourceHasTransientActivation, NavigationHistoryBehavior historyHandling, string? srcdoc, string referrerPolicy, string iframeElementReferrerPolicy, SandboxingFlags targetSandboxingFlags, string? requiredPolicy, FileApi.BlobUrlEntry? blobUrlEntry, PostResource? postResource, SessionHistoryEntry? traversalEntry, DocumentResource? fetchedResponse, bool isFormSubmission, string? fragmentDirective = null, UserNavigationInvolvement userInvolvement = UserNavigationInvolvement.None, bool reloadKeepsReferrer = true)
     {
         var initiatorOrigin = sourceDocument is null ? null : Document.GetOriginDocument(sourceDocument);
 
@@ -2072,15 +2073,31 @@ public sealed partial class BrowsingContext : IDisposable
         referrerPolicy = ReferrerPolicies.GetRequestPolicy(referrerPolicy, sourceDocument);
         var referrer = sourceDocument is null ? null : ReferrerPolicies.DetermineReferrer(sourceDocument, url, referrerPolicy);
 
-        // https://html.spec.whatwg.org/multipage/browsing-the-web.html#create-navigation-params-by-fetching: a traversal that
-        // fetches a document again uses the initiator origin and the referrer of its document state, not the ones of the
-        // active document that initiates it. As in the browsers, a reload is initiated by the document it reloads (its
-        // SameSite=Strict cookies are sent, WPT cookies/samesite/*-reload.https.html).
+        // https://html.spec.whatwg.org/multipage/browsing-the-web.html#create-navigation-params-by-fetching: a traversal or a
+        // reload that fetches a document again uses the referrer and the referrer policy of its document state (the ones of
+        // the request that first fetched the document), not the URL and the policy of the active document that initiates it,
+        // so a reloaded document keeps its referrer. A traversal also uses the initiator origin of the document state; as in
+        // the browsers, a reload is initiated by the document it reloads (its SameSite=Strict cookies are sent, WPT
+        // cookies/samesite/*-reload.https.html).
         OriginRecord? storedInitiatorOrigin = null;
-        if (traversalEntry?.DocumentState is { RequestInitiatorOrigin: { } initiatorOfDocumentState } documentState && !ReferenceEquals(traversalEntry, ActiveEntry) && url.Scheme is "http" or "https")
+        var usesStoredReferrer = false;
+        if (traversalEntry?.DocumentState is { } documentState && url.Scheme is "http" or "https")
         {
-            storedInitiatorOrigin = initiatorOfDocumentState;
-            referrer = documentState.RequestReferrer;
+            if (ReferenceEquals(traversalEntry, ActiveEntry))
+            {
+                usesStoredReferrer = reloadKeepsReferrer;
+            }
+            else if (documentState.RequestInitiatorOrigin is { } initiatorOfDocumentState)
+            {
+                usesStoredReferrer = true;
+                storedInitiatorOrigin = initiatorOfDocumentState;
+            }
+
+            if (usesStoredReferrer)
+            {
+                referrer = documentState.RequestReferrer;
+                referrerPolicy = documentState.RequestReferrerPolicy;
+            }
         }
 
         var navigationStart = EventLoop.TimeProvider.GetTimestamp();
@@ -2243,7 +2260,7 @@ public sealed partial class BrowsingContext : IDisposable
                 Client = sourceDocument,
                 Navigable = this,
                 Origin = storedInitiatorOrigin?.Serialize() ?? sourceDocument?.SerializeOrigin() ?? "null",
-                Referrer = storedInitiatorOrigin is null ? "client" : referrer is { Length: > 0 } ? referrer : "no-referrer",
+                Referrer = !usesStoredReferrer ? "client" : referrer is { Length: > 0 } ? referrer : "no-referrer",
                 ReferrerPolicy = referrerPolicy,
                 Destination = GetNavigationDestination(),
                 Mode = RequestMode.Navigate,
@@ -4299,7 +4316,12 @@ public sealed partial class BrowsingContext : IDisposable
     /// <param name="navigationApiState">The navigation API state of the entry (<c>navigation.reload()</c>), or null.</param>
     /// <param name="apiMethodTracker">The navigation API method tracker of <c>navigation.reload()</c>, or null.</param>
     /// <param name="userInvolvement">The user navigation involvement.</param>
-    internal void ReloadNavigable(NavigationApiStateValue? navigationApiState = null, NavigationApiMethodTracker? apiMethodTracker = null, UserNavigationInvolvement userInvolvement = UserNavigationInvolvement.None)
+    /// <param name="keepReferrer">
+    /// Whether the request sends the referrer of the document state (the one of the request that first fetched the document),
+    /// as the reload of the specification, or the URL of the document, as the browsers do for a declarative refresh to the
+    /// URL of the document (WPT html/semantics/document-metadata/the-meta-element/pragma-directives/attr-meta-http-equiv-refresh).
+    /// </param>
+    internal void ReloadNavigable(NavigationApiStateValue? navigationApiState = null, NavigationApiMethodTracker? apiMethodTracker = null, UserNavigationInvolvement userInvolvement = UserNavigationInvolvement.None, bool keepReferrer = true)
     {
         if (Document.UnloadCounter > 0)
             return;
@@ -4322,7 +4344,7 @@ public sealed partial class BrowsingContext : IDisposable
         }
 
         // The active entry is populated again (its document state is reload pending)
-        Navigate(entry.Url, Document, NavigationHistoryBehavior.Replace, entry.DocumentState.SrcdocResource, postResource: entry.DocumentState.PostResource, traversalEntry: entry);
+        Navigate(entry.Url, Document, NavigationHistoryBehavior.Replace, entry.DocumentState.SrcdocResource, postResource: entry.DocumentState.PostResource, traversalEntry: entry, reloadKeepsReferrer: keepReferrer);
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate-to-a-fragment</summary>

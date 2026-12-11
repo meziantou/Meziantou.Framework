@@ -50,11 +50,18 @@ A line break or a null character cannot reach a batch file: cmd.exe ends the com
 file with such an argument throws an `ArgumentException`, and no process starts. A quote in the path of the batch file
 throws too.
 
+A file is a batch file when the name passed to Windows ends with `.bat` or `.cmd`, in any case, as Windows decides.
+The trailing dots and spaces that Windows ignores are ignored too (`run.cmd. `). A short 8.3 name of an existing file,
+such as `RUN~1.CMD`, is replaced by the long name before the process starts, so the long name decides: the short name
+of `run.cmdx` ends with `.CMD`, but the process starts `run.cmdx`, which Windows does not run through cmd.exe.
+
 The escaping applies to [ExecuteAsync](cref:Meziantou.Framework.ProcessWrapper.ExecuteAsync), [ExecuteBufferedAsync](cref:Meziantou.Framework.ProcessWrapper.ExecuteBufferedAsync) and [StartAndForget](cref:Meziantou.Framework.ProcessWrapper.StartAndForget). The command line that
 [ToString](cref:Meziantou.Framework.ProcessWrapper.ToString), the results and the exceptions show is the batch file and its arguments, not the command line of
 cmd.exe. A process factory and a start-info interceptor receive the batch file and its arguments too: the escaping
 happens when [SystemProcessFactory](cref:Meziantou.Framework.SystemProcessFactory) starts the process. A command line that an interceptor writes to
-`ProcessStartInfo.Arguments` is passed as it is.
+`ProcessStartInfo.Arguments` is passed as it is. When an interceptor sets `ProcessStartInfo.UseShellExecute` to `true`
+for a batch file that has arguments, starting it throws an `InvalidOperationException`: the shell runs the batch file
+through cmd.exe too, but it receives a command line, so the arguments cannot be escaped.
 
 ## Working directory
 

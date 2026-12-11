@@ -177,7 +177,9 @@ public sealed class ProcessWrapper
     /// On Windows, a batch file (<c>.bat</c>, <c>.cmd</c>), including one that a bare name such as <c>npm</c> finds through
     /// <c>PATHEXT</c>, runs through cmd.exe with its arguments escaped, so that cmd.exe does not interpret <c>&amp;</c>, <c>|</c>,
     /// <c>%variable%</c>, ... An argument that contains a line break or a null character cannot be passed to a batch file:
-    /// starting it throws an <see cref="ArgumentException"/>.
+    /// starting it throws an <see cref="ArgumentException"/>. Starting a batch file that has arguments with
+    /// <see cref="ProcessStartInfo.UseShellExecute"/>, which a start-info interceptor can set, throws an <see cref="InvalidOperationException"/>:
+    /// the shell receives a command line, so the arguments cannot be escaped.
     /// </remarks>
     public static ProcessWrapper Create(string fileName) => new(fileName);
 

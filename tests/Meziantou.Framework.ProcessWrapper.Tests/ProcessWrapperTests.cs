@@ -2276,6 +2276,7 @@ public class ProcessWrapperTests
     [InlineData("run.bat.", true)]
     [InlineData("run.cmd . .", true)]
     [InlineData(" run.bat ", true)]
+    [InlineData(@"C:\PROGRA~1\RUNCMD~1.CMD", true)] // 8.3 name: Windows decides from the name it is given, even for run.cmdx
     [InlineData("run", false)]
     [InlineData("run.exe", false)]
     [InlineData("run.bat.exe", false)]
@@ -2390,6 +2391,35 @@ public class ProcessWrapperTests
 
         Assert.Equal(@"C:\scripts\run.cmd", startInfo.FileName);
         Assert.Equal("a&b", startInfo.Arguments);
+    }
+
+    [Fact]
+    public void WindowsBatchFile_ApplyTo_UseShellExecuteWithArguments_Throws()
+    {
+        var startInfo = new ProcessStartInfo(@"C:\scripts\run.cmd") { UseShellExecute = true };
+        startInfo.ArgumentList.Add("a&b");
+
+        if (OperatingSystem.IsWindows())
+        {
+            _ = Assert.Throws<InvalidOperationException>(() => WindowsBatchFile.ApplyTo(startInfo));
+        }
+        else
+        {
+            WindowsBatchFile.ApplyTo(startInfo);
+            Assert.Equal(new[] { "a&b" }, startInfo.ArgumentList);
+        }
+    }
+
+    [Fact]
+    public void WindowsBatchFile_ApplyTo_UseShellExecuteWithoutArguments_IsNotChanged()
+    {
+        var startInfo = new ProcessStartInfo(@"C:\scripts\run.cmd") { UseShellExecute = true };
+
+        WindowsBatchFile.ApplyTo(startInfo);
+
+        Assert.Equal(@"C:\scripts\run.cmd", startInfo.FileName);
+        Assert.Empty(startInfo.ArgumentList);
+        Assert.Equal("", startInfo.Arguments);
     }
 
     public static TheoryData<string[]> BatchFileArguments => new()
@@ -2526,6 +2556,63 @@ public class ProcessWrapperTests
     }
 #endif
 
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public async Task ExecuteBufferedAsync_BatchFileShortName_ArgumentsArriveUnchanged()
+    {
+        const string FileName = "print-arguments-with-a-long-name.cmd";
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var shortPath = GetShortPath(temporaryDirectory.CreateTextFile(FileName, CreateArgumentsBatchFileContent()).Value);
+        string[] arguments = ["x&echo INJECTED", "\"&echo INJECTED", "x>injected.txt", "%TEST_BATCH_VAR%"];
+
+        var result = await ProcessWrapper.Create(shortPath)
+            .WithArguments(arguments)
+            .WithWorkingDirectory(temporaryDirectory.FullPath.Value)
+            .WithEnvironmentVariables(env => env.Set("TEST_BATCH_VAR", "expanded"))
+            .ExecuteBufferedAsync();
+
+        AssertBatchFileOutput(temporaryDirectory, arguments, result.Output.StandardOutput.Select(line => line.Text).ToArray(), FileName);
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public async Task ExecuteAsync_BatchFileWithUseShellExecute_Throws()
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var batchFilePath = CreateArgumentsBatchFile(temporaryDirectory);
+
+        // The shell would run the batch file through cmd.exe with the command line as it is. Process.Start also refuses
+        // UseShellExecute because ProcessWrapper sets the environment variables, so the message tells which check failed.
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () => await ProcessWrapper.Create(batchFilePath)
+            .WithArguments("x>injected.txt")
+            .WithWorkingDirectory(temporaryDirectory.FullPath.Value)
+            .WithInterceptor(new UseShellExecuteInterceptor())
+            .ExecuteAsync());
+
+        Assert.Contains("cannot be started with UseShellExecute and an argument list", exception.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(temporaryDirectory.FullPath.Value, "injected.txt")));
+    }
+
+    // cmd.exe gives the 8.3 name of a file with %~s, or the long name when the volume does not create 8.3 names
+    private static string GetShortPath(string path)
+    {
+        var shortPath = GetShortPathCore(path);
+        global::Xunit.Assert.SkipWhen(string.Equals(shortPath, path, StringComparison.OrdinalIgnoreCase), "The volume of the temporary directory does not create 8.3 names.");
+        return shortPath;
+    }
+
+    private static string GetShortPathCore(string path)
+    {
+        var startInfo = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c for %I in (\"{path}\") do @echo %~sI")
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        };
+
+        using var process = Process.Start(startInfo)!;
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return output.Trim();
+    }
+
     // Prints %~1 when there is one argument, then %*. They are copied to variables and printed with the delayed expansion, so
     // that the batch file itself does not run the metacharacters they contain.
     private static string CreateArgumentsBatchFile(TemporaryDirectory temporaryDirectory)
@@ -2547,11 +2634,11 @@ public class ProcessWrapperTests
             """.ReplaceLineEndings("\r\n");
     }
 
-    private static void AssertBatchFileOutput(TemporaryDirectory temporaryDirectory, string[] arguments, string[] output)
+    private static void AssertBatchFileOutput(TemporaryDirectory temporaryDirectory, string[] arguments, string[] output, string batchFileName = "print-arguments.cmd")
     {
         // An injected command would print more lines or create a file
         Assert.HasCount(2, output);
-        Assert.DoesNotContain(Directory.GetFiles(temporaryDirectory.FullPath.Value, "*", SearchOption.AllDirectories).Select(Path.GetFileName), name => name is not "print-arguments.cmd");
+        Assert.DoesNotContain(Directory.GetFiles(temporaryDirectory.FullPath.Value, "*", SearchOption.AllDirectories).Select(Path.GetFileName), name => name != batchFileName);
 
         // %~1 removes the quotes around the argument. A quote stays doubled, as do the backslashes before it or at the end.
         Assert.StartsWith("first=", output[0], StringComparison.Ordinal);
@@ -3379,6 +3466,19 @@ public class ProcessWrapperTests
         {
             ArgumentNullException.ThrowIfNull(processWrapper);
             processWrapper.WithEnvironmentVariables(env => env.Set(variableName, variableValue));
+        }
+    }
+
+    private sealed class UseShellExecuteInterceptor : IProcessStartInfoInterceptor
+    {
+        public void Intercept(ProcessWrapper processWrapper, ProcessStartInfo processStartInfo)
+        {
+            ArgumentNullException.ThrowIfNull(processStartInfo);
+            processStartInfo.UseShellExecute = true;
+            processStartInfo.RedirectStandardOutput = false;
+            processStartInfo.RedirectStandardError = false;
+            processStartInfo.RedirectStandardInput = false;
+            processStartInfo.WindowStyle = ProcessWindowStyle.Hidden;
         }
     }
 

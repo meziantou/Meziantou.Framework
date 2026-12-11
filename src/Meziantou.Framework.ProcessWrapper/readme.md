@@ -145,7 +145,8 @@ Windows runs a batch file (`.bat`, `.cmd`) through cmd.exe, which interprets `&`
 the command line. A bare name can resolve to one: `npm` runs `npm.cmd`. `ProcessWrapper` starts a batch file as
 `cmd.exe /d /e:on /v:off /s /c ""batch file" arguments"` and escapes the arguments for cmd.exe, so an argument such as
 `"&calc.exe` or `%PATH%` reaches the batch file unchanged. An argument that contains a line break or a null character
-cannot be escaped: starting the batch file throws an `ArgumentException`.
+cannot be escaped: starting the batch file throws an `ArgumentException`. Starting a batch file that has arguments with
+`UseShellExecute` (set by an interceptor) throws an `InvalidOperationException`.
 
 ## Environment variables
 

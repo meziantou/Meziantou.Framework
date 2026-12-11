@@ -53,10 +53,21 @@ internal static class WindowsBatchFile
     }
 
     /// <summary>Starts a batch file through cmd.exe, with its arguments escaped, instead of letting Windows start cmd.exe with the arguments as they are.</summary>
+    /// <exception cref="InvalidOperationException">The batch file is started with <see cref="ProcessStartInfo.UseShellExecute"/> and arguments in <see cref="ProcessStartInfo.ArgumentList"/>.</exception>
     public static void ApplyTo(ProcessStartInfo startInfo)
     {
-        if (!OperatingSystem.IsWindows() || startInfo.UseShellExecute || !IsBatchFile(startInfo.FileName))
+        if (!OperatingSystem.IsWindows() || !IsBatchFile(startInfo.FileName))
             return;
+
+        // ShellExecute runs a batch file through cmd.exe too, but it takes a command line, not the path of cmd.exe and its
+        // arguments, so the arguments cannot be escaped
+        if (startInfo.UseShellExecute)
+        {
+            if (startInfo.ArgumentList.Count > 0)
+                throw new InvalidOperationException($"The batch file '{startInfo.FileName}' cannot be started with UseShellExecute and an argument list: cmd.exe would interpret the metacharacters of the arguments. Set UseShellExecute to false.");
+
+            return;
+        }
 
         // A command line written in ProcessStartInfo.Arguments is not split into arguments: it is passed as is, as Process.Start does
         if (!string.IsNullOrEmpty(startInfo.Arguments))

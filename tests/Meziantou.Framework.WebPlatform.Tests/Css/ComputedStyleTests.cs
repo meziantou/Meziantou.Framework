@@ -884,6 +884,23 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("<div id=target style='--x: if(supports(color: ff0000): yes; else: no)'></div>", "yes")]
     public void IfConditions(string html, string expected) => Assert.Equal(expected, Get(html, "--x"));
 
+    [Fact]
+    public void Random_UsesGeneratorOfBrowsingContext()
+    {
+        const string Html = "<style>div { z-index: random(0, 1000000000); order: random-item(--x, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10) }</style><div id=a></div><div id=b></div>";
+        string GetValues(int seed)
+        {
+            var document = _contexts.Create(new BrowsingContextOptions { Random = new Random(seed) }).Navigate(_ => Html);
+            var a = GetStyle(document, "#a");
+            var b = GetStyle(document, "#b");
+            return string.Join(' ', a.GetPropertyValue("z-index"), b.GetPropertyValue("z-index"), a.GetPropertyValue("order"), b.GetPropertyValue("order"));
+        }
+
+        // The same seed gives the same values, another seed other values
+        Assert.Equal(GetValues(42), GetValues(42));
+        Assert.NotEqual(GetValues(42), GetValues(43));
+    }
+
     [Theory]
     [InlineData("ident(\"a\" random(1, 1000000000))", false)] // The random() functions of an ident() are keyed by element, property and index
     [InlineData("ident(\"a\" random(property-index-scoped, 1, 1000000000))", true)]

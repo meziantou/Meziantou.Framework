@@ -274,6 +274,7 @@ public sealed class JsEngineEmbeddingTests
             CanBlock = false,
             CancellationToken = new CancellationToken(canceled: true),
             TimeProvider = new FixedTimeProvider(),
+            Random = new Random(8),
             TimeZone = "Europe/Paris",
             DefaultLocale = "fr-FR",
             ModuleLoader = new NoModuleLoader(),

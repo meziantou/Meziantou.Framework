@@ -212,8 +212,11 @@ internal sealed partial class StyleEngine
 
         if (!values.TryGetValue(key, out var value))
         {
+            // The generator of the browsing context (BrowsingContextOptions.Random), or of the window of a document without a
+            // browsing context (e.g. a document created by DOMParser)
+            var random = Infra.SynchronizedRandom.Get(_document.BrowsingContext?.Options.Random ?? (_document.RelevantWindow ?? _document.OriginDocument?.RelevantWindow)?.Options.Random);
 #pragma warning disable CA5394 // The random() values of CSS are not used for security
-            value = Random.Shared.NextDouble();
+            value = random.NextDouble();
 #pragma warning restore CA5394
             values[key] = value;
         }

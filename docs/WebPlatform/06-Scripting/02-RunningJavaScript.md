@@ -65,6 +65,10 @@ Assert.Equal("Example", title.AsString());
 When a limit is exceeded, the script stops and its error is reported: see
 [Running untrusted pages](04-RunningUntrustedPages.md).
 
+`Math.random()` uses the generator of the browsing context
+([BrowsingContextOptions.Random](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Random)), in the windows and in
+the workers: see [Randomness](../05-LoadingPages/13-Randomness.md).
+
 ## Load the same pages many times
 
 The engines keep the scripts they parse in a cache: the inline scripts, the external scripts, the JavaScript modules and

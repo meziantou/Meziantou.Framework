@@ -100,6 +100,159 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Documentation_Random()
+    {
+        #region WebPlatform_Random
+        static string GetRandomValues(int seed)
+        {
+            using var engine = new JavaScriptScriptEngine();
+            using var context = new BrowsingContext(new BrowsingContextOptions
+            {
+                ScriptEngine = engine,
+                Random = new Random(seed), // CSS random(), Math.random()... but not the cryptography APIs
+            });
+
+            var document = context.Navigate("https://example.com/", _ => """
+                <style>#box { width: random(10px, 100px) }</style>
+                <div id=box></div>
+                <script>document.title = Math.random();</script>
+                """);
+            context.EventLoop.RunUntilIdle();
+            return document.Title + " " + context.Window.GetComputedStyle(document.GetElementById("box")!).Width;
+        }
+
+        // The same seed gives the same values on every run
+        Assert.Equal(GetRandomValues(42), GetRandomValues(42));
+        #endregion
+
+        Assert.NotEqual(GetRandomValues(42), GetRandomValues(43));
+    }
+
+#pragma warning disable CA5394 // The generators are seeded to check the values, not used for security
+    [Fact]
+    public void Random_SynchronizedRandomUsesSequenceOfGenerator()
+    {
+        Assert.Same(Random.Shared, Infra.SynchronizedRandom.Get(null));
+        Assert.Same(Random.Shared, Infra.SynchronizedRandom.Get(Random.Shared));
+
+        var random = new Random(42);
+        var synchronized = Infra.SynchronizedRandom.Get(random);
+        Assert.Same(synchronized, Infra.SynchronizedRandom.Get(random));
+        Assert.Same(synchronized, Infra.SynchronizedRandom.Get(synchronized));
+
+        var expected = new Random(42);
+        Assert.Equal(expected.NextDouble(), synchronized.NextDouble());
+        Assert.Equal(expected.Next(), synchronized.Next());
+        Assert.Equal(expected.Next(10), synchronized.Next(10));
+        Assert.Equal(expected.Next(5, 50), synchronized.Next(5, 50));
+        Assert.Equal(expected.NextInt64(), synchronized.NextInt64());
+        Assert.Equal(expected.NextInt64(10), synchronized.NextInt64(10));
+        Assert.Equal(expected.NextInt64(5, 50), synchronized.NextInt64(5, 50));
+        Assert.Equal(expected.NextSingle(), synchronized.NextSingle());
+
+        var expectedBytes = new byte[16];
+        var bytes = new byte[16];
+        expected.NextBytes(expectedBytes);
+        synchronized.NextBytes(bytes);
+        Assert.Equal(expectedBytes, bytes);
+        expected.NextBytes(expectedBytes.AsSpan());
+        synchronized.NextBytes(bytes.AsSpan());
+        Assert.Equal(expectedBytes, bytes);
+    }
+
+    [Fact]
+    public void Random_SynchronizedRandomIsThreadSafe()
+    {
+        const int ThreadCount = 8;
+        const int ValuesPerThread = 10_000;
+        var synchronized = Infra.SynchronizedRandom.Get(new Random(42));
+        var values = new ConcurrentBag<double>();
+        Parallel.For(0, ThreadCount, new ParallelOptions { MaxDegreeOfParallelism = ThreadCount }, _ =>
+        {
+            for (var i = 0; i < ValuesPerThread; i++)
+            {
+                values.Add(synchronized.NextDouble());
+            }
+        });
+
+        // Without the lock, the state of System.Random gets corrupted and the values are no longer the ones of the sequence
+        var expected = new Random(42);
+        var sequence = Enumerable.Range(0, ThreadCount * ValuesPerThread).Select(_ => expected.NextDouble()).Order().ToArray();
+        Assert.Equal(sequence, values.Order().ToArray());
+    }
+#pragma warning restore CA5394
+
+    [Fact]
+    public void Random_ShadowRealmUsesGeneratorOfBrowsingContext()
+    {
+        string GetValues(int seed)
+        {
+            var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, Random = new Random(seed) });
+            var document = context.Navigate("https://example.com/", _ => "<script>document.title = new ShadowRealm().evaluate('Math.random()');</script>");
+            _contexts.EventLoop.RunUntilIdle();
+            Assert.StartsWith("0.", document.Title, StringComparison.Ordinal);
+            return document.Title;
+        }
+
+        Assert.Equal(GetValues(42), GetValues(42));
+        Assert.NotEqual(GetValues(42), GetValues(43));
+    }
+
+    [Fact]
+    public async Task Random_WorkersUseGeneratorOfBrowsingContext()
+    {
+        async Task<string[]> RunAsync(int seed)
+        {
+            var context = _contexts.Create(new BrowsingContextOptions
+            {
+                ScriptEngine = _engine,
+                Random = new Random(seed),
+                UnhandledScriptError = (_, error) =>
+                {
+                    lock (_errors)
+                    {
+                        _errors.Add(error);
+                    }
+                },
+            });
+
+            // The window draws its value once the worker sent its own: the order of the values is deterministic
+            var document = context.Navigate("https://example.com/", _ => """
+                <script>
+                  const source = 'postMessage([Math.random(), crypto.getRandomValues(new Uint32Array(4)).join(), crypto.randomUUID()])';
+                  const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+                  worker.onmessage = e => document.title = [Math.random(), ...e.data].join('|');
+                </script>
+                """);
+
+            var stopwatch = Stopwatch.StartNew();
+            await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+            while (document.Title.Length == 0 && stopwatch.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                await Task.Delay(1, TestContext.Current.CancellationToken);
+                await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+            }
+
+            lock (_errors)
+            {
+                Assert.Empty(_errors);
+            }
+
+            return document.Title.Split('|');
+        }
+
+        var first = await RunAsync(42);
+        var second = await RunAsync(42);
+        Assert.Equal(4, first.Length);
+
+        // Math.random() of the window and of the worker use the generator; the cryptography APIs do not
+        Assert.Equal(first[0], second[0]);
+        Assert.Equal(first[1], second[1]);
+        Assert.NotEqual(first[2], second[2]);
+        Assert.NotEqual(first[3], second[3]);
+    }
+
+    [Fact]
     public async Task ReadmeExample_ExecuteScripts()
     {
         #region WebPlatformJavaScript_ExecuteScripts

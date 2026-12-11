@@ -193,4 +193,82 @@ public sealed class MathBuiltinsTests
             Assert.Equal(expected / 1024.0, Call(realm, "sumPrecise", realm.CreateIterable(values)));
         }
     }
+
+    [Fact]
+    public void Random_SeededGenerator()
+    {
+        #region JavaScriptEngine_SeededRandom
+        // Two engines with generators of the same seed return the same values
+        using var engine = new JsEngine(new JsEngineOptions { Random = new Random(42) });
+        var first = engine.CreateRealm().Execute("[Math.random(), Math.random()].join()").AsString();
+
+        using var otherEngine = new JsEngine(new JsEngineOptions { Random = new Random(42) });
+        var second = otherEngine.CreateRealm().Execute("[Math.random(), Math.random()].join()").AsString();
+
+        Assert.Equal(first, second);
+        #endregion
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Test data")]
+    public void Random_UsesGeneratorOfEngine()
+    {
+        var expected = new Random(42);
+        using var engine = new JsEngine(new JsEngineOptions { Random = new Random(42) });
+        var realm = engine.CreateRealm();
+        Assert.Equal(expected.NextDouble(), realm.Execute("Math.random()").AsNumber());
+        Assert.Equal(expected.NextDouble(), realm.Execute("Math.random()").AsNumber());
+
+        // The realms of the engine share its generator
+        Assert.Equal(expected.NextDouble(), engine.CreateRealm().Execute("Math.random()").AsNumber());
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Test data")]
+    public void Random_UsesGeneratorOfRealm()
+    {
+        var expectedEngine = new Random(1);
+        var expectedRealm = new Random(2);
+        using var engine = new JsEngine(new JsEngineOptions { Random = new Random(1) });
+        var realm = engine.CreateRealm();
+        realm.Random = new Random(2);
+        var otherRealm = engine.CreateRealm();
+
+        Assert.Equal(expectedRealm.NextDouble(), realm.Execute("Math.random()").AsNumber());
+        Assert.Equal(expectedEngine.NextDouble(), otherRealm.Execute("Math.random()").AsNumber());
+
+        // Math.random uses the generator of its own realm, whatever the current realm
+        var random = realm.GlobalObject.Get(new PropertyKey("Math")).AsObject().Get(new PropertyKey("random"));
+        using (engine.Enter())
+        {
+            Assert.Equal(expectedRealm.NextDouble(), JsOperations.Call(random, JsValue.Undefined, []).AsNumber());
+        }
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Test data")]
+    public void Random_ShadowRealmUsesGeneratorOfCreatingRealm()
+    {
+        var expected = new Random(2);
+        using var engine = new JsEngine(new JsEngineOptions { Random = new Random(1) });
+        var realm = engine.CreateRealm();
+        realm.Random = new Random(2);
+
+        // The ShadowRealm, and a ShadowRealm it creates, draw from the generator of the realm that created them
+        var result = realm.Execute("""
+            const outer = new ShadowRealm();
+            const inner = outer.evaluate('new ShadowRealm().evaluate("Math.random()")');
+            [inner, outer.evaluate('Math.random()'), Math.random()].join()
+            """).AsString();
+        var values = result.Split(',').Select(value => double.Parse(value, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        Assert.Equal([expected.NextDouble(), expected.NextDouble(), expected.NextDouble()], values);
+    }
+
+    [Fact]
+    public void Random_CannotChangeGeneratorOfEngine()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { Random = new Random(42) });
+        Assert.Throws<InvalidOperationException>(() => engine.Options.Random = new Random(1));
+        Assert.Throws<ArgumentNullException>(() => new JsEngineOptions { Random = null! });
+    }
 }

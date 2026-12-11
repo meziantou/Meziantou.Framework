@@ -43,6 +43,10 @@ internal static class ShadowRealmBuiltins
 
         var prototype = ObjectOperations.GetPrototypeForConstruct(function, newTarget, static intrinsics => intrinsics.ShadowRealmPrototype);
         var realm = function.Realm.Engine.CreateShadowRealm();
+
+        // The realm of a ShadowRealm uses the generator of Math.random() of the realm that creates it (e.g. the generator
+        // the host gave to the realm of a window), so that a seeded page stays deterministic in its ShadowRealms
+        realm.Random = function.Realm.Random;
         return new JsShadowRealm(prototype, realm);
     }
 

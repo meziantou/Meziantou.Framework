@@ -231,3 +231,9 @@ A `memory.atomic.wait32` or `memory.atomic.wait64` instruction blocks the thread
 elapses: the limits of the script engine do not interrupt it. An `Atomics.waitAsync()` on the buffer of a shared memory
 uses a thread until it completes: a process runs at most 1,024 of them at once (beyond, `Atomics.waitAsync()` throws a
 `RangeError`), and they stop when their window or worker is closed.
+
+## Random numbers
+
+A module has no random source of its own: it gets one from its JavaScript imports. When it imports `Math.random`, its
+values come from the generator of the browsing context, which a seeded generator makes reproducible. A module that uses
+`crypto.getRandomValues()` always gets secure random values: see [Randomness](../05-LoadingPages/13-Randomness.md).

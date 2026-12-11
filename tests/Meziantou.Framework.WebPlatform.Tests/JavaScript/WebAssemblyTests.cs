@@ -44,12 +44,13 @@ public sealed class WebAssemblyTests : IDisposable
     private static string Wasm(string text) => "new Uint8Array([" + string.Join(',', WasmEngine.WasmRuntime.WatToWasm(text)) + "])";
 
     // Runs a script whose promise sets the title of the document
-    private async Task<string> RunAsync(string script, WebPlatformFeatures? features = null, bool withRuntime = true, bool crossOriginIsolated = false, bool waitForTitle = false, WebAssemblyRuntime? runtime = null)
+    private async Task<string> RunAsync(string script, WebPlatformFeatures? features = null, bool withRuntime = true, bool crossOriginIsolated = false, bool waitForTitle = false, WebAssemblyRuntime? runtime = null, Random? random = null)
     {
         var context = _contexts.Create(new BrowsingContextOptions
         {
             ScriptEngine = _engine,
             WebAssemblyRuntime = withRuntime ? runtime ?? Runtime : null,
+            Random = random,
             Features = features,
             UnhandledScriptError = (_, error) =>
             {
@@ -569,6 +570,25 @@ public sealed class WebAssemblyTests : IDisposable
             """, crossOriginIsolated: true, waitForTitle: true);
 
         Assert.Equal("ok|1|ok,not-equal,timed-out", result);
+    }
+
+    [Fact]
+    public async Task Random_ImportedMathRandomUsesGeneratorOfBrowsingContext()
+    {
+        // A module has no source of randomness of its own: it imports the one of JavaScript (BrowsingContextOptions.Random)
+        var bytes = Wasm("""(module (import "env" "random" (func $random (result f64))) (func (export "next") (result f64) (call $random)))""");
+        var script = $$"""
+            async () => {
+              const { instance } = await WebAssembly.instantiate({{bytes}}, { env: { random: Math.random } });
+              return [instance.exports.next(), instance.exports.next()].join();
+            }
+            """;
+
+        var first = await RunAsync(script, random: new Random(42));
+        var second = await RunAsync(script, random: new Random(42));
+        Assert.StartsWith("0.", first, StringComparison.Ordinal);
+        Assert.Equal(first, second);
+        Assert.NotEqual(first, await RunAsync(script, random: new Random(43)));
     }
 
     [Fact]

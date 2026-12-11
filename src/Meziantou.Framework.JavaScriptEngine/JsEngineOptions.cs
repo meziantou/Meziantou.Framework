@@ -28,6 +28,7 @@ public sealed class JsEngineOptions
     private string _defaultLocale = "en-US";
     private string? _timeZone;
     private TimeProvider _timeProvider = TimeProvider.System;
+    private Random _random = Random.Shared;
     private long _maxBigIntBitLength = DefaultMaxBigIntBitLength;
 
     /// <summary>The default value of <see cref="MaxBigIntBitLength"/>, and its maximum: 2^30 bits, the limit of V8.</summary>
@@ -184,6 +185,24 @@ public sealed class JsEngineOptions
     }
 
     /// <summary>
+    /// Gets or sets the generator of <c>Math.random()</c>, unless the realm has its own (<see cref="JsRealm.Random"/>). Use a
+    /// seeded generator (e.g. <c>new Random(42)</c>) to get the same values on every run. The engine calls it under a lock
+    /// on the instance (except <see cref="Random.Shared"/>, which is thread-safe), so the engines of several threads can
+    /// share one instance. The default is <see cref="Random.Shared"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The options are the ones of an engine (<see cref="JsEngine.Options"/>).</exception>
+    public Random Random
+    {
+        get => _random;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            EnsureNotEngineCopy();
+            _random = value;
+        }
+    }
+
+    /// <summary>
     /// Gets or sets the identifier of the IANA time zone of the local time of the scripts (e.g. "Europe/Paris"), or null to
     /// use the local time zone of <see cref="TimeProvider"/> (a Windows identifier is mapped to its IANA identifier). The
     /// engine uses its own copy of the IANA time zone database, so the local times do not depend on the operating system.
@@ -264,6 +283,7 @@ public sealed class JsEngineOptions
             CanBlock = CanBlock,
             CancellationToken = CancellationToken,
             TimeProvider = TimeProvider,
+            Random = Random,
             TimeZone = TimeZone,
             DefaultLocale = DefaultLocale,
             ModuleLoader = ModuleLoader,

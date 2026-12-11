@@ -89,7 +89,15 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
             RealmFactory = state.CreateRealm,
             RealmCreated = realm =>
             {
-                _eventLoops.AddOrUpdate((JsRealm)realm.EngineRealm, realm.GlobalScope.EventLoop);
+                var engineRealm = (JsRealm)realm.EngineRealm;
+                _eventLoops.AddOrUpdate(engineRealm, realm.GlobalScope.EventLoop);
+
+                // Math.random() uses the generator of the browsing context (BrowsingContextOptions.Random), else the one of the engine
+                if (realm.GlobalScope.Options.Random is { } random)
+                {
+                    engineRealm.Random = Infra.SynchronizedRandom.Get(random);
+                }
+
                 InitializeRealm(realm);
 
                 // The host uses the objects of the realm: it runs in a scope of the engine

@@ -29,7 +29,8 @@ public abstract class AutoCropAnalysis
 
     /// <summary>
     /// Gets a value indicating whether a border was found around a content box of at least 3x3 pixels. When
-    /// <see langword="false"/>, an auto-crop leaves the image unchanged.
+    /// <see langword="false"/>, an auto-crop leaves the image unchanged. A trim (<see cref="AutoCropOptions.Fuzz"/>) always
+    /// succeeds.
     /// </summary>
     public bool Success { get; }
 
@@ -38,12 +39,14 @@ public abstract class AutoCropAnalysis
 
     /// <summary>
     /// Gets the bounding box of the content in every frame and in the poster, in stored-pixel coordinates, without padding.
-    /// It is the whole canvas when <see cref="Success"/> is <see langword="false"/>.
+    /// It is the whole canvas when <see cref="Success"/> is <see langword="false"/>, and empty for a trim
+    /// (<see cref="AutoCropOptions.Fuzz"/>) of an image that is all background.
     /// </summary>
     public Rectangle Bounds { get; }
 
     /// <summary>
-    /// Gets the detected background: the first border pixel of the most frequent border color, widened exactly to 16 bits.
+    /// Gets the detected background: the first border pixel of the most frequent border color (the top-left pixel of the
+    /// first frame for a trim), widened exactly to 16 bits.
     /// A fully transparent background is transparent black. The background of an image of floating-point pixels
     /// (<see cref="RgbaFloat"/>, <see cref="RgbaHalf"/>) is clipped to [0, 1] and rounded to 16 bits here: its exact value
     /// is <see cref="AutoCropAnalysis{TPixel}.BackgroundColor"/>, which is also the color an auto-crop that enlarges the

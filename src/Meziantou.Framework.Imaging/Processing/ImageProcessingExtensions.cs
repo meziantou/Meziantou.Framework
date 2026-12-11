@@ -133,6 +133,13 @@ public static partial class ImageProcessingExtensions
     /// A threshold of 1 cannot find a border without <see cref="AutoCropOptions.BucketThreshold"/>, since a border always
     /// has at least one color. The paddings and <see cref="AutoCropOptions.PaddingMode"/> are not used by the analysis.
     /// </para>
+    /// <para>
+    /// When <see cref="AutoCropOptions.Fuzz"/> is set, the analysis is the fuzzy trim instead
+    /// of the first three steps (see <see cref="AutoCropOptions.Fuzz"/>): the content box is the union of the rectangles
+    /// that the trim keeps of every frame, the background is the top-left pixel of the first frame, and the analysis
+    /// always succeeds. The content box is empty (<see cref="Rectangle.Empty"/>) when every frame is all background. The
+    /// weights are computed as above.
+    /// </para>
     /// </remarks>
     /// <param name="image">The image to analyze.</param>
     /// <param name="options">The options, or <see langword="null"/> for <see cref="AutoCropOptions.Default"/>.</param>
@@ -189,6 +196,10 @@ public static partial class ImageProcessingExtensions
     /// and <see cref="AutoCropPaddingMode.Expand"/> enlarges the canvas: the pixels outside the original canvas get the
     /// detected background color in every frame. The image is left unchanged when the analysis does not succeed or when
     /// the rectangle is the whole canvas.
+    /// </para>
+    /// <para>
+    /// A trim (<see cref="AutoCropOptions.Fuzz"/>) whose content box is empty makes every frame a single transparent black
+    /// pixel (opaque black for a pixel format without alpha), whatever the padding.
     /// </para>
     /// </remarks>
     /// <param name="image">The image to modify.</param>

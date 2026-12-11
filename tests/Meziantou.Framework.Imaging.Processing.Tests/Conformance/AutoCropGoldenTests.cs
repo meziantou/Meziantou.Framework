@@ -405,4 +405,93 @@ public sealed class AutoCropGoldenTests
 
         return builder.Build();
     }
+
+    /// <summary>
+    /// The cases of <c>FuzzyTrim/trim-cases.txt</c>: what the command-line <c>-fuzz F% -trim</c> of the Meziantou.Prebuilt
+    /// package keeps of handwritten and random images, 8-bit and 16-bit, gray and color, with and without alpha (see
+    /// the <c>trim</c> generator of <c>tools/Meziantou.Framework.Imaging.CorpusGenerator</c>).
+    /// </summary>
+    public static TheoryData<string> FuzzyTrimCases => [.. ReadFuzzyTrimCases().Select(item => item.Name)];
+
+    [Theory]
+    [MemberData(nameof(FuzzyTrimCases))]
+    public void FuzzyTrim(string name)
+    {
+        var (_, format, width, height, fuzz, samples, expected) = ReadFuzzyTrimCases().Single(item => item.Name == name);
+        using var image = ImportBigEndian(format, width, height, samples);
+        var original = Snapshot(image.Frames[0]);
+        var bytesPerPixel = PixelFormats.GetBytesPerPixel(image.PixelFormat);
+        var options = new AutoCropOptions { Fuzz = double.Parse(fuzz, CultureInfo.InvariantCulture) / 100 };
+        var analysis = image.AnalyzeAutoCrop(options, TestContext.Current.CancellationToken);
+        Assert.True(analysis.Success);
+        if (expected == "empty")
+        {
+            // A single transparent black pixel (black without alpha)
+            Assert.Equal(Rectangle.Empty, analysis.Bounds);
+            Assert.True(image.AutoCrop(analysis, options, TestContext.Current.CancellationToken));
+            Assert.Equal(new Size(1, 1), image.Size);
+            Assert.All(Snapshot(image.Frames[0]), value => value == 0);
+            return;
+        }
+
+        // WxH+X+Y
+        var geometry = expected.Split('x', '+').Select(value => int.Parse(value, CultureInfo.InvariantCulture)).ToArray();
+        var kept = new Rectangle(geometry[2], geometry[3], geometry[0], geometry[1]);
+        Assert.Equal(kept, analysis.Bounds);
+        Assert.Equal(kept != new Rectangle(0, 0, width, height), image.AutoCrop(analysis, options, TestContext.Current.CancellationToken));
+        Assert.Equal(kept.Size, image.Size);
+        var cropped = Snapshot(image.Frames[0]);
+        for (var y = 0; y < kept.Height; y++)
+        {
+            var source = original.AsSpan((((kept.Y + y) * width) + kept.X) * bytesPerPixel, kept.Width * bytesPerPixel);
+            Assert.True(source.SequenceEqual(cropped.AsSpan(y * kept.Width * bytesPerPixel, kept.Width * bytesPerPixel)), $"Row {y}");
+        }
+    }
+
+    private static List<(string Name, string Format, int Width, int Height, string Fuzz, byte[] Samples, string Expected)> ReadFuzzyTrimCases()
+    {
+        using var stream = typeof(AutoCropGoldenTests).Assembly.GetManifestResourceStream("FuzzyTrim/trim-cases.txt") ?? throw new InvalidOperationException("The resource trim-cases.txt is missing.");
+        using var reader = new StreamReader(stream);
+        var cases = new List<(string, string, int, int, string, byte[], string)>();
+        while (reader.ReadLine() is { } line)
+        {
+            var parts = line.Split(' ');
+            var size = parts[2].Split('x');
+            cases.Add((parts[0], parts[1], int.Parse(size[0], CultureInfo.InvariantCulture), int.Parse(size[1], CultureInfo.InvariantCulture), parts[3], Convert.FromHexString(parts[4]), parts[5]));
+        }
+
+        return cases;
+    }
+
+    /// <summary>Imports PAM samples (16-bit samples are big-endian) as the pixel type of the same layout.</summary>
+    private static Image ImportBigEndian(string format, int width, int height, byte[] samples)
+    {
+        if (format.EndsWith("16", StringComparison.Ordinal))
+        {
+            for (var i = 0; i < samples.Length; i += 2)
+            {
+                (samples[i], samples[i + 1]) = (samples[i + 1], samples[i]);
+            }
+        }
+
+        return format switch
+        {
+            "gray8" => Image.ImportPixelBytes<Gray8>(samples, width, height),
+            "ga8" => Image.ImportPixelBytes<La16>(samples, width, height),
+            "rgb8" => Image.ImportPixelBytes<Rgb24>(samples, width, height),
+            "rgba8" => Image.ImportPixelBytes<Rgba32>(samples, width, height),
+            "gray16" => Image.ImportPixelBytes<Gray16>(samples, width, height),
+            "ga16" => Image.ImportPixelBytes<La32>(samples, width, height),
+            "rgb16" => Image.ImportPixelBytes<Rgb48>(samples, width, height),
+            "rgba16" => Image.ImportPixelBytes<Rgba64>(samples, width, height),
+            _ => throw new ArgumentOutOfRangeException(nameof(format)),
+        };
+    }
+
+    private static byte[] Snapshot(ImageFrame frame)
+    {
+        var bytes = new byte[frame.Width * frame.Height * PixelFormats.GetBytesPerPixel(frame.PixelFormat)];
+        frame.CopyPixelBytesTo(bytes);
+        return bytes;
+    }
 }

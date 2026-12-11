@@ -490,6 +490,13 @@ public sealed class DefaultsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new AutoCropOptions { BucketThreshold = 1.5 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new AutoCropOptions { BucketThreshold = double.NaN });
         Assert.Throws<ArgumentOutOfRangeException>(() => new AutoCropOptions { PaddingMode = (AutoCropPaddingMode)2 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AutoCropOptions { Fuzz = -0.01 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AutoCropOptions { Fuzz = 1.01 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AutoCropOptions { Fuzz = double.NaN });
+        Assert.Null(options.Fuzz);
+        Assert.Null(defaults.Fuzz);
+        Assert.Equal(0d, new AutoCropOptions { Fuzz = 0 }.Fuzz);
+        Assert.Equal(1d, new AutoCropOptions { Fuzz = 1 }.Fuzz);
         Assert.Equal(255, new AutoCropOptions { ColorThreshold = 255 }.ColorThreshold);
         Assert.Equal(1d, new AutoCropOptions { BucketThreshold = 1 }.BucketThreshold);
         Assert.Equal(0d, new AutoCropOptions { BucketThreshold = 0 }.BucketThreshold);

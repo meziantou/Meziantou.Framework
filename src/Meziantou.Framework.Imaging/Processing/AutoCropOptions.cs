@@ -9,7 +9,8 @@ namespace Meziantou.Framework.Imaging;
 /// The background is the most frequent color of the one-pixel outer border of the image. A border exists when the border
 /// has fewer than <see cref="ColorThreshold"/> distinct colors, or when <see cref="BucketThreshold"/> is set and at least
 /// that share of the border pixels is as bright as the background. The content is then the bounding box of the pixels
-/// that differ from the background by more than <see cref="ColorThreshold"/>.
+/// that differ from the background by more than <see cref="ColorThreshold"/>. Setting <see cref="Fuzz"/> selects the
+/// fuzzy trim instead.
 /// </para>
 /// <para>
 /// Thresholds are expressed on the 8-bit scale whatever the pixel format; comparisons are made at the storage precision
@@ -93,6 +94,39 @@ public sealed class AutoCropOptions
         {
             if (!Enum.IsDefined(value))
                 throw new ArgumentOutOfRangeException(nameof(value), value, "The padding mode is not valid.");
+
+            field = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets the fuzz of the trim, from 0 to 1, or <see langword="null"/> for the border detection. Defaults to
+    /// <see langword="null"/>. A fuzz of 4% is 0.04.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// When it is set, the analysis trims every frame: <see cref="ColorThreshold"/> and <see cref="BucketThreshold"/> are
+    /// not used, there is no retry, and a content of a single pixel is kept. The left and top edges are trimmed while they
+    /// match the top-left pixel, the right edge while it matches the top-right pixel, and the bottom edge while it matches
+    /// the bottom-left pixel; the bottom-right pixel and crossed bounds have their own rules. When every pixel is
+    /// background, the auto-crop makes the image a single transparent black pixel (black without alpha).
+    /// </para>
+    /// <para>
+    /// With the samples on the 16-bit scale, <c>dX</c> the difference of a sample from the corner pixel, <c>s</c> the
+    /// product of the two alphas as fractions of 1 (1 for a pixel format without alpha) and <c>f = fuzz * 65535</c>, a
+    /// pixel matches a corner when <c>dA² &lt;= 2 f²</c> and, unless <c>s &lt;= 1e-12</c>,
+    /// <c>3 dA² + s (dR² + dG² + dB²) &lt;= 6 f²</c>, each with a relative tolerance of 1e-12: both pixels carry the fuzz,
+    /// so a gray level matches up to <c>sqrt(2)</c> times the fuzz.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not between 0 and 1.</exception>
+    public double? Fuzz
+    {
+        get;
+        init
+        {
+            if (value is { } fuzz && !(fuzz >= 0 && fuzz <= 1))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The fuzz must be between 0 and 1.");
 
             field = value;
         }

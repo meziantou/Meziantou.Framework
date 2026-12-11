@@ -58,6 +58,8 @@ const string Usage = """
                       over-limit files (assembled from the specifications, cross-checked with the ffmpeg, oiiotool and
                       magick of the pinned meziantou/prebuilt release; any OS)
         icc           ICC profiles and color conversion vectors (transicc of LittleCMS; any OS)
+        trim          the expected results of AutoCropGoldenTests.FuzzyTrim: what -trim -fuzz keeps of handwritten
+                      and random images (the trim tool of the pinned meziantou/prebuilt release; any OS)
         ktx2          KTX 2.0 conformance files of tests/Meziantou.Framework.Imaging.Ktx2.Tests/Files and their reference
                       digests: uncompressed, ETC2/EAC, ASTC, ETC1S and UASTC files of KTX-Software, astcenc and basisu (macOS)
         icc-builtin   the source of the CMYK profile provided by the library, transcribed from the committed corpus
@@ -216,6 +218,8 @@ try
             }
 
             return IccCorpus.Run(options);
+        case "trim":
+            return FuzzyTrimCorpus.Run(options);
         case "icc-builtin":
             return IccCorpus.RunBuiltInProfile(options);
         case "fonts":

@@ -196,20 +196,20 @@ public abstract partial class Image
         var frames = GetAllFrames();
         EnsureAutoCropDomain(frames);
         var canvas = new Rectangle(0, 0, _size.Width, _size.Height);
-        var analyzer = new AutoCropAnalyzer(_size, options.ColorThreshold);
-        RunAutoCropPass(frames, analyzer, cancellationToken);
-        var found = analyzer.CompleteBorderPass(options.BucketThreshold);
-        var background = analyzer.BackgroundColor;
-        var floatingPointBackground = analyzer.FloatingPointBackgroundColor;
-        if (!found)
+        AutoCropAnalyzer analyzer;
+        Rgba64 background;
+        RgbaFloat? floatingPointBackground;
+        if (options.Fuzz is { } fuzz)
         {
-            analyzer.BeginRetryBorderPass();
-            RunAutoCropPass(frames, analyzer, cancellationToken);
-            if (!analyzer.CompleteBorderPass(bucketThreshold: null))
-                return CreateAutoCropAnalysis(success: false, canvas, background, weightX: 0, weightY: 0, floatingPointBackground);
-
+            // An ImageMagick-style trim: the background is the top-left pixel of the first frame
+            analyzer = new AutoCropAnalyzer(_size, colorThreshold: 1, fuzz);
+            RunAutoCropPass([frames[0]], analyzer, cancellationToken);
             background = analyzer.BackgroundColor;
             floatingPointBackground = analyzer.FloatingPointBackgroundColor;
+        }
+        else if (!FindAutoCropBorder(frames, options, cancellationToken, out analyzer, out background, out floatingPointBackground))
+        {
+            return CreateAutoCropAnalysis(success: false, canvas, background, weightX: 0, weightY: 0, floatingPointBackground);
         }
 
         analyzer.BeginBoundsPass();
@@ -226,6 +226,29 @@ public abstract partial class Image
         }
 
         return CreateAutoCropAnalysis(success: true, bounds, background, weights.X, weights.Y, floatingPointBackground);
+    }
+
+    /// <summary>Runs the border passes of the detection: the first one and, when it finds no border, the retry.</summary>
+    /// <returns><see langword="true"/> if a border was found; the background is that of the last pass either way.</returns>
+    private bool FindAutoCropBorder(ImageFrame[] frames, AutoCropOptions options, CancellationToken cancellationToken, out AutoCropAnalyzer analyzer, out Rgba64 background, out RgbaFloat? floatingPointBackground)
+    {
+        analyzer = new AutoCropAnalyzer(_size, options.ColorThreshold);
+        RunAutoCropPass(frames, analyzer, cancellationToken);
+        var found = analyzer.CompleteBorderPass(options.BucketThreshold);
+        background = analyzer.BackgroundColor;
+        floatingPointBackground = analyzer.FloatingPointBackgroundColor;
+        if (!found)
+        {
+            analyzer.BeginRetryBorderPass();
+            RunAutoCropPass(frames, analyzer, cancellationToken);
+            if (!analyzer.CompleteBorderPass(bucketThreshold: null))
+                return false;
+
+            background = analyzer.BackgroundColor;
+            floatingPointBackground = analyzer.FloatingPointBackgroundColor;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -267,6 +290,16 @@ public abstract partial class Image
         analysis ??= AnalyzeAutoCropCore(options, cancellationToken);
         if (!analysis.Success)
             return false;
+
+        // A trim of an image that is all background: a single transparent black pixel, as ImageMagick makes it (opaque black
+        // for a pixel format without alpha, which is what ImageMagick writes to such a format)
+        if (analysis.Bounds.IsEmpty)
+        {
+            var single = new Size(1, 1);
+            var color = PixelFormats.HasAlpha(PixelFormat) ? default : new Rgba64(0, 0, 0, ushort.MaxValue);
+            ReplaceGeometry(single, normalizeOrientation: false, Operation, new ExtendFiller(new Point(-1, -1), single, analysis: null, color), cancellationToken);
+            return true;
+        }
 
         var geometry = AutoCropGeometry.Compute(_size, analysis, options);
         if (geometry.IsIdentity(_size))

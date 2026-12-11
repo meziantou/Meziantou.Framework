@@ -1,6 +1,6 @@
 ---
 title: Crop and auto-crop
-description: Keep a rectangle of an image, trim its uniform background, find the crop of an aspect ratio that keeps its subject, add a border or place it on a larger canvas.
+description: Keep a rectangle of an image, trim its uniform background or the borders that match its corners, find the crop of an aspect ratio that keeps its subject, add a border or place it on a larger canvas.
 ---
 
 These operations change the canvas without resampling: the pixels they keep are copied unchanged, 16-bit samples, alpha
@@ -116,6 +116,54 @@ one. When the image has no uniform border or no content, [AnalyzeAutoCrop](cref:
 
 On an [Image\<TPixel\>](cref:Meziantou.Framework.Imaging.Image{TPixel}), [AnalyzeAutoCrop](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AnalyzeAutoCrop) returns an [AutoCropAnalysis\<TPixel\>](cref:Meziantou.Framework.Imaging.AutoCropAnalysis{TPixel}), whose [BackgroundColor](cref:Meziantou.Framework.Imaging.AutoCropAnalysis.BackgroundColor) is a pixel of
 the image as stored; on an [Image](cref:Meziantou.Framework.Imaging.Image), it is the same color as an [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64).
+
+### Fuzzy trim
+
+Set [Fuzz](cref:Meziantou.Framework.Imaging.AutoCropOptions.Fuzz) to trim the edges that match their corners within the fuzz, a fraction (4% is `0.04`).
+The kept rectangle is checked against a corpus of more than 500 reference images:
+
+<!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_Trim;format=md-fenced-code-block;dedent=true -->
+```csharp
+public static bool Trim(string path)
+{
+    // The most memory the library may allocate for this image and the operations on it: 8 GiB
+    var configuration = new ImageConfiguration
+    {
+        Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 8L * 1024 * 1024 * 1024 },
+    };
+
+    using var image = Image.Load(path, new ImageDecodeOptions { Configuration = configuration });
+
+    // The edges are trimmed while they match their corners within 4%. An image that is all background becomes a
+    // single transparent pixel
+    if (!image.AutoCrop(new AutoCropOptions { Fuzz = 0.04 }))
+        return false; // nothing to trim
+
+    image.Save(path);
+    return true;
+}
+```
+<!-- endref -->
+
+- The trim does not look for one background color. It trims the left and top edges while they match the top-left
+  pixel, the right edge while it matches the top-right pixel, and the bottom edge while it matches the bottom-left
+  pixel. A band of another color along the right edge is trimmed when the top-right pixel is in it, but a band along the
+  bottom edge is kept, because it does not match the bottom-left pixel. When only the top-left pixel differs (a speck of
+  dust in that corner), the trim finds nothing to keep and the image becomes a single transparent pixel. The
+  bottom-right pixel and crossed bounds have their own rules.
+- A pixel matches a corner when the alpha-weighted distance of their colors is within the fuzz. Both pixels carry the
+  fuzz, so a gray level matches up to about 1.41 times the fuzz (14 levels of 255 at 4%), and a difference in a single
+  channel up to about 2.45 times the fuzz. Fully transparent pixels all match a transparent corner, whatever color they
+  hide.
+- There is no uniformity check of the border and no minimum content size: a noisy or JPEG border is trimmed as long as
+  it is within the fuzz, and a single pixel of content is kept. [ColorThreshold](cref:Meziantou.Framework.Imaging.AutoCropOptions.ColorThreshold) and [BucketThreshold](cref:Meziantou.Framework.Imaging.AutoCropOptions.BucketThreshold) are
+  not used. The padding, [PaddingMode](cref:Meziantou.Framework.Imaging.AutoCropOptions.PaddingMode) and [AnalyzeWeights](cref:Meziantou.Framework.Imaging.AutoCropOptions.AnalyzeWeights) work as above.
+- When there is nothing to keep, the image becomes a single transparent black pixel (opaque
+  black for a pixel format without alpha, such as a JPEG). [AnalyzeAutoCrop](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AnalyzeAutoCrop) reports it with an empty
+  [Bounds](cref:Meziantou.Framework.Imaging.AutoCropAnalysis.Bounds).
+- The frames of an animation share one canvas: the trim keeps the union of the rectangles of the frames.
+- [ImageResourceLimits](cref:Meziantou.Framework.Imaging.ImageResourceLimits) bounds the resources: [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes) limits the memory of the image
+  and of the operations on it.
 
 ## Crop to an aspect ratio around the subject
 

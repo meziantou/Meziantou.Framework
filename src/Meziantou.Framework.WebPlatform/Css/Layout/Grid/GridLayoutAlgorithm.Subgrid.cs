@@ -489,19 +489,40 @@ internal sealed partial class GridLayoutAlgorithm
 
     /// <summary>
     /// Returns the size of the content box of an item in an axis of the grid when its preferred size in that axis is definite: a
-    /// length, or a percentage of the size of its grid area when it is known (<paramref name="areaSize"/>), else null.
+    /// length, or a percentage of the size of its grid area when it is known (<paramref name="areaSize"/>), clamped by its
+    /// definite minimum and maximum sizes (https://drafts.csswg.org/css-sizing-3/#min-size-properties: the minimum wins over the
+    /// maximum), else null.
     /// </summary>
     private double? GetDefiniteContentSize(GridItem item, GridAxis axis, double? areaSize = null)
     {
-        var preferred = GetPreferredSize(item, axis);
-        if (!preferred.IsLengthPercentage || (preferred.Value.HasPercentage && areaSize is null))
+        var horizontal = IsHorizontal(axis);
+        var boxModel = item.Style.Box;
+        if (ResolveContentSize(boxModel.GetSize(horizontal)) is not { } size)
             return null;
 
-        var boxModel = item.Style.Box;
-        var edges = FormattingContext.ResolvePadding(boxModel, _inlineSize ?? 0).Add(boxModel.BorderWidth);
-        var paddingAndBorder = IsHorizontal(axis) ? edges.HorizontalSum() : edges.VerticalSum();
-        var value = preferred.Value.Resolve(areaSize ?? 0);
-        return Math.Max(0, item.Style.BoxSizing == BoxSizing.BorderBox ? value - paddingAndBorder : value);
+        if (ResolveContentSize(boxModel.GetMaxSize(horizontal)) is { } maximum)
+        {
+            size = Math.Min(size, maximum);
+        }
+
+        if (ResolveContentSize(boxModel.GetMinSize(horizontal)) is { } minimum)
+        {
+            size = Math.Max(size, minimum);
+        }
+
+        return size;
+
+        // (auto, none, the keywords and the percentages of an unknown grid area are not definite)
+        double? ResolveContentSize(Size value)
+        {
+            if (!value.IsLengthPercentage || (value.Value.HasPercentage && areaSize is null))
+                return null;
+
+            var edges = FormattingContext.ResolvePadding(boxModel, _inlineSize ?? 0).Add(boxModel.BorderWidth);
+            var paddingAndBorder = horizontal ? edges.HorizontalSum() : edges.VerticalSum();
+            var resolved = value.Value.Resolve(areaSize ?? 0);
+            return Math.Max(0, item.Style.BoxSizing == BoxSizing.BorderBox ? resolved - paddingAndBorder : resolved);
+        }
     }
 
     /// <summary>Returns the block size of the content box of a subgrid item when its preferred block size is a length, else null.</summary>

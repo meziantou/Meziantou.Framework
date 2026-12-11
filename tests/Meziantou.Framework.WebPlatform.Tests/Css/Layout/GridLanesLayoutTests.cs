@@ -286,22 +286,25 @@ public sealed class GridLanesLayoutTests : IDisposable
     }
 
     [Theory]
-    [InlineData("horizontal-tb", "grid-template-rows: subgrid")]
-    [InlineData("vertical-rl", "grid-template-columns: subgrid")]
-    public void GridLanesSubgrid_FixedSizeOfTheStackingAxisIsTheContainingBlockOfTheItems(string writingMode, string template)
+    [InlineData("horizontal-tb", "grid-template-rows: subgrid", "", 100)]
+    [InlineData("vertical-rl", "grid-template-columns: subgrid", "", 100)]
+    [InlineData("horizontal-tb", "grid-template-rows: subgrid", "max-width: 60px", 60)]
+    [InlineData("horizontal-tb", "grid-template-rows: subgrid", "min-width: 120px", 120)]
+    public void GridLanesSubgrid_FixedSizeOfTheStackingAxisIsTheContainingBlockOfTheItems(string writingMode, string template, string limit, double expected)
     {
         // WPT css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/grid-lanes-subgrid-003.html: the subgrid does not
         // stretch in its stacking axis (the columns of the grid), but its width is a length: the width of its item resolves against
-        // it (100px), and the item contributes its height (aspect-ratio) to the max-content row of the grid
+        // it (100px, clamped by the minimum and maximum widths), and the item contributes its height (aspect-ratio) to the
+        // max-content row of the grid
         var document = Parse($"""
             <div id=g style="display: inline-grid; grid-template-rows: max-content; grid-auto-flow: column">
-              <div id=s style="display: grid-lanes; {template}; grid-row: 1; width: 100px; writing-mode: {writingMode}">
+              <div id=s style="display: grid-lanes; {template}; grid-row: 1; width: 100px; {limit}; writing-mode: {writingMode}">
                 <div id=a style="width: 100%; aspect-ratio: 1; min-height: 0; min-width: 0; align-self: start; justify-self: start"></div>
               </div>
             </div>
             """);
-        Assert.Equal("100px", GetComputed(document, "g", "grid-template-rows"));
-        Assert.Equal(Rect(0, 0, 100, 100), GetRect(document, "a"));
+        Assert.Equal($"{expected}px", GetComputed(document, "g", "grid-template-rows"));
+        Assert.Equal(Rect(0, 0, expected, expected), GetRect(document, "a"));
     }
 
     [Fact]

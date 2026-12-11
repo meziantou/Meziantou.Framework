@@ -2477,7 +2477,7 @@ algorithm (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs)
   measured before the columns of its subgrid are known is laid out in its max-content inline size. The parent sizes its
   columns again when the contribution of an item of a subgrid changed once its rows are known: the standalone axis of a subgrid
   is then sized with the size of its grid area, or with its preferred size when it is a length or a percentage (of the grid
-  area). A subgrid is
+  area), clamped by its minimum and maximum sizes. A subgrid is
   stretched in its subgridded axes (its alignment and its sizes are ignored) and its `justify-content`/`align-content` do not apply
   there. The resolved value of a subgridded track list is `subgrid` with the names of its lines. For the absolutely positioned
   boxes of a subgrid, the lines at the edges of a subgridded axis are the edges of its content box.

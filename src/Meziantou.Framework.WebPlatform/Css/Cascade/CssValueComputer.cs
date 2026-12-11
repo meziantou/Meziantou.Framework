@@ -167,7 +167,7 @@ internal static partial class CssValueComputer
             case "font-width" or "font-stretch":
                 return FontWidths.TryGetValue(value, out var width) ? width : ClampPercentage(ComputeGeneric(style, property, value, baseUrl));
             case "font-style":
-                return ComputeFontStyle(style, property, value, baseUrl);
+                return ComputeFontStyle(style, value, baseUrl);
             case "font-size-adjust":
                 return ComputeFontSizeAdjust(style, property, value, baseUrl);
             case "grid-row-start" or "grid-row-end" or "grid-column-start" or "grid-column-end":
@@ -2120,17 +2120,23 @@ internal static partial class CssValueComputer
     /// <summary>https://drafts.csswg.org/css-fonts/#font-width-prop: a negative percentage (of a math function) is clamped to 0%.</summary>
     private static string ClampPercentage(string value) => value.StartsWith('-', StringComparison.Ordinal) && value.EndsWith('%', StringComparison.Ordinal) && TryParseNumber(value[..^1], out _) ? "0%" : value;
 
-    /// <summary>https://drafts.csswg.org/css-fonts/#font-style-prop: the oblique angle is clamped to [-90deg, 90deg], and oblique 0deg is normal.</summary>
-    private static string ComputeFontStyle(ComputedStyle style, CssPropertyDefinition property, string value, string? baseUrl)
+    /// <summary>
+    /// https://drafts.csswg.org/css-fonts/#font-style-prop: the oblique angle is clamped to [-90deg, 90deg]. oblique 0deg stays
+    /// an oblique style, which the font matching does not treat as normal (see <see cref="Fonts.FontSlope.Parse"/>); its
+    /// resolved value is normal, as in the browsers (see <see cref="ComputedStyle.GetResolvedValue(string)"/>).
+    /// </summary>
+    private static string ComputeFontStyle(ComputedStyle style, string value, string? baseUrl)
     {
-        var computed = ComputeGeneric(style, property, value, baseUrl);
+        // (the math functions of the angle are computed without the serialization of the specified values of font-style, which
+        // makes oblique 0deg normal)
+        var computed = IsLowercaseIdentifier(value) ? value : ComputeGeneric(style, property: null, value, baseUrl, hasColors: false, fontSizeContext: true);
         if (SplitComponents(computed) is ["oblique", var angle] && angle.EndsWith("deg", StringComparison.Ordinal) && TryParseNumber(angle[..^3], out var degrees))
         {
             // The angle is a single-precision float in the browsers, serialized with 6 significant digits: the specified value
             // keeps 6 decimals of the number of its unit, so oblique 0.785398165rad is 45deg, not 44.999991deg
             // (WPT css/css-fonts/font-style-angle.html)
             degrees = Math.Clamp(double.Parse(degrees.ToString("G6", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture), -90, 90);
-            return degrees == 0 ? "normal" : "oblique " + SerializeNumber(degrees) + "deg";
+            return "oblique " + SerializeNumber(degrees) + "deg";
         }
 
         return computed;

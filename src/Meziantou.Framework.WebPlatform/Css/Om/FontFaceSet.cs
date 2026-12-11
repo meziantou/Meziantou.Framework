@@ -647,7 +647,8 @@ public sealed class FontFaceSet : EventTarget, IReadOnlyCollection<FontFace>
             return null;
 
         // The relative values are absolutized against the initial values (e.g. bolder is 700)
-        var style = FontSlope.Parse(GetLonghand("font-style") ?? "normal");
+        // (oblique 0deg is serialized as normal, but it is matched as an oblique style: see CssPropertyRules.GetFontStyleComputationValue)
+        var style = FontSlope.Parse(longhands.Find(longhand => longhand.Name == "font-style") is { Name: not null } fontStyle ? fontStyle.ComputationValue ?? fontStyle.Value : "normal");
         var weight = ParseWeight(GetLonghand("font-weight") ?? "normal");
         var width = FontSelectionCapabilities.ParseWidth(GetLonghand("font-width") ?? GetLonghand("font-stretch") ?? "normal") ?? 100;
 

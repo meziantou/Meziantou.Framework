@@ -222,6 +222,27 @@ internal sealed class FragmentSlicer
     /// <summary>Returns the block offset of a position of the strip in a fragmentainer.</summary>
     public double ToFragmentainerOffset(int index, double position) => _map.GetOffsetIn(index, position);
 
+    /// <summary>Returns whether a row spanned by a parallel flow breaks inside it in a fragmentainer where the flow ends or that precedes it.</summary>
+    private static bool HasTrackBrokenBeside(FlowMap map, ParallelGroup group, ParallelItem item)
+    {
+        for (var track = item.StartTrack; track <= item.EndTrack && track < group.TrackStarts.Length; track++)
+        {
+            var start = group.TrackStarts[track];
+            var end = group.TrackEnds[track];
+            if (end - start <= 0.01)
+                continue;
+
+            var startIndex = map.Map(start).Index;
+            if (startIndex > item.EndIndex)
+                break;
+
+            if (map.MapEnd(end, start).Index > startIndex)
+                return true;
+        }
+
+        return false;
+    }
+
     private bool IsSplittable(Fragment fragment) => fragment is BoxFragment box && !_flow.IsMonolithic(box);
 
     /// <summary>
@@ -471,7 +492,12 @@ internal sealed class FragmentSlicer
                     // ColumnBreaker.IsBeforeBreakAt)
                     // (the items beside a monolithic item that overflows the fragmentainer end in the next one in a grid lanes container,
                     // whose flow breaks after the overflow)
-                    (int Index, double Offset) containerEnd = item.IsBoxDone && (item.PushShift > 0 || (item.CountsForTrack && item.End > group.TrackEnds[item.EndTrack] + 0.01) || (item.CanGrow && item.CountsForTrack && group.Container.Box.Display.Inside == DisplayInside.GridLanes && group.Items.Exists(static other => other.IsMonolithic))) ? (item.EndIndex, item.EndOffset)
+                    // (an item of a grid lanes container that spans several rows keeps their block size in the strip: it ends where
+                    // its own flow ends, not with the rows that are pushed to the next fragmentainers; it follows them when one of
+                    // them breaks inside it in a fragmentainer where the item is, and expands to the end of the fragmentainer)
+                    var isLanesSpanningItem = group.Container.Box.Display.Inside == DisplayInside.GridLanes && item.StartTrack < item.EndTrack && !item.Stretches
+                        && !HasTrackBrokenBeside(map, group, item);
+                    (int Index, double Offset) containerEnd = item.IsBoxDone && (item.PushShift > 0 || isLanesSpanningItem || (item.CountsForTrack && item.End > group.TrackEnds[item.EndTrack] + 0.01) || (item.CanGrow && item.CountsForTrack && group.Container.Box.Display.Inside == DisplayInside.GridLanes && group.Items.Exists(static other => other.IsMonolithic))) ? (item.EndIndex, item.EndOffset)
                         : childBottom - childTop <= 0.01 && _flow.GetEmptyOrdinal(child) is { } emptyOrdinal ? map.MapEmpty(childTop, emptyOrdinal)
                         : map.MapEnd(childBottom, childTop, growsWithTrack: item.Stretches);
                     childEnd = containerEnd;

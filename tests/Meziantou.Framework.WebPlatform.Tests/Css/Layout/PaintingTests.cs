@@ -672,6 +672,25 @@ public sealed class PaintingTests : IDisposable
     }
 
     [Fact]
+    public void DisplayList_PaintedForAnotherGamutIsNotCached()
+    {
+        // The display list painted for a Display P3 surface (e.g. an SVG image drawn on a Display P3 canvas) keeps the colors
+        // outside of sRGB, and the cached display list of the document stays the sRGB one
+        var document = Parse("<div style='width: 10px; height: 10px; background: color(display-p3 1 0 0)'></div>");
+        var srgb = document.GetDisplayList()!;
+        Assert.True(srgb.Items.ToArray().OfType<DrawRectItem>().Single().Paint.Color.R <= 1);
+
+        DisplayList p3;
+        using (DisplayColor.PaintForGamut(RenderingColorSpace.DisplayP3))
+        {
+            p3 = document.GetDisplayList()!;
+        }
+
+        Assert.True(p3.Items.ToArray().OfType<DrawRectItem>().Single().Paint.Color.R > 1);
+        Assert.Same(srgb, document.GetDisplayList());
+    }
+
+    [Fact]
     public void BackgroundImage_NotRepeatedIsSnappedToTheDevicePixels()
     {
         // The image is positioned in the positioning area of the layout (10.4 + 20.3 = 30.7), then its edges are rounded

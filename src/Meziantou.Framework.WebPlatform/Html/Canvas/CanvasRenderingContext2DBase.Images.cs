@@ -121,17 +121,20 @@ public abstract partial class CanvasRenderingContext2DBase
 
         // The image is painted with the global alpha, sampled per the image smoothing settings
         var paint = new DisplayPaint(new DisplayColor(0, 0, 0, (float)_state.GlobalAlpha));
-        DrawInUserSpace(new DrawImageItem(source.Image, sourceRect, destinationRect, ImageSampling, paint));
+        DrawInUserSpace(new DrawImageItem(source.Image, sourceRect, destinationRect, ImageSampling, paint), mergeShadow: true);
     }
 
     /// <summary>
     /// Draws an SVG image (https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-drawimage): its document laid out at
     /// its concrete object size is painted as vectors, mapped from the source rectangle to the destination rectangle and clipped
-    /// to the destination rectangle, with the global alpha.
+    /// to the destination rectangle, with the global alpha. The colors of the document are converted to the color space of the
+    /// canvas (https://html.spec.whatwg.org/multipage/canvas.html#colour-spaces-and-colour-correction), as the colors of the
+    /// canvas (see <see cref="CanvasColors"/>): CSS gamut mapped to Display P3 on a Display P3 canvas, kept as they are on a
+    /// floating-point canvas.
     /// </summary>
     private void DrawSvgImage(SvgImage svg, double width, double height, PhysicalRect sourceRect, PhysicalRect destinationRect)
     {
-        if (Invert(_state.Transform) is null || svg.GetDisplayList(new PhysicalSize(width, height)) is not { } list)
+        if (Invert(_state.Transform) is null || GetSvgDisplayList(svg, new PhysicalSize(width, height)) is not { } list)
             return;
 
         var scaleX = destinationRect.Width / sourceRect.Width;
@@ -156,7 +159,18 @@ public abstract partial class CanvasRenderingContext2DBase
             }
 
             builder.Restore();
-        });
+        }, mergeShadow: true);
+    }
+
+    /// <summary>Returns the display list of an SVG image whose colors are in the gamut of the canvas (see <see cref="DrawSvgImage"/>).</summary>
+    private DisplayList? GetSvgDisplayList(SvgImage svg, PhysicalSize size)
+    {
+        RenderingColorSpace? gamut = Bitmap.Options.ColorType == CanvasColorType.Float16 ? null : Bitmap.Options.ColorSpace;
+        if (gamut == DisplayColor.PaintedGamut)
+            return svg.GetDisplayList(size);
+
+        using var scope = DisplayColor.PaintForGamut(gamut);
+        return svg.GetDisplayList(size);
     }
 
     /// <summary>

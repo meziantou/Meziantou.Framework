@@ -9,19 +9,18 @@ description: "The results of the web-platform-tests of html/cross-origin-embedde
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 71 | 77 | 0 | 92% |
+| [Stable](#stable-tests) | 72 | 77 | 0 | 94% |
 | [Tentative](#tentative-tests) | 0 | 3 | 0 | 0% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **71** | **80** | **0** | **89%** |
+| **All** | **72** | **80** | **0** | **90%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
-- **TEST BUG**: 3 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 5 (0 passed by two browsers or more)
+- **TEST BUG**: 2 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 6 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -80,8 +79,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`none-sw-from-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none-sw-from-require-corp.https.html) | Pass | 13 / 13 | CFS |  |  |
 | [`none.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/none.https.html) | Pass | 4 / 4 | CFS |  |  |
 | [`report-only-require-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/report-only-require-corp.https.html) | Pass | 4 / 4 | CFS |  |  |
-| [`reporting-cached-and-service-worker-responses.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-cached-and-service-worker-responses.https.html) | Fail | 8 / 12 | S | BUG | 3 subtests: the `coep` report of a response that a service worker fetched from another URL, or took from the Cache API, gives the URL of the request as `blockedURL` (`Fetching.IsBlockedByCrossOriginResourcePolicy` passes `request.Url`), while it is the first URL of the URL list of the response (https://fetch.spec.whatwg.org/#serialize-a-response-url-for-reporting), the URL the service worker fetched; the `Report-Only reports an image the document is still loading with CORS once` subtest: the no-cors load of an image whose load with CORS is still in progress does not give exactly one `coep` report (the cause is not determined) |
-| [`reporting-navigation.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-navigation.https.html) | Fail | 22 / 30 | S | TEST BUG | the test calls `toJSON()` on the reports: `Report` and the report bodies are dictionaries since w3c/reporting#284 (https://w3c.github.io/reporting/#dictdef-report), so the reports given to the observers are plain objects without `toJSON()` (the browsers still implement the former `Report` interface) |
+| [`reporting-cached-and-service-worker-responses.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-cached-and-service-worker-responses.https.html) | Fail | 11 / 12 | S | NOT IMPLEMENTED | 1 subtest (`still loading with CORS once`): the partially available state of the image requests (https://html.spec.whatwg.org/multipage/images.html#img-inc): the dimensions of an image are known only when its whole body is received, so `naturalWidth` is 0 while a slow image is loading and the test sees the image complete |
+| [`reporting-navigation.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-navigation.https.html) | Pass | 30 / 30 | S |  |  |
 | [`reporting-report-to-must-be-string.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-report-to-must-be-string.https.window.js) | Pass | 4 / 4 | CS |  |  |
 | [`reporting-subresource-corp.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-subresource-corp.https.html) | Pass | 26 / 26 | none |  |  |
 | [`reporting-to-document-reporting-endpoint.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reporting-to-document-reporting-endpoint.https.window.js) | Pass | 3 / 3 | CS |  |  |

@@ -348,6 +348,19 @@ internal static partial class ColumnBreaker
         public void SetOrigin(double origin) => _displayOffset = _position - origin;
 
         /// <summary>
+        /// Skips fragmentainers where the content does not progress: the next fragmentainer starts at the same position (the boxes
+        /// broken at that position have an empty fragment in each skipped fragmentainer).
+        /// </summary>
+        public void SkipFragmentainers(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                _index++;
+                _map.Add(_position, _index, _position - _displayOffset, isBreak: true);
+            }
+        }
+
+        /// <summary>
         /// Starts the flow from a break of a strip laid out again in another inline size (the pages of another inline size, see
         /// <c>LayoutEngine.FindBreakAnchor</c>), whose content before the break is in the previous fragmentainer (the index before
         /// the one of the cursor): the items of the parallel flows that end before the break are placed in it, and the items that
@@ -550,6 +563,37 @@ internal static partial class ColumnBreaker
                 if (isItemUnfinished || itemAppeal != BreakAppeal.Perfect)
                 {
                     _penalties.Add((item.Start, itemAppeal, isItemUnfinished));
+                }
+            }
+
+            // As in Blink, a grid item with break-inside: avoid that is stretched in its row is broken when an item that ends in the
+            // same row continues in the next fragmentainer (the row grows): the break inside the row violates the rule, so the row is
+            // rather pushed to the next fragmentainer (WPT css/css-break/grid/grid-lanes/row-expansion-007.html)
+            // (the rows where an item continues are collected once, when such an item is found)
+            HashSet<(ParallelGroup Group, int Track)>? continuingRows = null;
+            foreach (var item in _advanced)
+            {
+                if (!item.Avoid || !item.Stretches || !item.IsBoxDone || item.EndIndex != _index
+                    || item.Group!.Container.Box.Display.Inside is not (DisplayInside.Grid or DisplayInside.GridLanes))
+                {
+                    continue;
+                }
+
+                if (continuingRows is null)
+                {
+                    continuingRows = [];
+                    foreach (var other in _advanced)
+                    {
+                        if (other.Group is not null && (!other.IsBoxDone || other.EndIndex != _index))
+                        {
+                            continuingRows.Add((other.Group, other.EndTrack));
+                        }
+                    }
+                }
+
+                if (continuingRows.Contains((item.Group, item.EndTrack)))
+                {
+                    _penalties.Add((item.Start, BreakAppeal.Avoid, false));
                 }
             }
 
@@ -1626,7 +1670,16 @@ internal static partial class ColumnBreaker
             {
                 // The item overflows the fragmentainer (monolithic content): its track ends after it
                 _overflowStart = Math.Min(_overflowStart, item.Start);
-                _overflowEnd = Math.Max(_overflowEnd, item.OverflowsTrack ? Math.Max(item.End, item.Group!.TrackEnds[item.EndTrack]) : Math.Max(item.End, item.Flow.ContentEnd));
+                var overflowEnd = item.OverflowsTrack ? Math.Max(item.End, item.Group!.TrackEnds[item.EndTrack]) : Math.Max(item.End, item.Flow.ContentEnd);
+                if (item.Group!.CanGrow && item.Group.Container.Box.Display.Inside is DisplayInside.Grid or DisplayInside.GridLanes && item.EndTrack + 1 < item.Group.TrackStarts.Length)
+                {
+                    // As in Blink, the row of a grid grows with its monolithic item that overflows its grid area (the next rows are
+                    // shifted after the item, see PlaceTracks): the break before the next row is after the overflow, not beside it
+                    // (WPT css/css-break/grid/grid-item-skipped-fragmentainer.html)
+                    overflowEnd = Math.Min(overflowEnd, Math.Max(item.Start, item.Group.TrackStarts[item.EndTrack + 1]));
+                }
+
+                _overflowEnd = Math.Max(_overflowEnd, overflowEnd);
                 _overflowEndOffset = Math.Max(_overflowEndOffset, cursor.GetPlacedOffset(item.End));
 
                 // (the item ends after the fragmentainer; the other items of its track are broken at the end of the fragmentainer)

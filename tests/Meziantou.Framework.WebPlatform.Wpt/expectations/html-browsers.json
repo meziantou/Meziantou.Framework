@@ -324,10 +324,7 @@
     "total": 1
   },
   "html/browsers/browsing-the-web/navigating-across-documents/abort-document-load.html": {
-    "total": 1,
-    "failures": {
-      "Aborting a Document load": "FAIL"
-    }
+    "total": 1
   },
   "html/browsers/browsing-the-web/navigating-across-documents/abort-document-window-stop.sub.window.js": {
     "total": 1,

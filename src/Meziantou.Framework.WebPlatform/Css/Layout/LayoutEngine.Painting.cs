@@ -46,6 +46,11 @@ internal sealed partial class LayoutEngine
         if (EnsureLayout() is not { } root)
             return GetEmptyCanvasDisplayList();
 
+        // The colors are converted to the gamut of the surface when they are painted: the document painted for another gamut than
+        // sRGB (DisplayColor.PaintForGamut, e.g. an SVG image drawn on a Display P3 canvas) is not cached
+        if (DisplayColor.PaintedGamut != RenderingColorSpace.Srgb)
+            return Painter.Paint(this, _document, root, ViewportScrollState.Offset, GetCanvasBaseColor(), _isCaretBlinkedOff, out _, out _);
+
         // A change of the DOM that changes neither the styles nor the layout can change the painting (e.g. an attribute of a filter
         // primitive or of the content of a mask element, which have no box)
         // The display list shows the frames of the animated images of a time: it is painted again when one of them changed

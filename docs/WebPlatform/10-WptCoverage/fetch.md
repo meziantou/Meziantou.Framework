@@ -19,9 +19,10 @@ description: "The results of the web-platform-tests of fetch, and why the tests 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 32 (2 passed by two browsers or more)
+- **TEST BUG**: 31 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 25 (11 passed by two browsers or more)
 - **TEST RUNNER**: 3 (1 passed by two browsers or more)
+- **FLAKY**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
 
@@ -431,7 +432,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`security/dangling-markup/textarea.html`](https://wpt.fyi/results/fetch/security/dangling-markup/textarea.html) | Fail | 0 / 3 | C | TEST BUG | the test waits for an `error` event at the form after the click on the submit button, which no specification defines: the form fires `submit` (the URL of the form is not dangling markup, the text of the dangling element is the data of the form); only Chrome passes, because Chromium blocks the submission of a form whose `<textarea>` or `<select>` was implicitly closed by the end of the file and fires `error` at the form (https://codereview.chromium.org/2628723004/), a mitigation that neither the HTML Standard nor the pending dangling markup proposal (https://github.com/whatwg/html/pull/10022, which only covers URLs) includes |
 | [`security/redirect-to-url-with-credentials.https.html`](https://wpt.fyi/results/fetch/security/redirect-to-url-with-credentials.https.html) | Pass | 7 / 7 | FS |  |  |
 | [`security/stylesheet-cssrules-serviceworker-passthrough-redirect.https.html`](https://wpt.fyi/results/fetch/security/stylesheet-cssrules-serviceworker-passthrough-redirect.https.html) | Pass | 1 / 1 | CFS |  |  |
-| [`stale-while-revalidate/fetch-sw.https.html`](https://wpt.fyi/results/fetch/stale-while-revalidate/fetch-sw.https.html) | Disabled | – | CFS | TEST BUG | the test expects the message that the service worker posts for the second fetch to arrive before the response of a later fetch, which nothing orders: the worker posts it after an awaited `clients.matchAll()` in a `waitUntil()` that runs concurrently with `respondWith(fetch(...))`, and `clients.matchAll()` queues a task on the event loop of each window client to read its window data (https://w3c.github.io/ServiceWorker/#clients-matchall), while the stale response of the second fetch and the revalidation can complete first. When the first revalidation check already sees the 2 requests, the page checks the count before the message: `assert_equals(service_worker_count, 2)` fails with 1 (it passes locally, and failed on the loaded Linux arm64 CI runners) |
+| [`stale-while-revalidate/fetch-sw.https.html`](https://wpt.fyi/results/fetch/stale-while-revalidate/fetch-sw.https.html) | Disabled | – | CFS | FLAKY | a race between the message that the service worker posts for the second fetch and the response of a later fetch, which nothing orders: the worker posts it after an awaited `clients.matchAll()` in a `waitUntil()` that runs concurrently with `respondWith(fetch(...))`, and `clients.matchAll()` queues a task on the event loop of each window client to read its window data (https://w3c.github.io/ServiceWorker/#clients-matchall), while the stale response of the second fetch and the revalidation can complete first. When the first revalidation check already sees the 2 requests, the page checks the count before the message: `assert_equals(service_worker_count, 2)` fails with 1. It passed in 6 runs out of 6 locally, and failed on the loaded Linux arm64 CI runners (the browsers pass it) |
 | [`stale-while-revalidate/fetch.any.js`](https://wpt.fyi/results/fetch/stale-while-revalidate/fetch.any.js) | Pass | 3 / 3 | CFS |  |  |
 | [`stale-while-revalidate/revalidate-not-blocked-by-csp.html`](https://wpt.fyi/results/fetch/stale-while-revalidate/revalidate-not-blocked-by-csp.html) | Pass | 1 / 1 | CFS |  |  |
 | [`stale-while-revalidate/stale-css.html`](https://wpt.fyi/results/fetch/stale-while-revalidate/stale-css.html) | Pass | 1 / 1 | S |  |  |

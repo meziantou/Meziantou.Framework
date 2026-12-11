@@ -258,7 +258,10 @@ public partial class Document
                     selection.CollapseCore((Node?)DocumentElement ?? this, 0);
                 }
 
-                if (DocumentElement is { } documentElement)
+                // The specification runs the focusing steps for the document element. As in the browsers, the focus does not
+                // move to the document when another document has it (e.g. the document of an iframe whose parent document is
+                // focused): its window gets focus when it is focused later (window.focus())
+                if (DocumentElement is { } documentElement && FocusModel.HasFocus(this))
                 {
                     FocusModel.Focus(documentElement);
                 }

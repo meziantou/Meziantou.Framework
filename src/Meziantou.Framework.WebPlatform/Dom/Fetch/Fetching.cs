@@ -649,7 +649,7 @@ internal static class Fetching
 
             // Step 7: the cross-origin resource policy check of an opaque response
             if ((request.ResponseTainting == FetchResponseTainting.Opaque || serviceWorkerResponse.Type == FetchResponseType.Opaque) && request.Client is { } serviceWorkerClient
-                && IsBlockedByCrossOriginResourcePolicy(request, serviceWorkerClient, serviceWorkerResponse.Internal.UrlList is [.., var serviceWorkerResponseUrl] ? serviceWorkerResponseUrl : request.CurrentUrl, serviceWorkerResponse.Internal.HeaderList, serviceWorkerResponse.Internal.RequestIncludesCredentials))
+                && IsBlockedByCrossOriginResourcePolicy(request, serviceWorkerClient, serviceWorkerResponse.Internal.UrlList, serviceWorkerResponse.Internal.HeaderList, serviceWorkerResponse.Internal.RequestIncludesCredentials))
             {
                 return FetchResponse.NetworkError();
             }
@@ -727,7 +727,7 @@ internal static class Fetching
         }
 
         // Step 4.5: the cross-origin resource policy check of an opaque response
-        if (request.ResponseTainting == FetchResponseTainting.Opaque && request.Client is { } client && IsBlockedByCrossOriginResourcePolicy(request, client, request.CurrentUrl, response.HeaderList,
+        if (request.ResponseTainting == FetchResponseTainting.Opaque && request.Client is { } client && IsBlockedByCrossOriginResourcePolicy(request, client, request.UrlList, response.HeaderList,
                 requestIncludesCredentials: request.CredentialsMode == FetchCredentialsMode.Include && client.SubresourceEmbedderPolicy != EmbedderPolicyValue.Credentialless))
         {
             return FetchResponse.NetworkError();
@@ -749,9 +749,18 @@ internal static class Fetching
         return await MainFetchAsync(request, recursive: true, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>https://fetch.spec.whatwg.org/#cross-origin-resource-policy-check of a response of the request of a client.</summary>
-    private static bool IsBlockedByCrossOriginResourcePolicy(FetchRequest request, Document client, UrlRecord responseUrl, IReadOnlyList<KeyValuePair<string, string>> headers, bool requestIncludesCredentials)
-        => CrossOriginResourcePolicy.IsBlocked(client, client.SubresourceEmbedderPolicy, request.Destination == RequestDestination.Empty ? "" : FetchMetadata.GetDestinationName(request.Destination), request.Url, responseUrl, headers, forNavigation: false, requestIncludesCredentials);
+    /// <summary>
+    /// https://fetch.spec.whatwg.org/#cross-origin-resource-policy-check of a response of the request of a client, given the URL
+    /// list of the response: the policy applies to its last URL, and a violation is reported with its first URL
+    /// (https://fetch.spec.whatwg.org/#serialize-a-response-url-for-reporting), e.g. the URL that a service worker fetched or
+    /// the URL of a response of the Cache API, not the URL of the request. A response without URL (e.g. a response constructed
+    /// by a service worker) has the URLs of the request.
+    /// </summary>
+    private static bool IsBlockedByCrossOriginResourcePolicy(FetchRequest request, Document client, IReadOnlyList<UrlRecord> responseUrlList, IReadOnlyList<KeyValuePair<string, string>> headers, bool requestIncludesCredentials)
+    {
+        var (reportedUrl, responseUrl) = responseUrlList is [var first, ..] ? (first, responseUrlList[^1]) : (request.Url, request.CurrentUrl);
+        return CrossOriginResourcePolicy.IsBlocked(client, client.SubresourceEmbedderPolicy, request.Destination == RequestDestination.Empty ? "" : FetchMetadata.GetDestinationName(request.Destination), reportedUrl, responseUrl, headers, forNavigation: false, requestIncludesCredentials);
+    }
 
     /// <summary>https://fetch.spec.whatwg.org/#concept-http-fetch, step 8: the redirects</summary>
     private static async Task<FetchResponse> ProcessRedirectAsync(FetchRequest request, FetchResponse response, CancellationToken cancellationToken)

@@ -42,7 +42,9 @@ internal static class SelectActions
             {
                 if (option is not null && !option.IsDisabled)
                 {
-                    ToggleListBoxOption(select, option);
+                    // As in the list boxes of the browsers, a press picks the option of a single selection: the Control or
+                    // Meta key unselects it when it is selected
+                    ToggleListBoxOption(select, option, canUnselect: @event.CtrlKey || @event.MetaKey);
                 }
             }
             else if (option is { IsDisabled: false } row)
@@ -276,7 +278,7 @@ internal static class SelectActions
         {
             if (!canceled && !option.IsDisabled)
             {
-                ToggleListBoxOption(select, option);
+                ToggleListBoxOption(select, option, canUnselect: true);
             }
 
             return true;
@@ -288,21 +290,23 @@ internal static class SelectActions
     /// <summary>
     /// The user toggles an option of a list box: the option of a multiple selection
     /// (https://html.spec.whatwg.org/multipage/form-elements.html#concept-select-toggle); the option of a single selection is
-    /// picked, or unselected when it is selected ("the user agent should also allow the user to request that the option whose
-    /// selectedness is true, if any, be unselected").
+    /// picked, or unselected when it is selected and <paramref name="canUnselect"/> is true ("the user agent should also allow
+    /// the user to request that the option whose selectedness is true, if any, be unselected").
     /// </summary>
-    private static void ToggleListBoxOption(HtmlSelectElement select, HtmlOptionElement option)
+    private static void ToggleListBoxOption(HtmlSelectElement select, HtmlOptionElement option, bool canUnselect)
     {
         if (select.IsMultiple)
         {
             select.ToggleOption(option);
         }
-        else if (option.Selectedness)
+        else if (option.Selectedness && canUnselect)
         {
             select.UnselectOption(option);
         }
         else
         {
+            // A press on the selected option picks it again: the selection does not change, but the option is dirty, so the
+            // selected attribute no longer sets its selectedness
             select.PickOption(option, @event: null, canceled: false);
         }
     }

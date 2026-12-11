@@ -81,6 +81,16 @@ public sealed class DeclarativeRefreshTests : IDisposable
     }
 
     [Fact]
+    public void MetaRefresh_ToTheUrlOfTheDocument_SendsTheUrlOfTheDocumentAsTheReferrer()
+    {
+        // The browsers reload the document, but the referrer is the refreshed document, not the referrer of its first request
+        var context = Load("<meta http-equiv=refresh content=0>");
+        Assert.Equal([PageUrl], _requests);
+        Assert.Equal(PageUrl, context.Document.Url);
+        Assert.Equal(PageUrl, context.Document.Referrer);
+    }
+
+    [Fact]
     public void MetaRefresh_InsertedInTheInitialAboutBlankDocumentOfAnIframe_Navigates()
     {
         // The initial about:blank document is completely loaded when it is created

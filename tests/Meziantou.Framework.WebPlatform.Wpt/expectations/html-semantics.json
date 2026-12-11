@@ -5498,11 +5498,7 @@
     "total": 4
   },
   "html/semantics/forms/the-select-element/customizable-select-listbox/customizable-select-listbox-mouse-behavior.html": {
-    "total": 4,
-    "failures": {
-      "mouse: input behavior for base appearance <select size=4>": "FAIL",
-      "touch: input behavior for base appearance <select size=4>": "FAIL"
-    }
+    "total": 4
   },
   "html/semantics/forms/the-select-element/customizable-select-listbox/customizable-select-listbox-sizing.html": {
     "reftest": "FAIL"

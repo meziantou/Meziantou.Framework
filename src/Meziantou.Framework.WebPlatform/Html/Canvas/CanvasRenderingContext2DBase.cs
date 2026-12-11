@@ -510,6 +510,13 @@ public abstract partial class CanvasRenderingContext2DBase
     /// <summary>https://html.spec.whatwg.org/multipage/canvas.html#when-shadows-are-drawn</summary>
     private bool ShadowsAreDrawn => _state.ShadowColor.A > 0 && (_state.ShadowBlur > 0 || _state.ShadowOffsetX != 0 || _state.ShadowOffsetY != 0);
 
+    /// <summary>
+    /// Whether an image and its shadow are composited as one image of 8-bit components (see <see cref="DrawShape"/>): with
+    /// source-over, on a canvas of 8-bit components. On a canvas of half-float components, the shadow is composited, then the
+    /// image, so that the image keeps the precision of its components.
+    /// </summary>
+    private bool ShadowIsMergedWithDrawing => ShadowsAreDrawn && _state.BlendMode == BlendMode.Normal && Bitmap.Options.ColorType != CanvasColorType.Float16;
+
     // ----------------------------------------------------------------------------------------------------------------
     // CanvasPathDrawingStyles (https://html.spec.whatwg.org/multipage/canvas.html#line-styles)
     // ----------------------------------------------------------------------------------------------------------------
@@ -1094,7 +1101,9 @@ public abstract partial class CanvasRenderingContext2DBase
     }
 
     /// <summary>Draws an item whose coordinates are in user space (they are mapped by the current transformation matrix), through the drawing model.</summary>
-    private void DrawInUserSpace(DisplayItem item)
+    /// <param name="item">The item.</param>
+    /// <param name="mergeShadow">Whether the shadow and the item are composited as one image (see <see cref="DrawShape"/>).</param>
+    private void DrawInUserSpace(DisplayItem item, bool mergeShadow = false)
     {
         // The browsers draw nothing with a non-invertible transformation matrix
         if (Invert(_state.Transform) is null)
@@ -1106,7 +1115,7 @@ public abstract partial class CanvasRenderingContext2DBase
             builder.Transform(_state.Transform);
             builder.Add(item);
             builder.Restore();
-        });
+        }, mergeShadow: mergeShadow);
     }
 
     /// <summary>
@@ -1117,7 +1126,11 @@ public abstract partial class CanvasRenderingContext2DBase
     /// <param name="addItems">Adds the items of the shape, in the coordinates of the canvas (they add their own transform).</param>
     /// <param name="addShadowItems">Adds the items of the shape for its shadow, or null to use <paramref name="addItems"/>.</param>
     /// <param name="shadowItemsAreFiltered">Whether the items of <paramref name="addShadowItems"/> are already filtered by the filters of the drawing state.</param>
-    private void DrawShape(Action<DisplayListBuilder> addItems, Action<DisplayListBuilder>? addShadowItems = null, bool shadowItemsAreFiltered = false)
+    /// <param name="mergeShadow">
+    /// Whether the shadow and the shape are composited as one image when no filter applies and the operator is source-over: the
+    /// image of the shape over its shadow, with premultiplied 8-bit components, as Chromium draws the shadow of an image (<c>drawImage()</c>).
+    /// </param>
+    private void DrawShape(Action<DisplayListBuilder> addItems, Action<DisplayListBuilder>? addShadowItems = null, bool shadowItemsAreFiltered = false, bool mergeShadow = false)
     {
         if (!Bitmap.HasPixels)
             return;
@@ -1130,6 +1143,23 @@ public abstract partial class CanvasRenderingContext2DBase
 
         // The shadow is drawn in the coordinates of the canvas: its offset and its blur are not affected by the current
         // transformation matrix (the standard deviation of the Gaussian blur is half the shadow blur)
+        if (mergeShadow && ShadowIsMergedWithDrawing && filters is null && addShadowItems is null)
+        {
+            // With source-over, Chromium draws an image with its shadow through a drop shadow filter: the image over its shadow
+            // is one image of 8-bit components (the backend rounds the result of a drop shadow so), composited once. The drawing
+            // model composites the shadow, then the image, which rounds the pixels under a translucent image twice: the
+            // reference of a filtered layer that draws its drop shadow with the shadow of drawImage() would differ from it by 1
+            // level (WPT html/canvas/element/layers/2d.layer.opaque-canvas.ctx-filter.html). With the other operators, Chromium
+            // composites the shadow, then the image, as the drawing model does.
+            var merged = new DropShadowFilter(new PhysicalOffset(_state.ShadowOffsetX, _state.ShadowOffsetY), _state.ShadowBlur / 2, _state.ShadowColor);
+            builder.SaveLayer(new SaveLayerItem(1, mode, [merged]));
+            addItems(builder);
+            builder.Restore();
+            builder.Restore();
+            OnDrawn();
+            return;
+        }
+
         if (ShadowsAreDrawn)
         {
             // The filtered items are drawn in a layer of the shadow layer, rather than through one chain of filters: the

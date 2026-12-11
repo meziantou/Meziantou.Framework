@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of html/semantics, and why t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,150 | 2,245 | 33 | 97% |
+| [Stable](#stable-tests) | 2,151 | 2,245 | 33 | 97% |
 | [Tentative](#tentative-tests) | 63 | 237 | 34 | 31% |
 | [Reftests](#reftests) | 336 | 441 | 69 | 90% |
 | [Crash tests](#crash-tests) | 145 | 147 | 2 | 100% |
-| **All** | **2,694** | **3,070** | **138** | **92%** |
+| **All** | **2,695** | **3,070** | **138** | **92%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1 (0 passed by two browsers or more)
-- **TEST BUG**: 61 (15 passed by two browsers or more)
+- **TEST BUG**: 60 (15 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 309 (50 passed by two browsers or more)
 - **REQUIRES**: 2 (1 passed by two browsers or more)
   - `media`: 2
@@ -1214,7 +1214,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forms/the-select-element/common-HTMLOptionsCollection-namedItem.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/common-HTMLOptionsCollection-namedItem.html) | Pass | 6 / 6 | CFS |  |  |
 | [`forms/the-select-element/common-HTMLOptionsCollection.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/common-HTMLOptionsCollection.html) | Pass | 8 / 8 | CFS |  |  |
 | [`forms/the-select-element/customizable-select-listbox/customizable-select-listbox-keyboard-behavior.optional.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-listbox/customizable-select-listbox-keyboard-behavior.optional.html) | Pass | 4 / 4 | C |  |  |
-| [`forms/the-select-element/customizable-select-listbox/customizable-select-listbox-mouse-behavior.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-listbox/customizable-select-listbox-mouse-behavior.html) | Fail | 2 / 4 | none | TEST BUG | End is expected to leave the last option 2px lower: the rules of the base appearance of the HTML Standard give a list box `box-sizing: border-box` and `block-size: calc(max(24px, 1lh) * size)`, so its rows overflow its content box by its 2px of borders (Chrome passes: its list box is not `border-box`; Firefox and Safari fail) |
+| [`forms/the-select-element/customizable-select-listbox/customizable-select-listbox-mouse-behavior.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-listbox/customizable-select-listbox-mouse-behavior.html) | Pass | 4 / 4 | none |  |  |
 | [`forms/the-select-element/customizable-select-listbox/select-listbox-home-end-pagedown-pageup.optional.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-listbox/select-listbox-home-end-pagedown-pageup.optional.html) | Fail | 0 / 2 | C | TEST BUG | End is expected to leave the last option 2px lower: the rules of the base appearance of the HTML Standard give a list box `box-sizing: border-box` and `block-size: calc(max(24px, 1lh) * size)`, so its rows overflow its content box by its 2px of borders (Chrome passes: its list box is not `border-box`; Firefox and Safari fail) |
 | [`forms/the-select-element/customizable-select-listbox/select-listbox-option-optgroup-client-rects.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-listbox/select-listbox-option-optgroup-client-rects.html) | Pass | 12 / 12 | CS |  |  |
 | [`forms/the-select-element/customizable-select-listbox/select-listbox-typeahead.optional.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-listbox/select-listbox-typeahead.optional.html) | Pass | 2 / 2 | CS |  |  |

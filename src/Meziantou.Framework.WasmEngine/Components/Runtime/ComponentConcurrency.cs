@@ -14,6 +14,7 @@ internal sealed class ComponentStoreState : IDisposable
     private readonly SemaphoreSlim _postedSignal = new(0);
     private readonly ConcurrentBag<ContinuationWorker> _idleWorkers = [];
     private readonly HashSet<Continuation> _liveContinuations = [];
+    private readonly CancellationTokenSource _disposedCancellation = new();
     private int _pendingHostOperations;
     private bool _disposed;
 
@@ -21,9 +22,13 @@ internal sealed class ComponentStoreState : IDisposable
     {
         Store = store;
         SynchronizationContext = new ComponentSynchronizationContext(this);
+        DisposedToken = _disposedCancellation.Token;
     }
 
     public ManagedStore Store { get; }
+
+    /// <summary>The token that is cancelled when the store is disposed (see <see cref="ComponentCallContext.StoreDisposedToken"/>).</summary>
+    public CancellationToken DisposedToken { get; }
 
     /// <summary>The threads waiting for a condition, in the order they started to wait.</summary>
     public List<ComponentThread> Waiting { get; } = [];
@@ -218,6 +223,16 @@ internal sealed class ComponentStoreState : IDisposable
         }
 
         _postedSignal.Dispose();
+
+        // The operations of the host that outlive their call release their resources: their continuations do not run anymore
+        try
+        {
+            _disposedCancellation.Cancel();
+        }
+        finally
+        {
+            _disposedCancellation.Dispose();
+        }
     }
 }
 

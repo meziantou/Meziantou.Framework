@@ -455,6 +455,7 @@ namespace Meziantou.Framework.WasmEngine.Components
     {
         public System.Threading.CancellationToken CancellationToken { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.WasmStore Store { get => throw null; }
+        public System.Threading.CancellationToken StoreDisposedToken { get => throw null; }
         public Meziantou.Framework.WasmEngine.Components.ComponentFunctionType Type { get => throw null; }
         public void RunInBackground(System.Func<System.Threading.Tasks.Task> operation) { }
     }

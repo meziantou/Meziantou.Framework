@@ -95,7 +95,7 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
                 // Math.random() uses the generator of the browsing context (BrowsingContextOptions.Random), else the one of the engine
                 if (realm.GlobalScope.Options.Random is { } random)
                 {
-                    engineRealm.Random = random;
+                    engineRealm.Random = Infra.SynchronizedRandom.Get(random);
                 }
 
                 InitializeRealm(realm);

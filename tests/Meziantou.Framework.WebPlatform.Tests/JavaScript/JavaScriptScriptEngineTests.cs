@@ -128,6 +128,60 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.NotEqual(GetRandomValues(42), GetRandomValues(43));
     }
 
+#pragma warning disable CA5394 // The generators are seeded to check the values, not used for security
+    [Fact]
+    public void Random_SynchronizedRandomUsesSequenceOfGenerator()
+    {
+        Assert.Same(Random.Shared, Infra.SynchronizedRandom.Get(null));
+        Assert.Same(Random.Shared, Infra.SynchronizedRandom.Get(Random.Shared));
+
+        var random = new Random(42);
+        var synchronized = Infra.SynchronizedRandom.Get(random);
+        Assert.Same(synchronized, Infra.SynchronizedRandom.Get(random));
+        Assert.Same(synchronized, Infra.SynchronizedRandom.Get(synchronized));
+
+        var expected = new Random(42);
+        Assert.Equal(expected.NextDouble(), synchronized.NextDouble());
+        Assert.Equal(expected.Next(), synchronized.Next());
+        Assert.Equal(expected.Next(10), synchronized.Next(10));
+        Assert.Equal(expected.Next(5, 50), synchronized.Next(5, 50));
+        Assert.Equal(expected.NextInt64(), synchronized.NextInt64());
+        Assert.Equal(expected.NextInt64(10), synchronized.NextInt64(10));
+        Assert.Equal(expected.NextInt64(5, 50), synchronized.NextInt64(5, 50));
+        Assert.Equal(expected.NextSingle(), synchronized.NextSingle());
+
+        var expectedBytes = new byte[16];
+        var bytes = new byte[16];
+        expected.NextBytes(expectedBytes);
+        synchronized.NextBytes(bytes);
+        Assert.Equal(expectedBytes, bytes);
+        expected.NextBytes(expectedBytes.AsSpan());
+        synchronized.NextBytes(bytes.AsSpan());
+        Assert.Equal(expectedBytes, bytes);
+    }
+
+    [Fact]
+    public void Random_SynchronizedRandomIsThreadSafe()
+    {
+        const int ThreadCount = 8;
+        const int ValuesPerThread = 10_000;
+        var synchronized = Infra.SynchronizedRandom.Get(new Random(42));
+        var values = new ConcurrentBag<double>();
+        Parallel.For(0, ThreadCount, new ParallelOptions { MaxDegreeOfParallelism = ThreadCount }, _ =>
+        {
+            for (var i = 0; i < ValuesPerThread; i++)
+            {
+                values.Add(synchronized.NextDouble());
+            }
+        });
+
+        // Without the lock, the state of System.Random gets corrupted and the values are no longer the ones of the sequence
+        var expected = new Random(42);
+        var sequence = Enumerable.Range(0, ThreadCount * ValuesPerThread).Select(_ => expected.NextDouble()).Order().ToArray();
+        Assert.Equal(sequence, values.Order().ToArray());
+    }
+#pragma warning restore CA5394
+
     [Fact]
     public void Random_ShadowRealmUsesGeneratorOfBrowsingContext()
     {

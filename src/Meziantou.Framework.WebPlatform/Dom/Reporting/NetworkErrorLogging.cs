@@ -445,6 +445,7 @@ internal static class NetworkErrorLogging
         return result;
     }
 
-    // The sampling of the reports does not need a secure random number generator: it uses BrowsingContextOptions.Random
-    private static bool IsSampled(Random? random, double fraction) => fraction >= 1.0 || (fraction > 0.0 && Infra.PageRandom.NextDouble(random) < fraction);
+#pragma warning disable CA5394 // The sampling of the reports does not need a secure random number generator: it uses BrowsingContextOptions.Random
+    private static bool IsSampled(Random? random, double fraction) => fraction >= 1.0 || (fraction > 0.0 && Infra.SynchronizedRandom.Get(random).NextDouble() < fraction);
+#pragma warning restore CA5394
 }

@@ -306,9 +306,6 @@ internal sealed partial class Painter
     /// </summary>
     internal static DisplayPath CreateRoundedRectStrokePath(RoundedRect rounded)
     {
-        // The control points of the cubic approximation of a quarter of an ellipse
-        const double Kappa = 0.5522847498307936;
-        const double K = 1 - Kappa;
         var rect = rounded.Rect;
         var (tl, tr, br, bl) = (rounded.Radii.TopLeft, rounded.Radii.TopRight, rounded.Radii.BottomRight, rounded.Radii.BottomLeft);
 
@@ -324,13 +321,13 @@ internal sealed partial class Painter
             switch ((first + i) % 8)
             {
                 case 0: result.LineTo(rect.Right - tr.X, rect.Top); break;
-                case 1: result.CubicTo(rect.Right - (tr.X * K), rect.Top, rect.Right, rect.Top + (tr.Y * K), rect.Right, rect.Top + tr.Y); break;
+                case 1: result.QuarterEllipseTo(rect.Right - tr.X, rect.Top, rect.Right, rect.Top, rect.Right, rect.Top + tr.Y); break;
                 case 2: result.LineTo(rect.Right, rect.Bottom - br.Y); break;
-                case 3: result.CubicTo(rect.Right, rect.Bottom - (br.Y * K), rect.Right - (br.X * K), rect.Bottom, rect.Right - br.X, rect.Bottom); break;
+                case 3: result.QuarterEllipseTo(rect.Right, rect.Bottom - br.Y, rect.Right, rect.Bottom, rect.Right - br.X, rect.Bottom); break;
                 case 4: result.LineTo(rect.Left + bl.X, rect.Bottom); break;
-                case 5: result.CubicTo(rect.Left + (bl.X * K), rect.Bottom, rect.Left, rect.Bottom - (bl.Y * K), rect.Left, rect.Bottom - bl.Y); break;
+                case 5: result.QuarterEllipseTo(rect.Left + bl.X, rect.Bottom, rect.Left, rect.Bottom, rect.Left, rect.Bottom - bl.Y); break;
                 case 6: result.LineTo(rect.Left, rect.Top + tl.Y); break;
-                default: result.CubicTo(rect.Left, rect.Top + (tl.Y * K), rect.Left + (tl.X * K), rect.Top, rect.Left + tl.X, rect.Top); break;
+                default: result.QuarterEllipseTo(rect.Left, rect.Top + tl.Y, rect.Left, rect.Top, rect.Left + tl.X, rect.Top); break;
             }
         }
 

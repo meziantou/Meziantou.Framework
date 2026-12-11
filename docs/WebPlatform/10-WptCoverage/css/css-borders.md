@@ -19,8 +19,8 @@ description: "The results of the web-platform-tests of css/css-borders, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 4 (3 passed by two browsers or more)
-- **TEST BUG**: 9 (1 passed by two browsers or more)
+- **BUG**: 3 (2 passed by two browsers or more)
+- **TEST BUG**: 10 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (2 passed by two browsers or more)
 
 ## Stable tests
@@ -405,7 +405,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`corner-shape/corner-shape-notch-mixed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-notch-mixed.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/corner-shape-notch-squircle-outset.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-notch-squircle-outset.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/corner-shape-notch.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-notch.html) | Pass | 1 / 1 | CFS |  |  |
-| [`corner-shape/corner-shape-offset-path-coord-box-001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-offset-path-coord-box-001.html) | Fail | 0 / 1 | CS | BUG | the circle (`border-radius: 50%`) placed on the bevel by `offset-path: border-box` is rotated by 45deg (`offset-rotate: auto`), and the reference is the same circle without rotation: the corners of the rounded rectangles are drawn as one cubic Bézier curve per quarter of ellipse (up to 0.027% of the radius outside of it, `DisplayPath.AddRoundedRect`), which is not invariant by rotation, so the 232 pixels of the edge differ by up to 3 levels (16 are allowed); Blink (Skia) draws the corners as exact elliptical arcs (conics) |
+| [`corner-shape/corner-shape-offset-path-coord-box-001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-offset-path-coord-box-001.html) | Pass | 1 / 1 | CS |  |  |
 | [`corner-shape/corner-shape-offset-path-coord-box-002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-offset-path-coord-box-002.html) | Pass | 1 / 1 | CS |  |  |
 | [`corner-shape/corner-shape-opposite-scale-convex-inert.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-convex-inert.html) | Pass | 1 / 1 | S |  |  |
 | [`corner-shape/corner-shape-opposite-scale-elliptical.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-elliptical.html) | Pass | 1 / 1 | S |  |  |
@@ -445,7 +445,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`corner-shape/inner-corner-collapse001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-collapse001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corner-shape/inner-corner-collapse002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-collapse002.html) | Pass | 1 / 1 | CS |  |  |
 | [`corner-shape/inner-corner-collapse003.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-collapse003.html) | Pass | 1 / 1 | S |  |  |
-| [`corner-shape/inner-corner-intersection001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection001.html) | Pass | 1 / 1 | FS |  |  |
+| [`corner-shape/inner-corner-intersection001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection001.html) | Fail | 0 / 1 | FS | TEST BUG | the reference draws the two scoops and their inner edges with one cubic Bézier curve per quarter of ellipse (control points at 0.5523 of the radii: `C 300 138.07 434.31 250 600 250` for the radii 300 and 250), which is up to 2.7e-4 of the radius away from the ellipse (0.08px for the radius 300); the scoops of the test are exact quarters of ellipses, as in Blink (conics), so their antialiased edges differ by a few levels along all the curves (1560 pixels, 1535 are allowed); Chrome fails the test, Firefox and Safari, which draw one cubic curve per quarter of ellipse as the reference, pass it |
 | [`corner-shape/inner-corner-intersection002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection002.html) | Pass | 1 / 1 | S |  |  |
 | [`corner-shape/inner-corner-intersection003.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection003.html) | Pass | 1 / 1 | S |  |  |
 | [`corner-shape/inner-corner-intersection004.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection004.html) | Pass | 1 / 1 | S |  |  |

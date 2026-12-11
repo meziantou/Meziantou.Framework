@@ -526,12 +526,12 @@ internal sealed record CornerContour(PhysicalRect BorderRect, BorderRadii Radii,
             var count = GetSegmentCount(adjustedStart, adjustedEnd);
             if (Math.Abs(k) == 1)
             {
-                // A quarter of an ellipse (round or scoop): the cubic approximation of the corners of border-radius
-                // (DisplayPath.AddRoundedRect), so that a round corner has the same curve with or without corner-shape
+                // A quarter of an ellipse (round or scoop), as the corners of border-radius (DisplayPath.AddRoundedRect,
+                // within 4.2e-6 of the radius), so that a round corner has the same curve with or without corner-shape
                 for (var i = 0; i <= count; i++)
                 {
-                    var (x, y) = GetQuarterEllipseCubicPoint((double)i / count);
-                    points.Add(MapToCorner(x, y, adjustedStart, adjustedEnd, center));
+                    var (sin, cos) = i == 0 ? (0, 1) : i == count ? (1, 0) : Math.SinCos(Math.PI / 2 * i / count);
+                    points.Add(MapToCorner(sin, cos, adjustedStart, adjustedEnd, center));
                 }
             }
             else
@@ -576,20 +576,6 @@ internal sealed record CornerContour(PhysicalRect BorderRect, BorderRadii Radii,
 
         points.Add(miterEnd);
         return index;
-    }
-
-    /// <summary>
-    /// Returns the point at a parameter of the cubic Bézier curve that approximates the quarter of the unit circle from (0, 1) to
-    /// (1, 0), whose control points are (κ, 1) and (1, κ).
-    /// </summary>
-    private static (double X, double Y) GetQuarterEllipseCubicPoint(double t)
-    {
-        const double Kappa = 0.5522847498307936;
-        var u = 1 - t;
-        var b1 = 3 * u * u * t;
-        var b2 = 3 * u * t * t;
-        var b3 = t * t * t;
-        return ((b1 * Kappa) + b2 + b3, (u * u * u) + b1 + (b2 * Kappa));
     }
 
     /// <summary>

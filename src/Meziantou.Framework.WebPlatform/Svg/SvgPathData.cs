@@ -355,13 +355,21 @@ internal static class SvgPathData
     }
 
     /// <summary>
-    /// Converts the path data to the absolute moveto, lineto, cubic Bézier and closepath commands (M, L, C and Z): the horizontal
-    /// and vertical linetos become linetos, the smooth and quadratic Béziers and the arcs become cubic Béziers.
+    /// The largest sweep of the cubic Béziers of the arcs of the paths that are drawn: 45deg, as the other arcs of the engine
+    /// (<c>DisplayPath.ArcTo</c>), whose shape does not change when they are rotated.
     /// </summary>
-    public static List<SvgPathCommand> Normalize(List<SvgPathCommand> commands)
+    public const double DrawnArcSweep = Math.PI / 4;
+
+    /// <summary>
+    /// Converts the path data to the absolute moveto, lineto, cubic Bézier and closepath commands (M, L, C and Z): the horizontal
+    /// and vertical linetos become linetos, the smooth and quadratic Béziers and the arcs become cubic Béziers of at most
+    /// <paramref name="maxArcSweep"/> radians: 90deg by default, as the normalized path data of the browsers
+    /// (<c>getPathData({ normalize: true })</c>), 45deg for the paths that are drawn (<see cref="DrawnArcSweep"/>).
+    /// </summary>
+    public static List<SvgPathCommand> Normalize(List<SvgPathCommand> commands, double maxArcSweep = Math.PI / 2)
     {
         var result = new List<SvgPathCommand>(commands.Count);
-        var normalizer = new Normalizer();
+        var normalizer = new Normalizer(maxArcSweep: maxArcSweep);
         foreach (var command in commands)
         {
             normalizer.Emit(command, static (result, segment) => result.Add(segment.ToCommand()), result);
@@ -491,9 +499,10 @@ internal static class SvgPathData
 
     /// <summary>
     /// Converts the commands to absolute M, L, C and Z segments (https://svgwg.org/svg2-draft/paths.html). When
-    /// <paramref name="keepArcs"/> is true, the arcs are A segments instead of cubic Béziers.
+    /// <paramref name="keepArcs"/> is true, the arcs are A segments instead of cubic Béziers (of at most
+    /// <paramref name="maxArcSweep"/> radians).
     /// </summary>
-    internal sealed class Normalizer(bool keepArcs = false)
+    internal sealed class Normalizer(bool keepArcs = false, double maxArcSweep = Math.PI / 2)
     {
         private SvgPoint _current;
         private SvgPoint _subpathStart;
@@ -595,7 +604,7 @@ internal static class SvgPathData
                     }
                     else
                     {
-                        EmitCubics(arc, target, emit, state);
+                        EmitCubics(arc, target, maxArcSweep, emit, state);
                     }
 
                     break;
@@ -617,8 +626,8 @@ internal static class SvgPathData
 
         private static bool IsQuadratic(char command) => command is 'Q' or 'q' or 'T' or 't';
 
-        /// <summary>Approximates an elliptical arc with cubic Béziers, each spanning at most 90 degrees.</summary>
-        private static void EmitCubics<TState>(SvgArc arc, SvgPoint end, Action<TState, NormalizedSegment> emit, TState state)
+        /// <summary>Approximates an elliptical arc with cubic Béziers, each spanning at most <paramref name="maxSweep"/> radians.</summary>
+        private static void EmitCubics<TState>(SvgArc arc, SvgPoint end, double maxSweep, Action<TState, NormalizedSegment> emit, TState state)
         {
             // The derivative of the point with respect to the angle
             SvgPoint Tangent(double theta)
@@ -629,7 +638,7 @@ internal static class SvgPathData
             }
 
             // The tolerance avoids an extra segment for the rounding errors of atan2
-            var segments = (int)Math.Ceiling(Math.Abs(arc.SweepAngle / ((Math.PI / 2) + 0.001)));
+            var segments = (int)Math.Ceiling(Math.Abs(arc.SweepAngle / (maxSweep + 0.001)));
             for (var i = 0; i < segments; i++)
             {
                 var startTheta = arc.StartAngle + (i * arc.SweepAngle / segments);

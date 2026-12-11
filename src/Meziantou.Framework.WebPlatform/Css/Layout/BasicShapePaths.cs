@@ -489,7 +489,7 @@ internal static class BasicShapePaths
     private static DisplayPath CreateRoundedPolygon(List<PhysicalOffset> vertices, double radius, FillRule fillRule)
     {
         var count = vertices.Count;
-        var corners = new (PhysicalOffset Start, PhysicalOffset Control1, PhysicalOffset Control2, PhysicalOffset End)[count];
+        var corners = new (PhysicalOffset Start, PhysicalOffset End, PhysicalOffset Center, PhysicalOffset Tangent, double Sweep)[count];
         for (var i = 0; i < count; i++)
         {
             var vertex = vertices[i];
@@ -500,7 +500,7 @@ internal static class BasicShapePaths
             var angle = Math.Acos(Math.Clamp((ux * wx) + (uy * wy), -1, 1));
             if (previousLength == 0 || nextLength == 0 || angle < 1e-6 || Math.PI - angle < 1e-6)
             {
-                corners[i] = (vertex, vertex, vertex, vertex);
+                corners[i] = (vertex, vertex, vertex, default, 0);
                 continue;
             }
 
@@ -509,11 +509,13 @@ internal static class BasicShapePaths
             var distance = Math.Min(radius / tangent, Math.Min(previousLength, nextLength) / 2);
             var arcRadius = distance * tangent;
 
-            // A cubic Bézier curve of the arc, whose sweep is the exterior angle
-            var handle = 4d / 3 * Math.Tan((Math.PI - angle) / 4) * arcRadius;
+            // The arc, whose sweep is the exterior angle, around the center on the bisector of the corner; its tangent at the
+            // start goes along the edge towards the vertex
             var start = new PhysicalOffset(vertex.X + (ux * distance), vertex.Y + (uy * distance));
             var end = new PhysicalOffset(vertex.X + (wx * distance), vertex.Y + (wy * distance));
-            corners[i] = (start, new PhysicalOffset(start.X - (ux * handle), start.Y - (uy * handle)), new PhysicalOffset(end.X - (wx * handle), end.Y - (wy * handle)), end);
+            var (bx, by, _) = Normalize(ux + wx, uy + wy);
+            var centerDistance = arcRadius / Math.Sin(angle / 2);
+            corners[i] = (start, end, new PhysicalOffset(vertex.X + (bx * centerDistance), vertex.Y + (by * centerDistance)), new PhysicalOffset(-ux * arcRadius, -uy * arcRadius), Math.PI - angle);
         }
 
         var path = new DisplayPath { FillRule = fillRule };
@@ -522,7 +524,10 @@ internal static class BasicShapePaths
         {
             var corner = corners[i % count];
             path.LineTo(corner.Start.X, corner.Start.Y);
-            path.CubicTo(corner.Control1.X, corner.Control1.Y, corner.Control2.X, corner.Control2.Y, corner.End.X, corner.End.Y);
+            if (corner.Sweep > 0)
+            {
+                path.ArcTo(corner.Center, corner.Start - corner.Center, corner.Tangent, corner.Sweep, corner.End);
+            }
         }
 
         path.Close();

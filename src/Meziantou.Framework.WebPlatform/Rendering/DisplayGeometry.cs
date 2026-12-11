@@ -427,21 +427,60 @@ internal sealed class DisplayPath
             return;
         }
 
-        // The control points of the cubic approximation of a quarter of an ellipse
-        const double Kappa = 0.5522847498307936;
         var rect = rounded.Rect;
         var (tl, tr, br, bl) = (rounded.Radii.TopLeft, rounded.Radii.TopRight, rounded.Radii.BottomRight, rounded.Radii.BottomLeft);
         MoveTo(rect.Left + tl.X, rect.Top);
         LineTo(rect.Right - tr.X, rect.Top);
-        CubicTo(rect.Right - (tr.X * (1 - Kappa)), rect.Top, rect.Right, rect.Top + (tr.Y * (1 - Kappa)), rect.Right, rect.Top + tr.Y);
+        QuarterEllipseTo(rect.Right - tr.X, rect.Top, rect.Right, rect.Top, rect.Right, rect.Top + tr.Y);
         LineTo(rect.Right, rect.Bottom - br.Y);
-        CubicTo(rect.Right, rect.Bottom - (br.Y * (1 - Kappa)), rect.Right - (br.X * (1 - Kappa)), rect.Bottom, rect.Right - br.X, rect.Bottom);
+        QuarterEllipseTo(rect.Right, rect.Bottom - br.Y, rect.Right, rect.Bottom, rect.Right - br.X, rect.Bottom);
         LineTo(rect.Left + bl.X, rect.Bottom);
-        CubicTo(rect.Left + (bl.X * (1 - Kappa)), rect.Bottom, rect.Left, rect.Bottom - (bl.Y * (1 - Kappa)), rect.Left, rect.Bottom - bl.Y);
+        QuarterEllipseTo(rect.Left + bl.X, rect.Bottom, rect.Left, rect.Bottom, rect.Left, rect.Bottom - bl.Y);
         LineTo(rect.Left, rect.Top + tl.Y);
-        CubicTo(rect.Left, rect.Top + (tl.Y * (1 - Kappa)), rect.Left + (tl.X * (1 - Kappa)), rect.Top, rect.Left + tl.X, rect.Top);
+        QuarterEllipseTo(rect.Left, rect.Top + tl.Y, rect.Left, rect.Top, rect.Left + tl.X, rect.Top);
         Close();
     }
+
+    /// <summary>
+    /// Adds the quarter of an ellipse from the current point (<paramref name="startX"/>, <paramref name="startY"/>) to the end
+    /// (<paramref name="endX"/>, <paramref name="endY"/>), in the corner of the parallelogram whose vertex is
+    /// (<paramref name="cornerX"/>, <paramref name="cornerY"/>): the corner of a rounded rectangle (see <see cref="ArcTo"/>).
+    /// </summary>
+    internal void QuarterEllipseTo(double startX, double startY, double cornerX, double cornerY, double endX, double endY)
+    {
+        var center = new PhysicalOffset(startX + endX - cornerX, startY + endY - cornerY);
+        var end = new PhysicalOffset(endX, endY);
+        ArcTo(center, new PhysicalOffset(startX, startY) - center, end - center, Math.PI / 2, end);
+    }
+
+    /// <summary>
+    /// Adds the arc of the ellipse center + u cos θ + v sin θ from the current point (θ = 0) to <paramref name="end"/>
+    /// (θ = <paramref name="sweep"/>), as cubic Bézier curves of at most 45deg: they stay within 4.2e-6 of the radius from the
+    /// ellipse (one curve of 90deg is up to 2.7e-4 of the radius outside of it, which moves the antialiased edge of a large
+    /// rotated circle). The browsers draw exact arcs (conics in Skia), whose shape does not depend on a rotation, and all the
+    /// arcs that are drawn (the corners of the boxes, the SVG arcs, the rounded polygons) have the same
+    /// curves, so that the shapes of the tests and of their references match.
+    /// </summary>
+    internal void ArcTo(PhysicalOffset center, PhysicalOffset u, PhysicalOffset v, double sweep, PhysicalOffset end)
+    {
+        var count = GetArcCurveCount(sweep);
+        var step = sweep / count;
+
+        // The handle of a cubic Bézier curve that approximates an arc of the step: 4/3 tan(step / 4) of the radius
+        var handle = 4d / 3 * Math.Tan(step / 4);
+        var (start, startTangent) = (center + u, v);
+        for (var i = 1; i <= count; i++)
+        {
+            var (sin, cos) = Math.SinCos(step * i);
+            var target = i == count ? end : new PhysicalOffset(center.X + (u.X * cos) + (v.X * sin), center.Y + (u.Y * cos) + (v.Y * sin));
+            var targetTangent = new PhysicalOffset((v.X * cos) - (u.X * sin), (v.Y * cos) - (u.Y * sin));
+            CubicTo(start.X + (startTangent.X * handle), start.Y + (startTangent.Y * handle), target.X - (targetTangent.X * handle), target.Y - (targetTangent.Y * handle), target.X, target.Y);
+            (start, startTangent) = (target, targetTangent);
+        }
+    }
+
+    /// <summary>Returns the number of cubic Bézier curves of an arc: one per 45deg (an arc a bit larger than 45deg because of rounding errors is one curve).</summary>
+    internal static int GetArcCurveCount(double sweep) => Math.Max(1, (int)Math.Ceiling(Math.Abs(sweep) / ((Math.PI / 4) + 1e-9)));
 
     /// <summary>
     /// Creates a path that fills the area of <paramref name="bounds"/> outside of a rounded rectangle (the area a shadow is
@@ -489,7 +528,7 @@ internal sealed class DisplayPath
     public static DisplayPath FromSvg(List<SvgPathCommand> commands, FillRule fillRule)
     {
         var path = new DisplayPath { FillRule = fillRule };
-        foreach (var command in SvgPathData.Normalize(commands))
+        foreach (var command in SvgPathData.Normalize(commands, SvgPathData.DrawnArcSweep))
         {
             var v = command.Values;
             switch (command.Type)

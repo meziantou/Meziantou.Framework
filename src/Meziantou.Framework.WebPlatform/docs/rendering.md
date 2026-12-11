@@ -553,7 +553,13 @@ A `DisplayList` (`Rendering/DisplayList.cs`) is an immutable sequence of operati
   rectangles: a border), `draw-path` (subpaths of lines and Bézier curves with a fill rule), `draw-line`, `draw-glyphs`,
   `draw-image`.
 
-The rounded rectangles of the display list have elliptical corners. The boxes whose corners are shaped by `corner-shape`
+The rounded rectangles of the display list have elliptical corners. A corner is drawn as two cubic Bézier curves of 45deg,
+within 4.2e-6 of the radius from the ellipse: as the arcs of the browsers, its shape does not change when the box is
+rotated (one curve of 90deg would be up to 2.7e-4 of the radius outside of the ellipse, enough to move the antialiased
+edge of a large rotated circle). The other arcs that are drawn (the SVG arcs, circles and ellipses, the arcs of
+`path()` and `shape()`, the rounded corners of `polygon()`) are cubic curves of at most 45deg too, so that a shape and
+the same shape drawn another way match; the normalized path data of `getPathData({ normalize: true })` keeps the arcs of
+at most 90deg of the browsers. The boxes whose corners are shaped by `corner-shape`
 ([CSS Borders 4](https://drafts.csswg.org/css-borders-4/#corner-shape-rendering)) are painted with paths: the
 `clip-rounded-rect`, `draw-rounded-rect` and `draw-ring` operations of such a box are replaced by `clip-path` and
 `draw-path` operations when they are added to the list (`DisplayListBuilder.Add`), so the backends do not know the corner

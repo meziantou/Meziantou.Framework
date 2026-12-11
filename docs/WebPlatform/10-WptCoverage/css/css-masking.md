@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-masking, and why 
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 71 | 72 | 0 | 99% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 511 | 519 | 1 | 99% |
+| [Reftests](#reftests) | 510 | 519 | 1 | 98% |
 | [Crash tests](#crash-tests) | 7 | 7 | 0 | 100% |
-| **All** | **589** | **598** | **1** | **99%** |
+| **All** | **588** | **598** | **1** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
+- **BUG**: 2 (1 passed by two browsers or more)
 - **TEST BUG**: 4 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 - **FLAKY**: 1 (1 passed by two browsers or more)
@@ -413,7 +413,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`clip-path/clip-path-shape-008.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-008.html) | Pass | 1 / 1 | CFS |  |  |
 | [`clip-path/clip-path-shape-009.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-009.html) | Pass | 1 / 1 | CFS |  |  |
 | [`clip-path/clip-path-shape-010.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-010.html) | Pass | 1 / 1 | CFS |  |  |
-| [`clip-path/clip-path-shape-011.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-011.html) | Pass | 1 / 1 | CFS |  |  |
+| [`clip-path/clip-path-shape-011.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-011.html) | Fail | 0 / 1 | CFS | BUG | the test and the reference draw the same `shape()` arcs in boxes whose normalized diagonals differ (353.55px and 353px), so the radius of the large arc differs by 0.055px and 136 pixels of its edge are allowed to differ; the arcs are cubic Bézier curves of 45deg (as all the drawn arcs, within 4.2e-6 of the radius from the ellipse), but the rasterizer flattens the curves into chords up to 1/64px inside of them, and this noise of the antialiasing makes 137 pixels differ (the test passes with a flattening tolerance of 1/256px, which breaks other tests; it also passed with one curve of 90deg per quarter, which is up to 2.7e-4 of the radius from the ellipse and changes the shape of the rotated arcs) |
 | [`clip-path/clip-path-shape-foreignobject-non-zero-xy.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-foreignobject-non-zero-xy.html) | Pass | 1 / 1 | CFS |  |  |
 | [`clip-path/clip-path-shape-hline-vline-keywords.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-hline-vline-keywords.html) | Pass | 1 / 1 | CFS |  |  |
 | [`clip-path/clip-path-shape-svg-rotated-container.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-shape-svg-rotated-container.html) | Pass | 1 / 1 | CFS |  |  |

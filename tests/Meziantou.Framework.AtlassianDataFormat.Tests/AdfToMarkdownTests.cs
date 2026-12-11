@@ -1301,6 +1301,43 @@ public sealed class AdfToMarkdownTests
     }
 
     [Theory]
+    [InlineData("`", "\\``b`", "`b")]
+    [InlineData("a`", "a\\``b`", "a`b")]
+    [InlineData("\\`", "\\\\\\``b`", "\\`b")]
+    public void CodeSpanAfterAnEscapedBacktickIsNotSeparated(string text, string expected, string expectedText)
+    {
+        static AdfNode CodeText(string text) => new AdfText { Text = text, Marks = [new AdfCodeMark()] };
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                new AdfParagraph { Content = [new AdfText { Text = text }, CodeText("b")] },
+                new AdfParagraph { Content = [new AdfText { Text = text }, new AdfStatus { Text = "b" }] },
+            ],
+        };
+
+        var markdown = document.ToMarkdown();
+        Assert.Equal(expected + "\n\n" + expected, markdown);
+
+        var tree = MarkdownSyntaxTree.ParseText(markdown);
+        Assert.Equal([expectedText, expectedText], MarkdownPlainTextRenderer.ToPlainText(tree).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Theory]
+    [InlineData("a\\", "`a` ` a\\ `")]
+    [InlineData("\\", "`a` ` \\ `")]
+    public void CodeSpanEndingWithABackslashIsPadded(string code, string expected)
+    {
+        // The closing fence would follow a backslash as an escaped backtick does: the code span that follows would not
+        // be separated from it
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfStatus { Text = "a" }, new AdfStatus { Text = code }, new AdfStatus { Text = "c" }] }] };
+        var markdown = document.ToMarkdown();
+        Assert.Equal(expected + " `c`", markdown);
+        var codeSpans = MarkdownSyntaxTree.ParseText(markdown).GetRoot().DescendantNodes().OfType<MarkdownCodeSpanSyntax>().Select(span => span.Code);
+        Assert.Equal(["a", code, "c"], codeSpans);
+    }
+
+    [Theory]
     [InlineData("see https://example.com/x", @"see https\://example.com/x")]
     [InlineData("HTTP://example.com/", @"HTTP\://example.com/")]
     [InlineData("1ftp://example.com/", @"1ftp\://example.com/")]
@@ -1532,6 +1569,18 @@ public sealed class AdfToMarkdownTests
             Doc($$"""{"type":"table","content":[{{Row(cell)}}]}"""),
             "<table>\n<tr>\n<td colspan=\"2\">\n\nwide\n\n</td>\n</tr>\n</table>",
             new AdfToMarkdownOptions { TableStyle = AdfTableStyle.Auto });
+    }
+
+    [Theory]
+    [InlineData(AdfTableStyle.PipeTable, "| h |\n| --- |\n| ab |")]
+    [InlineData(AdfTableStyle.Html, "<table>\n<tr>\n<th>\n\nh\n\n</th>\n</tr>\n<tr>\n<td>\n\nab\n\n</td>\n</tr>\n</table>")]
+    public void ParagraphInARowIsTheContentOfItsCell(AdfTableStyle style, string expected)
+    {
+        // The text nodes of the paragraph are one text, as in a cell: they are not converted as blocks
+        AssertMarkdown(
+            Doc($$"""{"type":"table","content":[{{Row(Cell("tableHeader", "h"))}},{{Row(Paragraph($"{Text("a")},{Text("b")}"))}}]}"""),
+            expected,
+            new AdfToMarkdownOptions { TableStyle = style });
     }
 
     [Fact]

@@ -17,6 +17,26 @@ internal struct StringAccumulator
     /// <summary>Gets a value indicating whether the concatenated value ends with <paramref name="value"/>.</summary>
     public readonly bool EndsWith(char value) => _usesBuilder ? _builder![^1] == value : _value is { Length: > 0 } s && s[^1] == value;
 
+    /// <summary>Gets a value indicating whether the concatenated value ends with <paramref name="value"/>.</summary>
+    public readonly bool EndsWith(string value)
+    {
+        if (!_usesBuilder)
+            return _value is not null && _value.EndsWith(value, StringComparison.Ordinal);
+
+        var builder = _builder!;
+        if (builder.Length < value.Length)
+            return false;
+
+        var offset = builder.Length - value.Length;
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (builder[offset + i] != value[i])
+                return false;
+        }
+
+        return true;
+    }
+
     public void Append(string value)
     {
         if (value.Length == 0)

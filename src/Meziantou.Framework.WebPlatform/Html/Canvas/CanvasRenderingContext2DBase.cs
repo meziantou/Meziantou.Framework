@@ -510,6 +510,13 @@ public abstract partial class CanvasRenderingContext2DBase
     /// <summary>https://html.spec.whatwg.org/multipage/canvas.html#when-shadows-are-drawn</summary>
     private bool ShadowsAreDrawn => _state.ShadowColor.A > 0 && (_state.ShadowBlur > 0 || _state.ShadowOffsetX != 0 || _state.ShadowOffsetY != 0);
 
+    /// <summary>
+    /// Whether an image and its shadow are composited as one image of 8-bit components (see <see cref="DrawShape"/>): with
+    /// source-over, on a canvas of 8-bit components. On a canvas of half-float components, the shadow is composited, then the
+    /// image, so that the image keeps the precision of its components.
+    /// </summary>
+    private bool ShadowIsMergedWithDrawing => ShadowsAreDrawn && _state.BlendMode == BlendMode.Normal && Bitmap.Options.ColorType != CanvasColorType.Float16;
+
     // ----------------------------------------------------------------------------------------------------------------
     // CanvasPathDrawingStyles (https://html.spec.whatwg.org/multipage/canvas.html#line-styles)
     // ----------------------------------------------------------------------------------------------------------------
@@ -1136,7 +1143,7 @@ public abstract partial class CanvasRenderingContext2DBase
 
         // The shadow is drawn in the coordinates of the canvas: its offset and its blur are not affected by the current
         // transformation matrix (the standard deviation of the Gaussian blur is half the shadow blur)
-        if (ShadowsAreDrawn && mergeShadow && mode == BlendMode.Normal && filters is null && addShadowItems is null)
+        if (mergeShadow && ShadowIsMergedWithDrawing && filters is null && addShadowItems is null)
         {
             // With source-over, Chromium draws an image with its shadow through a drop shadow filter: the image over its shadow
             // is one image of 8-bit components (the backend rounds the result of a drop shadow so), composited once. The drawing

@@ -457,8 +457,9 @@ operations (see [Paint worklet images](#paint-worklet-images)).
 - **Drawing model** (https://html.spec.whatwg.org/multipage/canvas.html#drawing-model): an operation is a group of the display
   list: the clip region (the paths of `clip()`, in the coordinates of the canvas), the shadow (a layer filtered by a
   shadow-only drop shadow, in the coordinates of the canvas: its offset and its blur are not transformed; the image of
-  `drawImage()` (or the layer of `endLayer()`) and its shadow are one layer filtered by a drop shadow with `source-over` and no filter, as Chromium draws them: the
-  image over its shadow is rounded to premultiplied 8-bit components, then composited once), the shape in a
+  `drawImage()` (or the layer of `endLayer()`) and its shadow are one layer filtered by a drop shadow with `source-over` and no filter on a canvas of 8-bit components, as Chromium draws them: the
+  image over its shadow is rounded to premultiplied 8-bit components, then composited once; on a `float16` canvas, the
+  shadow is composited, then the image, which keeps its precision), the shape in a
   layer composited with `globalCompositeOperation` (the operators that are not `source-over` composite the whole clip
   region) and filtered by `filter` (the CSS filter functions, and the SVG filter elements of the document of the canvas element
   referenced by `url()`, applied in the coordinates of the bitmap: an `OffscreenCanvas` ignores them; the drawings of a canvas

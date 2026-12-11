@@ -84,6 +84,13 @@ public sealed class CanvasTests : IDisposable
         context.DrawImage(canvas, 1, 0);
         Assert.Equal(input.Data.ToArray(), context.GetImageData(1, 0, 1, 1, settings).Data.ToArray());
 
+        // The shadow, cast out of the canvas, does not round the components of the image
+        context.ShadowColor = "#000";
+        context.ShadowOffsetX = 10;
+        context.DrawImage(canvas, 1, 0);
+        Assert.Equal(input.Data.ToArray(), context.GetImageData(1, 0, 1, 1, settings).Data.ToArray());
+        context.ShadowOffsetX = 0;
+
         context.FillStyle = "rgba(255, 0, 0, 0.5)";
         context.FillRect(0, 0, 1, 1);
         var output = context.GetImageData(0, 0, 1, 1, settings);
@@ -1397,6 +1404,28 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal([0, 0, 0, 255], GetPixel(context, 0, 0));
         Assert.Equal([0, 0, 0, 0], GetPixel(context, 4, 0));
         Assert.Equal([0, 0, 0, 0], GetPixel(context, 0, 6));
+    }
+
+    [Fact]
+    public void Layers_FarShadowIsCastFromTheDrawingsOutsideOfTheCanvas()
+    {
+        var (_, _, context) = Create(20, 20);
+        context.ShadowColor = "#000";
+        context.ShadowOffsetX = 100_000;
+
+        // The canvas and the area that casts the shadow onto it are apart: each is drawn from its own image, not from one image
+        // that spans the gap between them
+        context.BeginLayer();
+        context.FillStyle = "#f00";
+        context.FillRect(10, 0, 4, 4);
+        context.FillRect(-100_000, 10, 4, 4);
+        context.EndLayer();
+
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, 10, 0));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 0, 0));
+        Assert.Equal([0, 0, 0, 255], GetPixel(context, 0, 10));
+        Assert.Equal([0, 0, 0, 255], GetPixel(context, 3, 13));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 4, 10));
     }
 
     [Fact]

@@ -11,6 +11,7 @@
     <Project Path="benchmarks/Meziantou.Framework.Benchmarks/Meziantou.Framework.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Bencode.Benchmarks/Meziantou.Framework.Bencode.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.BloomFilters.Benchmarks/Meziantou.Framework.BloomFilters.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Charts.Benchmarks/Meziantou.Framework.Charts.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.ChromiumTracing.Benchmarks/Meziantou.Framework.ChromiumTracing.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.CodeOwners.Benchmarks/Meziantou.Framework.CodeOwners.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Compression.Benchmarks/Meziantou.Framework.Compression.Benchmarks.csproj" />

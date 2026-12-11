@@ -27,6 +27,13 @@ namespace Meziantou.Framework.Language.Regex.Syntax.InternalSyntax;
 /// </remarks>
 internal sealed class RegexScanner
 {
+    private static readonly int SyntaxKindCount = (int)Enum.GetValues<SyntaxKind>().Max() + 1;
+
+    // The tokens without trivia of one ASCII character, and of a backslash followed by one ASCII character, by kind then
+    // character: the trees of every pattern share them. The arrays of a kind are created on first use.
+    private static readonly GreenToken?[]?[] SharedCharacterTokens = new GreenToken?[]?[SyntaxKindCount];
+    private static readonly GreenToken?[]?[] SharedEscapeTokens = new GreenToken?[]?[SyntaxKindCount];
+
     private readonly List<Diagnostic> _diagnostics;
 
     // A peek is cached so that asking twice costs nothing and, more importantly, does not report the diagnostics of an
@@ -74,7 +81,58 @@ internal sealed class RegexScanner
     /// what lets the same token stand at more than one place.
     /// </remarks>
     public ScannedToken Token(SyntaxKind kind, int start, GreenNode? leadingTrivia = null, string? valueText = null)
-        => new(SyntaxFactory.Token(kind, Text[start..Position], leadingTrivia, valueText), start, Position);
+    {
+        var green = leadingTrivia is null && valueText is null ? GetSharedToken(kind, start) : null;
+
+        return new(green ?? SyntaxFactory.Token(kind, Text[start..Position], leadingTrivia, valueText), start, Position);
+    }
+
+    /// <summary>
+    /// Returns the token every tree shares for a one-character token, such as <c>(</c>, <c>*</c> or <c>a</c>, or for an
+    /// escape of one character, such as <c>\d</c>, or <see langword="null"/> for any other text.
+    /// </summary>
+    /// <remarks>
+    /// Sharing is safe because a green token has no position or parent: the red token wrapping it gets its position
+    /// from where it stands in the tree, and two red tokens are equal only when their positions are too. A replacement
+    /// is keyed on the red token, that is on the green token and its position, so replacing one <c>(</c> leaves the
+    /// others alone. Only tokens without trivia and without a value text are shared, so a
+    /// shared token is exactly the one <see cref="SyntaxFactory.Token"/> would have built.
+    /// </remarks>
+    private GreenToken? GetSharedToken(SyntaxKind kind, int start)
+    {
+        GreenToken?[]?[] table;
+        char c;
+        switch (Position - start)
+        {
+            case 1 when Text[start] is var single && char.IsAscii(single):
+                table = SharedCharacterTokens;
+                c = single;
+                break;
+
+            case 2 when Text[start] is '\\' && Text[start + 1] is var escaped && char.IsAscii(escaped):
+                table = SharedEscapeTokens;
+                c = escaped;
+                break;
+
+            default:
+                return null;
+        }
+
+        var tokens = Volatile.Read(ref table[(int)kind]);
+        if (tokens is null)
+        {
+            tokens = new GreenToken?[128];
+            tokens = Interlocked.CompareExchange(ref table[(int)kind], tokens, comparand: null) ?? tokens;
+        }
+
+        if (Volatile.Read(ref tokens[c]) is not { } token)
+        {
+            token = SyntaxFactory.Token(kind, Text[start..Position]);
+            token = Interlocked.CompareExchange(ref tokens[c], token, comparand: null) ?? token;
+        }
+
+        return token;
+    }
 
     /// <summary>Builds a zero-width token standing in for one the source did not contain.</summary>
     public ScannedToken MissingToken(SyntaxKind kind, GreenNode? leadingTrivia = null)

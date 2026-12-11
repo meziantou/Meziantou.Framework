@@ -296,6 +296,20 @@ public class YamlSerializerErrorHandlingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void NullForNonNullablePopulatedMember_IsReportedAtTheValue(bool useSourceGeneration)
+    {
+        var exception = Assert.Throws<YamlException>(() => Deserialize<ErrorHandlingPopulateHolder>("B: null\nA: ~\n", useSourceGeneration, new YamlSerializerOptions()));
+
+        Assert.Contains("non-nullable", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, exception.Start.Line);
+        Assert.Equal(3, exception.Start.Column);
+        Assert.Equal(0, exception.End.Line);
+        Assert.Equal(7, exception.End.Column);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void ConverterException_IsReportedAtTheMemberKey(bool useSourceGeneration)
     {
         var exception = Assert.Throws<YamlException>(() => Deserialize<ErrorHandlingConverterHolder>("x: 1\nValue: 1\n", useSourceGeneration, new YamlSerializerOptions()));

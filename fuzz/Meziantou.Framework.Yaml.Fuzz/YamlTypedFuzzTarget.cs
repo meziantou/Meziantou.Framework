@@ -23,7 +23,7 @@ internal static class YamlTypedFuzzTarget
     public static readonly string[] Tokens =
     [
         "Name", "Count", "Total", "Price", "Ratio", "Enabled", "CreatedAt", "Optional", "Child", "Tags", "Children", "Metadata", "Sku", "Quantity", "UnitPrice",
-        "Scores", "Levels", "Single", "Half", "Color", "Small", "Pair", "Key", "Value", "Text", "Green", "256", "!!str ", "!!int ", "name", "COUNT", "<<", "&a ", "*a", "null", "~", "true", "True", "false", "0x1F", "0o17", "0b101", "1_000", "+5", "-0", "1.5e3", ".5", ".inf", "-.inf", ".nan",
+        "Scores", "Levels", "Stock", "Lines", "Single", "Half", "Color", "Small", "Pair", "Key", "Value", "Text", "Green", "256", "!!str ", "!!int ", "name", "COUNT", "<<", "&a ", "*a", "null", "~", "true", "True", "false", "0x1F", "0o17", "0b101", "1_000", "+5", "-0", "1.5e3", ".5", ".inf", "-.inf", ".nan",
         "2024-01-01T00:00:00.0000000Z", "2024-01-01T00:00:00.0000000", "2024-01-01T00:00:00.0000000+02:00", "2024-01-01", "9223372036854775808", "\"", "'", ": ", "- ", "{", "}", "[", "]", ", ", "\n", "  ",
         "Shape", "Shapes", "Label", "Radius", "Side", "Inner", "Sides", "Animal", "Volume", "Tiny", "Vehicle", "Wheels", "Model", "Gears", "Plugin", "Id", "Channels", "Width", "Closed", "Extensible", "NodeExtensible", "Required", "Note",
         "Constructed", "Delay", "Guid", "Duration", "Date", "Time", "Offset", "Uri", "Version", "Char", "Rune", "ImmutableArray", "ImmutableList", "ImmutableSet", "FrozenSet", "FrozenDictionary", "FrozenIntDictionary", "Queue", "Stack", "Bag",
@@ -283,6 +283,12 @@ internal static class YamlTypedFuzzTarget
             "Scores: {<<: [{1: 1}, {1: 2, 3: 3}], 4: 4}\n",
             "Scores: {1: 1, 1: nope}\nLevels: {1: 2, 1: 3}\n",
             "base: &b {1: 10}\nScores: {<<: *b}\nLevels: {<<: {1: 5}, 1: 6}\n",
+            "Stock: {Quantity: 5}\nLines: [{Sku: b}]\n",
+            "Stock: {Sku: a, Sku: b, <<: {UnitPrice: 2}}\nLines: [{Quantity: 3}]\nLines: [{Sku: c}]\n",
+            "base: &s {Sku: x}\nStock: *s\nLines: [*s, *s]\n",
+            "Stock: null\nLines: null\n",
+            "Stock: [1]\n",
+            "Stock: {Typo: 1}\n",
             "Single: 1.000000059604644775390626\nHalf: 1.00048828125000000000001\n",
             "Single: 0x10\nHalf: 1__0\nCount: 0x_1\n",
             "Single: 1e_2\n",
@@ -425,6 +431,12 @@ internal static class YamlTypedFuzzTarget
 
         [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
         public Dictionary<int, int> Levels { get; set; } = new() { [1] = 9 };
+
+        [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+        public TypedChild Stock { get; set; } = new() { Sku = "default", Quantity = 1 };
+
+        [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+        public List<TypedChild> Lines { get; set; } = [];
 
         public TypedShape? Shape { get; set; }
 

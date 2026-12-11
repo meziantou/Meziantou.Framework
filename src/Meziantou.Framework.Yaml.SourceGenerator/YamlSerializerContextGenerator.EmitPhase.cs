@@ -169,6 +169,19 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("    }");
         builder.AppendLine();
 
+        // The methods that read and write the values are emitted first: they tell which types can be populated, which the
+        // metadata classes expose.
+        var valueMethods = new StringBuilder();
+        var populatableIndexes = new HashSet<int>();
+        for (var index = 0; index < types.Length; index++)
+        {
+            var typeName = types[index].ToDisplayString(FullyQualifiedTypeFormat);
+            EmitWriteValue(model.KnownTypes, valueMethods, index, types[index], typeName, derivedTypeMappings, indexByType, propertyNamingPolicy, model.SourceGenerationOptions, accessors);
+            valueMethods.AppendLine();
+            EmitReadValue(model.KnownTypes, valueMethods, index, types[index], typeName, derivedTypeMappings, indexByType, propertyNamingPolicy, model.SourceGenerationOptions, accessors, pendingMembers, populatableIndexes);
+            valueMethods.AppendLine();
+        }
+
         for (var index = 0; index < types.Length; index++)
         {
             var serializableType = types[index].ToDisplayString(FullyQualifiedTypeFormat);
@@ -224,20 +237,25 @@ public sealed partial class YamlSerializerContextGenerator
             builder.AppendLine("        {");
             builder.Append("            return ReadValue").Append(index).AppendLine("(reader, _runtimeConverters);");
             builder.AppendLine("        }");
+            if (populatableIndexes.Contains(index))
+            {
+                builder.AppendLine();
+                builder.AppendLine("        public override bool CanPopulate => true;");
+                builder.AppendLine();
+                builder.Append("        public override ").Append(serializableType).Append(types[index].IsReferenceType ? "?" : string.Empty)
+                    .Append(" Populate(global::Meziantou.Framework.Yaml.Serialization.YamlReader reader, ").Append(serializableType).AppendLine(" existingValue)");
+                builder.AppendLine("        {");
+                builder.AppendLine("            global::System.ArgumentNullException.ThrowIfNull(reader);");
+                builder.Append("            return PopulateValue").Append(index).AppendLine("(reader, _runtimeConverters, existingValue);");
+                builder.AppendLine("        }");
+            }
+
             builder.AppendLine("    }");
             builder.AppendLine();
         }
 
         builder.AppendLine();
-        for (var index = 0; index < types.Length; index++)
-        {
-            var typeName = types[index].ToDisplayString(FullyQualifiedTypeFormat);
-            EmitWriteValue(model.KnownTypes, builder, index, types[index], typeName, derivedTypeMappings, indexByType, propertyNamingPolicy, model.SourceGenerationOptions, accessors);
-            builder.AppendLine();
-            EmitReadValue(model.KnownTypes, builder, index, types[index], typeName, derivedTypeMappings, indexByType, propertyNamingPolicy, model.SourceGenerationOptions, accessors, pendingMembers);
-            builder.AppendLine();
-        }
-
+        builder.Append(valueMethods);
         builder.Append(pendingMembers);
         accessors.Emit(builder);
         builder.AppendLine("}");
@@ -2143,7 +2161,7 @@ public sealed partial class YamlSerializerContextGenerator
         builder.Append(indent).AppendLine("}");
     }
 
-    private static void EmitReadObjectCoreMethod(KnownTypes knownTypes, StringBuilder builder, int index, ITypeSymbol typeSymbol, string typeName, ImmutableArray<MemberModel> members, ExtensionDataMemberModel? extensionData, Dictionary<ITypeSymbol, int> indexByType, YamlNamingPolicy? propertyNamingPolicy, SourceGenerationOptionsModel sourceGenerationOptions, UnsafeAccessorRegistry accessors)
+    private static bool EmitReadObjectCoreMethod(KnownTypes knownTypes, StringBuilder builder, int index, ITypeSymbol typeSymbol, string typeName, ImmutableArray<MemberModel> members, ExtensionDataMemberModel? extensionData, Dictionary<ITypeSymbol, int> indexByType, YamlNamingPolicy? propertyNamingPolicy, SourceGenerationOptionsModel sourceGenerationOptions, UnsafeAccessorRegistry accessors)
     {
         var emitLifecycleCallbacks =
             typeSymbol is INamedTypeSymbol lifecycleType &&
@@ -2158,8 +2176,11 @@ public sealed partial class YamlSerializerContextGenerator
 
         builder.AppendLine("};");
         builder.AppendLine();
+        // An existing instance is populated instead of a new one only when the type is created without arguments, which
+        // the method reports by returning true: the other ways to create the type ignore it.
         builder.Append("    private static ").Append(typeName).Append(typeSymbol.IsReferenceType ? "?" : string.Empty).Append(" ReadObjectCore").Append(index)
-            .AppendLine("(global::Meziantou.Framework.Yaml.Serialization.YamlReader reader, RuntimeCustomConverterCache runtimeConverters)");
+            .Append("(global::Meziantou.Framework.Yaml.Serialization.YamlReader reader, RuntimeCustomConverterCache runtimeConverters, bool hasExistingInstance = false, ")
+            .Append(typeName).Append(typeSymbol.IsReferenceType ? "?" : string.Empty).AppendLine(" existingInstance = default)");
         builder.AppendLine("    {");
         var typeCreationOverride = typeSymbol is INamedTypeSymbol namedTypeForCreation ? TryGetObjectCreationHandlingOverride(knownTypes, namedTypeForCreation) : null;
         var preferredObjectCreationHandling = typeCreationOverride ?? GetPreferredObjectCreationHandling(sourceGenerationOptions);
@@ -2198,7 +2219,7 @@ public sealed partial class YamlSerializerContextGenerator
         {
             builder.Append("        throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowNotSupported(reader, ").Append(duplicateMemberNameMessage).AppendLine(");");
             builder.AppendLine("    }");
-            return;
+            return false;
         }
 
         if (typeSymbol is INamedTypeSymbol namedType && namedType.TypeKind == TypeKind.Class && namedType.IsAbstract)
@@ -2206,7 +2227,7 @@ public sealed partial class YamlSerializerContextGenerator
             // Same message as the reflection-based converter, which fails to instantiate the type.
             builder.Append("        throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowNotSupported(reader, \"Type '\" + typeof(").Append(typeName).AppendLine(") + \"' cannot be instantiated.\");");
             builder.AppendLine("    }");
-            return;
+            return false;
         }
 
         builder.AppendLine("        var instanceAnchor = reader.Anchor;");
@@ -2217,7 +2238,7 @@ public sealed partial class YamlSerializerContextGenerator
             {
                 builder.Append("        throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowNotSupported(reader, ").Append(constructorErrorExpression ?? ToLiteral("The generated YAML serializer does not support this type.")).AppendLine(");");
                 builder.AppendLine("    }");
-                return;
+                return false;
             }
 
             if (selectedConstructor is not null &&
@@ -2227,11 +2248,11 @@ public sealed partial class YamlSerializerContextGenerator
             {
                 EmitReadObjectCoreWithConstructor(knownTypes, builder, index, ctorType, typeName, selectedConstructor, members, extensionData, indexByType, emitLifecycleCallbacks, propertyNamingPolicy, unmappedMemberHandling, sourceGenerationOptions, accessors, optionsAlreadyEmitted: needsRuntimeOptions);
                 builder.AppendLine("    }");
-                return;
+                return false;
             }
         }
 
-        builder.Append("        var instance = ").Append(GetInstanceCreationExpression(knownTypes, typeSymbol, typeName, arguments: string.Empty, accessors)).AppendLine(";");
+        builder.Append("        var instance = hasExistingInstance ? existingInstance! : ").Append(GetInstanceCreationExpression(knownTypes, typeSymbol, typeName, arguments: string.Empty, accessors)).AppendLine(";");
         if (typeSymbol.IsReferenceType)
         {
             builder.AppendLine("        if (instanceAnchor is not null) { reader.RegisterAnchor(instanceAnchor, instance); }");
@@ -2604,6 +2625,7 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("        reader.Read();");
         builder.AppendLine("        return instance;");
         builder.AppendLine("    }");
+        return true;
     }
 
     /// <summary>
@@ -3704,7 +3726,8 @@ public sealed partial class YamlSerializerContextGenerator
         YamlNamingPolicy? propertyNamingPolicy,
         SourceGenerationOptionsModel sourceGenerationOptions,
         UnsafeAccessorRegistry accessors,
-        StringBuilder pendingMembers)
+        StringBuilder pendingMembers,
+        HashSet<int> populatableIndexes)
     {
         var attributeConverterTypeName = GetYamlConverterAttributeTypeName(knownTypes, typeSymbol, typeSymbol);
 
@@ -4633,7 +4656,13 @@ public sealed partial class YamlSerializerContextGenerator
             builder.Append("        return ReadObjectCore").Append(index).AppendLine("(reader, runtimeConverters);");
             builder.AppendLine("    }");
             builder.AppendLine();
-            EmitReadObjectCoreMethod(knownTypes, builder, index, typeSymbol, typeName, members, extensionData, indexByType, propertyNamingPolicy, sourceGenerationOptions, accessors);
+            if (EmitReadObjectCoreMethod(knownTypes, builder, index, typeSymbol, typeName, members, extensionData, indexByType, propertyNamingPolicy, sourceGenerationOptions, accessors))
+            {
+                builder.AppendLine();
+                EmitPopulateValue(builder, index, named, typeName);
+                populatableIndexes.Add(index);
+            }
+
             return;
         }
 
@@ -4645,6 +4674,43 @@ public sealed partial class YamlSerializerContextGenerator
     /// Emits the check the reflection-based object converter performs: without reference handling, an alias is never
     /// resolved, so it is reported as unsupported for the type being read.
     /// </summary>
+    /// <summary>
+    /// Emits the method that reads a value into an existing instance, which is how the reflection-based converter populates
+    /// an object: a custom converter populates the instance when it can, an alias gives the anchored value, and a null
+    /// scalar gives the default value.
+    /// </summary>
+    private static void EmitPopulateValue(StringBuilder builder, int index, INamedTypeSymbol typeSymbol, string typeName)
+    {
+        var nullableTypeName = typeName + (typeSymbol.IsReferenceType ? "?" : string.Empty);
+        builder.Append("    private static ").Append(nullableTypeName).Append(" PopulateValue").Append(index)
+            .Append("(global::Meziantou.Framework.Yaml.Serialization.YamlReader reader, RuntimeCustomConverterCache runtimeConverters, ").Append(typeName).AppendLine(" existingValue)");
+        builder.AppendLine("    {");
+        builder.Append("        if (runtimeConverters.TryGetConverter(typeof(").Append(typeName).AppendLine("), out var runtimeConverter))");
+        builder.AppendLine("        {");
+        builder.Append("            var runtimeValue = runtimeConverter.CanPopulate(typeof(").Append(typeName).Append(")) ? runtimeConverter.Populate(reader, typeof(").Append(typeName)
+            .Append("), existingValue!) : runtimeConverter.Read(reader, typeof(").Append(typeName).AppendLine("));");
+        builder.Append("            return runtimeValue is null ? default : (").Append(typeName).AppendLine(")runtimeValue;");
+        builder.AppendLine("        }");
+        // Like the reflection-based converter, the anchored value is returned as is: a value of another type fails when it
+        // is assigned to the member, which reports the error at the key of the member.
+        builder.AppendLine("        if (reader.TryReadAlias(out var aliasValue))");
+        builder.AppendLine("        {");
+        builder.Append("            return aliasValue is null ? default : (").Append(typeName).AppendLine(")aliasValue;");
+        builder.AppendLine("        }");
+        EmitThrowIfAliasNotSupported(builder, typeName);
+        builder.AppendLine("        if (reader.TokenType == global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Scalar && global::Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNull(reader))");
+        builder.AppendLine("        {");
+        builder.AppendLine("            reader.Read();");
+        builder.AppendLine("            return default;");
+        builder.AppendLine("        }");
+        builder.AppendLine("        if (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.StartMapping)");
+        builder.AppendLine("        {");
+        builder.AppendLine("            throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowExpectedMapping(reader);");
+        builder.AppendLine("        }");
+        builder.Append("        return ReadObjectCore").Append(index).AppendLine("(reader, runtimeConverters, hasExistingInstance: true, existingValue);");
+        builder.AppendLine("    }");
+    }
+
     private static void EmitThrowIfAliasNotSupported(StringBuilder builder, string typeName)
     {
         builder.AppendLine("        if (reader.TokenType == global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Alias)");
@@ -5861,6 +5927,16 @@ public sealed partial class YamlSerializerContextGenerator
         if (indexByType.TryGetValue(member.Type, out var typeIndex))
         {
             var readValueVar = "__member" + GetIdentifierSuffix(member.Symbol.Name) + "Value";
+            if (member.Type.IsReferenceType && !HasYamlConverterAttribute(knownTypes, member.Type))
+            {
+                // Like the reflection-based converter, a null scalar is rejected before it is read, so that the error
+                // is reported at the value and not at the token that follows it
+                builder.AppendLine("                if (reader.TokenType == global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Scalar && global::Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNull(reader))");
+                builder.AppendLine("                {");
+                EmitThrowIfNullForNonNullableMemberOnRead(builder, member, "null", "                    ");
+                builder.AppendLine("                }");
+            }
+
             builder.Append("                var ").Append(readValueVar).Append(" = ReadValue").Append(typeIndex).AppendLine("(reader, runtimeConverters);");
             EmitThrowIfNullForNonNullableMemberOnRead(builder, member, readValueVar, "                ");
             builder.Append("                ").Append(member.AssignExpression(readValueVar)).AppendLine(";");

@@ -239,4 +239,6 @@ used. [CreateConverter](cref:Meziantou.Framework.Yaml.Serialization.YamlConverte
 
 Override [CanPopulate](cref:Meziantou.Framework.Yaml.Serialization.YamlConverter.CanPopulate) and [Populate](cref:Meziantou.Framework.Yaml.Serialization.YamlConverter.Populate) to support
 [`YamlObjectCreationHandling.Populate`](06-ReadingBehavior.md#fill-existing-collections): [Populate](cref:Meziantou.Framework.Yaml.Serialization.YamlConverter.Populate) receives the value
-that the member already holds and reads the YAML into it.
+that the member already holds and reads the YAML into it. Metadata written by hand, a class derived from
+[YamlTypeInfo\<T\>](cref:Meziantou.Framework.Yaml.YamlTypeInfo{T}), supports it the same way by overriding
+[CanPopulate](cref:Meziantou.Framework.Yaml.YamlTypeInfo.CanPopulate) and [Populate](cref:Meziantou.Framework.Yaml.YamlTypeInfo{T}.Populate).

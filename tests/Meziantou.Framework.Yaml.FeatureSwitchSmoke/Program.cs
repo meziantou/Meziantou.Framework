@@ -1,4 +1,5 @@
 using Meziantou.Framework.Yaml;
+using Meziantou.Framework.Yaml.FeatureSwitchSmoke;
 
 AppContext.SetSwitch("Meziantou.Framework.Yaml.YamlSerializer.IsReflectionEnabledByDefault", false);
 
@@ -98,6 +99,29 @@ if (YamlSerializer.Serialize<object>(new object()) is not "{}\n")
 if (YamlSerializer.Serialize<List<object>>([new object()]) is not "- {}\n")
 {
     return 11;
+}
+
+// The populated members and the collections of a generated type use the metadata of the context, not the
+// reflection-based converter, which is disabled.
+var holder = YamlSerializer.Deserialize("Settings:\n  Enabled: true\nItems:\n  - Name: b\n", SmokeContext.Default.SmokeHolder);
+if (holder is null || holder.Settings.Name != "default" || !holder.Settings.Enabled)
+{
+    return 12;
+}
+
+if (holder.Items is not [{ Name: "a" }, { Name: "b" }])
+{
+    return 13;
+}
+
+// An object without metadata cannot be converted when reflection is disabled.
+try
+{
+    _ = YamlSerializer.Serialize<object>(new SmokeSettings());
+    return 14;
+}
+catch (NotSupportedException)
+{
 }
 
 return 0;

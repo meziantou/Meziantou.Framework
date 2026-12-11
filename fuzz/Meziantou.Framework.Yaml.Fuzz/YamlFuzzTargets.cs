@@ -214,6 +214,7 @@ public static class YamlFuzzTargets
         ("discriminator-not-a-scalar", "- Name: Rex\n  $type: [not, a, scalar]\n"),
         ("nested-and-duplicate-discriminators", "Nested:\n  $type: cat\n$TYPE: dog\n$type: second\n? {$type: key}\n: value\n"),
         ("merge-keys", "- &d {Age: 5}\n- {$type: cat, <<: *d, Lives: 9}\n- $type: dog\n  <<: &e {Friends: [{$type: cat}]}\n"),
+        ("merge-alias-before-redefinition", "- $type: dog\n  Friends:\n    - &d {$type: cat, Age: 1}\n    - {$type: dog, <<: *d}\n    - &d {$type: cat, Age: 2}\n    - {$type: dog, <<: *d}\n- {$type: dog, <<: *d}\n"),
     ];
 
     /// <summary>

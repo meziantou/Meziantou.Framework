@@ -231,6 +231,10 @@ To handle a family of types with a converter created for each type, derive from 
 tells whether the factory handles a type, and [CreateConverter](cref:Meziantou.Framework.Yaml.Serialization.YamlConverterFactory.CreateConverter) returns the converter for it. Add the factory to
 [YamlSerializerOptions.Converters](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.Converters).
 
+A source-generated context creates the converters of its factories when it is created, or when its metadata is first
+used. [CreateConverter](cref:Meziantou.Framework.Yaml.Serialization.YamlConverterFactory.CreateConverter) can still ask the
+[TypeInfoResolver](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.TypeInfoResolver) of the options it receives for the metadata of a type, including a type of that context.
+
 ## Populate existing values
 
 Override [CanPopulate](cref:Meziantou.Framework.Yaml.Serialization.YamlConverter.CanPopulate) and [Populate](cref:Meziantou.Framework.Yaml.Serialization.YamlConverter.Populate) to support

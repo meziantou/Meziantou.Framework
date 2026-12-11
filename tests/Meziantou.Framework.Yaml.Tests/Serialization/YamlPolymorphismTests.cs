@@ -349,6 +349,29 @@ public class YamlPolymorphismTests
         Assert.Equal(2, merged.Age);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PolymorphicValue_MergeKeyUsesTheAnchorDeclaredBeforeIt(bool useSourceGeneration)
+    {
+        const string Yaml =
+            "Animals:\n  - $type: dog\n    Name: Rex\n    Friends:\n" +
+            "      - &d {$type: cat, Age: 1}\n      - {$type: dog, <<: *d}\n      - &d {$type: cat, Age: 2}\n      - {$type: dog, <<: *d}\n" +
+            "  - {$type: dog, <<: *d}\n";
+        var options = new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve };
+
+        var zoo = useSourceGeneration
+            ? YamlSerializer.Deserialize<BufferedZoo>(Yaml, new BufferedNodeYamlContext(options))
+            : YamlSerializer.Deserialize<BufferedZoo>(Yaml, options);
+
+        Assert.NotNull(zoo);
+        var friends = Assert.IsType<BufferedDog>(zoo.Animals[0]).Friends;
+        Assert.HasCount(4, friends);
+        Assert.Equal(1, Assert.IsType<BufferedDog>(friends[1]).Age);
+        Assert.Equal(2, Assert.IsType<BufferedDog>(friends[3]).Age);
+        Assert.Equal(2, Assert.IsType<BufferedDog>(zoo.Animals[1]).Age);
+    }
+
     [Fact]
     public void ReadmeExample_OpenGenericDerivedType()
     {

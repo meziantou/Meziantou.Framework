@@ -68,14 +68,25 @@ internal sealed class YamlReferenceReader
         }
     }
 
+    /// <summary>Gets the mapping an alias refers to now, which <see cref="GetMappingEvents(string, MappingRecording?)"/> replays.</summary>
+    /// <returns>The recording of the mapping, or <see langword="null"/> when the alias does not refer to a mapping.</returns>
+    public MappingRecording? GetMappingAnchor(string alias) => _mappingAnchors.GetValueOrDefault(alias);
+
     /// <summary>Gets the recorded events of the mapping an alias refers to.</summary>
     /// <exception cref="InvalidOperationException">
     /// The alias is unknown, does not refer to a mapping, refers to a mapping that contains it, or the replayed events
     /// exceed the alias expansion limit.
     /// </exception>
-    public IReadOnlyList<ParsingEvent> GetMappingEvents(string alias)
+    public IReadOnlyList<ParsingEvent> GetMappingEvents(string alias) => GetMappingEvents(alias, GetMappingAnchor(alias));
+
+    /// <summary>Gets the recorded events of the mapping an alias referred to when <see cref="GetMappingAnchor"/> returned <paramref name="recording"/>.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The alias is unknown, does not refer to a mapping, refers to a mapping that contains it, or the replayed events
+    /// exceed the alias expansion limit.
+    /// </exception>
+    public IReadOnlyList<ParsingEvent> GetMappingEvents(string alias, MappingRecording? recording)
     {
-        if (!_mappingAnchors.TryGetValue(alias, out var recording))
+        if (recording is null)
         {
             if (_anchors.ContainsKey(alias))
             {
@@ -155,7 +166,7 @@ internal sealed class YamlReferenceReader
 
     private readonly record struct Binding(int Declaration, object? Value, Scalar? Scalar);
 
-    private sealed class MappingRecording
+    internal sealed class MappingRecording
     {
         public List<ParsingEvent> Events { get; } = [];
 

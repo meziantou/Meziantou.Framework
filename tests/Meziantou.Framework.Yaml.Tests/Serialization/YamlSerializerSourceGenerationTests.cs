@@ -1387,7 +1387,10 @@ internal sealed partial class RuntimeConverterBaseYamlSerializerContextImpl : Ru
 {
 }
 
-/// <summary>A factory that asks the resolver for type metadata, which for <c>Default</c> is the context it initializes.</summary>
+/// <summary>
+/// A factory that asks the resolver for type metadata, which for <c>Default</c> is the context it initializes: of a type
+/// that the context does not generate, and of a type that it generates.
+/// </summary>
 internal sealed class ResolvingGuidConverterFactory : YamlConverterFactory
 {
     public override bool CanConvert(Type typeToConvert) => typeToConvert == typeof(Guid);
@@ -1395,6 +1398,7 @@ internal sealed class ResolvingGuidConverterFactory : YamlConverterFactory
     public override YamlConverter CreateConverter(Type typeToConvert, YamlSerializerOptions options)
     {
         _ = options.TypeInfoResolver?.GetTypeInfo(typeof(Uri), options);
+        _ = options.TypeInfoResolver?.GetTypeInfo(typeof(GeneratedRuntimeConverterHolder), options);
         return new RuntimeGuidConverter("factory:id", Guid.Parse("88888888-8888-8888-8888-888888888888"));
     }
 }
@@ -3986,6 +3990,34 @@ extra_list:
         var context = ResolvingFactoryBaseYamlSerializerContextImpl.Default;
 
         var value = YamlSerializer.Deserialize<GeneratedRuntimeConverterHolder>("Id: factory:id\n", context);
+
+        Assert.NotNull(value);
+        Assert.Equal(Guid.Parse("88888888-8888-8888-8888-888888888888"), value.Id);
+    }
+
+    [Fact]
+    public void GeneratedContextLetsAConverterFactoryResolveTypeInfo()
+    {
+        var context = new ResolvingFactoryBaseYamlSerializerContextImpl();
+
+        var value = YamlSerializer.Deserialize<GeneratedRuntimeConverterHolder>("Id: factory:id\n", context);
+
+        Assert.NotNull(value);
+        Assert.Equal(Guid.Parse("88888888-8888-8888-8888-888888888888"), value.Id);
+    }
+
+    [Fact]
+    public void GeneratedContextLetsAConverterFactoryOfOtherOptionsResolveTypeInfo()
+    {
+        var context = TestYamlSerializerContext.Default;
+        var options = new YamlSerializerOptions
+        {
+            TypeInfoResolver = context,
+            Converters = [new ResolvingGuidConverterFactory()],
+        };
+
+        var typeInfo = (YamlTypeInfo<GeneratedRuntimeConverterHolder>)context.GetTypeInfo(typeof(GeneratedRuntimeConverterHolder), options)!;
+        var value = YamlSerializer.Deserialize("Id: factory:id\n", typeInfo);
 
         Assert.NotNull(value);
         Assert.Equal(Guid.Parse("88888888-8888-8888-8888-888888888888"), value.Id);

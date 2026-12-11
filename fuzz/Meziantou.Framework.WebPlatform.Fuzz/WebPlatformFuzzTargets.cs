@@ -214,6 +214,8 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-svg-text-shapes", SvgTextShapes) { Seeds = GetSvgTextShapesSeeds, Dictionary = SvgTextShapeTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("webplatform-svg-length", data => SvgLengthValue(FuzzText.Decode(data.Length > SvgLengthMaxLength ? data[..SvgLengthMaxLength] : data))) { Seeds = GetSvgLengthSeeds, Dictionary = SvgLengthTokens },
         new("webplatform-svg-references", SvgReferences) { Seeds = GetSvgReferencesSeeds },
+        new("webplatform-svg-minify", data => SvgMinify(FuzzText.Decode(data.Length > SvgMinifyMaxLength ? data[..SvgMinifyMaxLength] : data))) { Seeds = GetSvgMinifySeeds, Dictionary = SvgMinifyTokens },
+        new("webplatform-svg-minify-value", data => SvgMinifyValue(data.Length > SvgMinifyValueMaxLength ? data[..SvgMinifyValueMaxLength] : data)) { Seeds = GetSvgMinifyValueSeeds, Dictionary = SvgMinifyTokens },
         new("webplatform-display-color", data => DisplayColorParse(FuzzText.Decode(data.Length > DisplayColorMaxLength ? data[..DisplayColorMaxLength] : data))) { Seeds = GetDisplayColorSeeds, Dictionary = DisplayColorTokens },
         new("webplatform-smil-time", SmilTimeArithmetic) { Seeds = GetSmilTimeSeeds },
         new("webplatform-container-timing-region", ContainerTimingRegions) { Seeds = GetContainerTimingRegionSeeds },

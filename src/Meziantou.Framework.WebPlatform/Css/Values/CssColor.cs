@@ -102,6 +102,12 @@ internal sealed class CssColor
 
     public static bool IsNamedColor(string name) => NamedColors.ContainsKey(InfraAscii.ToAsciiLowercase(name));
 
+    /// <summary>Returns the sRGB value (0xRRGGBB) of a named color, whose name is compared ASCII case-insensitively.</summary>
+    public static bool TryGetNamedColor(string name, out uint rgb) => NamedColors.TryGetValue(InfraAscii.ToAsciiLowercase(name), out rgb);
+
+    /// <summary>The named colors and their sRGB value (0xRRGGBB).</summary>
+    public static IEnumerable<KeyValuePair<string, uint>> NamedColorValues => NamedColors;
+
     public static bool IsSystemColor(string name) => SystemColors.Contains(InfraAscii.ToAsciiLowercase(name));
 
     [ThreadStatic]

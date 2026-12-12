@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of content-security-policy, 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 4,377 | 4,415 | 0 | 99% |
+| [Stable](#stable-tests) | 4,378 | 4,415 | 0 | 99% |
 | [Tentative](#tentative-tests) | 45 | 332 | 0 | 14% |
 | [Reftests](#reftests) | 8 | 8 | 0 | 100% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **4,430** | **4,755** | **0** | **93%** |
+| **All** | **4,431** | **4,755** | **0** | **93%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 15 (9 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 23 (2 passed by two browsers or more)
 - **OUT OF SCOPE**: 3 (0 passed by two browsers or more)
@@ -485,7 +484,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`inheritance/encoded-path-inheritance.sub.html`](https://wpt.fyi/results/content-security-policy/inheritance/encoded-path-inheritance.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`inheritance/frame-src-javascript-url.html`](https://wpt.fyi/results/content-security-policy/inheritance/frame-src-javascript-url.html) | Pass | 1 / 1 | CS |  |  |
 | [`inheritance/history-iframe.sub.html`](https://wpt.fyi/results/content-security-policy/inheritance/history-iframe.sub.html) | Pass | 8 / 8 | CFS |  |  |
-| [`inheritance/history-multi-frame-navigation.html`](https://wpt.fyi/results/content-security-policy/inheritance/history-multi-frame-navigation.html) | Timeout | 1 / 2 | C | BUG | 1 of 2 subtests: `Same-document navigation in parent frame during pending history navigation preserves child FrameNavigationEntry` times out (the same-document navigation of the iframe while its traversal back to the first entry is pending, followed by a navigation away and back of the child `b1`); the cause was not found, the first subtest with the same pending traversal passes |
+| [`inheritance/history-multi-frame-navigation.html`](https://wpt.fyi/results/content-security-policy/inheritance/history-multi-frame-navigation.html) | Pass | 2 / 2 | C |  |  |
 | [`inheritance/history.sub.html`](https://wpt.fyi/results/content-security-policy/inheritance/history.sub.html) | Pass | 6 / 6 | CF |  |  |
 | [`inheritance/iframe-all-local-schemes-inherit-self.sub.html`](https://wpt.fyi/results/content-security-policy/inheritance/iframe-all-local-schemes-inherit-self.sub.html) | Pass | 6 / 6 | CFS |  |  |
 | [`inheritance/iframe-all-local-schemes.sub.html`](https://wpt.fyi/results/content-security-policy/inheritance/iframe-all-local-schemes.sub.html) | Pass | 10 / 10 | CFS |  |  |

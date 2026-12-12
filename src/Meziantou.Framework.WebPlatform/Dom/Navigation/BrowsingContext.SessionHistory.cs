@@ -97,6 +97,13 @@ internal sealed class DocumentState(Document? document)
     public bool IsInitialAboutBlank { get; init; } = document?.IsInitialAboutBlank ?? false;
 
     /// <summary>
+    /// Whether the container of the navigable navigated it to the document (e.g. the <c>src</c> attribute of an iframe), and
+    /// not the document itself or another one. It is the only document whose opaque origin is the declared origin of the
+    /// container (see <see cref="PermissionsPolicyAllowlist.SrcOrigin"/>), also when a traversal or a reload loads it again.
+    /// </summary>
+    public bool IsContainerNavigation { get; set; } = document?.IsInitialAboutBlank ?? false;
+
+    /// <summary>
     /// https://html.spec.whatwg.org/multipage/browsing-the-web.html#document-state-history-policy-container: the policy
     /// container of a document whose URL requires storing the policy container in history (a local URL that is not a
     /// <c>blob:</c> URL), which a traversal or a reload gives to the document it loads again, or null.
@@ -368,21 +375,48 @@ public sealed partial class BrowsingContext
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/browsing-the-web.html#clear-the-forward-session-history (of the traversable).</summary>
-    private void ClearForwardSessionHistory()
+    /// <param name="pushedEntry">
+    /// The entry that a navigation is about to add at the next step. During a traversal that has not loaded its document yet, the
+    /// entries of the displayed documents are after the current step. When a displayed document pushes a same-document entry, the
+    /// entries of its child navigables are still displayed with the new entry: as in Chromium, they are kept and get its step (the
+    /// specification removes them, so the child navigables would have no entry to go back to).
+    /// </param>
+    private void ClearForwardSessionHistory(SessionHistoryEntry pushedEntry)
     {
         var step = CurrentStep;
+        HashSet<SessionHistoryEntry>? displayedEntries = null;
+        AddDisplayedForwardEntries(pushedEntry.DocumentState);
+        void AddDisplayedForwardEntries(DocumentState documentState)
+        {
+            foreach (var nestedHistory in documentState.NestedHistories)
+            {
+                var displayedEntry = nestedHistory.Navigable.ActiveEntry;
+                if (nestedHistory.Navigable.IsDestroyed)
+                    continue;
+
+                if (displayedEntry.Step > step && nestedHistory.Entries.Contains(displayedEntry))
+                {
+                    displayedEntry.Step = step + 1;
+                    (displayedEntries ??= new(ReferenceEqualityComparer.Instance)).Add(displayedEntry);
+                }
+
+                AddDisplayedForwardEntries(displayedEntry.DocumentState);
+            }
+        }
+
+        bool IsRemoved(SessionHistoryEntry entry) => entry.Step > step && displayedEntries?.Contains(entry) is not true;
         List<SessionHistoryEntry>? removedEntries = null;
         foreach (var entryList in GetAllEntryLists().ToList())
         {
             foreach (var entry in entryList)
             {
-                if (entry.Step > step)
+                if (IsRemoved(entry))
                 {
                     (removedEntries ??= []).Add(entry);
                 }
             }
 
-            entryList.RemoveAll(entry => entry.Step > step);
+            entryList.RemoveAll(IsRemoved);
         }
 
         if (removedEntries is null)
@@ -508,7 +542,7 @@ public sealed partial class BrowsingContext
         var entries = GetSessionHistoryEntries();
         if (entryToReplace is null || entries is null || entries.IndexOf(entryToReplace) is not (>= 0 and var index))
         {
-            traversable.ClearForwardSessionHistory();
+            traversable.ClearForwardSessionHistory(entry);
             entry.Step = traversable.CurrentStep + 1;
             entries?.Add(entry);
             traversable.CurrentStep = entry.Step;

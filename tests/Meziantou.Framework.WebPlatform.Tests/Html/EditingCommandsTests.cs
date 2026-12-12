@@ -70,6 +70,9 @@ public sealed class EditingCommandsTests : IDisposable
     [InlineData("foo[bar]baz", "fontSize", "4", "foo<font size=\"4\">bar</font>baz")]
     [InlineData("<font size=1>foo[bar]baz</font>", "fontSize", "4", "<font size=\"1\">foo</font><font size=\"4\">bar</font><font size=\"1\">baz</font>")]
     [InlineData("foo[bar]baz", "foreColor", "#0000FF", "foo<font color=\"#0000ff\">bar</font>baz")]
+    [InlineData("<span style=color:brown>fo[o</span><span style=color:#0000ff>b]ar</span>", "foreColor", "#0000FF", "<span style=\"color:brown\">fo</span><font color=\"#0000ff\">ob</font><span style=\"color:#0000ff\">ar</span>")]
+    [InlineData("<span style=color:#0000ff>fo[o</span><span style=color:brown>b]ar</span>", "foreColor", "#0000FF", "<span style=\"color:#0000ff\">fo</span><font color=\"#0000ff\">ob</font><span style=\"color:brown\">ar</span>")]
+    [InlineData("<span style=color:#0000ff>foo<span style=color:brown>[bar]</span>baz</span>", "foreColor", "#0000FF", "<span style=\"color:#0000ff\">foobarbaz</span>")]
     [InlineData("foo[bar]baz", "createLink", "http://www.google.com/", "foo<a href=\"http://www.google.com/\">bar</a>baz")]
     [InlineData("foo<a href=http://www.google.com/>b[a]r</a>baz", "unlink", "", "foobarbaz")]
     [InlineData("foo<a href=http://www.google.com/ style=font-weight:bold>[bar]</a>baz", "unlink", "", "foo<b>bar</b>baz")]
@@ -178,6 +181,21 @@ public sealed class EditingCommandsTests : IDisposable
         Assert.True(document.ExecCommand("insertText", showUI: false, "a"));
         Assert.Equal("foo<b>a</b>bar", host.InnerHtml);
         Assert.True(document.QueryCommandState("bold"));
+    }
+
+    [Theory]
+    [InlineData("<table><tr><th>a<th><b>[b</b><th><b>c]</b></table>", "delete", false, "<table><tbody><tr><th>a</th><th><b>de</b></th><th><br></th></tr></tbody></table>")]
+    [InlineData("<table><tr><th>a<th><b>[b</b><th><b>c]</b></table>", "forwardDelete", false, "<table><tbody><tr><th>a</th><th><b>de</b></th><th><br></th></tr></tbody></table>")]
+    [InlineData("<table><tr><th>a<th><b>[b</b><th><b>c]</b></table>", "delete", true, "<table><tbody><tr><th>a</th><th><span style=\"font-weight: bold;\">de</span></th><th><br></th></tr></tbody></table>")]
+    [InlineData("<table><tr><th>a<th>[b<th>c]</table>", "delete", false, "<table><tbody><tr><th>a</th><th>de</th><th><br></th></tr></tbody></table>")]
+    [InlineData("<address><i>[a]</i></address>", "delete", false, "<address><i>de</i></address>")]
+    public void Deletion_KeepsTheInlineElementOfAStateThatTheBlockHasToo(string html, string command, bool styleWithCss, string expected)
+    {
+        var (document, host) = Load(html);
+        document.ExecCommand("styleWithCSS", showUI: false, styleWithCss ? "true" : "false");
+        Assert.True(document.ExecCommand(command));
+        Assert.True(document.ExecCommand("insertText", showUI: false, "de"));
+        Assert.Equal(expected, host.InnerHtml);
     }
 
     [Theory]

@@ -273,6 +273,42 @@ public sealed class ServiceWorkerTests : IDisposable
     }
 
     [Theory]
+    [InlineData("", "about:blank https://example.com/dir/controlled.html")]
+    [InlineData("sandbox allow-same-origin", "about:blank https://example.com/dir/controlled.html")]
+    [InlineData("sandbox", "about:blank undefined")]
+    public async Task FetchEvent_ResultingClientId_IsTheClientOfTheInitialDocumentWhoseWindowIsReused(string contentSecurityPolicy, string expected)
+    {
+        AddScript("https://example.com/dir/sw.js", $$"""
+            let id, initialUrl;
+            self.addEventListener('fetch', e => {
+              if (!e.request.url.endsWith('controlled.html'))
+                return;
+              id = e.resultingClientId;
+              e.respondWith((async () => {
+                initialUrl = (await clients.get(id))?.url;
+                return new Response('<p>', { headers: { 'Content-Type': 'text/html', 'Content-Security-Policy': '{{contentSecurityPolicy}}' } });
+              })());
+            });
+            self.addEventListener('message', e => e.waitUntil((async () => e.source.postMessage(initialUrl + ' ' + (await clients.get(id))?.url))()));
+            """);
+        var document = Load("""
+            <script>
+              const activated = worker => worker.state === 'activated' ? Promise.resolve() : new Promise(resolve => worker.addEventListener('statechange', () => worker.state === 'activated' && resolve()));
+              navigator.serviceWorker.onmessage = e => document.title = e.data;
+              navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(async registration => {
+                await activated(registration.active);
+                const frame = document.createElement('iframe');
+                frame.src = 'controlled.html';
+                frame.onload = () => registration.active.postMessage('');
+                document.body.appendChild(frame);
+              }).catch(e => document.title = 'error: ' + e);
+            </script>
+            """);
+
+        Assert.Equal(expected, await WaitForTitleAsync(document));
+    }
+
+    [Theory]
     [InlineData("respond-with-fetch-of=https://other.example/square.png", "https://other.example/square.png")]
     [InlineData("respond-with-fetch-of=https://other.example/redirect", "https://other.example/redirect")]
     [InlineData("respond-with-cache-of=https://other.example/square.png", "https://other.example/square.png")]

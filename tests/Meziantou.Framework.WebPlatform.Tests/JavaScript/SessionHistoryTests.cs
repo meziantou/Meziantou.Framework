@@ -83,6 +83,42 @@ public sealed class SessionHistoryTests : IDisposable
     }
 
     [Fact]
+    public void FragmentNavigationDuringAPendingTraversal_KeepsTheEntriesOfTheChildNavigables()
+    {
+        _loader.Resources["https://example.com/a.html"] = new DocumentResource("a");
+        _loader.Resources["https://example.com/b.html"] = new DocumentResource("<iframe src=child.html></iframe>");
+        _loader.Resources["https://example.com/child.html"] = new DocumentResource("child");
+        _loader.Resources["https://example.com/away.html"] = new DocumentResource("away");
+        var document = Load("""
+            <iframe src="a.html"></iframe>
+            <script>
+              window.onload = () => {
+                const frame = document.querySelector('iframe');
+                frame.onload = () => {
+                  frame.onload = null;
+                  history.pushState(null, '', '#top');
+                  const child = frames[0].document.querySelector('iframe');
+                  onpopstate = () => {
+                    // The traversal of the iframe to a.html is pending: b.html is still displayed
+                    frames[0].location.hash = '#fragment';
+                    child.onload = () => {
+                      document.title = child.contentWindow.location.pathname;
+                      child.onload = () => document.title += ',' + child.contentWindow.location.pathname + ',' + frames[0].location.pathname + frames[0].location.hash;
+                      history.back();
+                    };
+                    setTimeout(() => child.contentWindow.location.href = 'away.html', 0);
+                  };
+                  history.go(-2);
+                };
+                setTimeout(() => frame.src = 'b.html', 0);
+              };
+            </script>
+            """);
+
+        Assert.Equal("/away.html,/child.html,/b.html#fragment", document.Title);
+    }
+
+    [Fact]
     public void BeforeUnloadAndUnload_AreFiredBeforeTheNewDocument()
     {
         _loader.Resources["https://example.com/a.html"] = new DocumentResource("""

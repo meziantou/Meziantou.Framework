@@ -1128,7 +1128,8 @@ inclusive ancestor of the originating element for a pseudo-element) whose `conta
   [layout.md](layout.md#size-container-queries)). The block size of a `container-type: size` container with an `auto`
   block size is its `contain-intrinsic-size` (0 by default) with its min/max sizes; the block size of an `inline-size`
   container cannot be queried. `getComputedStyle()`, `getAnimations()` and `matchContainer()` compute the layout first when
-  the element is in a size container (a forced layout).
+  the element is in a size container (a forced layout), including the skipped contents (`content-visibility`) that contain
+  the container (`LayoutEngine.EnsureSizeContainersLaidOut`).
 
   Without layout (the document has no browsing context), or before the first layout of the container, the size is only
   known when the own properties of the container determine it:

@@ -1162,7 +1162,9 @@ a window that run scripts, until the rendering update when one is scheduled (the
 whose `renderStart` and `styleAndLayoutStart`, the time after the animation frame callbacks, are set), that last 50 ms or
 more, are reported as a `PerformanceLongAnimationFrameTiming` entry to the window (buffer of 200 entries, also in
 `getEntries()`). The frames are per window: a frame of an iframe is reported to the iframe, and the scripts that a
-same-origin descendant runs in the rendering update are also in the frame of its topmost same-origin ancestor. `scripts`
+same-origin descendant runs are also in the frame of its topmost same-origin ancestor when the rendering is updated (the
+frame starts with the first task of the descendant; the specification only reports it to the ancestor, and Chromium to
+both). `scripts`
 lists the script entry points that lasted more than 5 ms, until the microtask checkpoint that follows them (the scripts
 that they run, e.g. the listeners of an event dispatched synchronously, are in them): the classic and module script blocks
 (their URL, before the redirects for a classic script), the event listeners (`IMG#id.onload`, `XMLHttpRequest.onload`...),
@@ -1337,8 +1339,8 @@ The speculation rules of the documents ([speculative loading](https://html.spec.
   session history entry, and `window.open()` returns null. `BroadcastChannel.postMessage()`,
   `navigator.serviceWorker.register()`, `ServiceWorkerRegistration.update()` and `unregister()`,
   `ServiceWorker.postMessage()`, `navigator.locks.request()` and `query()` and `navigator.storage.persist()` are delayed
-  until the activation, and the documents of the cross-origin and sandboxed
-  iframes are created at the activation (their requests are sent), unless the response of their container document has
+  until the activation, and the documents of the sandboxed iframes and of the iframes that are cross-origin with their
+  container document are created at the activation (their requests are sent), unless the response of their container document has
   `Supports-Loading-Mode: prerender-cross-origin-frames` (as in Chromium). The prerendering is canceled when a response
   of its top-level navigation is not an ok response that creates a document, or is cross-origin without
   `Supports-Loading-Mode: credentialed-prerender`, and when its rule is removed. A document in a prerendering traversable
@@ -2092,7 +2094,7 @@ with the document:
   document is same origin with the container document). The attribute is read when the document is created: changing it
   affects the next document of the iframe. The documents of `about:blank`, `about:srcdoc`, `javascript:`, `blob:` and
   `data:` URLs have no header: their policy is their inherited policy (a `data:` document and a sandboxed document have
-  an opaque origin, which only the `*` and `'src'` allowlists match).
+  an opaque origin, which only the `*` allowlist matches, and the `'src'` one for the document that the `iframe` loads).
 - The declared policy: the `Permissions-Policy` header of the response, a structured field dictionary
   (`fullscreen=(self "https://a.example"), geolocation=(), camera=*`): the allowlist of a feature is `*`, `self`, and
   source expressions as strings (an origin, a scheme such as `"https:"`, or a host with wildcards such as
@@ -2137,9 +2139,10 @@ Differences from the specification and from the browsers:
 
 - The declared origin of a sandboxed `iframe` (or of a `data:` URL) is a new opaque origin, which is same origin with no
   document: as specified, the `'src'` allowlist of its `allow` attribute (`<iframe sandbox allow="autoplay">`) would
-  delegate nothing. As in Chromium, and as the web-platform-tests expect, `'src'` then matches the opaque origin of the
-  documents of the iframe (the policy of the container document must also allow an opaque origin: no declaration, or
-  `*`).
+  delegate nothing. As the web-platform-tests expect, `'src'` then matches the opaque origin of the document that the
+  attributes of the iframe load, also when a traversal or a reload loads it again, but not the one of the documents that the
+  iframe navigates to afterwards, which Chromium allows too (the policy of the container document must also allow an opaque
+  origin: no declaration, or `*`).
 - The origins of an `allow` attribute are compared exactly: the specification stores their serialization as source
   expressions, so an origin such as `https://*.example.com` (which the URL parser accepts) would be a wildcard; as in
   Chromium, the wildcards are only supported in the header.
@@ -2353,7 +2356,9 @@ contexts are held by the document states of their parent's entries, `history.len
 whose entry differs at the target step. The documents of the previous entries are not kept alive (there is no
 back/forward cache): a traversal to an entry of another document loads it again. A traversal cancels the ongoing
 navigations of the browsing contexts it changes, and the navigations started during a cross-document traversal are
-ignored. A document that is sandboxed cannot navigate (or traverse) the browsing contexts it is not allowed to navigate
+ignored, except the same-document ones: when a displayed document adds an entry meanwhile, the entries of its nested
+browsing contexts are kept with the new entry, as in Chromium (the specification removes them with the forward entries).
+A document that is sandboxed cannot navigate (or traverse) the browsing contexts it is not allowed to navigate
 (https://html.spec.whatwg.org/multipage/browsing-the-web.html#allowed-to-navigate): a `Location` navigation throws a
 `SecurityError`, the other navigations are ignored.
 
@@ -3038,7 +3043,9 @@ specification, the browsers are followed, as the tests expect:
   nodes in their table cell (even when it contains a prohibited paragraph child), or the empty string when the nodes do not
   have the same one (`<p>[foo</p>bar]`);
 - `strikethrough` creates a `strike` element (the specification: `s`), and `fontName`, `fontSize` and `foreColor` split
-  the inline elements that have another value (e.g. `<font size=1>`) instead of nesting the new element in them;
+  the inline elements that have another value (e.g. `<font size=1>`) instead of nesting the new element in them. Without
+  `styleWithCSS`, when a part of the range of `foreColor` is in a `span` that has the new color, this part is moved out of it in the
+  new `font` element (with `styleWithCSS`, it is moved out of a `font` element that has the new color);
 - the new element of `bold` and `italic` is not merged in an adjacent `strong` or `em` element (`[foo]<strong>bar</strong>`
   gives `<b>foo</b><strong>bar</strong>`), the `strike` element of `strikethrough` is not merged in an `s` element, and
   with `styleWithCSS` the new element of `bold` is a `span` next to a `b` element (it is merged in it only when the reordering
@@ -3122,6 +3129,9 @@ specification, the browsers are followed, as the tests expect:
 - `insertHTML` splits the inline elements of the caret, except the links, when the fragment has elements and only inline contents
   (`<u>b</u>` in `<b>a[]c</b>` gives `<b>a</b><u>b</u><b>c</b>`), and `insertHTML` and `insertImage` at a caret leave the white space
   around it as it is;
+- the text typed after the deletion of a bold or italic text gets the inline element of this state again, also when its block has
+  the state (`<th><b>[a]</b></th>` gives `<th><b>b</b></th>`): the states that the specification records do not tell whether
+  there was an element;
 - `delete`, `forwardDelete` and `insertText` do nothing (they return false) when a boundary point of the selection is in a `select` element;
 - the sequence of white space that contains a line feed in a block whose line feeds collapse (`white-space: normal` or `nowrap`) is
   rendered as one space: `delete` and `forwardDelete` remove it whole;
@@ -4160,8 +4170,10 @@ await context.WaitUntilIdleAsync();
 - Not implemented: the idle termination of the service workers and
   the timeouts of their events, the removal of the controller of the clients by `Clear-Site-Data` (the registrations are unregistered), the storage partitioning by top-level site, the `cookieStore` of the
   service workers, and the reserved clients (`clients.get(event.resultingClientId)` resolves with `undefined` until the
-  document or the worker of the navigation exists, and the document that replaces the initial `about:blank` document of
-  an iframe is another client).
+  document or the worker of the navigation exists).
+- The document that replaces the initial `about:blank` document of an iframe or a popup and reuses its window is the same
+  client: `event.resultingClientId` is the id of the client of the initial document, as in Firefox. When the document is
+  finally of another origin (a redirect, a sandboxing policy), it is another client.
 
 ## Cookies
 

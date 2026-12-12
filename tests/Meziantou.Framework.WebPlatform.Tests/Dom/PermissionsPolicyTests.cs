@@ -267,6 +267,36 @@ public sealed class PermissionsPolicyTests : IDisposable
         Assert.False(GetFrameDocument(frameDocument).PermissionsPolicy.AllowsFeature("fullscreen"));
     }
 
+    [Theory]
+    [InlineData("allow='fullscreen'", false)]
+    [InlineData("allow=\"fullscreen 'src'\"", false)]
+    [InlineData("allow='fullscreen *'", true)]
+    public void Iframe_Sandboxed_SrcOnlyMatchesTheDocumentOfTheSrcAttribute(string attributes, bool expectedAfterNavigation)
+    {
+        AddPage("https://example.com/frame.html", "<p>");
+        AddPage("https://example.com/frame2.html", "<p>");
+        AddPage("https://example.com/frame3.html", "<p>");
+        var document = Load($"<iframe sandbox {attributes} src='/frame.html'></iframe>");
+        var iframe = (HtmlIFrameElement)document.QuerySelector("iframe")!;
+        Assert.True(GetFrameDocument(document).PermissionsPolicy.AllowsFeature("fullscreen"));
+
+        iframe.ContentNavigable!.Navigate("https://example.com/frame2.html");
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("https://example.com/frame2.html", GetFrameDocument(document).Url);
+        Assert.Equal(expectedAfterNavigation, GetFrameDocument(document).PermissionsPolicy.AllowsFeature("fullscreen"));
+
+        // The document of the src attribute gets the feature again when a traversal or a reload loads it
+        document.RelevantWindow!.History.Back();
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("https://example.com/frame.html", GetFrameDocument(document).Url);
+        Assert.True(GetFrameDocument(document).PermissionsPolicy.AllowsFeature("fullscreen"));
+
+        iframe.Src = "/frame3.html";
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("https://example.com/frame3.html", GetFrameDocument(document).Url);
+        Assert.True(GetFrameDocument(document).PermissionsPolicy.AllowsFeature("fullscreen"));
+    }
+
     [Fact]
     public void Iframe_Navigation_UsesTheAllowAttributeOfTheNavigation()
     {

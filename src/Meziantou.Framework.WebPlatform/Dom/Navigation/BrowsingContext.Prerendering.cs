@@ -108,8 +108,9 @@ public sealed partial class BrowsingContext
 
     /// <summary>
     /// Whether the response of a navigation of a child navigable of a prerendering traversable waits for the activation: its
-    /// URL is cross-origin with the prerendered document, and the response of the document of its container did not opt in
-    /// with <c>Supports-Loading-Mode: prerender-cross-origin-frames</c> (as in Chromium).
+    /// URL is cross-origin with the document of its container, and the response of that document did not opt in with
+    /// <c>Supports-Loading-Mode: prerender-cross-origin-frames</c> (as in Chromium: the specification delays the navigations
+    /// that are not same site with their initiator, and checks the opt-in of the prerendered document).
     /// </summary>
     private bool IsPrerenderingChildResponseDelayed(UrlRecord url, DocumentResource? resource, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Document? prerenderingDocument)
     {
@@ -120,7 +121,7 @@ public sealed partial class BrowsingContext
         // The origin of a sandboxed document (without allow-same-origin) is opaque
         var responseUrl = resource?.Url is { } resourceUrl ? UrlParser.Parse(resourceUrl, baseUrl: null) ?? url : url;
         var sandboxed = (GetIframeSandboxingFlags() & SandboxingFlags.Origin) != SandboxingFlags.None;
-        if (responseUrl.Scheme is not ("http" or "https") || (!sandboxed && OriginRecord.IsSameOrigin(OriginRecord.FromUrl(responseUrl), top.Document.Origin)))
+        if (responseUrl.Scheme is not ("http" or "https") || (!sandboxed && OriginRecord.IsSameOrigin(OriginRecord.FromUrl(responseUrl), container.NodeDocument.Origin)))
             return false;
 
         prerenderingDocument = top.Document;

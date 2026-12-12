@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-overflow, and why
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,203 | 1,206 | 0 | 99.7% |
+| [Stable](#stable-tests) | 1,204 | 1,206 | 0 | 99.8% |
 | [Tentative](#tentative-tests) | 26 | 30 | 0 | 87% |
 | [Reftests](#reftests) | 727 | 748 | 0 | 97% |
 | [Crash tests](#crash-tests) | 58 | 58 | 0 | 100% |
-| **All** | **2,014** | **2,042** | **0** | **99%** |
+| **All** | **2,015** | **2,042** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (2 passed by two browsers or more)
+- **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 22 (7 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
@@ -158,7 +158,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scroll-markers/scroll-marker-group-012.html`](https://wpt.fyi/results/css/css-overflow/scroll-markers/scroll-marker-group-012.html) | Pass | 1 / 1 | C |  |  |
 | [`scroll-markers/scroll-marker-group-014.html`](https://wpt.fyi/results/css/css-overflow/scroll-markers/scroll-marker-group-014.html) | Pass | 1 / 1 | C |  |  |
 | [`scroll-markers/scroll-marker-group-content-visibility-auto-oof-container-query.html`](https://wpt.fyi/results/css/css-overflow/scroll-markers/scroll-marker-group-content-visibility-auto-oof-container-query.html) | Pass | 1 / 1 | C |  |  |
-| [`scroll-markers/scroll-marker-group-content-visibility-auto-position-try.html`](https://wpt.fyi/results/css/css-overflow/scroll-markers/scroll-marker-group-content-visibility-auto-position-try.html) | Fail | 1 / 2 | CF | BUG | 1 of 2 subtests: the size query container in the skipped contents of an off-screen `content-visibility: auto` element, inside an anchor-positioned element that uses its `@position-try` fallback (180px wide instead of 100px), keeps the size of the first position option: `@container (min-width: 120px)` does not match in `getComputedStyle()` until a geometry API (`offsetWidth`) lays out the skipped contents (it matches without `content-visibility: auto`, or without the fallback) |
+| [`scroll-markers/scroll-marker-group-content-visibility-auto-position-try.html`](https://wpt.fyi/results/css/css-overflow/scroll-markers/scroll-marker-group-content-visibility-auto-position-try.html) | Pass | 2 / 2 | CF |  |  |
 | [`scroll-markers/scroll-marker-group-content-visibility-auto-size-container.html`](https://wpt.fyi/results/css/css-overflow/scroll-markers/scroll-marker-group-content-visibility-auto-size-container.html) | Pass | 3 / 3 | CFS |  |  |
 | [`scroll-markers/scroll-marker-group-size-container-query-root.html`](https://wpt.fyi/results/css/css-overflow/scroll-markers/scroll-marker-group-size-container-query-root.html) | Pass | 1 / 1 | C |  |  |
 | [`scroll-markers/scroll-marker-group-size-container-query.html`](https://wpt.fyi/results/css/css-overflow/scroll-markers/scroll-marker-group-size-container-query.html) | Pass | 1 / 1 | C |  |  |

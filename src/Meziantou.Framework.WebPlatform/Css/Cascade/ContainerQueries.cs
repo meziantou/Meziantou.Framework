@@ -212,7 +212,8 @@ internal static class ContainerQueries
     /// https://drafts.csswg.org/css-contain-3/#size-container). Used when the styles are exposed to the scripts
     /// (<c>getComputedStyle()</c>, <c>matchContainer()</c>). The layout also takes the first snapshot of the scroll-state query
     /// containers that were not laid out before (see <see cref="LayoutEngine.UpdateLayout"/>): their scroll-state queries are
-    /// evaluated against their initial state.
+    /// evaluated against their initial state. The size containers in skipped contents (<c>content-visibility</c>) are laid out too
+    /// (see <see cref="LayoutEngine.EnsureSizeContainersLaidOut"/>).
     /// </summary>
     internal static ComputedStyle GetStyleWithContainerLayout(Element element, string? pseudoElement)
     {
@@ -222,13 +223,17 @@ internal static class ContainerQueries
         if (document.BrowsingContext is null || !IsInContainer(style, ContainerType.Size | ContainerType.InlineSize | ContainerType.ScrollState | ContainerType.Anchored))
             return style;
 
-        // An up-to-date layout means that the styles were computed with the sizes of the containers
+        // An up-to-date layout means that the styles were computed with the sizes of the containers, except the ones in skipped
+        // contents: these containers are not laid out, so their sizes are estimated or unknown
         var layout = document.GetLayoutEngine();
-        if (!layout.NeedsLayout)
-            return style;
-
+        var layoutChanged = layout.NeedsLayout;
         layout.EnsureLayout();
-        return engine.GetStyle(element, pseudoElement);
+        if (IsInSizeContainer(style))
+        {
+            layoutChanged |= layout.EnsureSizeContainersLaidOut(element, includeSelf: pseudoElement is not null);
+        }
+
+        return layoutChanged ? engine.GetStyle(element, pseudoElement) : style;
     }
 
     /// <summary>

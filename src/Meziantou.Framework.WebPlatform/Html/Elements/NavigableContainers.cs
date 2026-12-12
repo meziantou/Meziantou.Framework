@@ -100,7 +100,7 @@ internal static class NavigableContainers
         // The pending resource-timing start time of the element: the timing of the navigation is added to the performance
         // timeline of the document of the element (https://w3c.github.io/resource-timing/#resources-included-in-the-performanceresourcetiming-interface)
         navigable.StartContainerResourceTiming(element, srcdoc is null ? url : null);
-        navigable.Navigate(url, element.NodeDocument, historyHandling, srcdoc, initialInsertion, referrerPolicy);
+        navigable.Navigate(url, element.NodeDocument, historyHandling, srcdoc, initialInsertion, referrerPolicy, isContainerNavigation: true);
         navigable.DiscardUnstartedContainerResourceTiming();
         if (isCrossOriginFragmentNavigation && element is HtmlIFrameElement iframe && !navigable.IsDestroyed && ReferenceEquals(navigable.Document, document) && navigable.OngoingNavigationId == 0)
         {

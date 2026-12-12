@@ -178,6 +178,12 @@ public sealed partial class DomEventLoop
             {
                 (_framesAwaitingRendering ??= []).Add(frame);
             }
+            else if (!frame.HasOwnScript && !_inRenderingUpdate)
+            {
+                // Only the same-origin descendants ran scripts, and they do not update the rendering: as in Chromium, the
+                // frame is only reported to their windows
+                DiscardFrame(frame.Window);
+            }
             else
             {
                 EndFrame(frame, end);
@@ -289,10 +295,12 @@ public sealed partial class DomEventLoop
         if (frame is null)
             return null;
 
-        // The scripts of a document that run in a rendering update are also in the frame of its nearest same-origin root,
-        // whose rendering update includes the rendering of the document
+        frame.HasOwnScript = true;
+
+        // The scripts of a document are also in the frame of its nearest same-origin root, whose rendering update includes the
+        // rendering of the document (this frame is not reported when the rendering is not updated, see EndFrameTask)
         FrameTimingInfo? rootFrame = null;
-        if (_inRenderingUpdate && GetNearestSameOriginRoot(owner) is { } root && !ReferenceEquals(root, owner))
+        if (GetNearestSameOriginRoot(owner) is { } root && !ReferenceEquals(root, owner))
         {
             rootFrame = RecordFrameTask(root);
         }
@@ -342,6 +350,12 @@ public sealed partial class DomEventLoop
         if (@event is UIEvent && _pendingScriptFrame is { FirstUIEventTimestamp: null } frame)
         {
             frame.FirstUIEventTimestamp = @event.TimeStamp;
+        }
+
+        if (@event is UIEvent && _pendingScriptRootFrame is { FirstUIEventTimestamp: null } rootFrame)
+        {
+            // The time stamp is relative to the time origin of the window of the event
+            rootFrame.FirstUIEventTimestamp = rootFrame.Window.ToRelativeHighResolutionTime(owner.TimeOriginTimestamp) + @event.TimeStamp;
         }
     }
 
@@ -529,6 +543,9 @@ internal sealed class FrameTimingInfo
     /// <summary>Whether the window ran scripts in the current task.</summary>
     public bool InCurrentTask { get; set; }
 
+    /// <summary>Whether a script of the window ran in the frame (not only the ones of its same-origin descendants).</summary>
+    public bool HasOwnScript { get; set; }
+
     /// <summary>Whether the frame was discarded (its document became hidden, or it lasted less than 50 milliseconds when the rendering was updated).</summary>
     public bool Discarded { get; set; }
 
@@ -545,6 +562,7 @@ internal sealed class FrameTimingInfo
         TaskDurations.Clear();
         Scripts.Clear();
         InCurrentTask = false;
+        HasOwnScript = false;
         Discarded = false;
     }
 }

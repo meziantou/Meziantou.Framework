@@ -80,6 +80,75 @@ internal sealed partial class EditingAlgorithms
         return overrides;
     }
 
+    /// <summary>The prefix of the name of the state override of a command that records that its state is a redundant state (see <see cref="RecordRedundantStates"/>).</summary>
+    private const string RedundantStateOverridePrefix = "\0redundant-";
+
+    /// <summary>
+    /// The commands whose state is given to the first formattable node of the active range by an inline element although its
+    /// block has this state too (e.g. the b element of <c>&lt;th&gt;&lt;b&gt;foo&lt;/b&gt;&lt;/th&gt;</c>: the text of a th
+    /// element is bold). The states that are recorded and restored do not tell whether there is such an element.
+    /// </summary>
+    private List<string> RecordRedundantStates()
+    {
+        var commands = new List<string>();
+        if (GetAllEffectivelyContainedNodes(ActiveRange).Find(IsFormattableNode) is not Text node)
+            return commands;
+
+        foreach (var command in (ReadOnlySpan<string>)["bold", "italic"])
+        {
+            if (IsStateOfBlock(node, command) && HasInlineElementWithState(node, command))
+            {
+                commands.Add(command);
+            }
+        }
+
+        return commands;
+    }
+
+    /// <summary>
+    /// Wraps the active range, whose text was inserted at a caret with redundant states (see <see cref="RecordRedundantStates"/>),
+    /// in new elements that give it these states, unless it is already in such elements.
+    /// </summary>
+    private void RestoreRedundantStates(List<string> commands)
+    {
+        if (commands.Count == 0)
+            return;
+
+        SplitTextAtBoundaryPoints();
+        foreach (var command in commands)
+        {
+            foreach (var node in GetEffectivelyContainedNodes(ActiveRange, IsFormattableNode))
+            {
+                if (!IsStateOfBlock(node, command) || HasInlineElementWithState(node, command))
+                    continue;
+
+                var parent = CreateElement(_state.CssStyling ? "span" : command == "bold" ? "b" : "i");
+                if (_state.CssStyling)
+                {
+                    parent.GetInlineStyle().SetProperty(GetRelevantCssProperty(command)!, command);
+                }
+
+                node.ParentNode!.InsertBefore(parent, node);
+                MovePreservingRanges(node, parent, -1);
+            }
+        }
+    }
+
+    private bool IsStateOfBlock(Node node, string command)
+        => GetBlockNodeOf(node) is { } block && IsActivatedValue(command, GetEffectiveCommandValue(block, command));
+
+    /// <summary>Whether the closest inline ancestor of the node that specifies the value of the command gives its state.</summary>
+    private bool HasInlineElementWithState(Node node, string command)
+    {
+        for (var ancestor = node.ParentNode; ancestor is Element element && IsInlineNode(element); ancestor = element.ParentNode)
+        {
+            if (GetSpecifiedCommandValue(element, command) is { } value)
+                return IsActivatedValue(command, value);
+        }
+
+        return false;
+    }
+
     /// <summary>https://w3c.github.io/editing/docs/execCommand/#restore-states-and-values</summary>
     private void RestoreStatesAndValues(List<CommandOverride> overrides)
     {
@@ -388,6 +457,7 @@ if (_activeRange is null)
         var startsLine = blockMerging && IsAncestor(startBlock, endBlock)
             && FindLineItemAt(startNode, startOffset, forward: false) != LineItem.Content && FindLineItemAt(startNode, startOffset, forward: true) != LineItem.Boundary;
         var overrides = RecordCurrentStatesAndValues();
+        var redundantStates = RecordRedundantStates();
         if (ReferenceEquals(startNode, endNode) && IsEditable(startNode) && startNode is Text sameText)
         {
             sameText.DeleteData((uint)startOffset, (uint)(endOffset - startOffset));
@@ -397,7 +467,7 @@ if (_activeRange is null)
             }
 
             range.Collapse(toStart: forward);
-            RestoreStatesAndValues(overrides);
+            RestoreFormatting();
             return;
         }
 
@@ -449,7 +519,7 @@ if (_activeRange is null)
         if (!blockMerging || startBlock is null || endBlock is null || !InSameEditingHost(startBlock, endBlock) || ReferenceEquals(startBlock, endBlock))
         {
             range.Collapse(toStart: forward);
-            RestoreStatesAndValues(overrides);
+            RestoreFormatting();
             return;
         }
 
@@ -502,13 +572,13 @@ if (_activeRange is null)
                     RemoveNode(endBlock);
                 }
 
-                RestoreStatesAndValues(overrides);
+                RestoreFormatting();
                 return;
             }
 
             if (!IsInlineNode(endBlock.FirstChild))
             {
-                RestoreStatesAndValues(overrides);
+                RestoreFormatting();
                 return;
             }
 
@@ -518,7 +588,7 @@ if (_activeRange is null)
                 // starts. As in the browsers (and as the tests expect), when the range starts at the start of this line,
                 // the lines before the end block are deleted and the end block keeps its first line: the caret is in it
                 CollapseTo(endBlock, 0);
-                RestoreStatesAndValues(overrides);
+                RestoreFormatting();
                 return;
             }
 
@@ -618,7 +688,7 @@ if (_activeRange is null)
 
                 RemoveEmptyBlocks(startBlock, stop: null);
                 CollapseTo(endBlock, 0);
-                RestoreStatesAndValues(overrides);
+                RestoreFormatting();
                 return;
             }
 
@@ -682,7 +752,16 @@ if (_activeRange is null)
             }
 
             RemoveExtraneousLineBreaksAtTheEndOf(startBlock);
+            RestoreFormatting();
+        }
+
+        void RestoreFormatting()
+        {
             RestoreStatesAndValues(overrides);
+            foreach (var command in redundantStates)
+            {
+                _state.SetStateOverride(range, RedundantStateOverridePrefix + command, state: true);
+            }
         }
 
         // The closest inclusive ancestor in the same editing host that is an ol (or ul) whose next sibling is an ol (or ul) in

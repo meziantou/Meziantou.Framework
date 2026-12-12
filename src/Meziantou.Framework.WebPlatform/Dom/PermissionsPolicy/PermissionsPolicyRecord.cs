@@ -22,9 +22,10 @@ internal sealed class PermissionsPolicyAllowlist
 
     /// <summary>
     /// The origin that <c>'src'</c> referred to (the declared origin of the iframe), or null. The declared origin of a
-    /// sandboxed iframe (or of a <c>data:</c> URL) is a new opaque origin, which is same origin with no document: as in
-    /// Chromium, and as the web-platform-tests expect, it matches the opaque origin of the documents of the iframe, so that
-    /// the <c>allow</c> attribute can delegate a feature to a sandboxed iframe.
+    /// sandboxed iframe (or of a <c>data:</c> URL) is a new opaque origin, which is same origin with no document: as the
+    /// web-platform-tests expect, it matches the opaque origin of the document that the attributes of the iframe load, so that
+    /// the <c>allow</c> attribute can delegate a feature to a sandboxed iframe. It does not match the opaque origin of the
+    /// documents that the iframe navigates to afterwards (see <see cref="DocumentState.IsContainerNavigation"/>).
     /// </summary>
     public OriginRecord? SrcOrigin { get; set; }
 
@@ -270,13 +271,28 @@ internal static class PermissionsPolicyAlgorithms
     }
 
     /// <summary>https://w3c.github.io/webappsec-permissions-policy/#create-for-navigable</summary>
-    public static PermissionsPolicyRecord CreateForNavigable(Element? container, OriginRecord origin)
+    /// <param name="container">The container of the navigable, or null for a top-level navigable.</param>
+    /// <param name="origin">The origin of the document.</param>
+    /// <param name="isContainerNavigation">Whether the container navigated the navigable to the document (see <see cref="DocumentState.IsContainerNavigation"/>).</param>
+    public static PermissionsPolicyRecord CreateForNavigable(Element? container, OriginRecord origin, bool isContainerNavigation)
     {
         if (container is null)
             return PermissionsPolicyRecord.Empty;
 
         // The container policy is the same for every feature: it is processed once
         var containerPolicy = ProcessPolicyAttributes(container);
+        if (containerPolicy is not null && !isContainerNavigation)
+        {
+            // The document is not the one of the opaque declared origin of the container
+            foreach (var allowlist in containerPolicy.Values)
+            {
+                if (allowlist.SrcOrigin is { IsOpaque: true })
+                {
+                    allowlist.SrcOrigin = null;
+                }
+            }
+        }
+
         HashSet<PolicyControlledFeature>? disabled = null;
         foreach (var feature in PolicyControlledFeature.Supported)
         {

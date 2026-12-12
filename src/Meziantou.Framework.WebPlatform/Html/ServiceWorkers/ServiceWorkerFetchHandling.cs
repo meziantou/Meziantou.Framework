@@ -726,10 +726,22 @@ internal sealed class ReservedClient
     public ReservedClient(string origin)
     {
         Origin = origin;
+        Id = Guid.NewGuid().ToString("D");
+    }
+
+    /// <summary>Creates the reserved client of a navigation whose document is expected to reuse the window of the initial <c>about:blank</c> document.</summary>
+    public ReservedClient(string origin, string initialDocumentId)
+    {
+        Origin = origin;
+        Id = initialDocumentId;
+        HasIdOfInitialDocument = true;
     }
 
     /// <summary>The id of the environment (https://html.spec.whatwg.org/multipage/webappapis.html#concept-environment-id).</summary>
-    public string Id { get; } = Guid.NewGuid().ToString("D");
+    public string Id { get; }
+
+    /// <summary>Whether <see cref="Id"/> is the id of the environment of the initial <c>about:blank</c> document of the navigable.</summary>
+    public bool HasIdOfInitialDocument { get; }
 
     /// <summary>The serialized origin of the creation URL of the environment.</summary>
     public string Origin { get; }

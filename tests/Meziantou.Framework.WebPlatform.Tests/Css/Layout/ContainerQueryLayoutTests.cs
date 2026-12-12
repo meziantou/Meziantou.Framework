@@ -307,6 +307,23 @@ public sealed class ContainerQueryLayoutTests : IDisposable
         return events;
     }
 
+    [Theory]
+    [InlineData("auto")]
+    [InlineData("hidden")]
+    public void ContainerInSkippedContents(string contentVisibility)
+    {
+        // The width of the flex item is only known once the skipped contents are laid out
+        var document = Parse("<style>#target { color: red } #container::before { content: 'a'; color: red } @container (width = 300px) { #target, #container::before { color: green } }</style>"
+            + "<div style='height: 5000px'></div><div id=locked style='width: 400px; content-visibility: " + contentVisibility + "'><div style='display: flex'><div style='flex: 0 0 100px'></div>"
+            + "<div id=container style='flex: 1; container-type: inline-size'><div id=target></div></div></div></div>");
+        _ = ((HtmlElement)document.GetElementById("locked")!).OffsetTop;
+        Assert.Equal("rgb(0, 128, 0)", Get(document, "target", "color"));
+        Assert.Equal("rgb(0, 128, 0)", document.DefaultView!.GetComputedStyle(document.GetElementById("container")!, "::before").GetPropertyValue("color"));
+
+        ((HtmlElement)document.GetElementById("locked")!).Style.SetProperty("width", "500px");
+        Assert.Equal("rgb(255, 0, 0)", Get(document, "target", "color"));
+    }
+
     private Document ParseTransitionNextToFloat()
     {
         var document = Parse(Float + "<div id=c style='container-type: inline-size; overflow: hidden'><div id=target></div></div>"

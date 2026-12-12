@@ -137,6 +137,25 @@ internal sealed partial class LayoutEngine
     }
 
     /// <summary>
+    /// Lays out the skipped contents that contain the size containers of an element, when they are not laid out: the styles of
+    /// the element exposed to the scripts depend on the sizes of these containers. Returns whether the layout was computed again.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <param name="includeSelf">Whether the element may be the container (the container of its pseudo-elements).</param>
+    public bool EnsureSizeContainersLaidOut(Element element, bool includeSelf)
+    {
+        EnsureLayout();
+        for (var current = includeSelf ? element : CssomViewHelpers.GetFlatTreeParentElement(element); current is not null; current = CssomViewHelpers.GetFlatTreeParentElement(current))
+        {
+            // (the other containers contain the first one)
+            if (_boxTree?.GetPrincipalBox(current) is { } box && (box.Style.Layout.ContainerType & (ContainerType.Size | ContainerType.InlineSize)) != ContainerType.Normal)
+                return EnsureSkippedContentsLaidOut(box, includeSelf: false);
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Lays out the skipped contents that contain a box (and the ones of the box itself when <paramref name="includeSelf"/> is
     /// true) when they are not laid out: a geometry API reads them, so "the user-agent cannot avoid rendering work"
     /// (https://drafts.csswg.org/css-contain-2/#cv-examples). The contents are still not painted nor hit tested, and they do not

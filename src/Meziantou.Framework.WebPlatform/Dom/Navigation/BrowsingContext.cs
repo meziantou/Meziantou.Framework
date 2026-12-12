@@ -193,7 +193,7 @@ public sealed partial class BrowsingContext : IDisposable
 
         // https://html.spec.whatwg.org/multipage/document-sequences.html#creating-a-new-browsing-context: the permissions
         // policy of the navigable (the container policy of the iframe and the policy of its document)
-        document.PermissionsPolicyRecord = PermissionsPolicyAlgorithms.CreateForNavigable(container, document.Origin);
+        document.PermissionsPolicyRecord = PermissionsPolicyAlgorithms.CreateForNavigable(container, document.Origin, isContainerNavigation: true);
         document.ReportOnlyPermissionsPolicyRecord = document.PermissionsPolicyRecord;
         if (parent is null && creator is not null && OriginRecord.IsSameOrigin(creator.Origin, creator.TopLevelOrigin) && creator.BrowsingContext is { } creatorBrowsingContext)
         {
@@ -1442,7 +1442,8 @@ public sealed partial class BrowsingContext : IDisposable
     /// <param name="formData">The entry list of the submitted form of a form submission (the navigate event gets the one of a POST navigation), or null.</param>
     /// <param name="response">The response of the navigation, already fetched by the container (the <c>embed</c> and <c>object</c> elements), or null to fetch it.</param>
     /// <param name="reloadKeepsReferrer">Whether a reload sends the referrer of the document state of the entry (true), or the one of the source document (false, the declarative refresh).</param>
-    internal void Navigate(UrlRecord url, Document? sourceDocument, NavigationHistoryBehavior historyHandling, string? srcdoc = null, bool initialInsertion = false, string referrerPolicy = "", PostResource? postResource = null, SessionHistoryEntry? traversalEntry = null, bool exceptionsEnabled = false, bool? hasTransientActivation = null, NavigationApiStateValue? navigationApiState = null, NavigationApiMethodTracker? apiMethodTracker = null, UserNavigationInvolvement userInvolvement = UserNavigationInvolvement.None, Element? sourceElement = null, FormData? formData = null, DocumentResource? response = null, bool checkNavigationRateLimit = false, bool reloadKeepsReferrer = true)
+    /// <param name="isContainerNavigation">Whether the container of the navigable navigates it to the URL of its attributes (see <see cref="DocumentState.IsContainerNavigation"/>).</param>
+    internal void Navigate(UrlRecord url, Document? sourceDocument, NavigationHistoryBehavior historyHandling, string? srcdoc = null, bool initialInsertion = false, string referrerPolicy = "", PostResource? postResource = null, SessionHistoryEntry? traversalEntry = null, bool exceptionsEnabled = false, bool? hasTransientActivation = null, NavigationApiStateValue? navigationApiState = null, NavigationApiMethodTracker? apiMethodTracker = null, UserNavigationInvolvement userInvolvement = UserNavigationInvolvement.None, Element? sourceElement = null, FormData? formData = null, DocumentResource? response = null, bool checkNavigationRateLimit = false, bool reloadKeepsReferrer = true, bool isContainerNavigation = false)
     {
         if (IsDestroyed)
             return;
@@ -1725,7 +1726,7 @@ public sealed partial class BrowsingContext : IDisposable
 
             // The fetch of the navigation is part of its activity
             using var activityScope = WebPlatformTelemetry.EnterActivity(navigationActivity);
-            StartLoadingDocument(navigationId, url, sourceDocument, sourceHasTransientActivation, historyHandling, srcdoc, referrerPolicy, iframeElementReferrerPolicy, targetSandboxingFlags, requiredPolicy, blobUrlEntry, postResource, traversalEntry, response, isFormSubmission: formData is not null, fragmentDirective, userInvolvement, reloadKeepsReferrer);
+            StartLoadingDocument(navigationId, url, sourceDocument, sourceHasTransientActivation, historyHandling, srcdoc, referrerPolicy, iframeElementReferrerPolicy, targetSandboxingFlags, requiredPolicy, blobUrlEntry, postResource, traversalEntry, response, isFormSubmission: formData is not null, fragmentDirective, userInvolvement, reloadKeepsReferrer, isContainerNavigation);
         });
     }
 
@@ -1985,6 +1986,7 @@ public sealed partial class BrowsingContext : IDisposable
             // https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate-to-a-javascript:-url: the initiator origin
             // of the document state of the new entry
             InitiatorOrigin = sourceDocument?.Origin,
+            IsContainerNavigation = ActiveEntry.DocumentState.IsContainerNavigation,
             AboutBaseUrl = document.AboutBaseUrl,
             OpenerPolicy = document.OpenerPolicy,
             OpenerPolicyReportingDocument = document.OpenerPolicyReportingDocument,
@@ -2041,7 +2043,7 @@ public sealed partial class BrowsingContext : IDisposable
     /// the srcdoc and about:blank documents are created immediately, the other documents are provided by
     /// <see cref="BrowsingContextOptions.DocumentLoader"/>, possibly asynchronously.
     /// </summary>
-    private void StartLoadingDocument(int navigationId, UrlRecord url, Document? sourceDocument, bool sourceHasTransientActivation, NavigationHistoryBehavior historyHandling, string? srcdoc, string referrerPolicy, string iframeElementReferrerPolicy, SandboxingFlags targetSandboxingFlags, string? requiredPolicy, FileApi.BlobUrlEntry? blobUrlEntry, PostResource? postResource, SessionHistoryEntry? traversalEntry, DocumentResource? fetchedResponse, bool isFormSubmission, string? fragmentDirective = null, UserNavigationInvolvement userInvolvement = UserNavigationInvolvement.None, bool reloadKeepsReferrer = true)
+    private void StartLoadingDocument(int navigationId, UrlRecord url, Document? sourceDocument, bool sourceHasTransientActivation, NavigationHistoryBehavior historyHandling, string? srcdoc, string referrerPolicy, string iframeElementReferrerPolicy, SandboxingFlags targetSandboxingFlags, string? requiredPolicy, FileApi.BlobUrlEntry? blobUrlEntry, PostResource? postResource, SessionHistoryEntry? traversalEntry, DocumentResource? fetchedResponse, bool isFormSubmission, string? fragmentDirective = null, UserNavigationInvolvement userInvolvement = UserNavigationInvolvement.None, bool reloadKeepsReferrer = true, bool isContainerNavigation = false)
     {
         var initiatorOrigin = sourceDocument is null ? null : Document.GetOriginDocument(sourceDocument);
 
@@ -2107,6 +2109,7 @@ public sealed partial class BrowsingContext : IDisposable
             Referrer = referrer ?? "",
             RequestReferrerPolicy = referrerPolicy,
             TraversalEntry = traversalEntry,
+            IsContainerNavigation = traversalEntry?.DocumentState.IsContainerNavigation ?? isContainerNavigation,
             IframeElementReferrerPolicy = iframeElementReferrerPolicy,
             TargetSandboxingFlags = targetSandboxingFlags,
             SourceAllowsDownloading = sourceDocument is null || (sourceDocument.ActiveSandboxingFlags & SandboxingFlags.Downloads) == SandboxingFlags.None,
@@ -2273,7 +2276,7 @@ public sealed partial class BrowsingContext : IDisposable
 
                 // https://html.spec.whatwg.org/multipage/browsing-the-web.html#create-navigation-params-by-fetching: the reserved
                 // environment of the new document, which a service worker may control
-                ReservedClient = new ReservedClient(url.SerializeOrigin()),
+                ReservedClient = CreateReservedClient(url),
                 ReplacesClientId = Document.IsInitialAboutBlank ? null : Document.EnvironmentId,
                 // A reload loads the active entry again (https://fetch.spec.whatwg.org/#concept-request-reload-navigation-flag),
                 // a traversal another entry of the session history
@@ -2571,7 +2574,7 @@ public sealed partial class BrowsingContext : IDisposable
             return;
 
         // https://wicg.github.io/nav-speculation/prerendering.html#navigate-delay-cross-origin-iframes: the document of a
-        // child navigable of a prerendering traversable that is cross-origin with the prerendered document is created when
+        // child navigable of a prerendering traversable that is cross-origin with its container document is created when
         // the page is activated (its request is sent), unless its container document opted in
         if (!resumedAfterPrerendering && IsPrerenderingChildResponseDelayed(url, resource, out var prerenderingDocument))
         {
@@ -3191,7 +3194,7 @@ public sealed partial class BrowsingContext : IDisposable
         // https://html.spec.whatwg.org/multipage/document-lifecycle.html#initialise-the-document-object (and the report-only
         // policy of https://w3c.github.io/webappsec-permissions-policy/#changes-to-html): the permissions policy of the
         // navigable for the origin of the document, with the declarations of the response
-        var inheritedPermissionsPolicy = PermissionsPolicyAlgorithms.CreateForNavigable(Container, document.Origin);
+        var inheritedPermissionsPolicy = PermissionsPolicyAlgorithms.CreateForNavigable(Container, document.Origin, parameters.IsContainerNavigation);
         document.PermissionsPolicyRecord = PermissionsPolicyAlgorithms.CreateFromResponse(inheritedPermissionsPolicy, document.Origin, parameters.Headers, reportOnly: false);
         document.ReportOnlyPermissionsPolicyRecord = PermissionsPolicyAlgorithms.CreateFromResponse(inheritedPermissionsPolicy, document.Origin, parameters.Headers, reportOnly: true);
         UpgradeInsecureRequests.Inherit(document, Container?.NodeDocument);
@@ -3271,18 +3274,16 @@ public sealed partial class BrowsingContext : IDisposable
 
         document.ReadyState = DocumentReadyState.Loading;
         document.StartRenderBlockingPeriod();
-        InitializeServiceWorkerClient(document, parameters.ReservedClient);
-        document.EnvironmentHasStorageAccess = parameters.HasStorageAccess;
-
         // The window of an initial about:blank document is reused by a same origin-domain document, unless the credentialless
         // attribute of the iframe changed since the initial document was created (https://wicg.github.io/anonymous-iframe/#spec-window-reuse).
         // The result of the XSLT transformation of a document replaces it in its window.
+        var reusesWindow = (parameters.XsltSourceDocument is { RelevantWindow: not null } && ReferenceEquals(parameters.XsltSourceDocument, activeDocument))
+            || (!switchesGroup && activeDocument.IsInitialAboutBlank && Document.IsSameOriginDomain(activeDocument, document) && activeDocument.IsCredentialless == document.IsCredentialless);
+        InitializeServiceWorkerClient(document, parameters.ReservedClient, reusesWindow ? activeDocument : null);
+        document.EnvironmentHasStorageAccess = parameters.HasStorageAccess;
+
         Window window;
-        if (parameters.XsltSourceDocument is { RelevantWindow: { } sourceWindow } && ReferenceEquals(parameters.XsltSourceDocument, activeDocument))
-        {
-            window = sourceWindow;
-        }
-        else if (!switchesGroup && activeDocument.IsInitialAboutBlank && Document.IsSameOriginDomain(activeDocument, document) && activeDocument.IsCredentialless == document.IsCredentialless)
+        if (reusesWindow)
         {
             window = activeDocument.RelevantWindow!;
         }
@@ -3369,16 +3370,42 @@ public sealed partial class BrowsingContext : IDisposable
     }
 
     /// <summary>
+    /// Creates the reserved client of a navigation to a URL. The document of a URL that is same origin with the initial
+    /// <c>about:blank</c> document reuses its window, so its client: the reserved client has its id, as in Firefox
+    /// (https://github.com/w3c/ServiceWorker/issues/1385). It is discarded by a redirect to another origin: a redirect back to
+    /// the origin gets a new client.
+    /// </summary>
+    private ReservedClient CreateReservedClient(UrlRecord url)
+    {
+        var origin = url.SerializeOrigin();
+        if (Document is { IsInitialAboutBlank: true, Origin.IsOpaque: false } initialDocument && initialDocument.Origin.Serialize() == origin)
+            return new ReservedClient(origin, initialDocument.EnvironmentId);
+
+        return new ReservedClient(origin);
+    }
+
+    /// <summary>
     /// The environment of a new document as a service worker client (https://w3c.github.io/ServiceWorker/#control-and-use-window-client):
     /// the document of a navigation gets the id and the active service worker of its reserved client when it has its origin;
     /// an <c>about:blank</c>, <c>about:srcdoc</c> or <c>blob:</c> document is controlled by the service worker of its parent
-    /// (or creator) when it has its origin.
+    /// (or creator) when it has its origin. A document that reuses the window of the previous document keeps the id of its
+    /// environment (https://html.spec.whatwg.org/multipage/document-lifecycle.html#initialise-the-document-object).
     /// </summary>
-    private void InitializeServiceWorkerClient(Document document, ReservedClient? reservedClient)
+    private void InitializeServiceWorkerClient(Document document, ReservedClient? reservedClient, Document? documentOfReusedWindow)
     {
+        if (documentOfReusedWindow is not null)
+        {
+            document.EnvironmentId = documentOfReusedWindow.EnvironmentId;
+        }
+
         if (reservedClient is not null && !document.Origin.IsOpaque && reservedClient.Origin == document.Origin.Serialize())
         {
-            document.EnvironmentId = reservedClient.Id;
+            // The id of the initial about:blank document is only the one of the documents that reuse its window (set above)
+            if (!reservedClient.HasIdOfInitialDocument)
+            {
+                document.EnvironmentId = reservedClient.Id;
+            }
+
             document.ActiveServiceWorker = reservedClient.ActiveServiceWorker;
             return;
         }
@@ -3525,6 +3552,11 @@ public sealed partial class BrowsingContext : IDisposable
             var userInvolvement = parameters?.UserInvolvement ?? UserNavigationInvolvement.None;
             document.TextDirectiveUserActivation = traversalEntry is null && (userInvolvement is UserNavigationInvolvement.Activation or UserNavigationInvolvement.BrowserUI || parameters is { TextDirectiveUserActivation: true });
             document.AllowTextDirectiveScroll = traversalEntry is null && document.CheckIfTextDirectiveCanBeScrolled(parameters?.InitiatorOrigin, userInvolvement, isSameDocumentNavigation: false);
+        }
+
+        if (!ReferenceEquals(entry, traversalEntry) && parameters is not null)
+        {
+            entry.DocumentState.IsContainerNavigation = parameters.IsContainerNavigation;
         }
 
         if (requestReferrerPolicy.Length > 0)
@@ -4607,6 +4639,9 @@ public sealed partial class BrowsingContext : IDisposable
 
         /// <summary>The session history entry whose document a history traversal or a reload loads again, or null.</summary>
         public SessionHistoryEntry? TraversalEntry { get; set; }
+
+        /// <summary>See <see cref="DocumentState.IsContainerNavigation"/>.</summary>
+        public bool IsContainerNavigation { get; init; }
 
         /// <summary>Whether the request of the navigation is a <c>POST</c> request (a form submission).</summary>
         public bool IsPostNavigation { get; init; }

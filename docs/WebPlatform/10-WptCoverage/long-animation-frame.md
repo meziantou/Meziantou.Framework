@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of long-animation-frame, and
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 140 | 152 | 0 | 92% |
+| [Stable](#stable-tests) | 141 | 152 | 0 | 93% |
 | [Tentative](#tentative-tests) | 1 | 21 | 0 | 5% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **141** | **173** | **0** | **82%** |
+| **All** | **142** | **173** | **0** | **82%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 1 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 18 (0 passed by two browsers or more)
 - **TEST RUNNER**: 2 (0 passed by two browsers or more)
@@ -51,7 +50,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`loaf-pointer-without-render-iframe.html`](https://wpt.fyi/results/long-animation-frame/loaf-pointer-without-render-iframe.html) | Pass | 1 / 1 | C |  |  |
 | [`loaf-pointer-without-render.html`](https://wpt.fyi/results/long-animation-frame/loaf-pointer-without-render.html) | Pass | 1 / 1 | C |  |  |
 | [`loaf-popup.html`](https://wpt.fyi/results/long-animation-frame/loaf-popup.html) | Pass | 1 / 1 | C |  |  |
-| [`loaf-promise-cross-origin-detach.html`](https://wpt.fyi/results/long-animation-frame/loaf-promise-cross-origin-detach.html) | Timeout | 0 / 1 | C | BUG | the long animation frame in which the same-origin iframe streamed by the test runs its 80 ms script (which detaches the cross-origin iframe through the adoption agency algorithm) is not reported to the observer of the parent document: no entry covers `detachReferenceTime`, so the test times out |
+| [`loaf-promise-cross-origin-detach.html`](https://wpt.fyi/results/long-animation-frame/loaf-promise-cross-origin-detach.html) | Pass | 1 / 1 | C |  |  |
 | [`loaf-promise-scheduled-render.html`](https://wpt.fyi/results/long-animation-frame/loaf-promise-scheduled-render.html) | Pass | 1 / 1 | C |  |  |
 | [`loaf-promise.html`](https://wpt.fyi/results/long-animation-frame/loaf-promise.html) | Pass | 5 / 5 | C |  |  |
 | [`loaf-script-block.html`](https://wpt.fyi/results/long-animation-frame/loaf-script-block.html) | Fail | 9 / 10 | none | NOT IMPLEMENTED | the subtest of the module imported by `import()`: the engine evaluates the imported module in a reaction of the promise of the import, without a host hook, so its evaluation is reported in the `resolve-promise` script of the import (`import.then`), not as a `module-script` |

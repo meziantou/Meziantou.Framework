@@ -159,7 +159,7 @@ internal sealed class Vp8Encoder : IDisposable
     private readonly Macroblock[] _macroblocks;
     private readonly PooledBuffer _levelBuffer = null!;
     private readonly int[] _counts = new int[4 * 8 * 3 * Vp8Tables.TokenNodes * 2];
-    private readonly ushort[] _levelCosts = new ushort[LevelCostCount];
+    private readonly PooledBuffer _levelCostBuffer = null!;
     private int _filterScale;
     private bool _skipFlag = true;
 
@@ -172,6 +172,9 @@ internal sealed class Vp8Encoder : IDisposable
 
     /// <summary>Gets the quantized levels: 25 blocks of 16 raster-order values per macroblock (luma 0-15, U 16-19, V 20-23, Y2 24).</summary>
     private Span<short> Levels => unsafe(MemoryMarshal.Cast<byte, short>(_levelBuffer.RawBuffer.AsSpan()))[..(_macroblocks.Length * 25 * 16)];
+
+    /// <summary>Gets the costs of the tokens under the current probabilities (see <see cref="ComputeLevelCosts"/>).</summary>
+    private Span<ushort> LevelCosts => unsafe(MemoryMarshal.Cast<byte, ushort>(_levelCostBuffer.RawBuffer.AsSpan()))[..LevelCostCount];
 
     private Vp8Encoder(AllocationScope scope, int width, int height, int quality, int effort, int maxFirstPartitionSize, CancellationToken cancellationToken)
     {
@@ -200,6 +203,7 @@ internal sealed class Vp8Encoder : IDisposable
                 throw CheckedSizes.CreateOverflowException(scope.Limits);
 
             _levelBuffer = scope.Rent((int)levelBytes, AllocationKind.Temporary, clear: true);
+            _levelCostBuffer = scope.Rent(LevelCostCount * sizeof(ushort), AllocationKind.Temporary);
         }
         catch
         {
@@ -300,6 +304,7 @@ internal sealed class Vp8Encoder : IDisposable
 
         _buffers.Clear();
         _levelBuffer?.Dispose();
+        _levelCostBuffer?.Dispose();
         _output?.Dispose();
         _output = null;
         _source?.Dispose();
@@ -580,7 +585,7 @@ internal sealed class Vp8Encoder : IDisposable
         _reconstruction.V.Clear();
         Array.Clear(_counts);
         Vp8Tables.DefaultTokenProbabilities.CopyTo(_probabilities);
-        DefaultLevelCosts.CopyTo(_levelCosts);
+        DefaultLevelCosts.CopyTo(LevelCosts);
         var refreshInterval = Math.Max(96, _macroblocks.Length / ProbabilityRefreshes);
         var refresh = refreshInterval;
         var sink = new CountSink(_counts);
@@ -803,7 +808,7 @@ internal sealed class Vp8Encoder : IDisposable
         var y2Levels = levels.Slice(16 * 16, 16);
         if (trellis)
         {
-            QuantizeTrellis(_levelCosts, y2, y2Levels, _segment.Quantizer.Y2Dc, _segment.Quantizer.Y2Ac, 0, 1, aboveNonZero[8] + leftNonZero[8], _segment.Y2TrellisLambda);
+            QuantizeTrellis(LevelCosts, y2, y2Levels, _segment.Quantizer.Y2Dc, _segment.Quantizer.Y2Ac, 0, 1, aboveNonZero[8] + leftNonZero[8], _segment.Y2TrellisLambda);
         }
         else
         {
@@ -828,7 +833,7 @@ internal sealed class Vp8Encoder : IDisposable
             var context = above[block & 3] + left[block >> 2];
             if (trellis && HasLevels(blockLevels, 1))
             {
-                QuantizeTrellis(_levelCosts, coefficients.Slice(block * 16, 16), blockLevels, _segment.Quantizer.YDc, _segment.Quantizer.YAc, 1, 0, context, _segment.LumaTrellisLambda);
+                QuantizeTrellis(LevelCosts, coefficients.Slice(block * 16, 16), blockLevels, _segment.Quantizer.YDc, _segment.Quantizer.YAc, 1, 0, context, _segment.LumaTrellisLambda);
             }
 
             bits += TokenBits(blockLevels, 1, 0, context);
@@ -944,7 +949,7 @@ internal sealed class Vp8Encoder : IDisposable
                 Vp8Reconstruction.PredictSubBlock(edge, bestMode, bestPixels);
                 GetColumnResidual(sourcePixels, bestPixels, residual);
                 Vp8ForwardTransforms.ForwardDctColumns(residual, coefficients);
-                QuantizeTrellis(_levelCosts, coefficients, best, _segment.Quantizer.YDc, _segment.Quantizer.YAc, 0, 3, context, _segment.LumaTrellisLambda);
+                QuantizeTrellis(LevelCosts, coefficients, best, _segment.Quantizer.YDc, _segment.Quantizer.YAc, 0, 3, context, _segment.LumaTrellisLambda);
                 Dequantize(best, dequantized, _segment.Quantizer.YDc, _segment.Quantizer.YAc);
                 Vp8Transforms.InverseDctAdd(dequantized, bestPixels, 4);
                 bestCost = Distortion(sourcePixels, bestPixels, 4, 0, 4) + (lambda * (TokenBits(best, 0, 3, context) + (modeWeight * modeCosts[bestMode])));
@@ -1147,7 +1152,7 @@ internal sealed class Vp8Encoder : IDisposable
                 Quantize(coefficients, blockLevels, _segment.Quantizer.UVDc, _segment.Quantizer.UVAc, first: 0);
                 if (trellis && HasLevels(blockLevels, 0))
                 {
-                    QuantizeTrellis(_levelCosts, coefficients, blockLevels, _segment.Quantizer.UVDc, _segment.Quantizer.UVAc, 0, 2, above[block & 1] + left[block >> 1], _segment.ChromaTrellisLambda);
+                    QuantizeTrellis(LevelCosts, coefficients, blockLevels, _segment.Quantizer.UVDc, _segment.Quantizer.UVAc, 0, 2, above[block & 1] + left[block >> 1], _segment.ChromaTrellisLambda);
                 }
 
                 bits += TokenBits(blockLevels, 0, 2, above[block & 1] + left[block >> 1]);
@@ -1196,7 +1201,7 @@ internal sealed class Vp8Encoder : IDisposable
         var y2Levels = levels.Slice(16 * 16, 16);
         if (trellis)
         {
-            QuantizeTrellis(_levelCosts, y2, y2Levels, _segment.Quantizer.Y2Dc, _segment.Quantizer.Y2Ac, 0, 1, aboveNonZero[8] + leftNonZero[8], _segment.Y2TrellisLambda);
+            QuantizeTrellis(LevelCosts, y2, y2Levels, _segment.Quantizer.Y2Dc, _segment.Quantizer.Y2Ac, 0, 1, aboveNonZero[8] + leftNonZero[8], _segment.Y2TrellisLambda);
         }
         else
         {
@@ -1246,7 +1251,7 @@ internal sealed class Vp8Encoder : IDisposable
             l0 = l0.WithElement(0, 0);
             if (trellis && (l0 | l1 | l2 | l3) != Vector128<int>.Zero)
             {
-                QuantizeTrellis(_levelCosts, blockCoefficients, blockLevels, _segment.Quantizer.YDc, _segment.Quantizer.YAc, 1, 0, context, _segment.LumaTrellisLambda);
+                QuantizeTrellis(LevelCosts, blockCoefficients, blockLevels, _segment.Quantizer.YDc, _segment.Quantizer.YAc, 1, 0, context, _segment.LumaTrellisLambda);
                 var low = Vector128.Create((ReadOnlySpan<short>)blockLevels[..8]);
                 var high = Vector128.Create((ReadOnlySpan<short>)blockLevels[8..]);
                 l0 = Vector128.WidenLower(low);
@@ -1614,7 +1619,7 @@ internal sealed class Vp8Encoder : IDisposable
     }
 
     /// <summary>Tabulates the costs of the tokens under the current probabilities.</summary>
-    private void UpdateLevelCosts() => ComputeLevelCosts(_probabilities, _levelCosts);
+    private void UpdateLevelCosts() => ComputeLevelCosts(_probabilities, LevelCosts);
 
     /// <summary>Tabulates the costs of the tokens under <paramref name="probabilities"/> into <paramref name="levelCosts"/> (<see cref="LevelCostCount"/> entries).</summary>
     internal static void ComputeLevelCosts(ReadOnlySpan<byte> probabilities, Span<ushort> levelCosts)
@@ -1664,7 +1669,7 @@ internal sealed class Vp8Encoder : IDisposable
     }
 
     /// <summary>Estimates the bits of the tokens of one block (raster-order levels) with the current probabilities.</summary>
-    private double TokenBits(ReadOnlySpan<short> levels, int first, int type, int context) => GetTokenCost(_levelCosts, levels, first, type, context) * (1 / 256.0);
+    private double TokenBits(ReadOnlySpan<short> levels, int first, int type, int context) => GetTokenCost(LevelCosts, levels, first, type, context) * (1 / 256.0);
 
     /// <summary>Computes the cost in 1/256 bit of the tokens of one block (raster-order levels) with the costs of <see cref="ComputeLevelCosts"/>.</summary>
     internal static int GetTokenCost(ReadOnlySpan<ushort> levelCosts, ReadOnlySpan<short> levels, int first, int type, int context)
@@ -1720,7 +1725,7 @@ internal sealed class Vp8Encoder : IDisposable
         c1.CopyTo(coefficients[4..]);
         c2.CopyTo(coefficients[8..]);
         c3.CopyTo(coefficients[12..]);
-        QuantizeTrellis(_levelCosts, coefficients, levels, dcStep, acStep, first, type, context, lambda);
+        QuantizeTrellis(LevelCosts, coefficients, levels, dcStep, acStep, first, type, context, lambda);
     }
 
     /// <summary>
@@ -2382,7 +2387,8 @@ internal sealed class Vp8Encoder : IDisposable
 
         Span<int> histogram = stackalloc int[256];
         histogram.Clear();
-        var activities = new byte[_macroblocks.Length];
+        using var activityBuffer = _scope.Rent(_macroblocks.Length, AllocationKind.Temporary);
+        var activities = activityBuffer.Span;
         for (var mbY = 0; mbY < _mbHeight; mbY++)
         {
             _cancellationToken.ThrowIfCancellationRequested();

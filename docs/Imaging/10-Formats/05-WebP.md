@@ -144,8 +144,8 @@ Lossy output gives smooth areas, where errors are visible, a finer quantizer tha
 effort adds:
 
 - Effort 2 tries 4x4 luma prediction, and effort 4 all its modes.
-- Effort 6 chooses the coefficients by their rate-distortion cost (trellis quantization): at the same decoded quality, the
-  files are a few percent smaller, for about 1.5 times the encoding time.
+- Effort 6 chooses the coefficients by their rate-distortion cost (trellis quantization): the files are smaller
+  at the same decoded quality, but take longer to encode.
 - Effort 8 encodes every 4x4 mode instead of the most promising ones, which makes little difference.
 
 For the smallest lossy files, set the effort to 9 and lower

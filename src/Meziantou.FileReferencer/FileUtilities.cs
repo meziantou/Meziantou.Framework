@@ -60,14 +60,18 @@ internal static class FileUtilities
         if (readCount >= 3 && bom is [0xef, 0xbb, 0xbf, ..])
             return Encoding.UTF8;
 
+        // The UTF-32 little-endian BOM starts with the UTF-16 little-endian BOM
+        if (readCount >= 4 && bom is [0xff, 0xfe, 0, 0])
+            return Encoding.UTF32;
+
+        if (readCount >= 4 && bom is [0, 0, 0xfe, 0xff])
+            return new UTF32Encoding(bigEndian: true, byteOrderMark: true);
+
         if (readCount >= 2 && bom is [0xff, 0xfe, ..])
             return Encoding.Unicode; //UTF-16LE
 
         if (readCount >= 2 && bom is [0xfe, 0xff, ..])
             return Encoding.BigEndianUnicode; //UTF-16BE
-
-        if (readCount >= 4 && bom is [0, 0, 0xfe, 0xff, ..])
-            return Encoding.UTF32;
 
         return Encoding.Default;
     }

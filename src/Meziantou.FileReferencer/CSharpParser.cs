@@ -7,7 +7,7 @@ namespace Meziantou.FileReferencer;
 [SuppressMessage("Security", "MA0009:Add regex evaluation timeout", Justification = "The tool only processes files that the user chooses, one line at a time")]
 internal sealed partial class CSharpParser : Parser
 {
-    [GeneratedRegex($"^#region(\\s|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.ExplicitCapture)]
+    [GeneratedRegex($"^\\s*#region(\\s|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.ExplicitCapture)]
     private static partial Regex CSharpRegionRegexStart { get; }
 
     private Regex? _endRegex;

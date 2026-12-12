@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text;
 using Meziantou.Framework;
 using Meziantou.Framework.InlineSnapshotTesting;
 
@@ -66,6 +67,77 @@ public class ReferenceUpdateTests
 
             // endref
             """);
+    }
+
+    [Fact]
+    public async Task CSharpNestedRegions_Indented()
+    {
+        await Test.SnapshotFile("test.cs", """
+            class Sample
+            {
+                #region ref:ref1.txt
+                line1
+                    #region Nested
+                    line2
+                    #endregion
+                line3
+                #endregion
+            }
+            """, """
+            class Sample
+            {
+                #region ref:ref1.txt
+                ref1
+                #endregion
+            }
+            """);
+    }
+
+    [Theory]
+    [InlineData("utf-8")]
+    [InlineData("utf-16")]
+    [InlineData("utf-16BE")]
+    [InlineData("utf-32")]
+    [InlineData("utf-32BE")]
+    public async Task PreserveEncoding(string encodingName)
+    {
+        var encoding = Encoding.GetEncoding(encodingName);
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        temporaryDirectory.CreateTextFile("ref1.txt", "é");
+        var path = temporaryDirectory.GetFullPath("test.cs");
+        await File.WriteAllTextAsync(path, "// ref:ref1.txt\n// endref\n", encoding, TestContext.Current.CancellationToken);
+
+        Test.Run(path);
+
+        byte[] expected = [.. encoding.GetPreamble(), .. encoding.GetBytes("// ref:ref1.txt\né\n// endref\n")];
+        Assert.Equal(expected, await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ReferencesThatDifferByCase()
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        temporaryDirectory.CreateTextFile("case.txt", "lower");
+        global::Xunit.Assert.SkipWhen(File.Exists(temporaryDirectory.GetFullPath("CASE.txt")), "The file system is case-insensitive");
+
+        temporaryDirectory.CreateTextFile("CASE.txt", "upper");
+        var path = temporaryDirectory.CreateTextFile("test.txt", "// ref:case.txt\n// endref\n// ref:CASE.txt\n// endref\n");
+
+        Test.Run(path);
+
+        Assert.Equal("// ref:case.txt\nlower\n// endref\n// ref:CASE.txt\nupper\n// endref\n", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("https://github.com/owner/repo/raw/main/a.txt", true)]
+    [InlineData("https://raw.githubusercontent.com/owner/repo/main/a.txt", true)]
+    [InlineData("http://github.com/owner/repo/raw/main/a.txt", false)]
+    [InlineData("http://raw.githubusercontent.com/owner/repo/main/a.txt", false)]
+    [InlineData("https://example.com/a.txt", false)]
+    [InlineData("https://github.com.example.com/a.txt", false)]
+    public void GitHubTokenIsOnlySentToGitHubOverHttps(string url, bool expected)
+    {
+        Assert.Equal(expected, FileDownloader.CanSendGitHubToken(new Uri(url)));
     }
 
     [Fact]

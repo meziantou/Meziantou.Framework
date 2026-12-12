@@ -7,8 +7,8 @@ namespace Meziantou.FileReferencer;
 
 internal static class FileDownloader
 {
-    private static readonly ConcurrentDictionary<string, Lazy<Task<string>>> DownloadTasks = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, Lazy<Task<byte[]>>> DownloadRawTasks = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, Lazy<Task<string>>> DownloadTasks = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, Lazy<Task<byte[]>>> DownloadRawTasks = new(StringComparer.Ordinal);
     private static readonly Lazy<Task<string?>> GitHubToken = new(GetGitHubTokenAsync);
 
     public static bool TryGetRemoteUri(string url, [NotNullWhen(true)] out Uri? uri)
@@ -81,12 +81,19 @@ internal static class FileDownloader
         return await response.Content.ReadAsByteArrayAsync(cancellationToken);
     }
 
+    /// <summary>Indicates whether the GitHub token can be sent to the URL: only to GitHub, and only over an encrypted connection.</summary>
+    internal static bool CanSendGitHubToken(Uri url)
+    {
+        return url.Scheme == Uri.UriSchemeHttps
+            && (string.Equals(url.Host, "github.com", StringComparison.OrdinalIgnoreCase) || string.Equals(url.Host, "raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static async Task<HttpRequestMessage> CreateRequest(Uri url, CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, url);
 
         // Try authenticate request
-        if (string.Equals(url.Host, "github.com", StringComparison.OrdinalIgnoreCase) || string.Equals(url.Host, "raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase))
+        if (CanSendGitHubToken(url))
         {
             var token = Environment.GetEnvironmentVariable("GH_TOKEN");
             if (!string.IsNullOrEmpty(token))

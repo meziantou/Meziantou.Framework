@@ -59,7 +59,7 @@ non-zero exit code.
 
 ## Files on GitHub
 
-The tool authenticates the downloads from `github.com` and `raw.githubusercontent.com`, so it can read private
+The tool authenticates the HTTPS downloads from `github.com` and `raw.githubusercontent.com`, so it can read private
 repositories. It uses the token of the `GH_TOKEN` environment variable, or the one of the GitHub CLI (`gh auth token`)
 when the variable is not set. It downloads public files without a token.
 

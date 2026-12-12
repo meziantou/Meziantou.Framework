@@ -83,54 +83,52 @@ rootCommand.SetAction(async (result, cancellationToken) =>
     {
         if (Path.GetFileName(file) == "FileReferences.json")
         {
+            FileReferences? fileReferences;
             try
             {
                 await using var stream = File.OpenRead(file);
-                var fileReferences = await JsonSerializer.DeserializeAsync(stream, SourceGenerationContext.Default.FileReferences, cancellationToken: cancellationToken);
-                if (fileReferences?.References is not null)
-                {
-                    foreach (var (fileName, fileReference) in fileReferences.References)
-                    {
-                        if (fileReference?.Ref is not null)
-                        {
-                            byte[] fileContent;
-                            try
-                            {
-                                fileContent = await FileDownloader.DownloadFileRawAsync(file, fileReference.Ref, cancellationToken);
-                            }
-                            catch (ReferenceException ex)
-                            {
-                                // Keep the existing file
-                                Console.Error.WriteLine($"Error in file {file}: cannot update file {fileName} with reference {fileReference.Ref}: {ex.Message}");
-                                hasErrors = true;
-                                continue;
-                            }
-
-
-                            var localFullPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file) ?? Environment.CurrentDirectory, fileName));
-                            if (File.Exists(localFullPath) && (await File.ReadAllBytesAsync(localFullPath, cancellationToken)).AsSpan().SequenceEqual(fileContent))
-                            {
-                                Console.WriteLine($"File {fileName} is already up to date");
-                            }
-                            else if (check)
-                            {
-                                Console.Error.WriteLine($"File {localFullPath} is not up to date with reference {fileReference.Ref}");
-                                hasOutdatedFiles = true;
-                            }
-                            else
-                            {
-                                Console.WriteLine($"Updating file {fileName} with reference {fileReference.Ref}");
-                                await File.WriteAllBytesAsync(localFullPath, fileContent, CancellationToken.None);
-                            }
-                        }
-                    }
-                }
-
+                fileReferences = await JsonSerializer.DeserializeAsync(stream, SourceGenerationContext.Default.FileReferences, cancellationToken: cancellationToken);
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"Error in file {file}: cannot read the references: {ex.Message}");
+                hasErrors = true;
                 return;
             }
-            catch
+
+            foreach (var (fileName, fileReference) in fileReferences?.References ?? [])
             {
+                if (fileReference?.Ref is null)
+                    continue;
+
+                try
+                {
+                    var fileContent = await FileDownloader.DownloadFileRawAsync(file, fileReference.Ref, cancellationToken);
+                    var localFullPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file) ?? Environment.CurrentDirectory, fileName));
+                    if (File.Exists(localFullPath) && (await File.ReadAllBytesAsync(localFullPath, cancellationToken)).AsSpan().SequenceEqual(fileContent))
+                    {
+                        Console.WriteLine($"File {fileName} is already up to date");
+                    }
+                    else if (check)
+                    {
+                        Console.Error.WriteLine($"File {localFullPath} is not up to date with reference {fileReference.Ref}");
+                        hasOutdatedFiles = true;
+                    }
+                    else
+                    {
+                        Console.WriteLine($"Updating file {fileName} with reference {fileReference.Ref}");
+                        await File.WriteAllBytesAsync(localFullPath, fileContent, CancellationToken.None);
+                    }
+                }
+                catch (Exception ex) when (ex is ReferenceException or IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    // Keep the existing file and process the other references
+                    Console.Error.WriteLine($"Error in file {file}: cannot update file {fileName} with reference {fileReference.Ref}: {ex.Message}");
+                    hasErrors = true;
+                }
             }
+
+            return;
         }
 
         const long CandidateScanThreshold = 64 * 1024;

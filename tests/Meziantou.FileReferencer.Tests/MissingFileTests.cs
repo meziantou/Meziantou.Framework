@@ -97,6 +97,37 @@ public sealed class MissingFileTests : IAsyncLifetime
         Assert.Equal("dummy", await File.ReadAllTextAsync(_directory.GetFullPath("LICENSE.txt"), TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData("{ invalid")]
+    [InlineData("")]
+    [InlineData("""{ "references": [] }""")]
+    public void FileReferences_InvalidJson_ReportsError(string content)
+    {
+        var path = CreateFile("FileReferences.json", content);
+
+        Assert.Equal(1, Run(path));
+        Assert.Equal(1, Run(path, "--check"));
+    }
+
+    [Fact]
+    public async Task FileReferences_CannotWriteFile_ReportsErrorAndProcessesOtherReferences()
+    {
+        CreateFile("source.txt", "dummy");
+        Directory.CreateDirectory(_directory.GetFullPath("folder"));
+        var path = CreateFile("FileReferences.json", """
+            {
+                "references": {
+                    "folder": { "ref": "source.txt" },
+                    "missing-folder/a.txt": { "ref": "source.txt" },
+                    "b.txt": { "ref": "source.txt" }
+                }
+            }
+            """);
+
+        Assert.Equal(1, Run(path));
+        Assert.Equal("dummy", await File.ReadAllTextAsync(_directory.GetFullPath("b.txt"), TestContext.Current.CancellationToken));
+    }
+
     private string CreateFile(string fileName, string content)
     {
         var path = _directory.GetFullPath(fileName);

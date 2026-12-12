@@ -20284,20 +20284,27 @@ namespace Meziantou.Framework.WebPlatform.Formatting
     public sealed class SvgMinifyFormatter : Meziantou.Framework.WebPlatform.Formatting.XmlFormatter
     {
         public bool CollapseWhitespace { get => throw null; init { } }
+        public bool ConvertShapesToPaths { get => throw null; init { } }
+        public bool MergePaths { get => throw null; init { } }
+        public int? Precision { get => throw null; init { } }
         public bool RemoveComments { get => throw null; init { } }
         public bool RemoveDefaultAttributes { get => throw null; init { } }
+        public bool RemoveDescriptions { get => throw null; init { } }
         public bool RemoveDocumentType { get => throw null; init { } }
         public bool RemoveEditorData { get => throw null; init { } }
         public bool RemoveEmptyContainers { get => throw null; init { } }
         public bool RemoveMetadata { get => throw null; init { } }
+        public bool RemoveTitles { get => throw null; init { } }
         public bool RemoveUnusedNamespaces { get => throw null; init { } }
         public bool ShortenColors { get => throw null; init { } }
+        public bool ShortenIdentifiers { get => throw null; init { } }
         public bool ShortenNumbers { get => throw null; init { } }
         public bool ShortenPathData { get => throw null; init { } }
         public bool ShortenTransforms { get => throw null; init { } }
         public bool SimplifyPathData { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Formatting.CssFormatter? StyleAttributeFormatter { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Formatting.CssFormatter? StyleElementFormatter { get => throw null; init { } }
+        public int? TransformPrecision { get => throw null; init { } }
     }
 
     public abstract class XmlFormatter

@@ -12,10 +12,10 @@ namespace Meziantou.Framework.WebPlatform.Formatting;
 /// <summary>
 /// Rewrites the values of the SVG attributes with fewer characters: the numbers are written in their shortest form, the
 /// path data and the transforms with the shortest commands and separators, and the colors with their shortest notation.
-/// The values are exact: no number is rounded.
+/// The values are exact: no number is rounded, unless a precision is given.
 /// </summary>
 /// <remarks>Each method returns the new value, or null when it is not shorter or when the value is not read to the end by the renderers.</remarks>
-internal static class SvgValueMinifier
+internal static partial class SvgValueMinifier
 {
     /// <summary>The shortest name of each named color, by its sRGB value (the first one in alphabetical order when two names have the same length).</summary>
     private static readonly FrozenDictionary<uint, string> ShortestColorNames = CssColor.NamedColorValues
@@ -35,7 +35,30 @@ internal static class SvgValueMinifier
     /// The segments that can be replaced or removed when the path has the same geometry without them (see
     /// <see cref="PathSimplification"/>). The simplified path data is only written when it is shorter.
     /// </param>
-    public static string? MinifyPathData(string value, PathSimplification simplification = PathSimplification.None)
+    /// <param name="precision">
+    /// The number of digits after the decimal point that the coordinates are rounded to (see <see cref="TryRoundPathData"/>),
+    /// or null to keep them exact. The rounded path data is only written when it is shorter.
+    /// </param>
+    public static string? MinifyPathData(string value, PathSimplification simplification = PathSimplification.None, int? precision = null)
+    {
+        // A number with more digits is not rounded (see SvgDecimal.IsArithmeticSafe)
+        precision = precision > MaxPrecision ? MaxPrecision : precision;
+        var result = MinifyPathDataOnce(value, simplification, precision);
+        if (precision is null)
+            return result;
+
+        // The rounded path data is minified again until it does not change, so minifying the output gives the same output: the
+        // simplification of the rounded segments may give a path that can be rounded or simplified again, and an end point that
+        // has more digits because of an arc may be rounded to less digits
+        while (result is not null && MinifyPathDataOnce(result, simplification, precision) is { } next)
+        {
+            result = next;
+        }
+
+        return result;
+    }
+
+    private static string? MinifyPathDataOnce(string value, PathSimplification simplification, int? precision)
     {
         // The renderers render the path data up to the first error: it is written as is
         if (SvgPathData.Parse(value, out var complete).Count == 0 || !complete)
@@ -44,17 +67,31 @@ internal static class SvgValueMinifier
         if (!TryParsePathData(value, out var segments))
             return null;
 
+        var result = EncodeSimplifiedPathData(segments, simplification);
+        if (precision is { } digits && TryRoundPathData(segments, digits, out var rounded))
+        {
+            var roundedResult = EncodeSimplifiedPathData(rounded, simplification);
+            if (roundedResult.Length < result.Length)
+            {
+                result = roundedResult;
+            }
+        }
+
+        return result.Length < value.Length ? result : null;
+    }
+
+    /// <summary>Writes the segments, or the simplified ones when their text is shorter.</summary>
+    private static string EncodeSimplifiedPathData(List<PathSegment> segments, PathSimplification simplification)
+    {
         var result = EncodePathData(segments);
         if (simplification != PathSimplification.None && TrySimplifyPathData(segments, simplification, out var simplified))
         {
             var simplifiedResult = EncodePathData(simplified);
             if (simplifiedResult.Length < result.Length)
-            {
-                result = simplifiedResult;
-            }
+                return simplifiedResult;
         }
 
-        return result.Length < value.Length ? result : null;
+        return result;
     }
 
     /// <summary>
@@ -62,7 +99,12 @@ internal static class SvgValueMinifier
     /// <c>matrix()</c> that is a translation or a scale as <c>translate()</c> or <c>scale()</c>, and without the arguments that
     /// have their default value (<c>translate(10 0)</c> is written <c>translate(10)</c>).
     /// </summary>
-    public static string? MinifyTransform(string value)
+    /// <param name="value">The transform list.</param>
+    /// <param name="precision">
+    /// The number of digits after the decimal point that the arguments are rounded to, or null to keep them exact. A
+    /// <c>matrix()</c> or a <c>scale()</c> that would flatten the content is not rounded.
+    /// </param>
+    public static string? MinifyTransform(string value, int? precision = null)
     {
         if (!SvgTransform.TryParseList(value, out _) || !TryParseTransforms(value, out var transforms))
             return null;
@@ -70,7 +112,7 @@ internal static class SvgValueMinifier
         var builder = new StringBuilder(value.Length);
         foreach (var (name, arguments) in transforms)
         {
-            var (simplifiedName, simplifiedArguments) = SimplifyTransform(name, arguments);
+            var (simplifiedName, simplifiedArguments) = SimplifyTransform(name, precision is { } digits ? RoundTransform(name, arguments, digits) : arguments);
             builder.Append(simplifiedName).Append('(');
             AppendNumbers(builder, simplifiedArguments);
             builder.Append(')');
@@ -80,33 +122,40 @@ internal static class SvgValueMinifier
     }
 
     /// <summary>Rewrites a list of numbers separated by whitespace or commas (e.g. <c>viewBox</c> or <c>points</c>): the numbers are separated by a space.</summary>
-    public static string? MinifyNumberList(string value)
+    /// <param name="value">The list of numbers.</param>
+    /// <param name="precision">The number of digits after the decimal point that the numbers are rounded to, or null to keep them exact.</param>
+    public static string? MinifyNumberList(string value, int? precision = null)
     {
+        if (!TryParseNumberList(value, out var numbers))
+            return null;
+
+        var result = string.Join(' ', numbers.Select(number => (precision is { } digits ? number.Round(digits) : number).ToString()));
+        return result.Length < value.Length ? result : null;
+    }
+
+    /// <summary>Parses a list of numbers separated by whitespace or commas. Returns false when the list is not valid, or when a number has too many digits.</summary>
+    private static bool TryParseNumberList(string value, out List<SvgDecimal> numbers)
+    {
+        numbers = [];
         var span = value.AsSpan();
         var position = 0;
         SvgParsing.SkipWhitespace(span, ref position);
-        var builder = new StringBuilder(value.Length);
         while (position < span.Length)
         {
             // A number that is not a finite single-precision float makes the list invalid: the value is written as is
             if (!SvgDecimal.TryRead(span, ref position, out var number) || !number.FitsInFloat)
-                return null;
+                return false;
 
-            if (builder.Length > 0)
-            {
-                builder.Append(' ');
-            }
-
-            builder.Append(number.ToString());
+            numbers.Add(number);
 
             // The grammar requires a separator between two numbers (a renderer may split the list on the separators)
             var separatorStart = position;
             var comma = SvgParsing.SkipCommaWhitespace(span, ref position);
             if (position < span.Length ? position == separatorStart : comma)
-                return null;
+                return false;
         }
 
-        return builder.Length < value.Length ? builder.ToString() : null;
+        return true;
     }
 
     /// <summary>
@@ -115,7 +164,13 @@ internal static class SvgValueMinifier
     /// by commas, otherwise by spaces. A value with leading or trailing whitespace, or with a number that is not a finite
     /// single-precision float, is not rewritten.
     /// </summary>
-    public static string? MinifyLengths(string value)
+    /// <param name="value">The number, the length or the list.</param>
+    /// <param name="precision">
+    /// The number of digits after the decimal point that the numbers of user units (without unit, or in pixels) are rounded to,
+    /// or null to keep them exact. The other units are not rounded: they can be much larger than a user unit.
+    /// </param>
+    /// <param name="keepNonZero">Whether a number that is not zero is kept exact when it would be rounded to zero (e.g. the size of a shape, which would not be rendered).</param>
+    public static string? MinifyLengths(string value, int? precision = null, bool keepNonZero = false)
     {
         var span = value.AsSpan();
         if (span.IsEmpty || InfraAscii.IsAsciiWhitespace(span[0]) || InfraAscii.IsAsciiWhitespace(span[^1]))
@@ -128,7 +183,6 @@ internal static class SvgValueMinifier
             if (!SvgDecimal.TryRead(span, ref position, out var number) || !number.FitsInFloat)
                 return null;
 
-            builder.Append(number.ToString());
             var unitStart = position;
             if (position < span.Length && span[position] == '%')
             {
@@ -142,7 +196,13 @@ internal static class SvgValueMinifier
                 }
             }
 
-            builder.Append(span[unitStart..position]);
+            var unit = span[unitStart..position];
+            if (precision is { } digits && (unit.IsEmpty || unit.Equals("px", StringComparison.OrdinalIgnoreCase)) && number.Round(digits) is var rounded && !(keepNonZero && rounded.IsZero))
+            {
+                number = rounded;
+            }
+
+            builder.Append(number.ToString()).Append(unit);
             if (position >= span.Length)
                 break;
 

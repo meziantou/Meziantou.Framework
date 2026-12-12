@@ -23,7 +23,7 @@ public sealed partial class SvgMinifyFormatter
     /// of the attributes and of the style sheets. The SVG writer and <see cref="HtmlMinifyFormatter"/> (for the inline SVG of
     /// an HTML document) write it with their own syntax.
     /// </summary>
-    internal sealed class Minifier
+    internal sealed partial class Minifier
     {
         private readonly SvgMinifyFormatter _formatter;
         private readonly Analysis _analysis;
@@ -53,7 +53,23 @@ public sealed partial class SvgMinifyFormatter
             _styleElementFormatter = styleElementFormatter;
             _styleAttributeFormatter = styleAttributeFormatter;
             _analysis = new Analyzer(formatter, root, html, removeComments).Analyze();
+            if (formatter.ConvertShapesToPaths)
+            {
+                ConvertShapesToPaths();
+            }
+
+            if (formatter.MergePaths)
+            {
+                MergePaths();
+            }
         }
+
+        /// <summary>Returns the local name written for an element: <c>path</c> for a shape that is converted to a path.</summary>
+        public string GetElementLocalName(Element element) => _convertedShapes.ContainsKey(element) ? "path" : element.LocalName;
+
+        /// <summary>Returns the local name written for an attribute: <c>d</c> for the attribute of a converted shape that is replaced by its path data.</summary>
+        public string GetAttributeLocalName(Element element, int index)
+            => _convertedShapes.TryGetValue(element, out var shape) && shape.AttributeIndex == index ? "d" : element.GetAttributeLocalName(index);
 
         /// <summary>Whether the element and its descendants are not written.</summary>
         public bool IsElementRemoved(Element element) => _analysis.RemovedElements.Contains(element);
@@ -99,11 +115,31 @@ public sealed partial class SvgMinifyFormatter
                 return value;
             }
 
+            var localName = element.GetAttributeLocalName(index);
+            if (ns is null && _convertedShapes.TryGetValue(element, out var shape))
+            {
+                if (shape.AttributeIndex == index)
+                    return _pathData.GetValueOrDefault(element, shape.PathData);
+
+                if (IsShapeAttribute(element.LocalName, localName))
+                    return null;
+            }
+
             if (_analysis.IsAttributeRemoved(element, index))
                 return null;
 
+            if (ns is null && localName == "d" && _pathData.TryGetValue(element, out var pathData))
+                return pathData;
+
+            value = _analysis.GetValue(element, index);
+            if (_analysis.Identifiers.Count > 0 && element.IsSvgNamespace)
+            {
+                value = ns is null && localName == "id"
+                    ? _analysis.Identifiers.GetValueOrDefault(value, value)
+                    : ReplaceIdentifierReferences(element, index, value, (id, _) => _analysis.Identifiers.GetValueOrDefault(id));
+            }
+
             // An attribute selector or attr() compares or reads the text of the attribute, not its meaning
-            var localName = element.GetAttributeLocalName(index);
             return ns is null && !_analysis.IsAttributeValueKept(localName) ? MinifyAttribute(element, localName, value) : value;
         }
 
@@ -165,14 +201,14 @@ public sealed partial class SvgMinifyFormatter
             {
                 if (_formatter.ShortenPathData && !_analysis.InterpolatedPathDataAttributes.Contains(name))
                 {
-                    result = SvgValueMinifier.MinifyPathData(value, _analysis.PathSimplification);
+                    result = SvgValueMinifier.MinifyPathData(value, _analysis.PathSimplification, GetPathPrecision(element));
                 }
             }
             else if (TransformAttributes.Contains(name))
             {
                 if (_formatter.ShortenTransforms)
                 {
-                    result = SvgValueMinifier.MinifyTransform(value);
+                    result = SvgValueMinifier.MinifyTransform(value, _formatter.TransformPrecision);
                 }
             }
             else if (ColorAttributes.Contains(name))

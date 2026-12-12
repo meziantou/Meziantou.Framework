@@ -1140,9 +1140,9 @@ public abstract partial class CanvasRenderingContext2DBase
         var merged = mergeShadow && ShadowIsMergedWithDrawing && filters is null && addShadowItems is null
             ? new DropShadowFilter(new PhysicalOffset(_state.ShadowOffsetX, _state.ShadowOffsetY), _state.ShadowBlur / 2, _state.ShadowColor)
             : null;
-        if (!HasOpenLayers)
+        if (!HasOpenLayers && (isPageContent || IsImageWithDropShadow(merged is null ? filters : [merged])))
         {
-            Bitmap.SetPagePrecision(isPageContent || IsImageWithDropShadow(merged is null ? filters : [merged]));
+            Bitmap.UsePagePrecision();
         }
 
         var builder = Builder;

@@ -90,7 +90,7 @@ public partial class HtmlCanvasElement : ICanvasHost
             case null when contextId == "2d":
             {
                 var global = RelevantGlobal ?? GlobalScope.Current;
-                if (CanvasContexts.CreateBitmap(global, NodeDocument.RenderingBackend ?? global?.Options.RenderingBackend, (int)Math.Min(Width, int.MaxValue), (int)Math.Min(Height, int.MaxValue), settings!) is not { } bitmap)
+                if (CanvasContexts.CreateBitmap(global, NodeDocument.RenderingBackend ?? global?.Options.RenderingBackend, (int)Math.Min(Width, int.MaxValue), (int)Math.Min(Height, int.MaxValue), settings!, keepsPagePrecision: IsContentDrawable) is not { } bitmap)
                     return null;
 
                 RenderingContext = new CanvasRenderingContext2D(this, bitmap, settings!);

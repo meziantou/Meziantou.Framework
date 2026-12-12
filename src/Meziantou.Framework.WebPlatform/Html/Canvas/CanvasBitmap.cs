@@ -17,6 +17,7 @@ internal sealed class CanvasBitmap
     private DisplayListBuilder? _pending;
     private bool _pagePrecision;
     private PaintImage? _snapshot;
+    private PaintImage? _roundedSnapshot;
     private bool _isRecording;
 
     public CanvasBitmap(RenderingBackend backend, int width, int height, RenderingSurfaceOptions options)
@@ -76,6 +77,7 @@ internal sealed class CanvasBitmap
     public void OnChanged()
     {
         _snapshot = null;
+        _roundedSnapshot = null;
         Version++;
     }
 
@@ -87,6 +89,7 @@ internal sealed class CanvasBitmap
     {
         _surface?.Dispose();
         _pending = null;
+        _pagePrecision = false;
         Width = width;
         Height = height;
         _surface = !_isRecording && width > 0 && height > 0 && (long)width * height <= BitmapPixels.MaxPixelCount ? _backend.CreateSurface(width, height, Options with { IsCanvasBitmap = true }) : null;
@@ -115,22 +118,17 @@ internal sealed class CanvasBitmap
     }
 
     /// <summary>
-    /// Sets whether the next drawing operations are composited with the precision of the page (see
-    /// <see cref="RenderingSurface.DrawWithPagePrecision"/>). The operations recorded with the precision of the canvas that are not
-    /// rasterized yet are composited with the one of the page too, when it is set: the content of the page is drawn over them as it
-    /// is in the page, and the pixels are converted once. They are rasterized first when it is unset.
+    /// Composites the next drawing operations with the precision of the page, until the bitmap is replaced (see
+    /// <see cref="RenderingSurface.DrawWithPagePrecision"/>). The operations that are not rasterized yet are rasterized first, with
+    /// the precision of the canvas: the pixels do not depend on when they are read (a read rasterizes the recorded operations).
     /// </summary>
-    public void SetPagePrecision(bool value)
+    public void UsePagePrecision()
     {
-        if (_pagePrecision == value)
+        if (_pagePrecision)
             return;
 
-        if (!value)
-        {
-            Flush();
-        }
-
-        _pagePrecision = value;
+        Flush();
+        _pagePrecision = true;
     }
 
     /// <summary>Rasterizes the drawing operations recorded since the last call.</summary>
@@ -179,9 +177,16 @@ internal sealed class CanvasBitmap
         OnChanged();
     }
 
-    /// <summary>Returns an immutable image of the current pixels (cached until they change), or null when the bitmap has no pixels.</summary>
+    /// <summary>
+    /// Returns an immutable image of the current pixels (cached until they change) to display the canvas in its page, or null when
+    /// the bitmap has no pixels. The image has the components of the bitmap, unless the content of the page is drawn on the canvas
+    /// (see <see cref="RenderingSurfaceOptions.KeepsPagePrecision"/>): it then has the precision of the page.
+    /// </summary>
     public PaintImage? GetSnapshot()
     {
+        if (_pagePrecision && !Options.KeepsPagePrecision)
+            return GetRoundedSnapshot();
+
         if (_snapshot is not null)
             return _snapshot;
 
@@ -191,6 +196,26 @@ internal sealed class CanvasBitmap
 
         _snapshot = new PaintImage("", _backend, _surface.CreateSnapshot());
         return _snapshot;
+    }
+
+    /// <summary>
+    /// Returns an immutable image of the current pixels (cached until they change) to draw the canvas into another one, or null when
+    /// the bitmap has no pixels. The image has the components of the bitmap: its pixels are the ones <see cref="ReadPixels"/> returns.
+    /// </summary>
+    public PaintImage? GetRoundedSnapshot()
+    {
+        if (!_pagePrecision && !Options.KeepsPagePrecision)
+            return GetSnapshot();
+
+        if (_roundedSnapshot is not null)
+            return _roundedSnapshot;
+
+        Flush();
+        if (_surface is null)
+            return null;
+
+        _roundedSnapshot = new PaintImage("", _backend, _surface.CreateRoundedSnapshot());
+        return _roundedSnapshot;
     }
 
     /// <summary>

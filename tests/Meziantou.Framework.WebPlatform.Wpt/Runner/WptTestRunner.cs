@@ -2126,7 +2126,7 @@ internal sealed partial class WptTestRunner
         object? GetOrigin(TValue value)
         {
             if (adapter.IsObject(value))
-                return realm.ToInterface<Element>(value, "Element");
+                return new WptElementOrigin(realm.ToInterface<Element>(value, "Element"));
 
             return adapter.ToString(value) == "pointer" ? "pointer" : null;
         }

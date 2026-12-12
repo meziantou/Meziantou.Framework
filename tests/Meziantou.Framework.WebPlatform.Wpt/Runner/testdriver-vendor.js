@@ -560,8 +560,10 @@
   internal.action_sequence = function (actions, context) {
     // The browsing context of the actions: the positions relative to the viewport are relative to its viewport
     const target = context === null || context === undefined ? window : context;
-    return runInput((resolve, reject) => {
-      const sequence = __wpt_actions_create(target);
+    // The actions are built when the command is sent: the elements are identified at this time (see WptElementOrigin)
+    let sequence;
+    try {
+      sequence = __wpt_actions_create(target);
       const ticks = Math.max(0, ...actions.map(source => source.actions.length));
       for (let tick = 0; tick < ticks; tick++) {
         for (const source of actions) {
@@ -580,8 +582,10 @@
           }
         }
       }
+    } catch (e) {
+      return Promise.reject(e);
+    }
 
-      __wpt_actions_run(sequence, resolve, (message) => reject(new Error(message)));
-    }).then(afterRendering);
+    return runInput((resolve, reject) => __wpt_actions_run(sequence, resolve, (message) => reject(new Error(message)))).then(afterRendering);
   };
 })();

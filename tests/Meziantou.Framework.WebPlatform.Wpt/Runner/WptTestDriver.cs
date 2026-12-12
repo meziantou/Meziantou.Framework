@@ -264,7 +264,8 @@ internal static class WptTestDriver
     {
         switch (origin)
         {
-            case Element element:
+            case WptElementOrigin elementOrigin:
+                var element = elementOrigin.Resolve();
                 var rects = element.GetClientRects();
                 var rect = rects.Count > 0 ? rects[0] : element.GetBoundingClientRect();
                 var window = element.NodeDocument.DefaultView;
@@ -887,6 +888,64 @@ internal sealed class WptWebDriverException : Exception
     }
 
     public static WptWebDriverException InvalidArgument(string message) => new("invalid argument: " + message);
+}
+
+/// <summary>
+/// The element that is the origin of an action. As wptrunner, which sends a selector of the element (its id, or its position in
+/// the document) and finds the element when the actions are performed, the element that has the same selector is the origin when
+/// the element is removed from its document meanwhile (e.g. by the cleanup of a test that does not wait for its actions).
+/// </summary>
+internal sealed class WptElementOrigin
+{
+    private readonly Element _element;
+    private readonly Document _document;
+
+    /// <summary>The local name and the index of the element and of its ancestors, from the element, or empty when it is not in the document tree.</summary>
+    private readonly List<(string LocalName, int Index)> _path = [];
+
+    public WptElementOrigin(Element element)
+    {
+        _element = element;
+        _document = element.NodeDocument;
+        if (element.GetRootNode() != _document)
+            return;
+
+        for (var current = element; current.ParentElement is { } parent; current = parent)
+        {
+            var index = 0;
+            for (var previous = current.PreviousElementSibling; previous is not null; previous = previous.PreviousElementSibling)
+            {
+                index++;
+            }
+
+            _path.Add((current.LocalName, index));
+        }
+    }
+
+    public Element Resolve()
+    {
+        if (_element.IsConnected || _path.Count == 0)
+            return _element;
+
+        if (_element.Id is { Length: > 0 } id)
+            return _document.GetElementById(id) ?? _element;
+
+        var result = _document.DocumentElement;
+        for (var i = _path.Count - 1; i >= 0 && result is not null; i--)
+        {
+            var (localName, index) = _path[i];
+            result = result.FirstElementChild;
+            for (var j = 0; j < index && result is not null; j++)
+            {
+                result = result.NextElementSibling;
+            }
+
+            if (result?.LocalName != localName)
+                return _element;
+        }
+
+        return result ?? _element;
+    }
 }
 
 /// <summary>

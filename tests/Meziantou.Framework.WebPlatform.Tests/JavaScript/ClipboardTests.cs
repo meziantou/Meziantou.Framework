@@ -307,6 +307,25 @@ public sealed class ClipboardTests : IDisposable
             Encoding.UTF8.GetString(Assert.Single(clipboard.Items).GetRepresentation("text/html")!.Data.Span));
     }
 
+    [Theory]
+    [InlineData("a", 0, "section", 1, "<table id=\"table\"><tbody id=\"section\"><tr id=\"row\"><td id=\"a\">A</td><td id=\"b\">B</td></tr></tbody></table>")]
+    [InlineData("a", 0, "b", 1, "<table id=\"table\"><tbody id=\"section\"><tr id=\"row\"><td id=\"a\">A</td><td id=\"b\">B</td></tr></tbody></table>")]
+    [InlineData("a", 0, "a", 1, "A")]
+    public void ExecCommandCopy_SelectionInATable_CopiesTheAncestorsUpToTheTable(string start, int startOffset, string end, int endOffset, string expected)
+    {
+        var clipboard = new SystemClipboard();
+        var document = Load($"""
+            <table id=table><tbody id=section><tr id=row><td id=a>A</td><td id=b>B</td></tr><tr><td>C</td></tr></tbody></table>
+            <script>
+              getSelection().setBaseAndExtent(document.getElementById('{start}'), {startOffset}, document.getElementById('{end}'), {endOffset});
+              document.title = document.execCommand('copy');
+            </script>
+            """, clipboard);
+
+        Assert.Equal("true", document.Title);
+        Assert.Equal(expected, Encoding.UTF8.GetString(Assert.Single(clipboard.Items).GetRepresentation("text/html")!.Data.Span));
+    }
+
     [Fact]
     public void ExecCommandCopy_SelectionInMathMLText_CopiesTheAncestorsUpToTheMathElement()
     {

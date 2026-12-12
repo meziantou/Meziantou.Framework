@@ -3667,6 +3667,8 @@ clipboard.WriteText("pasted text");
 var text = clipboard.ReadText();
 ```
 
+- The HTML of a copied selection that starts and ends in a table is wrapped in the elements of the table, up to `table`: the
+  HTML parser ignores the rows and the cells outside of a table.
 - `navigator.clipboard` (`read()`, `readText()`, `write()`, `writeText()`) and `ClipboardItem` are only exposed in
   secure contexts, and the promises are rejected with a `NotAllowedError` when the document is not fully active, does not
   have the focus, or `ClipboardPermission` denies the access (it plays the role of the permission prompt; all the

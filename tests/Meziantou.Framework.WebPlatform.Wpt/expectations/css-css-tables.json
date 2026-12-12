@@ -878,7 +878,7 @@
     "reftest": "PASS"
   },
   "css/css-tables/tentative/paint/background-image-column.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-tables/tentative/paint/background-image-row-collapsed.html": {
     "reftest": "PASS"

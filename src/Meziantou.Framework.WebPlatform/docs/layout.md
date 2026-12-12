@@ -5419,7 +5419,8 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   intervals of half a pixel: the curves are steep near black and have angles at the primary hues of `hsl`); a stop with a
   missing component (`none`) has the component of the other stop of the segment on each of its sides; the colors that
   depend on `currentcolor` (`color-mix()`, the relative colors) are computed with the color of the element; the stops
-  outside of the line extend it, the repeating gradients use the repeat spread (the conic ones are replicated over the
+  outside of the line extend it, a pixel whose center is on a hard stop has the color after it (the backend moves the hard
+  stops back by 10^-9, as the position of the center on the line is rounded), the repeating gradients use the repeat spread (the conic ones are replicated over the
   turn). The positions and the sizes are clamped to ±2^25px (the largest length of Blink), and a radial gradient whose center
   or stops are further than 10^6px from its box (e.g. `calc(infinity * 1px)`) is painted as a solid color when its box has a
   single color (the single-precision numbers of the shaders cannot place its stops).

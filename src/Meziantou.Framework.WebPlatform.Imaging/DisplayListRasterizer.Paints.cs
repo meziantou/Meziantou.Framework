@@ -228,6 +228,9 @@ internal sealed partial class DisplayListRasterizer
         }
     }
 
+    /// <summary>The distance on the gradient line, larger than the rounding errors, that a hard stop is moved back by (see <see cref="GetStops"/>).</summary>
+    private const double HardStopTieBias = 1e-9;
+
     /// <summary>The stops of a gradient, in the color space of the bitmap.</summary>
     private D.GradientStop[] GetStops(GradientShader gradient)
     {
@@ -260,6 +263,30 @@ internal sealed partial class DisplayListRasterizer
 
             result.Add(new D.GradientStop(offset, ColorSpaces.ToRgba64(color, _colorSpace)));
             previousOffset = offset;
+        }
+
+        // The pixels whose center is exactly on a hard stop have the color that follows it, whatever the rounding of their position
+        // on the gradient line (e.g. a diagonal of pixels of a gradient at 45deg): the hard stops are moved back by less than
+        // what a pixel can show
+        for (var i = 0; i < result.Count;)
+        {
+            var offset = result[i].Offset;
+            var end = i + 1;
+            while (end < result.Count && result[end].Offset == offset)
+            {
+                end++;
+            }
+
+            if (end - i > 1 && offset is > 0 and < 1)
+            {
+                var moved = Math.Max(offset - HardStopTieBias, i > 0 ? result[i - 1].Offset : 0);
+                for (var j = i; j < end; j++)
+                {
+                    result[j] = new D.GradientStop(moved, result[j].Color);
+                }
+            }
+
+            i = end;
         }
 
         return [.. result];

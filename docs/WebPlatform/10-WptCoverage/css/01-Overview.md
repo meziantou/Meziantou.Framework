@@ -13,15 +13,15 @@ description: "The pass rate of the web-platform-tests of css, per section."
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 192,853 | 193,831 | 0 | 99% |
 | [Tentative](#tentative-tests) | 5,108 | 5,564 | 0 | 92% |
-| [Reftests](#reftests) | 26,427 | 26,932 | 1 | 98% |
+| [Reftests](#reftests) | 26,429 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,650** | **227,590** | **1** | **99%** |
+| **All** | **225,652** | **227,590** | **1** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 31 (16 passed by two browsers or more)
+- **BUG**: 29 (14 passed by two browsers or more)
 - **TEST BUG**: 503 (126 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 230 (42 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
@@ -191,7 +191,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-exclusions`](css-exclusions.md#reftests) | 1 | 4 | 0 | 25% |
 | [`css-flexbox`](css-flexbox.md#reftests) | 1,024 | 1,028 | 0 | 99.6% |
 | [`css-font-loading`](css-font-loading.md#reftests) | 7 | 7 | 0 | 100% |
-| [`css-fonts`](css-fonts.md#reftests) | 365 | 390 | 0 | 94% |
+| [`css-fonts`](css-fonts.md#reftests) | 366 | 390 | 0 | 94% |
 | [`css-forms`](css-forms.md#reftests) | 6 | 17 | 0 | 35% |
 | [`css-gaps`](css-gaps.md#reftests) | 572 | 578 | 0 | 99% |
 | [`css-grid`](css-grid.md#reftests) | 1,798 | 1,825 | 0 | 99% |
@@ -224,7 +224,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-sizing`](css-sizing.md#reftests) | 613 | 615 | 0 | 99.6% |
 | [`css-style-attr`](css-style-attr.md#reftests) | 16 | 16 | 0 | 100% |
 | [`css-syntax`](css-syntax.md#reftests) | 1 | 1 | 0 | 100% |
-| [`css-tables`](css-tables.md#reftests) | 175 | 178 | 0 | 98% |
+| [`css-tables`](css-tables.md#reftests) | 176 | 178 | 0 | 99% |
 | [`css-text`](css-text.md#reftests) | 1,602 | 1,659 | 0 | 97% |
 | [`css-text-decor`](css-text-decor.md#reftests) | 330 | 339 | 0 | 97% |
 | [`css-transforms`](css-transforms.md#reftests) | 794 | 797 | 0 | 99.6% |
@@ -248,7 +248,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`reference`](reference.md#reftests) | 3 | 3 | 0 | 100% |
 | [`selectors`](selectors.md#reftests) | 343 | 344 | 0 | 99.7% |
 | [`WOFF2`](WOFF2.md#reftests) | 293 | 298 | 0 | 98% |
-| **Total (76 directories)** | **26,427** | **26,932** | **1** | **98%** |
+| **Total (76 directories)** | **26,429** | **26,932** | **1** | **98%** |
 
 ## Crash tests
 

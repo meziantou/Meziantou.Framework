@@ -50,11 +50,11 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,280,519 | 2,295,595 | 78 | 99% |
+| [Stable](#stable-tests) | 2,280,522 | 2,295,595 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,513 | 40,252 | 173 | 83% |
 | [Reftests](#reftests) | 29,574 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,796** | **2,368,337** | **323** | **99%** |
+| **All** | **2,345,799** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,170 (238 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,491 (309 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,488 (306 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -123,7 +123,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`direct-sockets`](direct-sockets.md) | 1 | 9 | 0 | 11% |
 | [`document-picture-in-picture`](document-picture-in-picture.md) | 40 | 40 | 0 | 100% |
 | [`document-policy`](document-policy.md) | 12 | 16 | 0 | 75% |
-| [`dom`](dom.md) | 65,852 | 66,178 | 0 | 99.5% |
+| [`dom`](dom.md) | 65,853 | 66,178 | 0 | 99.5% |
 | [`domparsing`](domparsing.md) | 3,718 | 3,729 | 0 | 99.7% |
 | [`domxpath`](domxpath.md) | 1,141 | 1,141 | 0 | 100% |
 | [`dpub-aam`](dpub-aam.md) | 39 | 39 | 0 | 100% |
@@ -182,7 +182,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`longtask-timing`](longtask-timing.md) | 76 | 80 | 0 | 95% |
 | [`magnetometer`](magnetometer.md) | 93 | 113 | 0 | 82% |
 | [`managed`](managed.md) | 0 | 9 | 0 | 0% |
-| [`mathml`](mathml.md) | 4,595 | 4,628 | 0 | 99% |
+| [`mathml`](mathml.md) | 4,597 | 4,628 | 0 | 99% |
 | [`measure-memory`](measure-memory.md) | 15 | 19 | 0 | 79% |
 | [`media-capabilities`](media-capabilities.md) | 319 | 342 | 0 | 93% |
 | [`media-playback-quality`](media-playback-quality.md) | 30 | 30 | 0 | 100% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,363 | 2,366 | 0 | 99.8% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,280,519** | **2,295,595** | **78** | **99%** |
+| **Total (246 directories)** | **2,280,522** | **2,295,595** | **78** | **99%** |
 
 ## Tentative tests
 

@@ -10448,6 +10448,12 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public string Type { get => throw null; set { } }
         public string Username { get => throw null; set { } }
     }
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0032", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public string ReferrerPolicy { get => throw null; set { } }
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0032", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public string Rel { get => throw null; set { } }
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0032", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public Meziantou.Framework.WebPlatform.Dom.DomTokenList RelList { get => throw null; }
 
     public class MathMLElement : Meziantou.Framework.WebPlatform.Dom.Element
     {

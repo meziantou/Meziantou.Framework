@@ -46,6 +46,17 @@ internal static class Binding_MathMLAnchorElement<TAdapter, TValue> where TAdapt
     private static void Set_hreflang(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MathMLAnchorElement>(t, Binding); var x = r.ToDomString(v); o.Hreflang = x; }
     private static TValue Get_type(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MathMLAnchorElement>(t, Binding); return r.FromString(o.Type); }
     private static void Set_type(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MathMLAnchorElement>(t, Binding); var x = r.ToDomString(v); o.Type = x; }
+    #pragma warning disable WEBPLATEXP0032 // The binding exposes the experimental Web IDL member
+    private static TValue Get_rel(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MathMLAnchorElement>(t, Binding); return r.FromString(o.Rel); }
+    private static void Set_rel(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MathMLAnchorElement>(t, Binding); var x = r.ToDomString(v); o.Rel = x; }
+    #pragma warning restore WEBPLATEXP0032
+    #pragma warning disable WEBPLATEXP0032 // The binding exposes the experimental Web IDL member
+    private static TValue Get_relList(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MathMLAnchorElement>(t, Binding); return r.WrapFor(o, t, o.RelList); }
+    #pragma warning restore WEBPLATEXP0032
+    #pragma warning disable WEBPLATEXP0032 // The binding exposes the experimental Web IDL member
+    private static TValue Get_referrerPolicy(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MathMLAnchorElement>(t, Binding); return r.FromString(o.ReferrerPolicy); }
+    private static void Set_referrerPolicy(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MathMLAnchorElement>(t, Binding); var x = r.ToDomString(v); o.ReferrerPolicy = x; }
+    #pragma warning restore WEBPLATEXP0032
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "href", Get_href, Set_href);
@@ -62,5 +73,8 @@ internal static class Binding_MathMLAnchorElement<TAdapter, TValue> where TAdapt
         r.DefineAttribute(instanceTarget, "hash", Get_hash, Set_hash);
         r.DefineAttribute(instanceTarget, "hreflang", Get_hreflang, Set_hreflang);
         r.DefineAttribute(instanceTarget, "type", Get_type, Set_type);
+        r.DefineAttribute(instanceTarget, "rel", Get_rel, Set_rel);
+        r.DefinePutForwardsAttribute(instanceTarget, "relList", Get_relList, "value");
+        r.DefineAttribute(instanceTarget, "referrerPolicy", Get_referrerPolicy, Set_referrerPolicy);
     }
 }

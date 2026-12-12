@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of dom, and why the tests th
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 65,852 | 66,178 | 0 | 99.5% |
+| [Stable](#stable-tests) | 65,853 | 66,178 | 0 | 99.5% |
 | [Tentative](#tentative-tests) | 558 | 769 | 0 | 73% |
 | [Reftests](#reftests) | 5 | 5 | 0 | 100% |
 | [Crash tests](#crash-tests) | 48 | 49 | 0 | 98% |
-| **All** | **66,463** | **67,001** | **0** | **99%** |
+| **All** | **66,464** | **67,001** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 13 (4 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 21 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 20 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -233,7 +233,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`idlharness.window.js`](https://wpt.fyi/results/dom/idlharness.window.js) | Pass | 1,986 / 1,986 | none |  |  |
 | [`interface-objects.html`](https://wpt.fyi/results/dom/interface-objects.html) | Pass | 23 / 23 | CF |  |  |
 | [`lists/DOMTokenList-Iterable.html`](https://wpt.fyi/results/dom/lists/DOMTokenList-Iterable.html) | Pass | 6 / 6 | CFS |  |  |
-| [`lists/DOMTokenList-coverage-for-attributes.html`](https://wpt.fyi/results/dom/lists/DOMTokenList-coverage-for-attributes.html) | Fail | 174 / 175 | CFS | NOT IMPLEMENTED | `relList` on the MathML `<a>` element: the `MathMLAnchorElement` interface of MathML Core (https://w3c.github.io/mathml-core/#the-a-element) only has `href`, `target` and the members of `HyperlinkElementUtils`; reflecting `rel`, `relList`, `ping` and `referrerPolicy` is only proposed (w3c/mathml-core#325) |
+| [`lists/DOMTokenList-coverage-for-attributes.html`](https://wpt.fyi/results/dom/lists/DOMTokenList-coverage-for-attributes.html) | Pass | 175 / 175 | CFS |  |  |
 | [`lists/DOMTokenList-iteration.html`](https://wpt.fyi/results/dom/lists/DOMTokenList-iteration.html) | Pass | 6 / 6 | CFS |  |  |
 | [`lists/DOMTokenList-stringifier.html`](https://wpt.fyi/results/dom/lists/DOMTokenList-stringifier.html) | Pass | 1 / 1 | CFS |  |  |
 | [`lists/DOMTokenList-value.html`](https://wpt.fyi/results/dom/lists/DOMTokenList-value.html) | Pass | 1 / 1 | CFS |  |  |

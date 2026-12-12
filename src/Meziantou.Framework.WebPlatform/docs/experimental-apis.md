@@ -339,3 +339,11 @@ disabled in the document of its owner. Its API and behavior may change.
 implements ([explainer](https://github.com/ccameron-chromium/webgpu-hdr/blob/main/EXPLAINER.md)) and the
 web-platform-test `webgl/drawingBufferToneMapping.html` tests: it returns the tone mapping of the drawing buffer, after
 setting it when a value is given. Its API and behavior may change.
+
+<a id="WEBPLATEXP0032"></a>
+
+## WEBPLATEXP0032: MathMLAnchorElement.rel, relList and referrerPolicy
+
+`MathMLAnchorElement.Rel`, `MathMLAnchorElement.RelList` and `MathMLAnchorElement.ReferrerPolicy` reflect the `rel` and
+`referrerpolicy` attributes of the MathML `a` element, as the members of `HtmlAnchorElement`. The browsers implement them, and
+they are proposed for MathML Core ([w3c/mathml-core#325](https://github.com/w3c/mathml-core/pull/325)).

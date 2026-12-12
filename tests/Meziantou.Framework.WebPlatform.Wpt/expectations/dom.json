@@ -783,10 +783,7 @@
     "total": 6
   },
   "dom/lists/DOMTokenList-coverage-for-attributes.html": {
-    "total": 175,
-    "failures": {
-      "a.relList in http://www.w3.org/1998/Math/MathML namespace should be DOMTokenList.": "FAIL"
-    }
+    "total": 175
   },
   "dom/lists/DOMTokenList-iteration.html": {
     "total": 6

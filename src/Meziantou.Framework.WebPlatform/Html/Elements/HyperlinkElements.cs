@@ -320,6 +320,32 @@ public partial class MathMLAnchorElement
 
     internal override void ActivationBehavior(Event @event) => HyperlinkElementUtils.ActivationBehavior(this);
 
+    /// <summary>Gets or sets the value of the <c>rel</c> content attribute, as the one of the HTML <c>a</c> element.</summary>
+    /// <seealso href="https://html.spec.whatwg.org/multipage/text-level-semantics.html#dom-a-rel"/>
+    [IdlMember("rel", "https://html.spec.whatwg.org/multipage/text-level-semantics.html#dom-a-rel")]
+    [Experimental(ExperimentalApis.MathMLAnchorElementRel, UrlFormat = ExperimentalApis.UrlFormat)]
+    public string Rel
+    {
+        get => Reflection.GetString(this, "rel");
+        set => Reflection.SetString(this, "rel", value);
+    }
+
+    /// <summary>Gets the tokens of the <c>rel</c> content attribute.</summary>
+    /// <seealso href="https://html.spec.whatwg.org/multipage/text-level-semantics.html#dom-a-rellist"/>
+    [IdlMember("relList", "https://html.spec.whatwg.org/multipage/text-level-semantics.html#dom-a-rellist")]
+    [Experimental(ExperimentalApis.MathMLAnchorElementRel, UrlFormat = ExperimentalApis.UrlFormat)]
+    public DomTokenList RelList => Reflection.GetTokenList(this, "rel", SupportedTokens.HyperlinkRel);
+
+    /// <summary>Gets or sets the value of the <c>referrerpolicy</c> content attribute, limited to the known values.</summary>
+    /// <seealso href="https://html.spec.whatwg.org/multipage/text-level-semantics.html#dom-a-referrerpolicy"/>
+    [IdlMember("referrerPolicy", "https://html.spec.whatwg.org/multipage/text-level-semantics.html#dom-a-referrerpolicy")]
+    [Experimental(ExperimentalApis.MathMLAnchorElementRel, UrlFormat = ExperimentalApis.UrlFormat)]
+    public string ReferrerPolicy
+    {
+        get => Reflection.GetEnumerated(this, "referrerpolicy", EnumeratedAttributes.Referrerpolicy);
+        set => Reflection.SetString(this, "referrerpolicy", value);
+    }
+
     /// <summary>
     /// Gets the serialization of the origin of the URL of the hyperlink, or an empty string when there is no URL.
     /// </summary>

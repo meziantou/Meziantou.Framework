@@ -381,6 +381,7 @@ internal sealed partial class IdlModel
         AddShadowRootGetSelection(model);
         AddShadowRootElementFromPoint(model);
         AddWindowFind(model);
+        AddMathMLAnchorElementRel(model);
         AddMouseEventFromToElement(model);
         AddTrustedHtmlParserOptions(model);
         AddFontFaceStretch(model);
@@ -1343,6 +1344,42 @@ internal sealed partial class IdlModel
             DeclaringDefinition = definition.Name,
             ExperimentalApi = "WindowFind",
         });
+    }
+
+    /// <summary>
+    /// The rel, relList and referrerPolicy attributes of MathMLAnchorElement (https://github.com/w3c/mathml-core/pull/325), as the
+    /// ones of HTMLAnchorElement, which the browsers implement:
+    /// <code>
+    /// partial interface MathMLAnchorElement {
+    ///   [CEReactions, Reflect] attribute DOMString rel;
+    ///   [SameObject, PutForwards=value, Reflect="rel"] readonly attribute DOMTokenList relList;
+    ///   [CEReactions] attribute DOMString referrerPolicy;
+    /// };
+    /// </code>
+    /// </summary>
+    private static void AddMathMLAnchorElementRel(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("MathMLAnchorElement", out var definition) || !model.Definitions.TryGetValue("HTMLAnchorElement", out var htmlAnchor))
+            return;
+
+        foreach (var name in (ReadOnlySpan<string>)["rel", "relList", "referrerPolicy"])
+        {
+            if (definition.Members.Exists(m => m.Name == name) || htmlAnchor.Members.Find(m => m.Name == name) is not { } member)
+                continue;
+
+            definition.Members.Add(new IdlMember
+            {
+                Kind = member.Kind,
+                Name = member.Name,
+                Type = member.Type,
+                Readonly = member.Readonly,
+                ExtAttrs = member.ExtAttrs,
+                Href = member.Href,
+                Source = "mathml-core",
+                DeclaringDefinition = definition.Name,
+                ExperimentalApi = "MathMLAnchorElementRel",
+            });
+        }
     }
 
     /// <summary>

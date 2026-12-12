@@ -1739,16 +1739,10 @@
     }
   },
   "mathml/relations/html5-tree/a-referrerpolicy-getter-setter.html": {
-    "total": 1,
-    "failures": {
-      "MathMLAnchorElement referrerPolicy should reflect referrerpolicy attribute": "FAIL"
-    }
+    "total": 1
   },
   "mathml/relations/html5-tree/a-rel-getter-setter.html": {
-    "total": 1,
-    "failures": {
-      "MathMLAnchorElement rel and relList should reflect each other and support standard tokens": "FAIL"
-    }
+    "total": 1
   },
   "mathml/relations/html5-tree/a-rel-policy.html": {
     "total": 8

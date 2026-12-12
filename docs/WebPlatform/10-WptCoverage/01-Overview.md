@@ -50,11 +50,11 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,280,526 | 2,295,595 | 78 | 99% |
+| [Stable](#stable-tests) | 2,280,528 | 2,295,595 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,524 | 40,252 | 173 | 83% |
 | [Reftests](#reftests) | 29,574 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,814** | **2,368,337** | **323** | **99%** |
+| **All** | **2,345,816** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,170 (238 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,482 (302 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,481 (301 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -292,7 +292,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webauthn`](webauthn.md) | 417 | 434 | 0 | 96% |
 | [`webcodecs`](webcodecs.md) | 3,824 | 4,550 | 0 | 84% |
 | [`WebCryptoAPI`](WebCryptoAPI.md) | 70,993 | 70,993 | 0 | 100% |
-| [`webdriver`](webdriver.md) | 12 | 14 | 0 | 86% |
+| [`webdriver`](webdriver.md) | 14 | 14 | 0 | 100% |
 | [`webgl`](webgl.md) | 4,289 | 4,295 | 0 | 99.8% |
 | [`webgpu`](webgpu.md) | 138,237 | 138,576 | 0 | 99.7% |
 | [`webhid`](webhid.md) | 162 | 162 | 0 | 100% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,363 | 2,366 | 0 | 99.8% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,280,526** | **2,295,595** | **78** | **99%** |
+| **Total (246 directories)** | **2,280,528** | **2,295,595** | **78** | **99%** |
 
 ## Tentative tests
 

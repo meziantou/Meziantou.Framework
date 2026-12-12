@@ -3986,6 +3986,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.IdleDetectionOptions? IdleDetection { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.ImageCaptureOptions? ImageCapture { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.IndexedDBBackend? IndexedDB { get => throw null; init { } }
+        public bool IsWebDriverActive { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.KeyboardLockOptions? KeyboardLock { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.KeyboardMapOptions? KeyboardMap { get => throw null; init { } }
         public System.Collections.Generic.IReadOnlyList<string>? Languages { get => throw null; init { } }
@@ -5851,9 +5852,9 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public void AriaNotify(string announcement, Meziantou.Framework.WebPlatform.Dom.AriaNotificationOptions? options = null) { }
         public void CaptureEvents() { }
         public Meziantou.Framework.WebPlatform.Dom.CaretPosition? CaretPositionFromPoint(double x, double y, Meziantou.Framework.WebPlatform.Dom.CaretPositionFromPointOptions? options = null) => throw null;
-        public void Clear() { }
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0033", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public Meziantou.Framework.WebPlatform.Dom.Range? CaretRangeFromPoint(double x = 0d, double y = 0d) => throw null;
+        public void Clear() { }
         public void Close() { }
         public Meziantou.Framework.WebPlatform.Dom.DomPoint ConvertPointFromNode(Meziantou.Framework.WebPlatform.Dom.DomPointInit point, Meziantou.Framework.WebPlatform.Dom.GeometryNode from, Meziantou.Framework.WebPlatform.Dom.ConvertCoordinateOptions? options = null) => throw null;
         public Meziantou.Framework.WebPlatform.Dom.DomQuad ConvertQuadFromNode(Meziantou.Framework.WebPlatform.Dom.DomQuadInit quad, Meziantou.Framework.WebPlatform.Dom.GeometryNode from, Meziantou.Framework.WebPlatform.Dom.ConvertCoordinateOptions? options = null) => throw null;
@@ -6687,9 +6688,9 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public System.Threading.Tasks.Task ScrollIntoView() => throw null;
         public System.Threading.Tasks.Task ScrollIntoView(Meziantou.Framework.WebPlatform.Dom.ScrollIntoViewOptions? options) => throw null;
         public System.Threading.Tasks.Task ScrollIntoView(bool alignToTop) => throw null;
-        public System.Threading.Tasks.Task ScrollTo(Meziantou.Framework.WebPlatform.Dom.ScrollToOptions? options = null) => throw null;
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0034", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public void ScrollIntoViewIfNeeded(bool centerIfNeeded = true) { }
+        public System.Threading.Tasks.Task ScrollTo(Meziantou.Framework.WebPlatform.Dom.ScrollToOptions? options = null) => throw null;
         public System.Threading.Tasks.Task ScrollTo(double x, double y) => throw null;
         public void SetAttribute(string qualifiedName, Meziantou.Framework.WebPlatform.Dom.TrustedType value) { }
         public void SetAttribute(string qualifiedName, string value) { }
@@ -10447,17 +10448,17 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public string Pathname { get => throw null; set { } }
         public string Port { get => throw null; set { } }
         public string Protocol { get => throw null; set { } }
-        public string Search { get => throw null; set { } }
-        public string Target { get => throw null; set { } }
-        public string Type { get => throw null; set { } }
-        public string Username { get => throw null; set { } }
-    }
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0032", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public string ReferrerPolicy { get => throw null; set { } }
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0032", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public string Rel { get => throw null; set { } }
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0032", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public Meziantou.Framework.WebPlatform.Dom.DomTokenList RelList { get => throw null; }
+        public string Search { get => throw null; set { } }
+        public string Target { get => throw null; set { } }
+        public string Type { get => throw null; set { } }
+        public string Username { get => throw null; set { } }
+    }
 
     public class MathMLElement : Meziantou.Framework.WebPlatform.Dom.Element
     {
@@ -11913,6 +11914,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public string VendorSub { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.VirtualKeyboard VirtualKeyboard { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.WakeLock WakeLock { get => throw null; }
+        public bool WebDriver { get => throw null; }
         public bool CanShare(Meziantou.Framework.WebPlatform.Dom.ShareData? data = null) => throw null;
         public System.Threading.Tasks.Task ClearAppBadge() => throw null;
         public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.BatteryManager> GetBattery() => throw null;

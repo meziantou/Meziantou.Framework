@@ -9,20 +9,14 @@ description: "The results of the web-platform-tests of webdriver, and why the te
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 12 | 14 | 0 | 86% |
+| [Stable](#stable-tests) | 14 | 14 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **12** | **14** | **0** | **86%** |
-
-## Failure reasons
-
-The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
-
-- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
+| **All** | **14** | **14** | **0** | **100%** |
 
 ## Stable tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`tests/classic/idlharness.window.js`](https://wpt.fyi/results/webdriver/tests/classic/idlharness.window.js) | Fail | 12 / 14 | CFS | NOT IMPLEMENTED | `navigator.webdriver` (the `NavigatorAutomationInformation` interface of WebDriver) |
+| [`tests/classic/idlharness.window.js`](https://wpt.fyi/results/webdriver/tests/classic/idlharness.window.js) | Pass | 14 / 14 | CFS |  |  |

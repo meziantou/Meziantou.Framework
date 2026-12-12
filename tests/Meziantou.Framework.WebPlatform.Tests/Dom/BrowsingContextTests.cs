@@ -2583,6 +2583,15 @@ public sealed class BrowsingContextTests
         Assert.Contains(new KeyValuePair<string, string>("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.8"), loader.LastRequest!.Headers);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WebDriver_IsTheWebDriverActiveFlag(bool isActive)
+    {
+        using var context = new BrowsingContext(new BrowsingContextOptions { IsWebDriverActive = isActive });
+        Assert.Equal(isActive, context.Window.Navigator.WebDriver);
+    }
+
     [Fact]
     public void Languages_DefaultLanguages()
     {

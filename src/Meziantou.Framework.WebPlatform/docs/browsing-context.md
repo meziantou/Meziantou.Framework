@@ -3601,6 +3601,8 @@ Playwright):
   blocked: the `DocumentLoader` fails them.
 - `BrowsingContextOptions.Languages`: `navigator.language` and `navigator.languages`, and the `Accept-Language` header of the
   requests (`fr-FR,fr;q=0.9`...). It is set when the browsing context is created.
+- `BrowsingContextOptions.IsWebDriverActive`: `navigator.webdriver`, which tells the scripts that the pages are controlled by
+  automation (false by default).
 
 ## Drag and drop
 

@@ -781,6 +781,130 @@ public sealed class WebPEncoderTests
         }
     }
 
+    [Theory]
+    [InlineData(0, 3, 0)]
+    [InlineData(1, 0, 1)]
+    [InlineData(0, 2, 2)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TrellisFindsTheLevelsOfLeastCost(int first, int type, int context)
+    {
+        // Every choice of levels up to 4 in the first 4 positions, the other coefficients being zero
+        const int Step = 20;
+        const double Lambda = 0.08 * Step * Step / 256;
+        var costs = new ushort[Vp8Encoder.LevelCostCount];
+        Vp8Encoder.ComputeLevelCosts(Vp8Tables.DefaultTokenProbabilities, costs);
+        var random = new Random(42);
+        var coefficients = new int[16];
+        var levels = new short[16];
+        var candidate = new short[16];
+        for (var iteration = 0; iteration < 200; iteration++)
+        {
+            for (var i = first; i < first + 4; i++)
+            {
+                coefficients[Vp8Tables.Zigzag[i]] = random.Next(-70, 71);
+            }
+
+            Vp8Encoder.QuantizeTrellis(costs, coefficients, levels, Step, Step, first, type, context, Lambda);
+            var best = double.MaxValue;
+            for (var choice = 0; choice < 5 * 5 * 5 * 5; choice++)
+            {
+                var value = choice;
+                for (var i = first; i < first + 4; i++)
+                {
+                    var position = Vp8Tables.Zigzag[i];
+                    candidate[position] = (short)(value % 5 * Math.Sign(coefficients[position]));
+                    value /= 5;
+                }
+
+                best = Math.Min(best, Cost(candidate));
+            }
+
+            Assert.True(Cost(levels) <= best + 0.01, $"iteration {iteration}: {Cost(levels)} instead of {best}");
+        }
+
+        double Cost(short[] values)
+        {
+            var distortion = 0;
+            for (var i = 0; i < 16; i++)
+            {
+                var error = coefficients[i] - (values[i] * Step);
+                distortion += error * error;
+            }
+
+            return distortion + (Lambda * Vp8Encoder.GetTokenCost(costs, values, first, type, context));
+        }
+    }
+
+    [Fact]
+    public void LossySmoothAreasAreFinerThanTexturedAreas()
+    {
+        // The left half is a gradient, the right half a texture
+        const int Width = 256;
+        const int Height = 128;
+        var rgba = CreateTexture(Width, Height);
+        for (var y = 0; y < Height; y++)
+        {
+            for (var x = 0; x < Width / 2; x++)
+            {
+                rgba.AsSpan(((y * Width) + x) * 4, 3).Fill((byte)(60 + (x / 2) + (y / 4)));
+            }
+        }
+
+        var scope = new AllocationScope(ImageResourceLimits.Default);
+        using var adaptive = Vp8Encoder.Encode(scope, rgba, Width, Height, quality: 60, effort: 5, CancellationToken.None);
+        using var uniform = Vp8Encoder.Encode(scope, rgba, Width, Height, quality: 60, effort: 0, CancellationToken.None);
+        var adaptiveError = SmoothError(DecodeVp8(adaptive.WrittenMemory.ToArray(), Width, Height));
+        var uniformError = SmoothError(DecodeVp8(uniform.WrittenMemory.ToArray(), Width, Height));
+        Assert.True(adaptiveError < uniformError, $"{adaptiveError} with segments, {uniformError} with one quantizer");
+
+        long SmoothError(byte[] decoded)
+        {
+            long sum = 0;
+            for (var y = 0; y < Height; y++)
+            {
+                // Without the macroblocks next to the texture
+                for (var x = 0; x < (Width / 2) - 16; x++)
+                {
+                    var difference = decoded[(((y * Width) + x) * 4) + 1] - rgba[(((y * Width) + x) * 4) + 1];
+                    sum += difference * difference;
+                }
+            }
+
+            return sum;
+        }
+    }
+
+    [Fact]
+    public void LossyTrellisSpendsLessForTheSameError()
+    {
+        // The errors of the three components: the trellis moves bits from the luma to the chroma
+        const int Width = 256;
+        const int Height = 256;
+        var rgba = CreateTexture(Width, Height);
+        var scope = new AllocationScope(ImageResourceLimits.Default);
+        var plain = new[] { 40, 60, 80 }.Select(quality => Measure(quality, effort: 5)).ToArray();
+        var trellis = Measure(quality: 60, effort: 6);
+
+        // The size of the plain quantization at the error of the trellis, from the two qualities around it
+        var (low, high) = trellis.Psnr < plain[1].Psnr ? (plain[0], plain[1]) : (plain[1], plain[2]);
+        var position = (trellis.Psnr - low.Psnr) / (high.Psnr - low.Psnr);
+        var expected = low.Size * Math.Pow((double)high.Size / low.Size, position);
+        Assert.True(trellis.Size < expected, $"{trellis.Size} bytes at {trellis.Psnr:0.00} dB instead of {expected:0}");
+
+        (int Size, double Psnr) Measure(int quality, int effort)
+        {
+            using var payload = Vp8Encoder.Encode(scope, rgba, Width, Height, quality, effort, CancellationToken.None);
+            var decoded = DecodeVp8(payload.WrittenMemory.ToArray(), Width, Height);
+            long sum = 0;
+            for (var i = 0; i < rgba.Length; i++)
+            {
+                sum += (rgba[i] - decoded[i]) * (rgba[i] - decoded[i]);
+            }
+
+            return (payload.WrittenMemory.Length, 10 * Math.Log10(255.0 * 255.0 * 3 * Width * Height / sum));
+        }
+    }
+
     [Fact]
     public void ModeBudgetFitsEveryLossySize()
     {
@@ -813,7 +937,7 @@ public sealed class WebPEncoderTests
         var cheapestPsnr = LumaPsnr(rgba, DecodeVp8(cheapest, Width, Height));
 
         // In between, 4x4 prediction is kept where it saves most: the frame is smaller than with the cheapest modes, at the
-        // same quality
+        // same quality. The frame without limit also codes the segments of its macroblocks, which the limits here have no room for
         var limit = (smallest + GetFirstPartitionSize(free)) / 2;
         Assert.True(Vp8Encoder.TryGetModeBitBudget(Macroblocks(Width, Height), limit, out _, out skipFlag));
         Assert.True(skipFlag);
@@ -822,7 +946,7 @@ public sealed class WebPEncoderTests
         Assert.True(GetFirstPartitionSize(constrained) > GetFirstPartitionSize(cheapest));
         var constrainedPsnr = LumaPsnr(rgba, DecodeVp8(constrained, Width, Height));
         var summary = $"{free.Length} bytes at {freePsnr:0.00} dB without limit, {constrained.Length} bytes at {constrainedPsnr:0.00} dB with a {limit}-byte limit, {cheapest.Length} bytes at {cheapestPsnr:0.00} dB with the cheapest modes";
-        Assert.True(free.Length < constrained.Length && constrained.Length < cheapest.Length, summary);
+        Assert.True(constrained.Length < cheapest.Length && Math.Abs(constrained.Length - free.Length) < free.Length * 0.02, summary);
         Assert.True(Math.Abs(constrainedPsnr - freePsnr) < 0.25 && Math.Abs(cheapestPsnr - freePsnr) < 0.25, summary);
 
         // Below the smallest limit, the error names the first partition

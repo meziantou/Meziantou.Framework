@@ -1,5 +1,6 @@
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Imaging.Formats;
+using Meziantou.Framework.Imaging.Internals;
 
 namespace Meziantou.Framework.Imaging.Fuzz;
 
@@ -112,6 +113,80 @@ public static partial class ImagingFuzzTargets
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The trellis quantization of the lossy WebP encoder. The input is a byte of options (first position, token type, context),
+    /// a quantizer index, a byte of weight of the rate, a byte that changes the token probabilities, then the 16 coefficients
+    /// (two bytes each). The levels keep the signs (a zero
+    /// coefficient can take a level that is cheaper than a zero), their cost is not above the one of the plain quantization, and the
+    /// positions before the first one are zero.
+    /// </summary>
+    private static void WebPTrellisTarget(ReadOnlySpan<byte> data)
+    {
+        var options = FuzzInput.ReadByte(ref data);
+        var first = options & 1;
+        var type = (options >> 1) & 3;
+        var context = (options >> 3) % 3;
+        var index = FuzzInput.ReadByte(ref data) % 128;
+        int dcStep = Vp8Tables.DcQuantizer[index];
+        int acStep = Vp8Tables.AcQuantizer[index];
+        var lambda = FuzzInput.ReadByte(ref data) / 256.0 * acStep * acStep / 256;
+        var change = FuzzInput.ReadByte(ref data);
+        var probabilities = Vp8Tables.DefaultTokenProbabilities.ToArray();
+        for (var i = 0; i < probabilities.Length; i++)
+        {
+            probabilities[i] = (byte)Math.Max(1, probabilities[i] ^ (change * (i + 1)));
+        }
+
+        var coefficients = new int[16];
+        for (var i = 0; i < coefficients.Length; i++)
+        {
+            // The range of the transforms of 8-bit residuals
+            coefficients[i] = (short)(FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8)) % 16_384;
+        }
+
+        var costs = new ushort[Vp8Encoder.LevelCostCount];
+        Vp8Encoder.ComputeLevelCosts(probabilities, costs);
+        var plain = new short[16];
+        Vp8Encoder.QuantizeReference(coefficients, plain, dcStep, acStep, first);
+        var levels = new short[16];
+        levels.AsSpan().Fill(7);
+        Vp8Encoder.QuantizeTrellis(costs, coefficients, levels, dcStep, acStep, first, type, context, lambda);
+        FuzzAssert.True(first == 0 || levels[0] == 0, "The level before the first position is not zero");
+        for (var i = 0; i < 16; i++)
+        {
+            FuzzAssert.True(levels[i] == 0 || coefficients[i] == 0 || Math.Sign(levels[i]) == Math.Sign(coefficients[i]), $"Level {i} is {levels[i]} for {coefficients[i]}");
+        }
+
+        // The search is in single precision
+        var expected = Cost(plain);
+        var actual = Cost(levels);
+        FuzzAssert.True(actual <= expected + (1e-4 * (Math.Abs(expected) + SumOfSquares(coefficients))) + 1, $"The trellis costs {actual}, the plain quantization {expected}");
+
+        double Cost(short[] values)
+        {
+            var distortion = 0.0;
+            for (var i = first; i < 16; i++)
+            {
+                var error = (double)Math.Abs(coefficients[i]) - (Math.Abs((int)values[i]) * (i == 0 ? dcStep : acStep));
+                distortion += error * error;
+            }
+
+            return distortion + (lambda * Vp8Encoder.GetTokenCost(costs, values, first, type, context));
+        }
+
+        static double SumOfSquares(int[] values) => values.Sum(value => (double)value * value);
+    }
+
+    private static IEnumerable<FuzzSeed> GetWebPTrellisSeeds()
+    {
+        yield return new FuzzSeed("empty", (byte[])[]);
+        yield return new FuzzSeed("small-levels", (byte[])[0x06, 40, 20, 0, 100, 0, 40, 0, 30, 0, 0xE0, 0xFF, 25, 0, 0, 0, 12, 0, 45, 0]);
+        yield return new FuzzSeed("without-dc", (byte[])[0x09, 60, 20, 0, 100, 0, 90, 0, 0x80, 0xFF, 80, 0, 25, 0, 0, 0, 12, 0, 45, 0]);
+        yield return new FuzzSeed("large-levels", (byte[])[0x10, 0, 255, 3, 0xFF, 0x3F, 0x00, 0xC0, 0x34, 0x12, 0xFF, 0x7F]);
+        yield return new FuzzSeed("level-cheaper-than-zero", (byte[])[0xEE, 0x1D, 0xF3, 0xAD, 0x56, 0x74, 0xAE, 0x81, 0x02, 0x24, 0x5D, 0xB5, 0x7E]);
+        yield return new FuzzSeed("last-position", (byte[])[0x02, 20, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 0]);
     }
 
     private static IEnumerable<FuzzSeed> GetWebPEncoderSeeds()

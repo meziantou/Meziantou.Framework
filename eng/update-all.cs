@@ -85,6 +85,7 @@ bool ShouldRunStep(string stepName) => selectedSteps.Count is 0 ? defaultSteps.C
 var latestTargetFramework = GetLatestTargetFramework(rootPath);
 var documentationUrls = new Lazy<SortedDictionary<string, string>?>(() => GetDocumentationUrls(rootPath), LazyThreadSafetyMode.ExecutionAndPublication);
 var templatingToolProject = rootPath / "src" / "Meziantou.Framework.Templating.Tool" / "Meziantou.Framework.Templating.Tool.csproj";
+var fileReferencerProject = rootPath / "src" / "Meziantou.FileReferencer" / "Meziantou.FileReferencer.csproj";
 var publicSuffixGeneratorProject = rootPath / "tools" / "Meziantou.Framework.Uri.PublicSuffix.Generator" / "Meziantou.Framework.Uri.PublicSuffix.Generator.csproj";
 
 // This script processes the --help output of the tools, so the cache of this output depends on the code that runs
@@ -94,12 +95,17 @@ var toolHelpCache = new ToolHelpCache(MachineWideLimits.SharedDirectory / "tool-
 // The tools run by the steps are built by a single 'dotnet build', so MSBuild builds their shared dependencies once.
 // Concurrent builds of projects that share dependencies fail with file locks (MSB3026).
 var toolsTask = Task.FromResult(new ToolSet([], new Dictionary<FullPath, ToolCommand>(), new Dictionary<FullPath, string>(), new Dictionary<FullPath, List<(string[] CommandPath, string HelpText)>>()));
-if (ShouldRunStep(StepReadme) || ShouldRunStep(StepTemplates) || ShouldRunStep(StepPublicSuffix))
+if (ShouldRunStep(StepReadme) || ShouldRunStep(StepTemplates) || ShouldRunStep(StepSnippets) || ShouldRunStep(StepPublicSuffix))
 {
     List<FullPath> requiredTools = [];
     if (ShouldRunStep(StepTemplates))
     {
         requiredTools.Add(templatingToolProject);
+    }
+
+    if (ShouldRunStep(StepSnippets))
+    {
+        requiredTools.Add(fileReferencerProject);
     }
 
     if (ShouldRunStep(StepPublicSuffix))
@@ -271,18 +277,11 @@ async Task RunTemplateStep(FullPath rootPath)
 }
 
 // Fills the code examples of the XML documentation and of the readme files from regions of tests and samples, and
-// the other file references of the repository, using Meziantou.FileReferencer
-void RunUpdateSnippetsStep(FullPath rootPath)
+// the other file references of the repository, using Meziantou.FileReferencer, built from the sources of the repository
+async Task RunUpdateSnippetsStep(FullPath rootPath)
 {
-    TimeSpan[] retryDelays = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15)];
-    if (RunProcessAndReturnExitCodeWithRetry(rootPath, "dotnet", ["tool", "restore"], retryDelays) != 0)
-    {
-        Console.WriteLine("ERROR: 'dotnet tool restore' failed");
-        updatedFiles.Enqueue("dotnet-tools.json");
-        return;
-    }
-
-    var psi = new ProcessStartInfo("dotnet")
+    var fileReferencer = (await toolsTask).Commands[fileReferencerProject];
+    var psi = new ProcessStartInfo(fileReferencer.FileName)
     {
         UseShellExecute = false,
         WorkingDirectory = rootPath,
@@ -290,7 +289,7 @@ void RunUpdateSnippetsStep(FullPath rootPath)
         Environment = { ["TERM"] = "dumb" },
     };
 
-    foreach (var argument in (string[])["tool", "run", "Meziantou.FileReferencer", "--", ".", "--git-tracked-only"])
+    foreach (var argument in (string[])[.. fileReferencer.Arguments, ".", "--git-tracked-only"])
     {
         psi.ArgumentList.Add(argument);
     }

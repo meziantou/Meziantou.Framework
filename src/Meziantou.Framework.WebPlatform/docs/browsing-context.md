@@ -1162,7 +1162,9 @@ a window that run scripts, until the rendering update when one is scheduled (the
 whose `renderStart` and `styleAndLayoutStart`, the time after the animation frame callbacks, are set), that last 50 ms or
 more, are reported as a `PerformanceLongAnimationFrameTiming` entry to the window (buffer of 200 entries, also in
 `getEntries()`). The frames are per window: a frame of an iframe is reported to the iframe, and the scripts that a
-same-origin descendant runs in the rendering update are also in the frame of its topmost same-origin ancestor. `scripts`
+same-origin descendant runs are also in the frame of its topmost same-origin ancestor when the rendering is updated (the
+frame starts with the first task of the descendant; the specification only reports it to the ancestor, and Chromium to
+both). `scripts`
 lists the script entry points that lasted more than 5 ms, until the microtask checkpoint that follows them (the scripts
 that they run, e.g. the listeners of an event dispatched synchronously, are in them): the classic and module script blocks
 (their URL, before the redirects for a classic script), the event listeners (`IMG#id.onload`, `XMLHttpRequest.onload`...),

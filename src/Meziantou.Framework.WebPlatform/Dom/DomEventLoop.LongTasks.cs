@@ -41,6 +41,11 @@ public sealed partial class DomEventLoop
         {
             RecordFrameTask(window);
         }
+
+        if (window.CurrentFrameTimingInfo is { } frame)
+        {
+            frame.HasOwnScript = true;
+        }
     }
 
     /// <summary>

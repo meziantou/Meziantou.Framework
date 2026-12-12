@@ -323,6 +323,25 @@ public sealed class PerformanceTimelineScriptTests : IDisposable
         Assert.Empty(_errors);
     }
 
+    [Theory]
+    [InlineData("requestAnimationFrame(() => {});", "descendant")]
+    [InlineData("", "")]
+    public void LongAnimationFrame_SameOriginIframe_IsReportedToTheRootWhenTheRenderingIsUpdated(string script, string expected)
+    {
+        // The window runs no script in the frame: the frame is only the one of its same-origin descendant
+        var document = Load($$"""
+            <script>
+              new PerformanceObserver(list => {
+                document.title = list.getEntries().flatMap(entry => entry.startTime <= window.busyTime && window.busyTime <= entry.startTime + entry.duration ? entry.scripts.map(script => script.windowAttribution) : 'other').join();
+              }).observe({ type: 'long-animation-frame' });
+            </script>
+            <iframe srcdoc="<script>setTimeout(() => { {{script}} parent.busyTime = parent.performance.now(); {{LongTaskScript}} }, 20);</script>"></iframe>
+            """);
+
+        Assert.Equal(expected, document.Title);
+        Assert.Empty(_errors);
+    }
+
     [Fact]
     public void LongAnimationFrame_ShortTask_IsNotReported()
     {

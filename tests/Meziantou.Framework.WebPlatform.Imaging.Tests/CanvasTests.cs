@@ -1872,6 +1872,49 @@ public sealed class CanvasTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Arc_HasTheShapeAndTheColorsOfABoxWithRoundedCorners(bool drawsElement)
+    {
+        // The element drawn over the circle is composited with the pixels of the circle before they are rounded to 8 bits
+        var page = _pages.Load("""
+            <style>
+              body { margin: 0 } canvas, body > div { position: absolute; top: 0; width: 100px; height: 100px } canvas { left: 0 }
+              .circle { position: absolute; width: 100px; height: 100px; border-radius: 50px; background: lightgreen }
+              .over { position: absolute; width: 100px; height: 100px; background: rgb(128 128 128 / 0.3) }
+            </style>
+            <canvas id=c width=100 height=100 content=drawable><div drawable id=d class=over></div></canvas>
+            <div style="left: 100px; background: green"><div class=circle></div><div class=over id=o></div></div>
+            """, scriptingEnabled: true);
+        var context = (CanvasRenderingContext2D)((HtmlCanvasElement)page.Document!.GetElementById("c")!).GetContext("2d")!;
+        _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+        page.EventLoop.RunUntilIdle();
+        context.FillStyle = "green";
+        context.FillRect(0, 0, 100, 100);
+        context.FillStyle = "lightgreen";
+        context.BeginPath();
+        context.Arc(50, 50, 50, 0, 2 * Math.PI);
+        context.Fill();
+        if (drawsElement)
+        {
+            context.DrawElementImage(page.Document.GetElementById("d")!, 0, 0);
+        }
+        else
+        {
+            page.Document.GetElementById("o")!.Remove();
+        }
+
+        using var screenshot = page.TakeScreenshot();
+        for (var y = 0; y < 100; y++)
+        {
+            for (var x = 0; x < 100; x++)
+            {
+                Assert.Equal(screenshot.GetPixel(x + 100, y), screenshot.GetPixel(x, y));
+            }
+        }
+    }
+
     [Fact]
     public void PaintEvent_DomChangesAreDisplayedByTheNextRenderingUpdate()
     {

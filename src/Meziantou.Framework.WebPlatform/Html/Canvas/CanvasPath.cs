@@ -13,9 +13,6 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 internal sealed class CanvasPath
 {
-    // The maximal angle of the arc of a cubic Bézier curve that approximates an ellipse
-    private const double MaxBezierArc = Math.PI / 2;
-
     private readonly List<PathVerb> _verbs = [];
     private readonly List<PhysicalOffset> _points = [];
 
@@ -691,8 +688,8 @@ internal sealed class CanvasPath
         if (sweep == 0)
             return;
 
-        var segments = (int)Math.Ceiling(Math.Abs(sweep) / MaxBezierArc - 1e-9);
-        segments = Math.Max(1, segments);
+        // The same curves as the other arcs (see DisplayPath.ArcTo): a circle has the shape of a box with rounded corners
+        var segments = DisplayPath.GetArcCurveCount(sweep);
         var step = sweep / segments;
 
         // The distance of the control points along the tangents of a unit circle (https://pomax.github.io/bezierinfo/#circles_cubic)

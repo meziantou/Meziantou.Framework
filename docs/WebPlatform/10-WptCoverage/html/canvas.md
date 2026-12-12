@@ -11,15 +11,14 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 5,525 | 5,642 | 0 | 98% |
 | [Tentative](#tentative-tests) | 622 | 792 | 0 | 79% |
-| [Reftests](#reftests) | 583 | 591 | 0 | 99% |
+| [Reftests](#reftests) | 584 | 591 | 0 | 99% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **6,749** | **7,044** | **0** | **96%** |
+| **All** | **6,750** | **7,044** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 15 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 95 (4 passed by two browsers or more)
 - **REQUIRES**: 7 (1 passed by two browsers or more)
@@ -3654,7 +3653,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/draw-element-image/css-backdrop-filter-and-mask.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/css-backdrop-filter-and-mask.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/css-backdrop-filter-image.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/css-backdrop-filter-image.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/css-backdrop-filter-on-div.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/css-backdrop-filter-on-div.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`element/manual/draw-element-image/css-backdrop-filter-with-blend-mode-over-content.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/css-backdrop-filter-with-blend-mode-over-content.tentative.html) | Fail | 0 / 1 | none | BUG | HTML-in-canvas: 98 antialiased pixels of the edge of the circle drawn by `arc()` and of the text, under the grayscale backdrop filter and the `screen` blend mode, differ by 1: the canvas bitmap is 8-bit (premultiplied, Rgba32) where the page is painted with 16-bit components: the drawable element, drawn into the canvas, then the canvas drawn onto the page, round the colors twice |
+| [`element/manual/draw-element-image/css-backdrop-filter-with-blend-mode-over-content.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/css-backdrop-filter-with-blend-mode-over-content.tentative.html) | Pass | 1 / 1 | none |  |  |
 | [`element/manual/draw-element-image/css-backdrop-filter-with-mix-blend-mode-and-opacity.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/css-backdrop-filter-with-mix-blend-mode-and-opacity.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/css-backdrop-filter-with-mix-blend-mode.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/css-backdrop-filter-with-mix-blend-mode.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/css-backdrop-filter-with-sibling.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/css-backdrop-filter-with-sibling.tentative.html) | Pass | 1 / 1 | C |  |  |

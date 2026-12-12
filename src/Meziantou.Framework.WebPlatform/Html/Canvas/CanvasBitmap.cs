@@ -116,14 +116,20 @@ internal sealed class CanvasBitmap
 
     /// <summary>
     /// Sets whether the next drawing operations are composited with the precision of the page (see
-    /// <see cref="RenderingSurface.DrawWithPagePrecision"/>): the operations recorded with the other precision are rasterized first.
+    /// <see cref="RenderingSurface.DrawWithPagePrecision"/>). The operations recorded with the precision of the canvas that are not
+    /// rasterized yet are composited with the one of the page too, when it is set: the content of the page is drawn over them as it
+    /// is in the page, and the pixels are converted once. They are rasterized first when it is unset.
     /// </summary>
     public void SetPagePrecision(bool value)
     {
         if (_pagePrecision == value)
             return;
 
-        Flush();
+        if (!value)
+        {
+            Flush();
+        }
+
         _pagePrecision = value;
     }
 

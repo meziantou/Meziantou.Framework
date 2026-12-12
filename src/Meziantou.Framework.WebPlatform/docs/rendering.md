@@ -287,7 +287,8 @@ sample is published with Native AOT on CI), and the same document gives the same
   the canvas directly. The bitmap of a canvas (`RenderingSurfaceOptions.IsCanvasBitmap`) has 8 bits per component by default,
   or half-float components when `colorType: "float16"` is requested. The elements of `drawElementImage()` and the images with
   their drop shadow (`filter`, the layers, the shadow of `drawImage()`), with `source-over` and a global alpha of 1, are
-  composited on a 16-bit copy of the 8-bit bitmap (`RenderingSurface.DrawWithPagePrecision`), which is then rounded as the
+  composited on a 16-bit copy of the 8-bit bitmap (`RenderingSurface.DrawWithPagePrecision`), with the drawings that precede
+  them and that are not rasterized yet (`CanvasBitmap.SetPagePrecision`), which is then rounded as the
   page is (an alpha halfway between two levels is rounded down, so that an opacity of 0.5 gives the same color on a white page): they have the colors of the same element or filter in the page. The drawing of a paint worklet
   (`DisplayListShader.IsCanvasRecording`) uses a pattern whose tile has
   8-bit samples (`PatternTilePrecision.EightBit`). The colors of the display lists are converted to the color space of the surface (sRGB or
@@ -472,7 +473,7 @@ operations (see [Paint worklet images](#paint-worklet-images)).
   browsers, nothing is drawn with a non-invertible transformation matrix.
 - **Paths** (`CanvasPath`): the current default path is stored in the coordinates of the canvas (its points are transformed
   when they are added), a `Path2D` in the coordinates where it is drawn. The arcs, the ellipses and the corners of
-  `roundRect()` are cubic Bézier curves; the angles of `arc()` and `ellipse()` are normalized as Blink does (an end angle 2π
+  `roundRect()` are cubic Bézier curves (of at most 45deg, as the corners of the boxes, so that a circle has the same pixels); the angles of `arc()` and `ellipse()` are normalized as Blink does (an end angle 2π
   after the start angle is a full ellipse); `arcTo()`, `rect()` and `roundRect()` follow the steps of the specification; the
   zero-length segments are pruned before a stroke. A `Path2D` is also created from SVG path data. `isPointInPath()` and
   `isPointInStroke()` use the SVG geometry (`SvgShapeGeometry`: the fill rules, the line widths, caps, joins and dashes).

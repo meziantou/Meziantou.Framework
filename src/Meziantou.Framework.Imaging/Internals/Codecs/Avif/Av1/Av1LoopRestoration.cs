@@ -124,6 +124,48 @@ internal static class Av1LoopRestoration
         }
     }
 
+    /// <summary>
+    /// Filters a block with the two box filters of a self-guided parameter set, without combining them: an encoder finds
+    /// the weights that bring their combination closest to its source. The parameters are those of <see cref="ApplyWiener"/>.
+    /// </summary>
+    /// <param name="source">The padded source.</param>
+    /// <param name="sourceStride">The number of samples of a row of <paramref name="source"/>.</param>
+    /// <param name="sourceOffset">The position of the top left sample of the block in <paramref name="source"/>.</param>
+    /// <param name="w">The width of the block.</param>
+    /// <param name="h">The height of the block.</param>
+    /// <param name="set">The parameter set.</param>
+    /// <param name="bitDepth">The bit depth of the samples.</param>
+    /// <param name="scratch">The scratch of the filters.</param>
+    /// <param name="filtered0">The samples of the first filter, with <see cref="Av1Constants.SgrprojRstBits"/> fractional bits; empty when the set does not use it.</param>
+    /// <param name="filtered1">The samples of the second filter.</param>
+    public static void ApplyBoxFilters(ReadOnlySpan<ushort> source, int sourceStride, int sourceOffset, int w, int h, int set, int bitDepth, Span<int> scratch, out ReadOnlySpan<int> filtered0, out ReadOnlySpan<int> filtered1)
+    {
+        var boxLength = (h + 2) * (w + 2);
+        var a = scratch[..boxLength];
+        var b = scratch.Slice(boxLength, boxLength);
+        filtered0 = filtered1 = default;
+        for (var pass = 0; pass < 2; pass++)
+        {
+            if (Av1Tables.SgrParams[(set * 4) + (pass * 2)] is 0)
+                continue;
+
+            var output = scratch.Slice((2 * (MaxBlockHeight + 2) * (MaxBlockWidth + 2)) + (pass * MaxBlockHeight * MaxBlockWidth), w * h);
+            if (Vector128.IsHardwareAccelerated && w >= VectorWidth)
+            {
+                BoxFilterVector(source, sourceStride, sourceOffset, w, h, set, pass, bitDepth, a, b, output);
+            }
+            else
+            {
+                BoxFilterScalar(source, sourceStride, sourceOffset, w, h, set, pass, bitDepth, a, b, output);
+            }
+
+            if (pass is 0)
+                filtered0 = output;
+            else
+                filtered1 = output;
+        }
+    }
+
     /// <summary>The self-guided filter process, one sample at a time: the reference of the vector path.</summary>
     internal static void ApplySelfGuidedScalar(ReadOnlySpan<ushort> source, int sourceStride, int sourceOffset, Span<ushort> destination, int destinationStride, int w, int h, ReadOnlySpan<sbyte> unit, int bitDepth, Span<int> scratch)
     {

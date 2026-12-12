@@ -261,18 +261,18 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   public `ImageEncoder` in `Formats/` and its extensions in `ImageEncoder.FromPath`. A format that is only read (DDS,
   KTX 2.0) makes `ImageEncoder.FromPath` reject its extensions with a message that says so, and `ImageEncoder.Create` reject
   its `ImageFormat` member.
-- **PNG `MinimumSize`** (`PngOptimizedEncoderSession`, a session of its own): the default session must keep writing the
+- **PNG effort 9** (`PngEncoder.Effort`; `PngOptimizedEncoderSession`, a session of its own): the default session must keep writing the
   same bytes, so the search never goes through it. Candidates are compressed to a byte counter
   (`PngImageDataEncoder.StartSource` with `count: true`), in bands, and the winner is compressed again for real; nothing
   is buffered. Every still image keeps the layout of the pixel format among the candidates and the level of the default
   encoder among the trials, so it is never larger than the default output (the conformance suite asserts it for the
-  corpus, animations included). `PngOptimization.Layout` goes through the same session for still images only (an
+  corpus, animations included). `PngPixelLayout.Narrowest` goes through the same session for still images only (an
   animation keeps the default session): it skips every trial, takes the candidate with the smallest unfiltered data
-  (`GetSmallestUnfiltered`), and compresses once with the filter strategy and the level of the encoder. Its analysis does
+  (`GetSmallestUnfiltered`), and compresses once with the filter strategy and the effort of the encoder. Its analysis does
   not record the opaque colors (no color key, no 2 MiB set), which lets `PngLayoutAnalysis` stop reading rows once nothing
   can change. Keep these findings:
-  - A lower zlib level is sometimes smaller than `SmallestSize` (zlib-ng uses other match strategies): the last stage
-    tries `Fastest`, `Optimal` and `SmallestSize`.
+  - A lower zlib level is sometimes smaller than 9 (zlib-ng uses other match strategies): the last stage
+    tries the levels 2, 6 and 9. The efforts 1 to 8 are the levels 2 to 9 (`PngZlib.GetLevel`).
   - zlib-ng computes Adler-32 with scalar code on Arm64 (about 1 cycle per byte, 10x the vectorized `Adler32`). The
     zlib datastreams of the PNG codec are raw deflate between a header and a trailer written and read by the library
     (`PngZlibStream`, `PngZlibInflater`); the encoder output stays byte-identical to `ZLibStream`
@@ -285,18 +285,18 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     themselves.
   - The harness reader decodes every color type and bit depth to 16-bit RGBA and composites APNG frames
     (`ReferencePng.Canonical.cs`), rejecting any OVER pixel whose result depends on the rounding of a decoder; verify
-    `MinimumSize` output with `OptimizedPngOutputVerifier`, never with `ApngOutputVerifier` (full-canvas frames only).
+    the output of the effort 9 with `OptimizedPngOutputVerifier`, never with `ApngOutputVerifier` (full-canvas frames only).
 - **Animation frame regions** (`OptimizeFrames` of `GifEncoder`, `PngEncoder` and `WebPEncoder`; `AnimationFrameDelta`,
   the encoder side of `AnimationCompositor`). One helper keeps the displayed frame (and the canvas it was drawn on, for
   `RestorePrevious` and for GIF), compares each frame with the canvases each disposal of the previous frame leaves, and
   chooses the smallest region; each format declares what it can write (`AnimationDeltaRules`). Opt-in: the default
-  output of the three encoders keeps its full-canvas frames and its bytes. `PngOptimization.MinimumSize` has its own
+  output of the three encoders keeps its full-canvas frames and its bytes. The effort 9 of `PngEncoder` has its own
   comparison (it compresses the candidates) and ignores the setting. Keep these findings:
   - The displayed frames, their number and their durations never change: an unchanged frame is a 1x1 region, never merged
     into the previous one. The first frame (and the APNG poster) covers the canvas.
   - OVER is only used where it is exact. WebP blending rounds translucent pixels in libwebp (`anim_dump`): only opaque
     changed pixels are blended, the others replace the canvas ("do not blend"). APNG also blends a translucent pixel on a
-    fully transparent canvas pixel (`TranslucentOverTransparent`), as `MinimumSize` does.
+    fully transparent canvas pixel (`TranslucentOverTransparent`), as the PNG effort 9 does.
   - A GIF image cannot make a pixel transparent: the previous frame is written only once the next one is planned (from
     the canvases, which hold alpha-reduced pixels before color reduction), so that its region can grow to cover the
     pixels that become transparent (`EnlargePreviousRegion`). APNG keeps the compressed chunks of a frame in a private
@@ -407,10 +407,13 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     the delay that `IsMvValid` requires, and a candidate is always validated by `IsMvValid`, which is the function
     of the decoder. A copy is an inter block of an intra frame: it is searched, recorded and replayed by the code of
     the inter blocks. Lossy frames do not copy blocks, because a frame that does has no in-loop filter.
-  - A frame with loop restoration (lossy, efforts 0 to 2) writes its tiles last: the units of the loop restoration
-    are coded with the superblocks and chosen after the whole frame is filtered. The syntax elements go to the tape of
+  - A frame with loop restoration (lossy, efforts 0 to 2, and still pictures at effort 9) or with CDEF strengths per
+    block (lossy still pictures at effort 9, `Av1CdefSearch`) writes its tiles last: the units of the loop restoration
+    and the indexes of the strengths are coded with the superblocks and chosen after the whole frame is filtered. The
+    syntax elements go to the tape of
     the workspace (`SymbolSink.Tape`, which adapts the distributions like the range encoder) and `ReplayTape` writes
-    them with the units. Whatever the block syntax does when it produces the stream (`SymbolSink.Range`), it must do
+    them with the units and the indexes. Whatever the block syntax does when it produces the stream
+    (`SymbolSink.Range`), it must do
     for the tape too: `Av1EncoderRoundTripTests.SyntaxElementsWrittenAfterTheFrameAreTheSameBytes` compares both. The
     filters are proposed by least squares (`Av1RestorationSearch`) and judged with the filter of the decoder, on the
     stripes that `Av1PostFilter.TryGetRestorationStripe` builds for both.
@@ -418,6 +421,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     makes its inputs smaller at equal quality, and stays out otherwise: the Limitations row of the readme lists the
     tools that were measured and left out, with their figures. Measure before and after with the report (it takes a
     filter on the names of its inputs), and add an input when the tool needs content that the report does not have.
+  - The effort 9 has tools of its own for a lossy still picture (`Av1EncoderDecisions.Create`): compare it with libaom,
+    used as an output oracle only, on photographs at several qualities, at equal SSIMULACRA 2 and at equal PSNR. A
+    change that makes the files smaller at one quality setting can only be a lower quality.
   - The optimization of the levels (`Av1TileCoder.LevelOptimization.cs`, from effort 6) costs a candidate with its own
     model of the coefficient syntax: the rate of each coded position and of the positions whose contexts read its level.
     In Debug builds an assertion compares the change of the model with the change of the rate of `WriteCoeffs`: a change

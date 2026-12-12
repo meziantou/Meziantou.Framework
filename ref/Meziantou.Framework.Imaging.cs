@@ -4115,12 +4115,11 @@ namespace Meziantou.Framework.Imaging.Formats
     {
         public bool AllowColorReduction { get => throw null; init { } }
         public Meziantou.Framework.Imaging.Formats.PngAnimationMode AnimationMode { get => throw null; init { } }
-        public System.IO.Compression.CompressionLevel CompressionLevel { get => throw null; init { } }
         public Meziantou.Framework.Imaging.Formats.FrameDurationRounding DurationRounding { get => throw null; init { } }
+        public int Effort { get => throw null; init { } }
         public Meziantou.Framework.Imaging.Formats.PngFilter Filter { get => throw null; init { } }
         public override Meziantou.Framework.Imaging.ImageFormat Format { get => throw null; }
         public bool Interlaced { get => throw null; init { } }
-        public Meziantou.Framework.Imaging.Formats.PngOptimization Optimization { get => throw null; init { } }
         public bool OptimizeFrames { get => throw null; init { } }
         public Meziantou.Framework.Imaging.Formats.PngPixelLayout PixelLayout { get => throw null; init { } }
         public Meziantou.Framework.Imaging.QuantizeOptions Quantization { get => throw null; init { } }
@@ -4137,17 +4136,11 @@ namespace Meziantou.Framework.Imaging.Formats
         Paeth = 5,
     }
 
-    public enum PngOptimization
-    {
-        None = 0,
-        MinimumSize = 1,
-        Layout = 2,
-    }
-
     public enum PngPixelLayout
     {
         Auto = 0,
         Indexed = 1,
+        Narrowest = 2,
     }
 
     public sealed class PnmEncoder : Meziantou.Framework.Imaging.Formats.ImageEncoder

@@ -34,7 +34,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// the difference between two indexes is unrelated to the difference between their colors.
 /// </para>
 /// <para>
-/// The encoder of <see cref="Formats.PngOptimization.MinimumSize"/> output takes its scanlines from a
+/// The encoder of the output of the effort 9 takes its scanlines from a
 /// <see cref="PngScanlineSource"/> instead (<see cref="StartSource"/>), with a size, a filter strategy and a source per
 /// datastream. Such a datastream can also be counted instead of written: its compressed bytes and the overhead of their
 /// chunks are added up (<see cref="CountedBytes"/>) and nothing reaches an output, which is how the candidate encodings
@@ -52,7 +52,7 @@ internal sealed class PngImageDataEncoder : IDisposable
     private readonly PngIndexedRows? _indexedRows;
     private readonly int _passCount;
     private readonly int _maxScanlineLength;
-    private CompressionLevel _compressionLevel;
+    private int _compressionLevel;
     private int _width;
     private int _height;
     private int _fixedFilter;
@@ -84,7 +84,7 @@ internal sealed class PngImageDataEncoder : IDisposable
     /// The palette of indexed output (borrowed, not disposed), or <see langword="null"/> for the layout of the pixel format.
     /// </param>
     /// <exception cref="ImageResourceLimitException">The working buffers exceed the allocation limit.</exception>
-    public PngImageDataEncoder(AllocationScope scope, PixelFormat pixelFormat, int width, int height, bool interlaced, PngFilter filter, CompressionLevel compressionLevel, PngIndexedRows? indexedRows = null)
+    public PngImageDataEncoder(AllocationScope scope, PixelFormat pixelFormat, int width, int height, bool interlaced, PngFilter filter, int compressionLevel, PngIndexedRows? indexedRows = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
@@ -214,7 +214,7 @@ internal sealed class PngImageDataEncoder : IDisposable
     /// <param name="frameData">Whether the datastream is emitted as APNG <c>fdAT</c> chunks.</param>
     /// <param name="sequenceNumber">The sequence number of the first <c>fdAT</c> chunk.</param>
     /// <param name="count">Whether the datastream is only counted (<see cref="CountedBytes"/>): nothing is written.</param>
-    public void StartSource(PngScanlineSource source, PngFilter filter, CompressionLevel compressionLevel, bool frameData, uint sequenceNumber, bool count)
+    public void StartSource(PngScanlineSource source, PngFilter filter, int compressionLevel, bool frameData, uint sequenceNumber, bool count)
     {
         ArgumentNullException.ThrowIfNull(source);
         ObjectDisposedException.ThrowIf(_chunks is null, this);
@@ -255,7 +255,7 @@ internal sealed class PngImageDataEncoder : IDisposable
             throw new InvalidOperationException("The previous PNG datastream is not complete.");
 
         _chunks.Reset(frameData, sequenceNumber, count);
-        _zlib = PngZlib.Create(_chunks, _compressionLevel, leaveOpen: true);
+        _zlib = new PngZlibStream(_chunks, _compressionLevel, leaveOpen: true);
         _pass = -1;
         _started = true;
         StartNextPass();

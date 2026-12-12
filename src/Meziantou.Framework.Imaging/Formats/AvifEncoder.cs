@@ -78,6 +78,10 @@ public sealed class AvifEncoder : ImageEncoder
     /// Gets the compression effort, from 0 (fastest, largest output) to 9 (slowest, smallest output). Defaults to 5. The effort
     /// never changes the decoded pixels of lossless output.
     /// </summary>
+    /// <remarks>
+    /// The effort 9 looks for the smallest file of a lossy still image, whatever the time it takes: it can be 4 times slower
+    /// than the effort 8 for such an image.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not between 0 and 9.</exception>
     public int Effort
     {

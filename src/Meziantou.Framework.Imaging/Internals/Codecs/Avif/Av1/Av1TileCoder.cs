@@ -164,6 +164,12 @@ internal ref partial struct Av1TileCoder
     private bool _isPredictedExactly;
     private long _transformSizeRate;
     private bool _searchesTransformTypes;
+
+    // Whether the block is searched without coefficient
+    private bool _dropsCoefficients;
+
+    // The cost from which the search of the transform blocks of a block gives up: the candidate is not the best one
+    private long _costLimit = MaxCost;
     private bool _defersSymbols;
 
     public Av1TileCoder(Av1FrameBuffer frame, Av1FrameState state, Av1SymbolDecoder symbols, Av1TileScratch scratch, Av1ReferenceFrames references, Av1InterScratch? interScratch, Span<ushort> cdf, CancellationToken cancellationToken)

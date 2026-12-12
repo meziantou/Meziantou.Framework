@@ -540,7 +540,7 @@ public sealed class DocumentationImageTests
         var temporaryPath = Path.Combine(Path.GetDirectoryName(expectedPath)!, name + "." + Guid.NewGuid().ToString("N") + ".tmp");
         using (var stream = File.Create(temporaryPath))
         {
-            actual.Save(stream, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+            actual.Save(stream, new PngEncoder { Effort = 9 });
         }
 
         File.Move(temporaryPath, expectedPath, overwrite: true);

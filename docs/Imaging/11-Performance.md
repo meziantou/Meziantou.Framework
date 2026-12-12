@@ -254,9 +254,9 @@ such as a marker or a glyph of your own layout, gets the same treatment from
 
 - **Lossless output is large.** AVIF, HEIC, JPEG XL, WebP and JPEG 2000 are lossless by default when saved by extension.
   For photographs, select the lossy compression and a quality; see the pages of the [formats](10-Formats/01-Overview.md).
-- **Effort trades time for size.** `Effort` (AVIF, HEIC, JPEG XL, WebP) and [PngEncoder.Optimization](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.Optimization) search more
-  options to make the file smaller, and take longer to encode. Lower the effort when encoding time matters more than
-  size; raise it for assets that are encoded once and downloaded many times.
+- **Effort trades time for size.** A higher `Effort` (AVIF, HEIC, JPEG XL, PNG, WebP), from 0 to 9, searches more options
+  to make the file smaller, and takes longer to encode. Lower the effort when encoding time matters more than size; raise
+  it for assets that are encoded once and downloaded many times.
 - **Large AVIF and HEIC images can be cut in tiles.** `GridTileSize` encodes a large image as a grid of tiles, which
   bounds the memory of the encoder and lets several workers encode it.
 - **`AvifEncoder.AutoTiling` makes large AVIF images faster to encode and decode with several workers.** It splits each

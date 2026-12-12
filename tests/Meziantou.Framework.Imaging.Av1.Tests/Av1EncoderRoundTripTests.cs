@@ -140,7 +140,36 @@ public sealed class Av1EncoderRoundTripTests
             data.Add(200, 136, 8, "420", "photo", 70, effort);
         }
 
+        // The tools of the highest effort only: superblocks of 128 samples, which the frame does not always fill, at the
+        // quantizers where most of their blocks are skipped and where none is
+        (int Width, int Height)[] largeSizes = [(65, 129), (136, 24), (130, 132)];
+        index = 0;
+        foreach (var (width, height) in largeSizes)
+        {
+            foreach (var format in formats)
+            {
+                data.Add(width, height, 8 + (2 * (index % 3)), format, contents[(index + 1) % contents.Length], qualities[(index + 2) % qualities.Length], 9);
+                data.Add(width, height, 8 + (2 * ((index + 1) % 3)), format, "photo", qualities[index % qualities.Length], 9);
+                index++;
+            }
+        }
+
         return data;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AHigherQualityNeverHasACoarserQuantizer(bool isThorough)
+    {
+        var previous = Av1Encoder.GetQuantizerIndex(0, isThorough);
+        Assert.Equal(255, previous);
+        for (var quality = 1; quality <= 100; quality++)
+        {
+            var index = Av1Encoder.GetQuantizerIndex(quality, isThorough);
+            Assert.True(index >= 1 && index < previous, $"The quality {quality} has the quantizer {index}, after {previous}");
+            previous = index;
+        }
     }
 
     [Theory]
@@ -178,7 +207,7 @@ public sealed class Av1EncoderRoundTripTests
         try
         {
             Assert.False(frame.Header.CodedLossless);
-            Assert.Equal(Av1Encoder.GetQuantizerIndex(quality), frame.Header.BaseQIdx);
+            Assert.Equal(Av1Encoder.GetQuantizerIndex(quality, isThorough: effort is 9), frame.Header.BaseQIdx);
             double squaredError = 0;
             long count = 0;
             for (var plane = 0; plane < planeCount; plane++)
@@ -345,11 +374,14 @@ public sealed class Av1EncoderRoundTripTests
     {
         // Width, height, format, content, quality (-1 is lossless), effort, log2 of the tile columns and rows, deferred
         // symbols, and the number of tiles. Lossy efforts 0 to 2 restore loops, so their tiles are written once the frame
-        // is filtered. 3 columns of superblocks in 4 columns of tiles are 3 columns of tiles
+        // is filtered. 3 columns of superblocks in 4 columns of tiles are 3 columns of tiles. The effort 9 encodes a still
+        // picture, whose superblocks have 128 samples, and chooses its strengths of CDEF and its filters last
         { 256, 128, "420", "photo", 60, 0, 2, 1, false, 8 },
         { 256, 128, "420", "photo", 60, 5, 1, 1, false, 4 },
         { 256, 128, "420", "photo", 60, 5, 1, 1, true, 4 },
         { 256, 128, "420", "blocks", 70, 5, 2, 0, false, 4 },
+        { 200, 130, "420", "photo", 20, 9, 1, 1, false, 4 },
+        { 256, 130, "400", "gradient", 60, 9, 2, 1, false, 4 },
         { 200, 136, "444", "photo", -1, 0, 1, 1, false, 4 },
         { 192, 128, "400", "photo", -1, 5, 2, 1, false, 6 },
         { 4160, 70, "420", "gradient", -1, 0, 0, 0, false, 2 },
@@ -358,15 +390,16 @@ public sealed class Av1EncoderRoundTripTests
     /// <summary>
     /// The tiles of a frame are coded by up to <see cref="Av1EncoderSettings.MaxDegreeOfParallelism"/> workers: the bytes
     /// are the ones of one worker, for every layout of the tiles (the fewest that a frame wider than 4096 samples has, or
-    /// more), lossless and lossy, with the symbols written with the blocks or after the frame is filtered, for a key frame
-    /// and for the inter frames that follow it. The last pass codes the tiles from the last one, each by the worker of
+    /// more), lossless and lossy, with the symbols written with the blocks or after the frame is filtered, for a still
+    /// picture, or for a key frame and the inter frames that follow it. The last pass codes the tiles from the last one, each by the worker of
     /// its index modulo 3 (<see cref="Av1TileWorkers.TestReverseOrder"/>).
     /// </summary>
     [Theory]
     [MemberData(nameof(TiledCases))]
     public void TilesEncodedByWorkersAreTheTilesOfOneWorker(int width, int height, string format, string content, int quality, int effort, int tileColsLog2, int tileRowsLog2, bool defersSymbols, int tileCount)
     {
-        const int FrameCount = 3;
+        var stillPicture = effort is 9;
+        var frameCount = stillPicture ? 1 : 3;
         var name = $"tiles-{width}x{height}-{format}-{content}-q{quality}-e{effort}-{tileColsLog2}x{tileRowsLog2}-{defersSymbols}";
         var expected = Encode(workers: 1, reverse: false, out var tiles);
         Assert.Equal(tileCount, tiles);
@@ -391,15 +424,15 @@ public sealed class Av1EncoderRoundTripTests
             var monochrome = format is "400";
             var subsamplingX = format is "420" ? 1 : 0;
             var scope = AllocationScope.Create(ImageConfiguration.Default, name);
-            var settings = new Av1EncoderSettings(width, height, 8, monochrome, subsamplingX, subsamplingX, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: lossless && format is "444" ? 0 : 6, FullRange: true, ChromaSamplePosition: 0, StillPicture: false, lossless, Math.Max(quality, 0), effort, KeyFrameInterval: 0, workers, tileColsLog2, tileRowsLog2);
+            var settings = new Av1EncoderSettings(width, height, 8, monochrome, subsamplingX, subsamplingX, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: lossless && format is "444" ? 0 : 6, FullRange: true, ChromaSamplePosition: 0, stillPicture, lossless, Math.Max(quality, 0), effort, KeyFrameInterval: 0, workers, tileColsLog2, tileRowsLog2);
             using var encoder = new Av1Encoder(scope, settings) { DefersSymbols = defersSymbols };
             using var decoder = new Av1Decoder(scope);
-            var payloads = new string[FrameCount];
+            var payloads = new string[frameCount];
             frameTiles = 0;
             Av1TileWorkers.TestReverseOrder = reverse;
             try
             {
-                for (var index = 0; index < FrameCount; index++)
+                for (var index = 0; index < frameCount; index++)
                 {
                     for (var plane = 0; plane < (monochrome ? 1 : 3); plane++)
                     {
@@ -1572,16 +1605,93 @@ public sealed class Av1EncoderRoundTripTests
         }
     }
 
+    [Fact]
+    public void TheHighestEffortChoosesTheFiltersOfEachBlock()
+    {
+        // A frame whose quarters have different errors: smooth, noisy, with oblique edges, and flat. The blocks of 64x64
+        // samples choose among several strengths of CDEF, and the planes among the filters of the loop restoration
+        const int Size = 256;
+        const int PlaneCount = 3;
+        const string Name = nameof(TheHighestEffortChoosesTheFiltersOfEachBlock);
+        var scope = AllocationScope.Create(ImageConfiguration.Default, Name);
+        var settings = new Av1EncoderSettings(Size, Size, BitDepth: 8, Monochrome: false, SubsamplingX: 1, SubsamplingY: 1, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: 6, FullRange: true, ChromaSamplePosition: 0, StillPicture: true, Lossless: false, Quality: 60, Effort: 9);
+        using var encoder = new Av1Encoder(scope, settings);
+        var random = new Random(11);
+        for (var plane = 0; plane < PlaneCount; plane++)
+        {
+            var buffer = encoder.GetSourcePlane(plane);
+            for (var y = 0; y < buffer.Height; y++)
+            {
+                var row = buffer.GetRow(y);
+                for (var x = 0; x < buffer.Width; x++)
+                {
+                    var right = x >= buffer.Width / 2;
+                    var value = (right, y >= buffer.Height / 2) switch
+                    {
+                        (false, false) => 255 * (x + y) / (2 * Size),
+                        (true, false) => 85 + random.Next(85),
+                        (false, true) => ((3 * x) + y) % 48 < 24 ? 64 : 192,
+                        _ => 128 + random.Next(3),
+                    };
+                    row[x] = (ushort)value;
+                }
+            }
+        }
+
+        encoder.BeginFrame();
+        while (!encoder.Encode(XunitCancellationToken))
+        {
+        }
+
+        Assert.True(encoder.Sequence.Use128x128Superblock);
+        Assert.True(encoder.RestoredUnitCount > 0);
+        using (var sequence = new Av1Encoder(scope, settings with { StillPicture = false }))
+        using (var lossless = new Av1Encoder(scope, settings with { Lossless = true }))
+        using (var lower = new Av1Encoder(scope, settings with { Effort = 8 }))
+        {
+            Assert.False(sequence.Sequence.Use128x128Superblock);
+            Assert.False(lossless.Sequence.Use128x128Superblock);
+            Assert.False(lower.Sequence.Use128x128Superblock);
+        }
+
+        var payload = encoder.Payload.ToArray();
+        using var decoder = new Av1Decoder(scope);
+        decoder.SetInput(payload, 0, payload.Length);
+        var frame = decoder.DecodeNextOutputFrame(XunitCancellationToken);
+        Assert.NotNull(frame);
+        try
+        {
+            byte[] restorationTypes = [frame.Header.FrameRestorationType[0], frame.Header.FrameRestorationType[1], frame.Header.FrameRestorationType[2]];
+            TestContext.Current.TestOutputHelper?.WriteLine($"{Name}: {payload.Length} bytes, {1 << frame.Header.CdefBits} pairs of CDEF strengths, restoration types {string.Join(", ", restorationTypes)}");
+            Assert.True(frame.Header.CdefBits > 0, $"{Name}: the blocks have one pair of strengths");
+            Assert.Contains(restorationTypes, type => type is Av1Constants.RestoreSgrproj or Av1Constants.RestoreSwitchable);
+            for (var plane = 0; plane < PlaneCount; plane++)
+            {
+                var decoded = frame.GetPlane(plane);
+                var reconstructed = encoder.Reconstruction.GetPlane(plane);
+                for (var y = 0; y < decoded.Height; y++)
+                {
+                    Assert.True(reconstructed.GetRow(y).SequenceEqual(decoded.GetRow(y)), $"{Name}: row {y} of plane {plane} is not the row that the encoder reconstructed");
+                }
+            }
+        }
+        finally
+        {
+            frame.Release();
+        }
+    }
+
     [Theory]
     [InlineData(96, 80, 8, "420", 30, 0)]
     [InlineData(200, 130, 8, "444", 60, 1)]
     [InlineData(300, 280, 10, "422", 45, 0)]
     [InlineData(260, 200, 12, "400", 30, 2)]
     [InlineData(150, 120, 12, "444", 50, 0)]
-    public void UnitsOfALossyFrameAreRestoredByAWienerFilter(int width, int height, int bitDepth, string format, int quality, int effort)
+    [InlineData(200, 130, 8, "420", 30, 9)]
+    public void UnitsOfALossyFrameAreRestoredByAFilter(int width, int height, int bitDepth, string format, int quality, int effort)
     {
         // Edges on a smooth image, coded coarsely at an effort whose narrow search leaves errors that a filter of the
-        // decoded frame reduces (the efforts 0 to 2 are the ones that look for it). The decoder applies the filters that
+        // decoded frame reduces (the efforts 0 to 2 look for a Wiener filter, and the effort 9 for a self-guided one too). The decoder applies the filters that
         // the units code: its frame is the reconstruction of the encoder, and it is closer to the source than the same
         // frame without the filters of its units
         var name = $"restoration-{width}x{height}-{bitDepth}-{format}-q{quality}-e{effort}";
@@ -1621,7 +1731,7 @@ public sealed class Av1EncoderRoundTripTests
         Assert.True(encoder.Sequence.EnableRestoration);
         Assert.True(encoder.RestoredUnitCount > 0, $"{name}: no unit has a filter");
 
-        // A wider search does not look for filters, and a lossless frame has none
+        // The efforts between them do not look for filters, and a lossless frame has none
         using (var thorough = new Av1Encoder(scope, settings with { Effort = 5 }))
         using (var lossless = new Av1Encoder(scope, settings with { Lossless = true }))
         {

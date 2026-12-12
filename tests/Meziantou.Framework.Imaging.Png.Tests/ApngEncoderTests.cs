@@ -318,7 +318,7 @@ public sealed class ApngEncoderTests
         {
             using var frames = CreateAnimation<Rgba64>(FrameWidth, FrameHeight, frameCount: 2, poster: false, seed: 11);
             using var stream = new TestOutputStream { ForbidSynchronousWrites = asynchronous, ForbidAsynchronousWrites = !asynchronous };
-            var options = new ImageWriterOptions(FrameWidth, FrameHeight) { Encoder = new PngEncoder { CompressionLevel = CompressionLevel.NoCompression, Filter = PngFilter.None }, ExpectedFrameCount = count };
+            var options = new ImageWriterOptions(FrameWidth, FrameHeight) { Encoder = new PngEncoder { Effort = 0, Filter = PngFilter.None }, ExpectedFrameCount = count };
             using (var writer = Image.CreateWriter<Rgba64>(stream, options))
             {
                 var previous = 0L;
@@ -382,7 +382,7 @@ public sealed class ApngEncoderTests
         foreach (var asynchronous in new[] { false, true })
         {
             using var stream = new TestOutputStream { FailAtPosition = failAt };
-            var writer = Image.CreateWriter<Rgba32>(stream, new ImageWriterOptions(64, 64) { Encoder = new PngEncoder { CompressionLevel = CompressionLevel.NoCompression }, ExpectedFrameCount = 3 });
+            var writer = Image.CreateWriter<Rgba32>(stream, new ImageWriterOptions(64, 64) { Encoder = new PngEncoder { Effort = 0 }, ExpectedFrameCount = 3 });
             try
             {
                 if (asynchronous)
@@ -431,7 +431,7 @@ public sealed class ApngEncoderTests
         using var image = CreateAnimation<Rgba64>(200, 100, frameCount: 3, poster: false, seed: 13);
         using var source = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
         using var stream = new TestOutputStream { CancellationSource = source, CancelAtPosition = 200 * 100 * 8 + 70_000 };
-        await using var writer = Image.CreateWriter<Rgba64>(stream, new ImageWriterOptions(200, 100) { Encoder = new PngEncoder { CompressionLevel = CompressionLevel.NoCompression }, ExpectedFrameCount = 3 });
+        await using var writer = Image.CreateWriter<Rgba64>(stream, new ImageWriterOptions(200, 100) { Encoder = new PngEncoder { Effort = 0 }, ExpectedFrameCount = 3 });
         await writer.WriteFrameAsync(image.Frames[0], source.Token);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writer.WriteFrameAsync(image.Frames[1], source.Token).AsTask());
         Assert.Equal(0, writer.Core.Scope.LiveBytes);
@@ -740,7 +740,7 @@ public sealed class ApngEncoderTests
     {
         using var image = CreateAnimation(format, 13, 9, frameCount: 4, poster, seed: (int)format * 7);
         image.Animation = new AnimationMetadata { TotalPlays = 2 };
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize, Interlaced = interlaced });
+        var png = Encode(image, new PngEncoder { Effort = 9, Interlaced = interlaced });
         var reference = OptimizedPngOutputVerifier.VerifyAnimation(png, image);
         Assert.Equal(interlaced ? 1 : 0, reference.InterlaceMethod);
         Assert.Equal(["1/10", "1/3", "0/1", "1/10"], EncodedFieldInspector.Inspect("png", png).FrameDelays.Select(delay => $"{delay!.Numerator}/{delay.Denominator}"));
@@ -756,7 +756,7 @@ public sealed class ApngEncoderTests
     {
         // A static scene with a small square that moves: the later frames store the part of the canvas that changed
         using var image = CreateScene(format, 48, 32, frameCount: 5, transparentBackground: false, seed: 3);
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+        var png = Encode(image, new PngEncoder { Effort = 9 });
         var reference = OptimizedPngOutputVerifier.VerifyAnimation(png, image);
         var frames = reference.Animation!.Frames;
         Assert.True(frames[0].IsFullCanvasSource(48, 32));
@@ -770,7 +770,7 @@ public sealed class ApngEncoderTests
     {
         // Every pixel is opaque: an unused color becomes the tRNS key, the transparent value of OVER frames
         using var image = CreateScene(PixelFormat.Rgb24, 64, 48, frameCount: 4, transparentBackground: false, seed: 9, changes: 2);
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+        var png = Encode(image, new PngEncoder { Effort = 9 });
         var reference = OptimizedPngOutputVerifier.VerifyAnimation(png, image);
         Assert.Equal((byte)2, reference.ColorType);
         Assert.Contains("tRNS", reference.ChunkTypes);
@@ -793,7 +793,7 @@ public sealed class ApngEncoderTests
             image.AppendFrame(next.Frames[0]);
         }
 
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+        var png = Encode(image, new PngEncoder { Effort = 9 });
         var reference = OptimizedPngOutputVerifier.VerifyAnimation(png, image);
         var frames = reference.Animation!.Frames;
         Assert.Equal((byte)1, frames[0].DisposeOp);
@@ -819,7 +819,7 @@ public sealed class ApngEncoderTests
             image.AppendFrame(overlay.Frames[0]);
         }
 
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+        var png = Encode(image, new PngEncoder { Effort = 9 });
         var reference = OptimizedPngOutputVerifier.VerifyAnimation(png, image);
         var frames = reference.Animation!.Frames;
         Assert.Equal((byte)2, frames[1].DisposeOp);
@@ -843,7 +843,7 @@ public sealed class ApngEncoderTests
             image.AppendFrame(frame.Frames[0]);
         }
 
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+        var png = Encode(image, new PngEncoder { Effort = 9 });
         OptimizedPngOutputVerifier.VerifyAnimation(png, image);
         AssertRoundTripsThroughLibraryDecoder(png, image);
     }
@@ -863,7 +863,7 @@ public sealed class ApngEncoderTests
             image.SetPosterFrame(posterSource.Frames[0]);
         }
 
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+        var png = Encode(image, new PngEncoder { Effort = 9 });
         var reference = OptimizedPngOutputVerifier.VerifyAnimation(png, image);
         Assert.Equal((1, 1), (reference.Animation!.Frames[1].Width, reference.Animation.Frames[1].Height));
         AssertRoundTripsThroughLibraryDecoder(png, image);
@@ -875,7 +875,7 @@ public sealed class ApngEncoderTests
         // The first frame is opaque and the second has alpha: a save sees both, so the layout has alpha
         using var image = (Image<Rgba32>)CreateScene(PixelFormat.Rgba32, 20, 20, frameCount: 2, transparentBackground: false, seed: 6);
         image.Frames[1].ProcessPixelRows(rows => rows.GetRowSpan(3)[5] = new Rgba32(1, 2, 3, 128));
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+        var png = Encode(image, new PngEncoder { Effort = 9 });
         var reference = OptimizedPngOutputVerifier.VerifyAnimation(png, image);
         Assert.Equal((byte)6, reference.ColorType);
     }
@@ -887,7 +887,7 @@ public sealed class ApngEncoderTests
         using var alpha = image.CloneAs<Rgba32>();
         alpha.Frames[1].ProcessPixelRows(rows => rows.GetRowSpan(3)[5] = new Rgba32(1, 2, 3, 128));
         using var stream = new TestOutputStream();
-        using (var writer = Image.CreateWriter<Rgba32>(stream, new ImageWriterOptions(20, 20) { Encoder = new PngEncoder { Optimization = PngOptimization.MinimumSize, AnimationMode = PngAnimationMode.Animated }, ExpectedFrameCount = 3 }))
+        using (var writer = Image.CreateWriter<Rgba32>(stream, new ImageWriterOptions(20, 20) { Encoder = new PngEncoder { Effort = 9, AnimationMode = PngAnimationMode.Animated }, ExpectedFrameCount = 3 }))
         {
             writer.WriteFrame(image.Frames[0]);
 
@@ -918,7 +918,7 @@ public sealed class ApngEncoderTests
         // A later frame could use any color: only an eager save, which sees every frame, adds an unused color key
         using var image = (Image<Rgb24>)CreateScene(PixelFormat.Rgb24, 24, 16, frameCount: 2, transparentBackground: false, seed: 2);
         using var stream = new TestOutputStream();
-        using (var writer = Image.CreateWriter<Rgb24>(stream, new ImageWriterOptions(24, 16) { Encoder = new PngEncoder { Optimization = PngOptimization.MinimumSize, AnimationMode = PngAnimationMode.Animated }, ExpectedFrameCount = 2 }))
+        using (var writer = Image.CreateWriter<Rgb24>(stream, new ImageWriterOptions(24, 16) { Encoder = new PngEncoder { Effort = 9, AnimationMode = PngAnimationMode.Animated }, ExpectedFrameCount = 2 }))
         {
             writer.WriteFrame(image.Frames[0]);
             writer.WriteFrame(image.Frames[1]);
@@ -948,7 +948,7 @@ public sealed class ApngEncoderTests
             image.AppendFrame(frame.Frames[0]).Metadata.Duration = new FrameDuration(1, 10);
         }
 
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize, PixelLayout = PngPixelLayout.Indexed });
+        var png = Encode(image, new PngEncoder { Effort = 9, PixelLayout = PngPixelLayout.Indexed });
         var reference = OptimizedPngOutputVerifier.VerifyAnimation(png, image);
         Assert.Equal((byte)3, reference.ColorType);
         Assert.Equal((byte)8, reference.BitDepth); // the frame regions of an animation keep whole bytes per index
@@ -962,7 +962,7 @@ public sealed class ApngEncoderTests
         MakeOpaque(random.Frames[1]);
         MakeOpaque(random.Frames[2]);
         MakeOpaque(random.PosterFrame!);
-        png = Encode(random, new PngEncoder { Optimization = PngOptimization.MinimumSize, PixelLayout = PngPixelLayout.Indexed });
+        png = Encode(random, new PngEncoder { Effort = 9, PixelLayout = PngPixelLayout.Indexed });
         reference = OptimizedPngOutputVerifier.VerifyAnimation(png, random);
         Assert.Equal(0, reference.Transparency.Length);
     }
@@ -1168,7 +1168,7 @@ public sealed class ApngEncoderTests
     public void OptimizeFramesChangesNeitherStillImagesNorMinimumSizeOutput()
     {
         using var image = CreateScene(PixelFormat.Rgba32, 24, 16, frameCount: 3, transparentBackground: true, seed: 5);
-        Assert.Equal(Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize }), Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize, OptimizeFrames = true }));
+        Assert.Equal(Encode(image, new PngEncoder { Effort = 9 }), Encode(image, new PngEncoder { Effort = 9, OptimizeFrames = true }));
         while (image.Frames.Count > 1)
         {
             image.RemoveFrame(1);

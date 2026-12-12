@@ -41,13 +41,13 @@ internal static class Av1FilterSearch
     /// <param name="state">The block-level state of the frame.</param>
     /// <param name="workspace">The source planes, and the planes that save the frame between candidates.</param>
     /// <param name="syntax">The syntax elements of the header to write, which receive the parameters too.</param>
-    /// <param name="thoroughness">
-    /// 0 to search a few values, 1 to search every value from the middle one by halving a step (the error is assumed to
-    /// have one minimum), 2 to evaluate every value.
+    /// <param name="decisions">
+    /// The cost of a rate against a distortion, and the width of the search (<see cref="Av1EncoderDecisions.FilterSearch"/>).
     /// </param>
     /// <param name="cancellationToken">The cancellation token of the operation.</param>
-    public static void Run(AllocationScope scope, Av1PostFilter postFilter, Av1FrameBuffer frame, Av1FrameState state, Av1EncoderWorkspace workspace, Av1FrameHeader syntax, int thoroughness, CancellationToken cancellationToken)
+    public static void Run(AllocationScope scope, Av1PostFilter postFilter, Av1FrameBuffer frame, Av1FrameState state, Av1EncoderWorkspace workspace, Av1FrameHeader syntax, in Av1EncoderDecisions decisions, CancellationToken cancellationToken)
     {
+        var thoroughness = decisions.FilterSearch;
         var header = frame.Header;
         var search = new Search(scope, postFilter, frame, state, workspace, thoroughness >= 2, cancellationToken);
         Span<long> best = stackalloc long[3];
@@ -80,15 +80,32 @@ internal static class Av1FilterSearch
         if (!frame.Sequence.EnableCdef)
             return;
 
-        // CDEF: one pair of strengths for the luma plane and one for the chroma planes, for the whole frame. The primary
-        // strengths first, then the secondary strengths that go with them. Every candidate filters the same deblocked
+        // CDEF: one pair of strengths for the luma plane and one for the chroma planes, for the whole frame unless each 64x64
+        // block chooses its own. The primary strengths first, then the secondary strengths that go with them. Every candidate filters the same deblocked
         // frame, so the directions of the blocks are found once
         Save(frame, workspace);
         postFilter.BeginCdefSearch(scope, frame);
         try
         {
-            SearchCdef(search, frame, workspace, syntax, thoroughness, best, value);
-            if (header.CdefYPriStrength[0] is not 0 || header.CdefYSecStrength[0] is not 0 || header.CdefUvPriStrength[0] is not 0 || header.CdefUvSecStrength[0] is not 0)
+            if (decisions.BlockCdefStrengths && !header.AllowIntrabc)
+            {
+                Av1CdefSearch.Run(scope, postFilter, frame, state, workspace, decisions, cancellationToken);
+                syntax.CdefDamping = header.CdefDamping;
+                syntax.CdefBits = header.CdefBits;
+                for (var i = 0; i < (1 << header.CdefBits); i++)
+                {
+                    syntax.CdefYPriStrength[i] = header.CdefYPriStrength[i];
+                    syntax.CdefYSecStrength[i] = header.CdefYSecStrength[i];
+                    syntax.CdefUvPriStrength[i] = header.CdefUvPriStrength[i];
+                    syntax.CdefUvSecStrength[i] = header.CdefUvSecStrength[i];
+                }
+            }
+            else
+            {
+                SearchCdef(search, frame, workspace, syntax, thoroughness, best, value);
+            }
+
+            if (header.CdefBits is not 0 || header.CdefYPriStrength[0] is not 0 || header.CdefYSecStrength[0] is not 0 || header.CdefUvPriStrength[0] is not 0 || header.CdefUvSecStrength[0] is not 0)
                 postFilter.Apply(scope, frame, state, Av1InLoopFilters.Cdef, cancellationToken);
         }
         finally
@@ -232,7 +249,7 @@ internal static class Av1FilterSearch
         }
     }
 
-    private static void Restore(Av1FrameBuffer frame, Av1EncoderWorkspace workspace)
+    internal static void Restore(Av1FrameBuffer frame, Av1EncoderWorkspace workspace)
     {
         for (var plane = 0; plane < frame.PlaneCount; plane++)
         {

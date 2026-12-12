@@ -71,11 +71,11 @@ public class FileIOBenchmarks : IDisposable
 
     [Benchmark]
     [Workload("2048x1536 Rgb24 -> PNG into MemoryStream (fastest zlib)", ReturnsOutputBytes = true)]
-    public long SaveToMemory() => ImageWorkloads.Encode(_image, new PngEncoder { CompressionLevel = System.IO.Compression.CompressionLevel.Fastest }, _output);
+    public long SaveToMemory() => ImageWorkloads.Encode(_image, new PngEncoder { Effort = 1 }, _output);
 
     [Benchmark]
     [Workload("2048x1536 Rgb24 -> PNG file path, atomic publish (fastest zlib)")]
-    public void SaveToFile() => _image.Save(_target, new PngEncoder { CompressionLevel = System.IO.Compression.CompressionLevel.Fastest });
+    public void SaveToFile() => _image.Save(_target, new PngEncoder { Effort = 1 });
 
     // The file mode of a sequential writer used synchronously: Image.CreateWriter(path) opens its temporary file with
     // FileOptions.Asynchronous, since the writer has both synchronous and asynchronous methods. An uncompressed BMP makes

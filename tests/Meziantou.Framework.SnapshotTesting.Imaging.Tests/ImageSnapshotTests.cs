@@ -348,7 +348,7 @@ public sealed class ImageSnapshotTests
         {
             var encodedFrame = File.ReadAllBytes(framePath);
             using var frame = Image.Load(encodedFrame);
-            var storedFrame = Encode(frame, new PngEncoder { CompressionLevel = CompressionLevel.NoCompression });
+            var storedFrame = Encode(frame, new PngEncoder { Effort = 0 });
             Assert.NotEqual(encodedFrame, storedFrame);
             File.WriteAllBytes(framePath, storedFrame);
         }
@@ -385,7 +385,7 @@ public sealed class ImageSnapshotTests
     {
         using var image = CreateQuadrants(8, 8);
         var expected = Encode(image, new PngEncoder());
-        var actual = Encode(image, new PngEncoder { Interlaced = true, Filter = PngFilter.None, CompressionLevel = CompressionLevel.NoCompression });
+        var actual = Encode(image, new PngEncoder { Interlaced = true, Filter = PngFilter.None, Effort = 0 });
         Assert.NotEqual(expected, actual);
 
         var comparer = CreateComparer(SnapshotType.Png);
@@ -601,7 +601,7 @@ public sealed class ImageSnapshotTests
         var lastFrame = animation.AppendFrame();
         lastFrame.Metadata.Duration = FrameDuration.FromMilliseconds(100);
         var expected = new SnapshotData("png", Encode(animation, new PngEncoder()));
-        var actual = new SnapshotData("png", Encode(animation, new PngEncoder { CompressionLevel = CompressionLevel.NoCompression }));
+        var actual = new SnapshotData("png", Encode(animation, new PngEncoder { Effort = 0 }));
         Assert.NotEqual(expected.Data, actual.Data);
         Assert.True(ImageComparer.Instance.Equals(expected, actual));
 

@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of quirks, and why the tests
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 6,977 | 6,984 | 0 | 99.8% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 34 | 36 | 0 | 94% |
+| [Reftests](#reftests) | 35 | 36 | 0 | 97% |
 | [Crash tests](#crash-tests) | 3 | 3 | 0 | 100% |
-| **All** | **7,014** | **7,023** | **0** | **99.8%** |
+| **All** | **7,015** | **7,023** | **0** | **99.8%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 3 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 3 (3 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2 (2 passed by two browsers or more)
 
 ## Stable tests
 
@@ -70,7 +70,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`percentage-height-quirk-excludes-flex-grid-001.html`](https://wpt.fyi/results/quirks/percentage-height-quirk-excludes-flex-grid-001.html) | Pass | 1 / 1 | CF |  |  |
 | [`percentage-height-quirk-excludes-flex-grid-002.html`](https://wpt.fyi/results/quirks/percentage-height-quirk-excludes-flex-grid-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`percentage-height-quirk-excludes-flex-grid-003.html`](https://wpt.fyi/results/quirks/percentage-height-quirk-excludes-flex-grid-003.html) | Pass | 1 / 1 | CF |  |  |
-| [`percentage-height-quirk-min-height-001.html`](https://wpt.fyi/results/quirks/percentage-height-quirk-min-height-001.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the percentage height calculation quirk only applies to `height`: a percentage `min-height` of an element whose containing block has an auto height resolves to 0 instead of against the ancestor with a definite height (whatwg/quirks#95) |
+| [`percentage-height-quirk-min-height-001.html`](https://wpt.fyi/results/quirks/percentage-height-quirk-min-height-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`percentage-height-quirk-min-height-002.html`](https://wpt.fyi/results/quirks/percentage-height-quirk-min-height-002.html) | Pass | 1 / 1 | F |  |  |
 | [`percentage-height-quirk-min-height-003.html`](https://wpt.fyi/results/quirks/percentage-height-quirk-min-height-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`percentage-height-quirk-relpos-percent.html`](https://wpt.fyi/results/quirks/percentage-height-quirk-relpos-percent.html) | Pass | 1 / 1 | CS |  |  |

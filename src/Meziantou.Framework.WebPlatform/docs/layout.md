@@ -1322,7 +1322,8 @@ not implemented yet (the grid lanes): their children are stacked without collaps
   pass the basis of their parent through, the other boxes stop the search (an absolutely positioned box, a flex or grid
   container, a definite or non-`auto` height; the main size of an item of a column flex container whose main size is
   indefinite is not such a height, and a table cell gives no basis to the descendants of its children); calc() expressions
-  do not use it. [The html element fills the viewport
+  do not use it. It is also the basis of the percentages of `min-height` and `max-height` of a box with a percentage
+  `height` ([whatwg/quirks#95](https://github.com/whatwg/quirks/issues/95)). [The html element fills the viewport
   quirk](https://quirks.spec.whatwg.org/#the-html-element-fills-the-viewport-quirk) and [the body element fills the html
   element quirk](https://quirks.spec.whatwg.org/#the-body-element-fills-the-html-element-quirk) give a minimum border-box
   height to the root html element (the initial containing block minus its margins) and to the body element (the content

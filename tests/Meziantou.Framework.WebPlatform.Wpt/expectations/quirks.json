@@ -97,7 +97,7 @@
     "reftest": "PASS"
   },
   "quirks/percentage-height-quirk-min-height-001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "quirks/percentage-height-quirk-min-height-002.html": {
     "reftest": "PASS"

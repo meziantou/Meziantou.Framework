@@ -52,9 +52,9 @@ The features of `REQUIRES`:
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,280,519 | 2,295,595 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,513 | 40,252 | 173 | 83% |
-| [Reftests](#reftests) | 29,573 | 30,291 | 70 | 98% |
+| [Reftests](#reftests) | 29,574 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,795** | **2,368,337** | **323** | **99%** |
+| **All** | **2,345,796** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,170 (238 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,492 (310 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,491 (309 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -472,7 +472,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`permissions-policy`](permissions-policy.md#reftests) | 0 | 1 | 0 | 0% |
 | [`png`](png.md#reftests) | 61 | 61 | 0 | 100% |
 | [`preload`](preload.md#reftests) | 1 | 1 | 0 | 100% |
-| [`quirks`](quirks.md#reftests) | 34 | 36 | 0 | 94% |
+| [`quirks`](quirks.md#reftests) | 35 | 36 | 0 | 97% |
 | [`referrer-policy`](referrer-policy.md#reftests) | 1 | 1 | 0 | 100% |
 | [`resize-observer`](resize-observer.md#reftests) | 3 | 3 | 0 | 100% |
 | [`scroll-animations`](scroll-animations.md#reftests) | 32 | 37 | 0 | 86% |
@@ -486,7 +486,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 194 | 254 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (45 directories)** | **29,573** | **30,291** | **70** | **98%** |
+| **Total (45 directories)** | **29,574** | **30,291** | **70** | **98%** |
 
 ## Crash tests
 

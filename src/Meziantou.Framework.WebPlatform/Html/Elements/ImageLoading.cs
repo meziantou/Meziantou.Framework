@@ -531,8 +531,9 @@ public partial class HtmlImageElement
 
     /// <summary>
     /// The synchronous steps of update the image data, when the element does not use srcset or picture: an image of the list
-    /// of available images is used at once, and, as in the browsers, the image is cleared at once when the src attribute is
-    /// removed (WPT remove-attribute-src.html). Returns whether the algorithm is complete.
+    /// of available images is used at once, and, as in the browsers, so is the image of a data: URL that is not lazy (its load
+    /// event is still fired by a task), and the image is cleared at once when the src attribute is removed (WPT remove-attribute-src.html).
+    /// Returns whether the algorithm is complete.
     /// </summary>
     private bool UpdateImageDataSynchronously(Document document, int generation)
     {
@@ -555,7 +556,7 @@ public partial class HtmlImageElement
             return false;
 
         var key = GetAvailableImageKey(document, url.Serialize());
-        if (document.AvailableImages is not { } availableImages || !availableImages.TryGetValue(key, out var availableImage))
+        if (document.AvailableImages?.TryGetValue(key, out var availableImage) is not true && (LazyLoading.WillLazyLoad(this) || !TryCreateDataUrlImage(document, url, key, out availableImage)))
             return false;
 
         // https://html.spec.whatwg.org/multipage/images.html#update-the-image-data, step 6
@@ -578,6 +579,25 @@ public partial class HtmlImageElement
             FireImageEvent("load");
         });
 
+        return true;
+    }
+
+    /// <summary>
+    /// Adds the image of a data: URL to the list of available images: nothing has to be downloaded, so the browsers know its
+    /// natural size in the layout computed by the script that creates the element. Returns false when the URL is not a data: URL
+    /// of a valid image, or when the document has a content security policy or a connection allowlist (the fetch checks them).
+    /// </summary>
+    private static bool TryCreateDataUrlImage(Document document, UrlRecord url, AvailableImageKey key, [NotNullWhen(true)] out AvailableImage? availableImage)
+    {
+        availableImage = null;
+        if (url.Scheme != "data" || document.ContentSecurityPoliciesOrNull is { Count: > 0 } || document.ConnectionAllowlists is { Count: > 0 } || DataUrl.Process(url) is not var (mimeType, body)
+            || !TryCreateImage(document, key.Url, DocumentResource.Create(body, mimeType), corsSameOrigin: true, out var bytes, out var naturalSize, out var image))
+        {
+            return false;
+        }
+
+        availableImage = new AvailableImage(naturalSize, image, bytes.Length);
+        (document.AvailableImages ??= [])[key] = availableImage;
         return true;
     }
 

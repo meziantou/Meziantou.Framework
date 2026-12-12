@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of css/css-position, and why
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,603 | 1,606 | 0 | 99.8% |
+| [Stable](#stable-tests) | 1,605 | 1,606 | 0 | 99.9% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 250 | 258 | 0 | 97% |
 | [Crash tests](#crash-tests) | 30 | 30 | 0 | 100% |
-| **All** | **1,883** | **1,894** | **0** | **99%** |
+| **All** | **1,885** | **1,894** | **0** | **99.5%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 5 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 3 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 - **TEST RUNNER**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -101,7 +101,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`position-absolute-in-inline-vertical-writing-modes.html`](https://wpt.fyi/results/css/css-position/position-absolute-in-inline-vertical-writing-modes.html) | Pass | 24 / 24 | none |  |  |
 | [`position-absolute-margin-auto-001.html`](https://wpt.fyi/results/css/css-position/position-absolute-margin-auto-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`position-absolute-padding-percentage.html`](https://wpt.fyi/results/css/css-position/position-absolute-padding-percentage.html) | Pass | 2 / 2 | CFS |  |  |
-| [`position-absolute-percentage-height.html`](https://wpt.fyi/results/css/css-position/position-absolute-percentage-height.html) | Fail | 0 / 2 | CF | NOT IMPLEMENTED | the image of a `data:` URL is not available synchronously: the layout checked by the script that follows the image has no natural size yet (the browsers decode it before) |
+| [`position-absolute-percentage-height.html`](https://wpt.fyi/results/css/css-position/position-absolute-percentage-height.html) | Pass | 2 / 2 | CF |  |  |
 | [`position-absolute-replaced-minmax.html`](https://wpt.fyi/results/css/css-position/position-absolute-replaced-minmax.html) | Pass | 43 / 43 | CS |  |  |
 | [`position-absolute-scrollable-overflow-001.html`](https://wpt.fyi/results/css/css-position/position-absolute-scrollable-overflow-001.html) | Pass | 14 / 14 | CFS |  |  |
 | [`position-absolute-table-001.html`](https://wpt.fyi/results/css/css-position/position-absolute-table-001.html) | Pass | 6 / 6 | CF |  |  |

@@ -96,10 +96,7 @@
     "total": 456
   },
   "css/css-sizing/aspect-ratio-affects-container-width-when-height-changes.html": {
-    "total": 2,
-    "failures": {
-      "#container 1": "FAIL"
-    }
+    "total": 2
   },
   "css/css-sizing/aspect-ratio/abspos-001.html": {
     "reftest": "PASS"

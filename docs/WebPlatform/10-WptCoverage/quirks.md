@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of quirks, and why the tests
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 6,977 | 6,984 | 0 | 99.8% |
+| [Stable](#stable-tests) | 6,979 | 6,984 | 0 | 99.9% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 35 | 36 | 0 | 97% |
 | [Crash tests](#crash-tests) | 3 | 3 | 0 | 100% |
-| **All** | **7,015** | **7,023** | **0** | **99.8%** |
+| **All** | **7,017** | **7,023** | **0** | **99.9%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 3 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2 (2 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
 
@@ -31,7 +31,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`hashless-hex-color/limited-quirks.html`](https://wpt.fyi/results/quirks/hashless-hex-color/limited-quirks.html) | Pass | 684 / 684 | CFS |  |  |
 | [`hashless-hex-color/no-quirks.html`](https://wpt.fyi/results/quirks/hashless-hex-color/no-quirks.html) | Pass | 684 / 684 | CFS |  |  |
 | [`hashless-hex-color/quirks.html`](https://wpt.fyi/results/quirks/hashless-hex-color/quirks.html) | Pass | 692 / 692 | CFS |  |  |
-| [`line-height-calculation.html`](https://wpt.fyi/results/quirks/line-height-calculation.html) | Fail | 21 / 23 | CS | NOT IMPLEMENTED | the image of a `data:` URL is not available synchronously: the height of the line of an image with borders or paddings is checked before the image has a natural size (the browsers decode it before) |
+| [`line-height-calculation.html`](https://wpt.fyi/results/quirks/line-height-calculation.html) | Pass | 23 / 23 | CS |  |  |
 | [`percentage-height-calculation.html`](https://wpt.fyi/results/quirks/percentage-height-calculation.html) | Fail | 52 / 53 | none | TEST BUG | the nested body case (`<body><body><div id="test"/></body></body>` in XHTML) expects 200px, where the simple case `<body><div id="test"/></body>` expects 184px: the outer body is the document's body element in both cases (https://html.spec.whatwg.org/multipage/dom.html#the-body-element-2) and the percentage height resolves against the height it gets from the body element fills the html element quirk (184px); every browser fails it (Firefox 184px like the library, Chrome and Safari 168px) |
 | [`supports.html`](https://wpt.fyi/results/quirks/supports.html) | Pass | 6 / 6 | CFS |  |  |
 | [`table-cell-nowrap-minimum-width-calculation.html`](https://wpt.fyi/results/quirks/table-cell-nowrap-minimum-width-calculation.html) | Pass | 1 / 1 | CFS |  |  |

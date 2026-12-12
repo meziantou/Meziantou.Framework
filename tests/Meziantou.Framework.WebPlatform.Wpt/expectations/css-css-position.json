@@ -546,11 +546,7 @@
     "total": 2
   },
   "css/css-position/position-absolute-percentage-height.html": {
-    "total": 2,
-    "failures": {
-      "#target height matches containing block height, and target parent width matches #target width": "FAIL",
-      "#target height matches containing block height, and target parent width matches #target width after resize": "FAIL"
-    }
+    "total": 2
   },
   "css/css-position/position-absolute-replaced-intrinsic-size.tentative.html": {
     "reftest": "PASS"

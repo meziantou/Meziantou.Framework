@@ -413,6 +413,9 @@ when the `PixelXDimension` and `PixelYDimension` tags are the size of the image 
 `YResolution`, `ResolutionUnit` in inches), they are its natural dimensions, wherever the image is used (`img`, the CSS
 images, the SVG `image` elements, the posters, the source rectangle of `drawImage()` and the size of an `ImageBitmap`): a
 100x50 image at 144 pixels per inch is a 50x25 image, whose pixels are scaled when it is painted.
+As in the browsers, the image of a `data:` URL in `src` is available as soon as the attribute is set (its natural size is known
+by the script that creates the element; its `load` event is still fired by a task), unless the element is lazy, uses `srcset`
+or `picture`, or the document has a content security policy or a connection allowlist (the fetch checks them).
 `naturalWidth`/`naturalHeight` are the density-corrected natural dimensions (divided by the pixel density of the selected
 source, completed by the default sizing algorithm with a 300x150 default object size). `width`/`height` are the rendered
 size of the image (from the layout), else the natural dimensions replaced by the `width` and `height` attributes. The

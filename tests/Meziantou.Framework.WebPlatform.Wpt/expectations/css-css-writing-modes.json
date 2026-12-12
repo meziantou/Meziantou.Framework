@@ -2046,19 +2046,7 @@
     "total": 28
   },
   "css/css-writing-modes/forms/text-input-scroll-on-blur.html": {
-    "total": 10,
-    "failures": {
-      "input in writing-mode: horizontal-tb; direction: ltr scrolls back to beginning on blur": "FAIL",
-      "input in writing-mode: horizontal-tb; direction: rtl scrolls back to beginning on blur": "FAIL",
-      "input in writing-mode: sideways-lr; direction: ltr scrolls back to beginning on blur": "FAIL",
-      "input in writing-mode: sideways-lr; direction: rtl scrolls back to beginning on blur": "FAIL",
-      "input in writing-mode: sideways-rl; direction: ltr scrolls back to beginning on blur": "FAIL",
-      "input in writing-mode: sideways-rl; direction: rtl scrolls back to beginning on blur": "FAIL",
-      "input in writing-mode: vertical-lr; direction: ltr scrolls back to beginning on blur": "FAIL",
-      "input in writing-mode: vertical-lr; direction: rtl scrolls back to beginning on blur": "FAIL",
-      "input in writing-mode: vertical-rl; direction: ltr scrolls back to beginning on blur": "FAIL",
-      "input in writing-mode: vertical-rl; direction: rtl scrolls back to beginning on blur": "FAIL"
-    }
+    "total": 10
   },
   "css/css-writing-modes/forms/text-input-vertical-overflow-no-scroll.html": {
     "total": 16

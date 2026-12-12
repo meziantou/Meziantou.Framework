@@ -951,7 +951,9 @@ the fragment. The contents of the box (the `foreignObject` boxes of an `svg`) ar
   control is the first baseline of its inner editor. `TextControlLayout.GetCaretPosition`/`GetCaretRect` give the caret
   positions from the line boxes (`caretPositionFromPoint()`, and the caret and the selection that the pointer sets in the
   value, see [browsing-context.md](browsing-context.md#selection-with-the-pointer)), and `RevealCaret` scrolls the value
-  to the caret moved by the arrow keys, Home and End. The value edited by the user at the selection of the control (see
+  to the caret moved by the arrow keys, Home, End and `setSelectionRange()` (when the control has the focus; an `input` is
+  scrolled back to the start of its value when it loses the focus). At the end of a text of another direction than the
+  control, the caret is at the end edge of the line (the left one in a right-to-left control). The value edited by the user at the selection of the control (see
   [browsing-context.md](browsing-context.md#text-controls)) is laid out again. Not done: the other controls (the date and
   time fields, the buttons, a drop-down `select` with native appearance; see
   [the select elements with base appearance](#select-elements-with-base-appearance)) have no boxes for their contents

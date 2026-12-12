@@ -1055,6 +1055,11 @@ internal static class FocusModel
                 ((HtmlElement)entry).CommitUserEdits();
                 if (topDocument.FocusChangeVersion != version)
                     return;
+
+                if (entry is HtmlInputElement input)
+                {
+                    Css.Layout.TextControlLayout.ScrollToStart(input);
+                }
             }
 
             // As in browsers, the element is no longer the focused area of its document when the blur event is fired, unless

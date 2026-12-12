@@ -11,11 +11,11 @@ description: "The pass rate of the web-platform-tests of css, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 192,860 | 193,832 | 0 | 99% |
+| [Stable](#stable-tests) | 192,870 | 193,832 | 0 | 99.5% |
 | [Tentative](#tentative-tests) | 5,130 | 5,564 | 0 | 92% |
 | [Reftests](#reftests) | 26,442 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,694** | **227,591** | **1** | **99%** |
+| **All** | **225,704** | **227,591** | **1** | **99%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 28 (14 passed by two browsers or more)
 - **TEST BUG**: 504 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 204 (26 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 203 (25 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -104,7 +104,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-view-transitions`](css-view-transitions.md) | 1,431 | 1,438 | 0 | 99.5% |
 | [`css-viewport`](css-viewport.md) | 884 | 884 | 0 | 100% |
 | [`css-will-change`](css-will-change.md) | 173 | 173 | 0 | 100% |
-| [`css-writing-modes`](css-writing-modes.md) | 403 | 421 | 0 | 96% |
+| [`css-writing-modes`](css-writing-modes.md) | 413 | 421 | 0 | 98% |
 | [`CSS2`](CSS2.md) | 2,488 | 2,488 | 0 | 100% |
 | [`cssom`](cssom.md) | 4,426 | 4,432 | 0 | 99.8% |
 | [`cssom-view`](cssom-view.md) | 2,550 | 2,666 | 0 | 96% |
@@ -115,7 +115,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediaqueries`](mediaqueries.md) | 1,694 | 1,699 | 0 | 99.7% |
 | [`motion`](motion.md) | 4,974 | 4,974 | 0 | 100% |
 | [`selectors`](selectors.md) | 6,151 | 6,151 | 0 | 100% |
-| **Total (81 directories)** | **192,860** | **193,832** | **0** | **99%** |
+| **Total (81 directories)** | **192,870** | **193,832** | **0** | **99.5%** |
 
 ## Tentative tests
 

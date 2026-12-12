@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of css/css-writing-modes, an
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 403 | 421 | 0 | 96% |
+| [Stable](#stable-tests) | 413 | 421 | 0 | 98% |
 | [Tentative](#tentative-tests) | 3 | 3 | 0 | 100% |
 | [Reftests](#reftests) | 1,165 | 1,174 | 0 | 99% |
 | [Crash tests](#crash-tests) | 13 | 13 | 0 | 100% |
-| **All** | **1,584** | **1,611** | **0** | **98%** |
+| **All** | **1,594** | **1,611** | **0** | **99%** |
 
 ## Failure reasons
 
@@ -21,7 +21,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 9 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
 
@@ -43,7 +42,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forms/select-size-scrolling-and-sizing.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/select-size-scrolling-and-sizing.optional.html) | Pass | 10 / 10 | CFS |  |  |
 | [`forms/text-input-baseline.html`](https://wpt.fyi/results/css/css-writing-modes/forms/text-input-baseline.html) | Pass | 21 / 21 | CFS |  |  |
 | [`forms/text-input-block-size.optional.html`](https://wpt.fyi/results/css/css-writing-modes/forms/text-input-block-size.optional.html) | Pass | 28 / 28 | CFS |  |  |
-| [`forms/text-input-scroll-on-blur.html`](https://wpt.fyi/results/css/css-writing-modes/forms/text-input-scroll-on-blur.html) | Fail | 0 / 10 | CS | NOT IMPLEMENTED | `setSelectionRange()` on a focused text field does not scroll its value to reveal the caret (only the arrow keys, `Home` and `End` do), so `scrollLeft`/`scrollTop` is still 0 before the blur; the scroll back to the start of the value when the field loses the focus is not implemented either |
+| [`forms/text-input-scroll-on-blur.html`](https://wpt.fyi/results/css/css-writing-modes/forms/text-input-scroll-on-blur.html) | Pass | 10 / 10 | CS |  |  |
 | [`forms/text-input-vertical-overflow-no-scroll.html`](https://wpt.fyi/results/css/css-writing-modes/forms/text-input-vertical-overflow-no-scroll.html) | Pass | 16 / 16 | CFS |  |  |
 | [`forms/textarea-rows-cols-sizing.html`](https://wpt.fyi/results/css/css-writing-modes/forms/textarea-rows-cols-sizing.html) | Pass | 10 / 10 | CFS |  |  |
 | [`inheritance.html`](https://wpt.fyi/results/css/css-writing-modes/inheritance.html) | Pass | 10 / 10 | CFS |  |  |

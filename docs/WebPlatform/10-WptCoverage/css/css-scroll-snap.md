@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/css-scroll-snap, and 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 793 | 798 | 0 | 99% |
+| [Stable](#stable-tests) | 796 | 798 | 0 | 99.7% |
 | [Tentative](#tentative-tests) | 85 | 88 | 0 | 97% |
 | [Reftests](#reftests) | 26 | 26 | 0 | 100% |
 | [Crash tests](#crash-tests) | 3 | 3 | 0 | 100% |
-| **All** | **907** | **915** | **0** | **99%** |
+| **All** | **910** | **915** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 4 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -126,7 +126,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`snap-after-relayout/changing-scroll-snap-type-on-root-element.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/changing-scroll-snap-type-on-root-element.html) | Pass | 3 / 3 | CFS |  |  |
 | [`snap-after-relayout/changing-scroll-snap-type.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/changing-scroll-snap-type.html) | Pass | 3 / 3 | CFS |  |  |
 | [`snap-after-relayout/focus-element-no-snap.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/focus-element-no-snap.html) | Pass | 1 / 1 | CFS |  |  |
-| [`snap-after-relayout/layout-follows-focused-targeted-block.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/layout-follows-focused-targeted-block.html) | Fail | 1 / 4 | CF | NOT IMPLEMENTED | a scroll container without `tabindex` is not focusable (the keyboard-focusable scroll containers of the browsers) |
+| [`snap-after-relayout/layout-follows-focused-targeted-block.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/layout-follows-focused-targeted-block.html) | Pass | 4 / 4 | CF |  |  |
 | [`snap-after-relayout/move-current-target.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/move-current-target.html) | Pass | 4 / 4 | CFS |  |  |
 | [`snap-after-relayout/multiple-aligned-targets/common-to-both-axes-supercedes-first-in-tree-order.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/common-to-both-axes-supercedes-first-in-tree-order.html) | Pass | 10 / 10 | CFS |  |  |
 | [`snap-after-relayout/multiple-aligned-targets/nested-supercedes-common-to-both-axes.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/nested-supercedes-common-to-both-axes.html) | Pass | 1 / 1 | CFS |  |  |

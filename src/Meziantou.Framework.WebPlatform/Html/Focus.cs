@@ -273,8 +273,9 @@ internal static class FocusModel
     /// <summary>
     /// Whether the element is a keyboard-focusable scroll container, as in the browsers (unspecified):
     /// a scroll container (not the root element, whose scrolling box is the viewport) that the user can scroll (<c>overflow: auto</c>
-    /// or <c>scroll</c> in an axis that overflows) and that has no focusable descendant is focusable (by the keyboard and by script,
-    /// not by a click, see <see cref="IsClickFocusable"/>). A focused scroll container stays focusable while it is a scroll container.
+    /// or <c>scroll</c> in an axis that overflows) is focusable by script, and by the keyboard when it has no focusable descendant
+    /// (see <see cref="IsSequentiallyFocusable"/>), not by a click (see <see cref="IsClickFocusable"/>). A focused scroll container
+    /// stays focusable while it is a scroll container.
     /// </summary>
     private static bool IsKeyboardFocusableScroller(Element element)
     {
@@ -300,17 +301,25 @@ internal static class FocusModel
         if (ReferenceEquals(document.FocusedArea, element))
             return true;
 
-        var overflows = (userScrollableX && state.MaxOffset.X > state.MinOffset.X) || (userScrollableY && state.MaxOffset.Y > state.MinOffset.Y);
-        if (!overflows)
+        return (userScrollableX && state.MaxOffset.X > state.MinOffset.X) || (userScrollableY && state.MaxOffset.Y > state.MinOffset.Y);
+    }
+
+    /// <summary>
+    /// Whether a focusable element is only focusable as a scroll container (see <see cref="IsKeyboardFocusableScroller"/>) and has a
+    /// focusable descendant: the keyboard reaches the descendant, whose focus lets the user scroll the container.
+    /// </summary>
+    private static bool IsScrollerWithFocusableDescendant(Element element)
+    {
+        if (GetTabIndexValue(element) is not null || IsFocusableByDefault(element))
             return false;
 
         for (var node = element.FirstChild; node is not null; node = node.GetNextInTreeOrder(element))
         {
             if (node is Element descendant && IsFocusableElement(descendant))
-                return false;
+                return true;
         }
 
-        return true;
+        return false;
     }
 
     /// <summary>
@@ -459,7 +468,7 @@ internal static class FocusModel
     /// </summary>
     public static bool IsSequentiallyFocusable(Element element)
     {
-        if (!IsFocusableElement(element))
+        if (!IsFocusableElement(element) || IsScrollerWithFocusableDescendant(element))
             return false;
 
         var sequentiallyFocusable = GetTabIndexValue(element) switch
@@ -806,7 +815,8 @@ internal static class FocusModel
             if (isDialog && IsSequentiallyFocusable(element))
                 return element;
 
-            if (!isDialog && IsFocusableArea(element))
+            // (the focus goes to the focusable descendant of a scroll container, not to the container)
+            if (!isDialog && IsFocusableArea(element) && !IsScrollerWithFocusableDescendant(element))
                 return element;
 
             if (GetFocusableArea(element, trigger) is { } focusableArea)

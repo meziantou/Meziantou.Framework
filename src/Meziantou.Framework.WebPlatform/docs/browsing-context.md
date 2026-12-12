@@ -2765,7 +2765,8 @@ of `inert`, https://drafts.csswg.org/css-ui-4/#inertness: the user agent style s
 `!important`, and resets it to `auto` on the modal dialogs and the fullscreen elements), it does not delegate
 its focus, and it has a tabindex value or is focusable by default (`a` and SVG `a` with `href`, `button`, `input` that is
 not hidden, `select`, `textarea`, the `summary` of a `details`, the editing hosts, the navigable containers, the media
-elements with `controls`, the options of a `select` whose contents are rendered with base appearance (a list box with
+elements with `controls`, as in browsers the scroll containers that the user can scroll (the sequential focus navigation
+skips the ones that have a focusable descendant, and a click does not focus them), the options of a `select` whose contents are rendered with base appearance (a list box with
 base appearance is not focusable itself), and, as in browsers, the `area` elements with `href` of an image map used by a
 rendered `img`). The button of a drop-down `select` (its first child element when it is a `button`) is inert. The allow focus steps check that the document is allowed to use the "focus-without-user-activation" feature
 (default `'self'`, see [Permissions Policy](#permissions-policy)) or that its window has transient activation: a

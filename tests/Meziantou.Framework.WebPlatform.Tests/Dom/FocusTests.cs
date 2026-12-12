@@ -215,6 +215,30 @@ public sealed class FocusTests : IDisposable
     }
 
     [Fact]
+    public void ScrollContainer_IsFocusableByScript_AndByTheKeyboardWithoutFocusableDescendant()
+    {
+        var document = Load("""
+            <style>.s { width: 50px; height: 50px; overflow: auto } .s div { height: 200px }</style>
+            <button id=first>x</button>
+            <div id=withButton class=s><button id=inner>x</button><div></div></div>
+            <div id=withoutButton class=s><div></div></div>
+            <div id=withoutOverflow class=s></div>
+            """);
+        foreach (var (id, focusable) in new[] { ("withButton", true), ("withoutButton", true), ("withoutOverflow", false) })
+        {
+            Get<HtmlElement>(document, "#first").Focus();
+            Get<HtmlElement>(document, "#" + id).Focus();
+            Assert.Equal(focusable ? id : "first", document.ActiveElement!.Id);
+        }
+
+        Get<HtmlElement>(document, "#first").Focus();
+        PressKey(document, "Tab");
+        Assert.Equal("inner", document.ActiveElement!.Id);
+        PressKey(document, "Tab");
+        Assert.Equal("withoutButton", document.ActiveElement!.Id);
+    }
+
+    [Fact]
     public void Autofocus_ScrollsTheElementIntoView()
     {
         // As in the browsers, the element is scrolled into view as by focus(): the scroll event is fired by the same rendering update

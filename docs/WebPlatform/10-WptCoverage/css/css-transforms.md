@@ -10,17 +10,16 @@ description: "The results of the web-platform-tests of css/css-transforms, and w
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 5,501 | 5,513 | 0 | 99.7% |
-| [Tentative](#tentative-tests) | 17 | 21 | 0 | 81% |
+| [Tentative](#tentative-tests) | 21 | 21 | 0 | 100% |
 | [Reftests](#reftests) | 796 | 797 | 0 | 99.8% |
 | [Crash tests](#crash-tests) | 29 | 29 | 0 | 100% |
-| **All** | **6,343** | **6,360** | **0** | **99.7%** |
+| **All** | **6,347** | **6,360** | **0** | **99.7%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 5 (3 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2 (2 passed by two browsers or more)
 
 ## Stable tests
 
@@ -141,8 +140,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`parsing/webkit-perspective-invalid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-perspective-invalid.tentative.html) | Pass | 2 / 2 | F |  |  |
-| [`parsing/webkit-perspective-valid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-perspective-valid.tentative.html) | Fail | 8 / 10 | CF | NOT IMPLEMENTED | unitless lengths in `-webkit-perspective` (`-webkit-perspective: 1000`) |
-| [`parsing/webkit-transform-valid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-transform-valid.tentative.html) | Fail | 7 / 9 | CF | NOT IMPLEMENTED | unitless lengths in `-webkit-transform: perspective(1000)` |
+| [`parsing/webkit-perspective-valid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-perspective-valid.tentative.html) | Pass | 10 / 10 | CF |  |  |
+| [`parsing/webkit-transform-valid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-transform-valid.tentative.html) | Pass | 9 / 9 | CF |  |  |
 
 ## Reftests
 

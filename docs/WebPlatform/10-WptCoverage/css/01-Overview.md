@@ -12,10 +12,10 @@ description: "The pass rate of the web-platform-tests of css, per section."
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 192,885 | 193,832 | 0 | 99.5% |
-| [Tentative](#tentative-tests) | 5,159 | 5,564 | 0 | 93% |
+| [Tentative](#tentative-tests) | 5,163 | 5,564 | 0 | 93% |
 | [Reftests](#reftests) | 26,449 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,755** | **227,591** | **1** | **99%** |
+| **All** | **225,759** | **227,591** | **1** | **99%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 28 (14 passed by two browsers or more)
 - **TEST BUG**: 503 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 185 (12 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 183 (10 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -153,7 +153,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-sizing`](css-sizing.md#tentative-tests) | 289 | 289 | 0 | 100% |
 | [`css-tables`](css-tables.md#tentative-tests) | 330 | 336 | 0 | 98% |
 | [`css-text`](css-text.md#tentative-tests) | 127 | 127 | 0 | 100% |
-| [`css-transforms`](css-transforms.md#tentative-tests) | 17 | 21 | 0 | 81% |
+| [`css-transforms`](css-transforms.md#tentative-tests) | 21 | 21 | 0 | 100% |
 | [`css-transitions`](css-transitions.md#tentative-tests) | 124 | 125 | 0 | 99% |
 | [`css-typed-om`](css-typed-om.md#tentative-tests) | 937 | 944 | 0 | 99% |
 | [`css-ui`](css-ui.md#tentative-tests) | 39 | 39 | 0 | 100% |
@@ -166,7 +166,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`fill-stroke`](fill-stroke.md#tentative-tests) | 0 | 14 | 0 | 0% |
 | [`mediaqueries`](mediaqueries.md#tentative-tests) | 37 | 109 | 0 | 34% |
 | [`selectors`](selectors.md#tentative-tests) | 100 | 118 | 0 | 85% |
-| **Total (45 directories)** | **5,159** | **5,564** | **0** | **93%** |
+| **Total (45 directories)** | **5,163** | **5,564** | **0** | **93%** |
 
 ## Reftests
 

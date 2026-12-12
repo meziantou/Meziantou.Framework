@@ -1248,7 +1248,7 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
                 _transformWorkers = new TransformWorker[workerCount];
                 for (var i = 0; i < workerCount; i++)
                 {
-                    _transformWorkers[i] = new TransformWorker(scope, _sourceFormat != _workFormat ? (int)rowBytes : 0, (int)planeBytes, _grayscale ? 0 : (int)chromaBytes, (int)chromaRowBytes);
+                    _transformWorkers[i] = new TransformWorker(scope, _sourceFormat != _workFormat ? (int)rowBytes : 0, (int)planeBytes, _grayscale ? 0 : (int)chromaBytes, (int)chromaRowBytes, countSymbols: optimize);
                 }
 
                 if (workerCount > 1 && !keepCoefficients)
@@ -2631,7 +2631,7 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
             private PooledBuffer? _planeCb;
             private PooledBuffer? _planeCr;
             private PooledBuffer? _chromaRows;
-            private uint[] _acCounts = [];
+            private PooledBuffer? _acCounts;
             private short[] _run = [];
 
             /// <param name="scope">The scope the buffers are rented from.</param>
@@ -2639,7 +2639,8 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
             /// <param name="planeBytes">The size of an MCU row of luma samples.</param>
             /// <param name="chromaBytes">The size of an MCU row of samples of a chroma component, or 0 for grayscale output.</param>
             /// <param name="chromaRowBytes">The size of the full-resolution chroma rows to subsample, or 0 without subsampling.</param>
-            public TransformWorker(AllocationScope scope, int rowBytes, int planeBytes, int chromaBytes, int chromaRowBytes)
+            /// <param name="countSymbols">Whether the worker counts the AC symbols of its blocks, for optimized tables.</param>
+            public TransformWorker(AllocationScope scope, int rowBytes, int planeBytes, int chromaBytes, int chromaRowBytes, bool countSymbols)
             {
                 try
                 {
@@ -2658,6 +2659,11 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
                     if (chromaRowBytes > 0)
                     {
                         _chromaRows = scope.Rent(chromaRowBytes, AllocationKind.Temporary, clear: false);
+                    }
+
+                    if (countSymbols)
+                    {
+                        _acCounts = scope.Rent(2 * 256 * sizeof(uint), AllocationKind.Temporary, clear: true);
                     }
                 }
                 catch
@@ -2689,29 +2695,23 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
             public int[] Coefficients { get; } = new int[64];
 
             /// <summary>Gets the counts of the AC symbols of the luminance blocks this worker transformed, for optimized tables.</summary>
-            public Span<uint> LuminanceAcCounts => GetAcCounts().AsSpan(0, 256);
+            public Span<uint> LuminanceAcCounts => AcCounts[..256];
 
             /// <summary>Gets the counts of the AC symbols of the chrominance blocks this worker transformed, for optimized tables.</summary>
-            public Span<uint> ChrominanceAcCounts => GetAcCounts().AsSpan(256, 256);
+            public Span<uint> ChrominanceAcCounts => AcCounts.Slice(256, 256);
+
+            private Span<uint> AcCounts => unsafe(MemoryMarshal.Cast<byte, uint>(_acCounts!.Span));
 
             /// <summary>Adds the counts of this worker to those of the image.</summary>
             public void AddAcCounts(Span<uint> luminance, Span<uint> chrominance)
             {
+                var workerLuminance = LuminanceAcCounts;
+                var workerChrominance = ChrominanceAcCounts;
                 for (var i = 0; i < 256; i++)
                 {
-                    luminance[i] += LuminanceAcCounts[i];
-                    chrominance[i] += ChrominanceAcCounts[i];
+                    luminance[i] += workerLuminance[i];
+                    chrominance[i] += workerChrominance[i];
                 }
-            }
-
-            private uint[] GetAcCounts()
-            {
-                if (_acCounts.Length == 0)
-                {
-                    _acCounts = new uint[512];
-                }
-
-                return _acCounts;
             }
 
             /// <summary>Gets the coefficients of a run of blocks, transformed before they are coded (see <see cref="TransformAndEncodeMcus"/>).</summary>
@@ -2738,6 +2738,8 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
                 _planeCr = null;
                 _chromaRows?.Dispose();
                 _chromaRows = null;
+                _acCounts?.Dispose();
+                _acCounts = null;
             }
         }
 

@@ -1387,6 +1387,25 @@ public sealed class JpegEncoderTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void TheSymbolCountsOfTheWorkersAreChargedToTheBudget(int workers)
+    {
+        // Arithmetic coding keeps the same coefficients, and counts no symbol; the buffers are rented with the writer
+        const int CountBytes = 2 * 256 * sizeof(uint);
+        Assert.Equal(GetLiveBytes(JpegEntropyCoding.Arithmetic) + (workers * CountBytes), GetLiveBytes(JpegEntropyCoding.Huffman));
+
+        long GetLiveBytes(JpegEntropyCoding entropyCoding)
+        {
+            using var stream = new TestOutputStream();
+            var encoder = new JpegEncoder { ChromaSubsampling = JpegChromaSubsampling.Ratio444, EntropyCoding = entropyCoding };
+            var configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers };
+            using var writer = Image.CreateWriter<Rgb24>(stream, new ImageWriterOptions(640, 480) { Encoder = encoder, Configuration = configuration });
+            return writer.Core.Scope.LiveBytes;
+        }
+    }
+
+    [Theory]
     [InlineData(JpegEncodingProcess.Baseline, 1)]
     [InlineData(JpegEncodingProcess.Progressive, 1)]
     [InlineData(JpegEncodingProcess.Baseline, 4)]

@@ -375,21 +375,48 @@ public sealed partial class BrowsingContext
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/browsing-the-web.html#clear-the-forward-session-history (of the traversable).</summary>
-    private void ClearForwardSessionHistory()
+    /// <param name="pushedEntry">
+    /// The entry that a navigation is about to add at the next step. During a traversal that has not loaded its document yet, the
+    /// entries of the displayed documents are after the current step. When a displayed document pushes a same-document entry, the
+    /// entries of its child navigables are still displayed with the new entry: as in Chromium, they are kept and get its step (the
+    /// specification removes them, so the child navigables would have no entry to go back to).
+    /// </param>
+    private void ClearForwardSessionHistory(SessionHistoryEntry pushedEntry)
     {
         var step = CurrentStep;
+        HashSet<SessionHistoryEntry>? displayedEntries = null;
+        AddDisplayedForwardEntries(pushedEntry.DocumentState);
+        void AddDisplayedForwardEntries(DocumentState documentState)
+        {
+            foreach (var nestedHistory in documentState.NestedHistories)
+            {
+                var displayedEntry = nestedHistory.Navigable.ActiveEntry;
+                if (nestedHistory.Navigable.IsDestroyed)
+                    continue;
+
+                if (displayedEntry.Step > step && nestedHistory.Entries.Contains(displayedEntry))
+                {
+                    displayedEntry.Step = step + 1;
+                    (displayedEntries ??= new(ReferenceEqualityComparer.Instance)).Add(displayedEntry);
+                }
+
+                AddDisplayedForwardEntries(displayedEntry.DocumentState);
+            }
+        }
+
+        bool IsRemoved(SessionHistoryEntry entry) => entry.Step > step && displayedEntries?.Contains(entry) is not true;
         List<SessionHistoryEntry>? removedEntries = null;
         foreach (var entryList in GetAllEntryLists().ToList())
         {
             foreach (var entry in entryList)
             {
-                if (entry.Step > step)
+                if (IsRemoved(entry))
                 {
                     (removedEntries ??= []).Add(entry);
                 }
             }
 
-            entryList.RemoveAll(entry => entry.Step > step);
+            entryList.RemoveAll(IsRemoved);
         }
 
         if (removedEntries is null)
@@ -515,7 +542,7 @@ public sealed partial class BrowsingContext
         var entries = GetSessionHistoryEntries();
         if (entryToReplace is null || entries is null || entries.IndexOf(entryToReplace) is not (>= 0 and var index))
         {
-            traversable.ClearForwardSessionHistory();
+            traversable.ClearForwardSessionHistory(entry);
             entry.Step = traversable.CurrentStep + 1;
             entries?.Add(entry);
             traversable.CurrentStep = entry.Step;

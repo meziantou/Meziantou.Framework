@@ -50,17 +50,17 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,280,504 | 2,295,594 | 78 | 99% |
+| [Stable](#stable-tests) | 2,280,505 | 2,295,594 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,509 | 40,252 | 173 | 83% |
 | [Reftests](#reftests) | 29,539 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,742** | **2,368,336** | **323** | **99%** |
+| **All** | **2,345,743** | **2,368,336** | **323** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 59 (18 passed by two browsers or more)
+- **BUG**: 58 (18 passed by two browsers or more)
 - **TEST BUG**: 1,167 (236 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2,515 (329 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
@@ -103,7 +103,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`contacts`](contacts.md) | 7 | 9 | 0 | 78% |
 | [`content-dpr`](content-dpr.md) | 1 | 1 | 0 | 100% |
 | [`content-index`](content-index.md) | 24 | 68 | 0 | 35% |
-| [`content-security-policy`](content-security-policy.md) | 4,377 | 4,415 | 0 | 99% |
+| [`content-security-policy`](content-security-policy.md) | 4,378 | 4,415 | 0 | 99% |
 | [`contenteditable`](contenteditable.md) | 8 | 8 | 0 | 100% |
 | [`cookies`](cookies.md) | 1,266 | 1,272 | 0 | 99.5% |
 | [`cookiestore`](cookiestore.md) | 634 | 634 | 0 | 100% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,363 | 2,366 | 0 | 99.8% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,280,504** | **2,295,594** | **78** | **99%** |
+| **Total (246 directories)** | **2,280,505** | **2,295,594** | **78** | **99%** |
 
 ## Tentative tests
 

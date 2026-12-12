@@ -2356,7 +2356,9 @@ contexts are held by the document states of their parent's entries, `history.len
 whose entry differs at the target step. The documents of the previous entries are not kept alive (there is no
 back/forward cache): a traversal to an entry of another document loads it again. A traversal cancels the ongoing
 navigations of the browsing contexts it changes, and the navigations started during a cross-document traversal are
-ignored. A document that is sandboxed cannot navigate (or traverse) the browsing contexts it is not allowed to navigate
+ignored, except the same-document ones: when a displayed document adds an entry meanwhile, the entries of its nested
+browsing contexts are kept with the new entry, as in Chromium (the specification removes them with the forward entries).
+A document that is sandboxed cannot navigate (or traverse) the browsing contexts it is not allowed to navigate
 (https://html.spec.whatwg.org/multipage/browsing-the-web.html#allowed-to-navigate): a `Location` navigation throws a
 `SecurityError`, the other navigations are ignored.
 

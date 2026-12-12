@@ -2382,7 +2382,7 @@
     }
   },
   "html/canvas/element/manual/draw-element-image/invalidation-during-onpaint.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/layout-canvas-children.tentative.html": {
     "total": 1

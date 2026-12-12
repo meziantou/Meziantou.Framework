@@ -1873,6 +1873,60 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void PaintEvent_DomChangesAreDisplayedByTheNextRenderingUpdate()
+    {
+        var page = _pages.Load("""
+            <style>body { margin: 0 } canvas, div { position: absolute; top: 0 } canvas { left: 0 } div { left: 50px; width: 50px; height: 50px }</style>
+            <canvas id=c width=50 height=50></canvas>
+            <div id=d style="background: green"></div>
+            """, scriptingEnabled: true);
+        var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+        var div = page.Document.GetElementById("d")!;
+        var context = (CanvasRenderingContext2D)canvas.GetContext("2d")!;
+        var events = 0;
+        canvas.AddEventListener("paint", _ =>
+        {
+            events++;
+            context.FillStyle = "blue";
+            context.FillRect(0, 0, 50, 50);
+            div.SetAttribute("style", "background: red");
+        });
+        canvas.RequestPaint();
+        NextFrame();
+        Assert.Equal(1, events);
+        AssertColors(Colors.Blue, Colors.Green);
+
+        // The layout and the styles are the current ones, and the next rendering update displays them without another paint event
+        Assert.Equal("rgb(255, 0, 0)", page.Document.DefaultView!.GetComputedStyle(div).GetPropertyValue("background-color"));
+        NextFrame();
+        Assert.Equal(1, events);
+        AssertColors(Colors.Blue, Colors.Red);
+
+        // A change made after the rendering update is displayed, with the ones of the paint event
+        div.SetAttribute("style", "background: green");
+        NextFrame();
+        canvas.RequestPaint();
+        NextFrame();
+        Assert.Equal(2, events);
+        AssertColors(Colors.Blue, Colors.Green);
+        div.SetAttribute("style", "background: black");
+        AssertColors(Colors.Blue, Colors.Black);
+
+        void NextFrame()
+        {
+            _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+            page.EventLoop.RunUntilIdle();
+        }
+
+        void AssertColors(Rgba32 canvasColor, Rgba32 divColor)
+        {
+            using var screenshot = page.TakeScreenshot();
+            Assert.Equal(canvasColor, screenshot.GetPixel(25, 25));
+            Assert.Equal(divColor, screenshot.GetPixel(75, 25));
+        }
+    }
+
+    [Fact]
     public void DrawElementImage_BlurredShadowOnATransparentCanvasHasTheColorsOfThePage()
     {
         var page = _pages.Load("""

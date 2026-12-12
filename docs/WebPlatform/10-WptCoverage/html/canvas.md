@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 5,525 | 5,642 | 0 | 98% |
 | [Tentative](#tentative-tests) | 622 | 792 | 0 | 79% |
-| [Reftests](#reftests) | 582 | 591 | 0 | 98% |
+| [Reftests](#reftests) | 583 | 591 | 0 | 99% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **6,748** | **7,044** | **0** | **96%** |
+| **All** | **6,749** | **7,044** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (0 passed by two browsers or more)
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 15 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 95 (4 passed by two browsers or more)
 - **REQUIRES**: 7 (1 passed by two browsers or more)
@@ -3694,7 +3694,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/draw-element-image/inline-fixed-containment.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/inline-fixed-containment.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/inline-fragments-drawable.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/inline-fragments-drawable.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/inline-size-change.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/inline-size-change.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`element/manual/draw-element-image/invalidation-during-onpaint.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/invalidation-during-onpaint.tentative.html) | Fail | 0 / 1 | C | BUG | HTML-in-canvas: "DOM changes made in the paint event will not show up until the subsequent rendering update": the library has no frame of a rendering update, a screenshot paints the current state of the document; the screenshot of the test is taken after the rendering update whose `requestAnimationFrame()` callback restores `opacity: .9` and whose paint event sets `opacity: .1` again, so the box is painted with the opacity .1 set by the paint event |
+| [`element/manual/draw-element-image/invalidation-during-onpaint.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/invalidation-during-onpaint.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/nested-canvas-filter.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/nested-canvas-filter.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/nested-canvas-invalidation.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/nested-canvas-invalidation.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/nested-canvas-not-rendered.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/nested-canvas-not-rendered.tentative.html) | Pass | 1 / 1 | CFS |  |  |

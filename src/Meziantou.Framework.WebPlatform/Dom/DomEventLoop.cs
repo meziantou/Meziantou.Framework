@@ -556,6 +556,16 @@ public sealed partial class DomEventLoop
 
     private readonly List<WeakReference<Document>> _documentsWithRenderedCanvases = [];
 
+    /// <summary>The documents changed by the paint events of the last rendering update, which the next one displays.</summary>
+    private readonly List<WeakReference<Document>> _documentsDisplayingFrame = [];
+
+    /// <summary>The paint events of the current rendering update changed a document: the next rendering update displays the changes.</summary>
+    internal void AddDocumentDisplayingFrame(Document document)
+    {
+        _documentsDisplayingFrame.Add(new WeakReference<Document>(document));
+        RequestRenderingUpdate();
+    }
+
     /// <summary>Registers a document whose canvases record the snapshots of their drawable elements and fire paint events when the rendering is updated (https://github.com/WICG/html-in-canvas).</summary>
     internal void AddDocumentWithRenderedCanvases(Document document)
     {
@@ -812,6 +822,19 @@ public sealed partial class DomEventLoop
 
         // The container query lists (https://github.com/w3c/csswg-drafts/pull/13551) are evaluated like the media query lists
         Css.Om.ContainerQueryList.EvaluateAndReportChanges(_containerQueryLists);
+
+        // The changes made by the paint events of the previous rendering update are displayed by this one
+        _documentsDisplayingFrame.RemoveAll(reference =>
+        {
+            if (!reference.TryGetTarget(out var document))
+                return true;
+
+            if (document.IsSkippedByRenderingUpdate(renderingUpdate))
+                return false;
+
+            document.GetLayoutEngine().EndFrame();
+            return true;
+        });
 
         // https://html.spec.whatwg.org/multipage/images.html#img-environment-changes: "The user agent may at any time run the
         // following algorithm to update an img element's image in order to react to changes in the environment": the environment

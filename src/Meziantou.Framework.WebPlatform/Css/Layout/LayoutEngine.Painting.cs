@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Css.Cascade;
+using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
@@ -80,18 +81,81 @@ internal sealed partial class LayoutEngine
         return _displayList;
     }
 
+    // ----------------------------------------------------------------------------------------------------------------
+    // The frame of the rendering update that fires paint events (https://github.com/WICG/html-in-canvas): "DOM changes made in
+    // the paint event will not show up until the subsequent rendering update", but the drawings on the canvases do. The frame is
+    // painted before the events, and it is the one of the screenshots until the next rendering update, or until another change.
+    // ----------------------------------------------------------------------------------------------------------------
+
+    private (DisplayList Content, List<LiveCanvasImage> Canvases)? _frame;
+    private (int Layout, int Paint, int Dom, DisplayColor BaseColor) _framePaintedVersion;
+    private (int Dom, int ElementState, int StyleSheets, int Paint) _frameVersion;
+    private bool _isFrameDisplayed;
+
+    private (int Dom, int ElementState, int StyleSheets, int Paint) GetFrameVersion() => (_document.DomVersion, _document.ElementStateVersion, _document.StyleSheetsVersion, _paintVersion);
+
+    /// <summary>Paints the frame of the current rendering update, before its paint events are fired.</summary>
+    public void PaintFrameBeforePaintEvents()
+    {
+        _isFrameDisplayed = false;
+        if (_document.RenderingBackend is null || _document.ViewTransitionRenderingSuppressed || EnsureLayout() is null)
+        {
+            _frame = null;
+            return;
+        }
+
+        DetermineInitialContentRelevancy();
+        using var suspension = _document.GetStyleEngine().SuspendUpdates();
+        if (EnsureLayout() is not { } root)
+        {
+            _frame = null;
+            return;
+        }
+
+        // (an animated image is at the frame of the last painting: it is painted again)
+        var version = (_fragmentIndexVersion, _paintVersion, _document.DomVersion, GetCanvasBaseColor());
+        if (_frame is null || _displayListNextFrame is not null || _framePaintedVersion != version)
+        {
+            var canvases = new List<LiveCanvasImage>();
+            _frame = (Painter.PaintFrame(this, _document, root, ViewportScrollState.Offset, version.Item4, _isCaretBlinkedOff, canvases), canvases);
+            _framePaintedVersion = version;
+        }
+
+        _frameVersion = GetFrameVersion();
+    }
+
+    /// <summary>
+    /// The paint events of the rendering update were fired: when they changed the document, the frame painted before them is
+    /// displayed, and the changes are displayed by the next rendering update. Returns whether they changed it.
+    /// </summary>
+    public bool DisplayFrameAfterPaintEvents()
+    {
+        var version = GetFrameVersion();
+        _isFrameDisplayed = _frame is not null && _frameVersion != version;
+        _frameVersion = version;
+        return _isFrameDisplayed;
+    }
+
+    /// <summary>A rendering update displays the current state of the document.</summary>
+    public void EndFrame() => _isFrameDisplayed = false;
+
     /// <summary>
     /// Paints the document for a screenshot, without caching the display list: over a transparent canvas instead of the color
     /// of the canvas of a top-level document (<paramref name="transparentCanvas"/>: the backgrounds of the document are
     /// painted), and the whole scrolling area of the viewport from the origin of the document instead of the viewport
     /// (<paramref name="fullPage"/>: the layout does not change, so the fixed positioned elements are painted where they are in
     /// the document at the current scroll position, and the scrollbars of the viewport are not painted). Without option, returns
-    /// <see cref="GetDisplayList"/>. Returns null when the document is not rendered.
+    /// <see cref="GetDisplayList"/>, or the frame of the last rendering update when its paint events changed the document. Returns null when the document is not rendered.
     /// </summary>
     public DisplayList? PaintScreenshot(bool transparentCanvas, bool fullPage)
     {
         if (!transparentCanvas && !fullPage)
+        {
+            if (_isFrameDisplayed && _frame is { } frame && _frameVersion == GetFrameVersion() && DisplayColor.PaintedGamut == RenderingColorSpace.Srgb && _document.RenderingBackend is { } backend)
+                return LiveCanvasImage.Draw(frame.Content, frame.Canvases, canvas => (canvas.GetDisplayedImage(backend, out var opaque), opaque));
+
             return GetDisplayList();
+        }
 
         if (EnsureLayout() is null)
             return GetEmptyCanvasDisplayList(transparentCanvas ? DisplayColor.Transparent : GetCanvasBaseColor());

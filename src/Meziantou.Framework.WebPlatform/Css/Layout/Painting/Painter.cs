@@ -64,6 +64,9 @@ internal sealed partial class Painter
     /// <summary>The canvases of the snapshot of a drawable element, whose bitmap is drawn when the snapshot is drawn (see <see cref="PaintCanvas"/>), or null.</summary>
     private List<LiveCanvasImage>? _liveCanvasImages;
 
+    /// <summary>Whether the bitmaps of all the canvases are drawn when the display list is (see <see cref="PaintFrame"/>).</summary>
+    private bool _refersToCanvases;
+
     /// <summary>The root of the fragment tree of the document.</summary>
     private BoxFragment? _rootFragment;
 
@@ -338,6 +341,20 @@ internal sealed partial class Painter
         => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret);
 
     /// <summary>
+    /// Paints the frame of a rendering update before its paint events are fired (https://github.com/WICG/html-in-canvas): the
+    /// bitmaps of the canvases are not painted, they are drawn when the frame is displayed (see <see cref="LiveCanvasImage"/>).
+    /// </summary>
+    /// <param name="engine">The layout of the document.</param>
+    /// <param name="document">The document.</param>
+    /// <param name="root">The fragment of the document.</param>
+    /// <param name="viewportScrollOffset">The scroll position of the viewport.</param>
+    /// <param name="baseColor">The color below the canvas.</param>
+    /// <param name="hidesAnimatedCaret">Whether a caret that blinks is in its hidden phase: it is not painted.</param>
+    /// <param name="canvases">The list to which the canvases of the document are added.</param>
+    internal static DisplayList PaintFrame(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool hidesAnimatedCaret, List<LiveCanvasImage> canvases)
+        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret, out _, out _, canvases: canvases);
+
+    /// <summary>
     /// Paints the whole document (a full page screenshot): the fragment tree of the document from its origin (the fixed
     /// positioned elements are where the layout of the current scroll position put them), in a viewport of
     /// <paramref name="size"/> (the scrolling area of the viewport), without the scrollbars of the viewport.
@@ -456,14 +473,14 @@ internal sealed partial class Painter
         return builder.ToDisplayList(size ?? fragment.Size);
     }
 
-    private static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, PhysicalOffset rootOrigin = default, PhysicalSize? fullPageSize = null)
+    private static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, PhysicalOffset rootOrigin = default, PhysicalSize? fullPageSize = null, List<LiveCanvasImage>? canvases = null)
     {
         var kind = capture ? WebPlatformTelemetry.PaintKindCapture : fullPageSize is null ? WebPlatformTelemetry.PaintKindViewport : WebPlatformTelemetry.PaintKindFullPage;
         var measure = WebPlatformTelemetry.StartPaint(kind);
         DisplayList? displayList = null;
         try
         {
-            displayList = PaintCore(engine, document, root, viewportScrollOffset, baseColor, capture, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, rootOrigin, fullPageSize);
+            displayList = PaintCore(engine, document, root, viewportScrollOffset, baseColor, capture, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, rootOrigin, fullPageSize, canvases);
             return displayList;
         }
         finally
@@ -472,7 +489,7 @@ internal sealed partial class Painter
         }
     }
 
-    private static DisplayList PaintCore(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, PhysicalOffset rootOrigin, PhysicalSize? fullPageSize)
+    private static DisplayList PaintCore(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, PhysicalOffset rootOrigin, PhysicalSize? fullPageSize, List<LiveCanvasImage>? canvases)
     {
         // The display list of a document is the one of its viewport, with the gutters of its classic scrollbars: the scrollport
         // (the root fragment) is at its place in the viewport, the canvas extends under the gutters, and the scrollbars are
@@ -482,7 +499,7 @@ internal sealed partial class Painter
         var viewportSize = fullPageSize ?? (capture ? root.Size : new PhysicalSize(Math.Max(root.Size.Width, environment.Width), Math.Max(root.Size.Height, environment.Height)));
         var origin = capture ? root.GetOffsetInRoot() : rootOrigin;
         var hasGutters = !capture && fullPageSize is null && (root.Offset != PhysicalOffset.Zero || root.Size != viewportSize);
-        var painter = new Painter(engine, document, origin) { _rootFragment = root };
+        var painter = new Painter(engine, document, origin) { _rootFragment = root, _refersToCanvases = canvases is not null, _liveCanvasImages = canvases };
         var builder = painter._builder;
 
         // https://drafts.csswg.org/css-view-transitions-1/#view-transition-painting-order: "the boxes generated by any element with

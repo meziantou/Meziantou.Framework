@@ -105,6 +105,10 @@ var pages = context.RenderPages();
   the page, the whole page keeps the width of the previous page, and the next page is tried. The whole page also keeps
   the width of the previous page when other content continues beside the end of that content (a float or an absolutely
   positioned box that extends below it, lines without height at its end): the content after it would not start after it.
+- As in Chromium, the margins at a page break are dropped, unless the break is forced (`break-before: page`): the bottom
+  margin of the last block of a page does not need to fit on it, and does not add a blank page at the end of the document.
+  This includes the margin of a nested block that collapses with the margins of its ancestors. After a forced break, the
+  top margin of the next block is kept.
 - The header (`thead`) and the footer (`tfoot`) of a table are repeated on each page where the table continues, as in
   Chromium, when they are not taller than a quarter of the page area (the page without its margins). A repeated header
   stays with the rows after it; a taller header is printed once, and the rows after it may start the next page (a row with

@@ -5664,17 +5664,17 @@ decreases gradually with the image size instead of dropping at a threshold, and 
 The managed encoder makes its own prediction and entropy-coding decisions. From effort 3, lossless output compares
 transform choices (color table, prediction of the color indexes, predictor tile sizes, no predictor) by encoding each one
 quickly without storing it, and codes regions with different statistics with their own prefix codes (a spatial entropy
-image); from effort 5 it also chooses its backward references by their estimated cost. Lossy output uses one quantizer
-for the frame (no adaptive quantization) and one token
-partition. It is not libwebp, and its `Quality` scale is not `cwebp -q`. Measured against cwebp 1.5.0 with its default
-settings (which adapt the quantizer to the content) on six photographs, lossy output is about 6% smaller at equal luma
-PSNR, the same size at equal SSIM, and 2% larger at equal SSIMULACRA 2 on average (18% larger on the most textured
-photograph); on a synthetic user-interface image it is 9-24% smaller. The same decoded quality needs a higher `Quality`
-here:
+image); from effort 5 it also chooses its backward references by their estimated cost. Lossy output gives smooth
+macroblocks a finer quantizer than textured ones (from effort 1), tries more prediction modes at efforts 2, 4, 6 and 8, and
+chooses the coefficients by their rate-distortion cost (trellis quantization) from effort 6. It uses one token partition.
+It is not libwebp, and its `Quality` scale is not `cwebp -q`. Measured against FFmpeg 9.1 (libwebp) at its slowest setting
+(`-compression_level 6`) on 14 photographs and graphics, effort 9 takes about the same time, and its files are on average
+4% smaller at equal PSNR, 2% smaller at equal SSIM and 1% smaller at equal SSIMULACRA 2; the default effort takes about
+the time of FFmpeg's default, for files of the same size. The same decoded quality needs a higher `Quality` here:
 
 | `cwebp -q` | 10 | 25 | 50 | 75 | 90 | 95 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `Quality` of equal luma PSNR (photographs) | 41 | 54 | 70 | 80 | 93 | 97 |
+| `Quality` of equal SSIM | 45 | 58 | 73 | 81 | 94 | 97 |
 
 These are averages: the correspondence varies with the content, and no comparison is guaranteed for a given image.
 Compare representative images at matched decoded quality for a lossy size comparison.

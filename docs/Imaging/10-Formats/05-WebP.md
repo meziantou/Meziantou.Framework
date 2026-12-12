@@ -140,9 +140,18 @@ image:
 - Screenshots, text and flat graphics get most of their gain from the backward references: from effort 4 they are chosen
   by their estimated cost, with a deeper search at each effort up to 9.
 
-Lossy output uses one quantizer
-for the frame (no adaptive quantization) and one token
-partition. It is not libwebp, and its [Quality](cref:Meziantou.Framework.Imaging.Formats.WebPEncoder.Quality) scale is not `cwebp -q`: the
+Lossy output gives smooth areas, where errors are visible, a finer quantizer than textured areas (from effort 1). What the
+effort adds:
+
+- Effort 2 tries 4x4 luma prediction, and effort 4 all its modes.
+- Effort 6 chooses the coefficients by their rate-distortion cost (trellis quantization): the files are smaller
+  at the same decoded quality, but take longer to encode.
+- Effort 8 encodes every 4x4 mode instead of the most promising ones, which makes little difference.
+
+For the smallest lossy files, set the effort to 9 and lower
+[Quality](cref:Meziantou.Framework.Imaging.Formats.WebPEncoder.Quality) as far as the content allows.
+
+The encoder is not libwebp, and its [Quality](cref:Meziantou.Framework.Imaging.Formats.WebPEncoder.Quality) scale is not `cwebp -q`: the
 same decoded quality usually needs a higher [Quality](cref:Meziantou.Framework.Imaging.Formats.WebPEncoder.Quality) here, and the gap varies
 with the content. To match the output of another encoder, compare representative images at matched decoded quality,
 not at equal quality numbers.

@@ -732,6 +732,20 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
       at least;
     - the field is computed from the image once: the encoder does not decode the frame to measure it and refine
       the field.
+- **WebP lossy encoder** (`Vp8Encoder`). Retuned 2026-12 against FFmpeg 9.1 (libwebp, `-compression_level 6`) by the mean
+  size at equal PSNR / SSIM / SSIMULACRA 2 (7 qualities, 6 images for the tuning and 8 others to check it): from 0 / +10 /
+  +8 % to -5 / -2 / -2 % (-4 / -2 / -1 % on the 8 others), at the time of level 6 for effort 9 and of the default level for effort 5. What decided it:
+  - Segments (`ChooseSegments`): the measure is the one of libwebp (the spread of the histogram of the DCT coefficients).
+    They are nearly all of the gain on SSIM and SSIMULACRA 2, for 3 points of PSNR; an earlier version based on the
+    variance of the macroblock was not worth its cost. Strength 0.45: more loses PSNR for nothing on the other metrics.
+  - Trellis (`QuantizeTrellis`, from effort 6): -5 points on PSNR. Its weight is a fifth of the one that makes the rate
+    term of a plain quantizer (a larger one loses on every metric), and a tenth of that for chroma: a chroma sample covers 4
+    pixels, so its errors count about 4 times more in RGB. The same reason lowers the chroma quantizer index by 4.
+  - Only the chosen modes go through the trellis: on every mode, it costs a third more time for 0.6 point of PSNR.
+  - Costs under the statistics of the macroblocks done so far gain 0.3 point over the default probabilities, and a second
+    pass over the frame nothing more.
+  - The scalar and vector paths must give the same bytes, including the modes that the bounds skip: the trellis lowers the
+    cost of a block after the choice, so `EncodeSubBlocks` applies the bounds of `EncodeSubBlocksVector`.
 - **WebP lossless encoder** (`Vp8LEncoder` and its partial files). What each effort does is in `Vp8LEncoderTools`
   (one table for the main image, one for the alpha plane of a lossy frame, which keeps its earlier tools: lossy output
   must not change with a lossless tuning). The transforms of a frame are chosen by measurement (`RankConfigurations`:

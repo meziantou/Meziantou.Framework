@@ -21,14 +21,17 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// and row.
 /// </description></item>
 /// <item><description>
-/// Quantization: one quantizer index for the frame, <c>round((100 - quality) * 127 / 100)</c>, with the standard VP8 steps
-/// (luma, Y2 and chroma tables of RFC 6386 section 14.1); coefficients are quantized with a rounding offset (a dead zone for
-/// AC coefficients).
+/// Quantization: the quantizer index of the frame is <c>round((100 - quality) * 127 / 100)</c>, with the standard VP8 steps
+/// (luma, Y2 and chroma tables of RFC 6386 section 14.1; the index of the chroma is 4 lower). From effort 1, the macroblocks are
+/// split in 4 segments, smooth ones with a finer quantizer and textured ones with a coarser one (<see cref="ChooseSegments"/>).
+/// Coefficients are quantized with a rounding offset (a dead zone for AC coefficients), then, from effort 6, the levels of the
+/// chosen modes are replaced by the ones of least rate-distortion cost (the trellis of <c>QuantizeTrellis</c>).
 /// </description></item>
 /// <item><description>
 /// Mode decision by rate-distortion cost (sum of squared errors plus lambda times the estimated bits of the tokens and modes,
-/// from the token probabilities): the four 16x16 luma modes, then (effort 2 and above) the ten 4x4 modes of each sub-block
-/// (B_PRED), and the four chroma modes. Reconstruction mirrors the decoder exactly (same prediction edges, inverse transforms
+/// from the token probabilities, refreshed with the statistics of the macroblocks done so far): the four 16x16 luma modes, then
+/// (effort 2 and above) the 4x4 modes of each sub-block (B_PRED) with the best predictions (all ten from effort 8), and the four
+/// chroma modes. Reconstruction mirrors the decoder exactly (same prediction edges, inverse transforms
 /// and 16-bit coefficients), so the encoder's reference pixels are the decoded pixels.
 /// </description></item>
 /// <item><description>
@@ -49,6 +52,35 @@ internal sealed class Vp8Encoder : IDisposable
 {
     private const int MaxLevel = 2048;
 
+    /// <summary>The cost of a bit, in squared errors of samples, for a quantizer step of 1.</summary>
+    private const double LambdaScale = 0.025;
+
+    /// <summary>The weight of the rate for the chroma: in RGB, the error of a subsampled chroma sample counts about 4 times the one of a luma sample.</summary>
+    private const double ChromaRateWeight = 0.25;
+
+    /// <summary>The same costs for the trellis quantization, whose candidates are closer to each other.</summary>
+    private const double LumaTrellisScale = 0.024;
+    private const double ChromaTrellisScale = 0.002;
+    private const double Y2TrellisScale = 0.008;
+
+    /// <summary>The offset of the quantizer index of the chroma.</summary>
+    private const int ChromaQuantizerDelta = -4;
+
+    /// <summary>How much the quantizers of the segments differ, from 0 (one quantizer).</summary>
+    private const double SegmentStrength = 0.45;
+
+    /// <summary>The number of segments of the frame.</summary>
+    private const int SegmentCount = 4;
+
+    /// <summary>The effort from which the levels are chosen by a trellis.</summary>
+    private const int TrellisEffort = 6;
+
+    /// <summary>The effort from which every mode of a sub-block is encoded, rather than the ones with the best predictions.</summary>
+    private const int ExhaustiveEffort = 8;
+
+    /// <summary>The probabilities that estimate the costs are refreshed this many times in a frame.</summary>
+    private const int ProbabilityRefreshes = 8;
+
     /// <summary>The largest first partition: its size is a 19-bit field of the frame tag.</summary>
     internal const int MaxFirstPartitionSize = (1 << 19) - 1;
 
@@ -63,6 +95,9 @@ internal sealed class Vp8Encoder : IDisposable
 
     /// <summary>An upper bound of the bits per macroblock of the skip flag, whose probability is the frequency of skipped macroblocks.</summary>
     private const double SkipFlagBits = 1.05;
+
+    /// <summary>The largest share of a mode-bit budget that the segments of the macroblocks may use.</summary>
+    private const double MaxSegmentBitShare = 0.125;
 
     /// <summary>The largest weight of the mode bits in the cost of a mode under a mode-bit budget.</summary>
     private const double MaxModeBitWeight = 1 << 16;
@@ -109,17 +144,23 @@ internal sealed class Vp8Encoder : IDisposable
     private readonly int _effort;
     private readonly int _maxFirstPartitionSize;
     private readonly int _quantizerIndex;
-    private readonly Quantizer _q;
-    private readonly Vp8EncoderKernels.BlockQuantizer _lumaQuantizer;
-    private readonly Vp8EncoderKernels.BlockQuantizer _chromaQuantizer;
-    private readonly double _lambda;
+
+    /// <summary>The quantizers of the frame: one, or one per segment.</summary>
+    private Segment[] _segments;
+
+    /// <summary>The segment of the current macroblock.</summary>
+    private Segment _segment;
+    private readonly bool _trellis;
+    private readonly int _candidateCount;
     private readonly byte[] _probabilities = new byte[4 * 8 * 3 * Vp8Tables.TokenNodes];
     private readonly List<PooledBuffer> _buffers = [];
     private readonly Vp8Planes _source;
     private readonly Vp8Planes _reconstruction;
     private readonly Macroblock[] _macroblocks;
     private readonly PooledBuffer _levelBuffer = null!;
-    private int _filterLevel;
+    private readonly int[] _counts = new int[4 * 8 * 3 * Vp8Tables.TokenNodes * 2];
+    private readonly PooledBuffer _levelCostBuffer = null!;
+    private int _filterScale;
     private bool _skipFlag = true;
 
     /// <summary>The bits the modes of the frame may use (infinite: no budget).</summary>
@@ -132,6 +173,9 @@ internal sealed class Vp8Encoder : IDisposable
     /// <summary>Gets the quantized levels: 25 blocks of 16 raster-order values per macroblock (luma 0-15, U 16-19, V 20-23, Y2 24).</summary>
     private Span<short> Levels => unsafe(MemoryMarshal.Cast<byte, short>(_levelBuffer.RawBuffer.AsSpan()))[..(_macroblocks.Length * 25 * 16)];
 
+    /// <summary>Gets the costs of the tokens under the current probabilities (see <see cref="ComputeLevelCosts"/>).</summary>
+    private Span<ushort> LevelCosts => unsafe(MemoryMarshal.Cast<byte, ushort>(_levelCostBuffer.RawBuffer.AsSpan()))[..LevelCostCount];
+
     private Vp8Encoder(AllocationScope scope, int width, int height, int quality, int effort, int maxFirstPartitionSize, CancellationToken cancellationToken)
     {
         _scope = scope;
@@ -143,10 +187,10 @@ internal sealed class Vp8Encoder : IDisposable
         _maxFirstPartitionSize = maxFirstPartitionSize;
         _cancellationToken = cancellationToken;
         _quantizerIndex = (int)Math.Round((100 - quality) * 127 / 100.0, MidpointRounding.AwayFromZero);
-        _q = Quantizer.Create(_quantizerIndex);
-        _lumaQuantizer = new(_q.YDc, _q.YAc);
-        _chromaQuantizer = new(_q.UVDc, _q.UVAc);
-        _lambda = 0.12 * _q.YAc * _q.YAc;
+        _segment = new Segment(_quantizerIndex);
+        _segments = [_segment];
+        _candidateCount = effort switch { < TrellisEffort => 4, < ExhaustiveEffort => 6, _ => 10 };
+        _trellis = effort >= TrellisEffort;
         Vp8Tables.DefaultTokenProbabilities.CopyTo(_probabilities);
         _source = Vp8Planes.Create(scope, width, height);
         try
@@ -159,6 +203,7 @@ internal sealed class Vp8Encoder : IDisposable
                 throw CheckedSizes.CreateOverflowException(scope.Limits);
 
             _levelBuffer = scope.Rent((int)levelBytes, AllocationKind.Temporary, clear: true);
+            _levelCostBuffer = scope.Rent(LevelCostCount * sizeof(ushort), AllocationKind.Temporary);
         }
         catch
         {
@@ -209,12 +254,25 @@ internal sealed class Vp8Encoder : IDisposable
     {
         using var encoder = new Vp8Encoder(scope, width, height, quality, effort, maxFirstPartitionSize, cancellationToken);
         encoder.LoadSource(rgba, sharpYuv);
+        encoder.ChooseSegments();
         encoder.EncodeFrame();
         if (encoder.WriteFrame())
             return encoder.TakeOutput();
 
         if (!TryGetModeBitBudget(encoder._macroblocks.Length, maxFirstPartitionSize, out encoder._modeBitBudget, out encoder._skipFlag))
             throw new UnsupportedImageFeatureException(string.Create(CultureInfo.InvariantCulture, $"The {width}x{height} image needs a VP8 first partition larger than {maxFirstPartitionSize} bytes even with the cheapest modes; encode it losslessly or reduce its size."), ImageFormat.WebP, "VP8 first partition size");
+
+        // The segments of the macroblocks are in the first partition too: they are kept when the cheapest modes fit with them,
+        // and when they leave most of the budget to the modes, which are worth more when bits are scarce
+        var segmentBits = encoder.GetSegmentBits();
+        if (segmentBits <= encoder._modeBitBudget * MaxSegmentBitShare && encoder._modeBitBudget - segmentBits >= encoder._macroblocks.Length * (MinLumaModeBits + MinChromaModeBits))
+        {
+            encoder._modeBitBudget -= segmentBits;
+        }
+        else
+        {
+            encoder.ClearSegments();
+        }
 
         encoder.EncodeFrame();
         if (encoder.WriteFrame())
@@ -246,6 +304,7 @@ internal sealed class Vp8Encoder : IDisposable
 
         _buffers.Clear();
         _levelBuffer?.Dispose();
+        _levelCostBuffer?.Dispose();
         _output?.Dispose();
         _output = null;
         _source?.Dispose();
@@ -524,6 +583,12 @@ internal sealed class Vp8Encoder : IDisposable
         _reconstruction.Y.Clear();
         _reconstruction.U.Clear();
         _reconstruction.V.Clear();
+        Array.Clear(_counts);
+        Vp8Tables.DefaultTokenProbabilities.CopyTo(_probabilities);
+        DefaultLevelCosts.CopyTo(LevelCosts);
+        var refreshInterval = Math.Max(96, _macroblocks.Length / ProbabilityRefreshes);
+        var refresh = refreshInterval;
+        var sink = new CountSink(_counts);
         for (var mbY = 0; mbY < _mbHeight; mbY++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -531,17 +596,24 @@ internal sealed class Vp8Encoder : IDisposable
             leftNonZero.Clear();
             for (var mbX = 0; mbX < _mbWidth; mbX++)
             {
-                AnalyzeMacroblock(mbX, mbY, aboveModes.AsSpan(mbX * 4, 4), leftModes, aboveNonZero.AsSpan(mbX * 9, 9), leftNonZero);
+                AnalyzeMacroblock(mbX, mbY, aboveModes.AsSpan(mbX * 4, 4), leftModes, aboveNonZero.AsSpan(mbX * 9, 9), leftNonZero, ref sink);
+                if (--refresh == 0)
+                {
+                    refresh = refreshInterval;
+                    EstimateProbabilities();
+                    UpdateLevelCosts();
+                }
             }
         }
     }
 
-    private void AnalyzeMacroblock(int mbX, int mbY, Span<byte> aboveModes, Span<byte> leftModes, Span<byte> aboveNonZero, Span<byte> leftNonZero)
+    private void AnalyzeMacroblock(int mbX, int mbY, Span<byte> aboveModes, Span<byte> leftModes, Span<byte> aboveNonZero, Span<byte> leftNonZero, ref CountSink sink)
     {
         var index = (mbY * _mbWidth) + mbX;
         var levels = Levels.Slice(index * 25 * 16, 25 * 16);
         levels.Clear();
-        var info = new Macroblock();
+        var info = new Macroblock { Segment = _macroblocks[index].Segment };
+        _segment = _segments[info.Segment];
         var recon = _reconstruction.Y;
         var stride = _reconstruction.YStride;
         var offset = (mbY * 16 * stride) + (mbX * 16);
@@ -549,7 +621,7 @@ internal sealed class Vp8Encoder : IDisposable
         // The mode bits this macroblock may use while every later one can still afford the cheapest modes (infinite without
         // budget); the cheapest modes are always allowed
         var modeBitLimit = _modeBitBudget - _modeBitsUsed - ((_macroblocks.Length - index - 1) * (MinLumaModeBits + MinChromaModeBits));
-        var modeLambda = _lambda * _modeBitWeight;
+        var modeLambda = _segment.Lambda * _modeBitWeight;
 
         // 16x16 luma modes
         Span<short> bestLevels = stackalloc short[17 * 16];
@@ -571,18 +643,33 @@ internal sealed class Vp8Encoder : IDisposable
                     continue;
 
                 Vp8Reconstruction.PredictBlock(recon, stride, offset, 16, mbX, mbY, mode);
-                cost = EncodeLuma16Vector(offset, trialLevels, aboveNonZero, leftNonZero, modeCost, bestCost);
+                cost = EncodeLuma16Vector(offset, trialLevels, aboveNonZero, leftNonZero, modeCost, bestCost, trellis: false);
             }
             else
             {
                 Vp8Reconstruction.PredictBlock(recon, stride, offset, 16, mbX, mbY, mode);
-                cost = EncodeLuma16(offset, trialLevels, aboveNonZero, leftNonZero) + modeCost;
+                cost = EncodeLuma16(offset, trialLevels, aboveNonZero, leftNonZero, trellis: false) + modeCost;
             }
 
             if (cost < bestCost)
             {
                 bestCost = cost;
                 bestMode = mode;
+                trialLevels.CopyTo(bestLevels);
+                CopyBlock(recon, stride, offset, bestPixels, 16);
+            }
+        }
+
+        if (_trellis)
+        {
+            Vp8Reconstruction.PredictBlock(recon, stride, offset, 16, mbX, mbY, bestMode);
+            var modeCost = modeLambda * YModeCosts[bestMode];
+            var cost = Vp8EncoderKernels.IsSupported
+                ? EncodeLuma16Vector(offset, trialLevels, aboveNonZero, leftNonZero, modeCost, bestCost, trellis: true)
+                : EncodeLuma16(offset, trialLevels, aboveNonZero, leftNonZero, trellis: true) + modeCost;
+            if (cost < bestCost)
+            {
+                bestCost = cost;
                 trialLevels.CopyTo(bestLevels);
                 CopyBlock(recon, stride, offset, bestPixels, 16);
             }
@@ -597,7 +684,7 @@ internal sealed class Vp8Encoder : IDisposable
             var subModeCost = modeLambda * YModeCosts[Vp8Tables.BPred];
             var subCost = Vp8EncoderKernels.IsSupported
                 ? EncodeSubBlocksVector(mbX, mbY, offset, subModes, subLevels, aboveModes, leftModes, aboveNonZero, leftNonZero, subModeCost, bestCost, out var subModeBits)
-                : EncodeSubBlocks(mbX, mbY, offset, subModes, subLevels, aboveModes, leftModes, aboveNonZero, leftNonZero, out subModeBits) + subModeCost;
+                : EncodeSubBlocks(mbX, mbY, offset, subModes, subLevels, aboveModes, leftModes, aboveNonZero, leftNonZero, subModeCost, bestCost, out subModeBits);
             subModeBits += YModeCosts[Vp8Tables.BPred];
             if (subCost < bestCost && subModeBits + MinChromaModeBits <= modeBitLimit)
             {
@@ -643,19 +730,35 @@ internal sealed class Vp8Encoder : IDisposable
             if (UVModeCosts[mode] > MinChromaModeBits && lumaModeBits + UVModeCosts[mode] > modeBitLimit)
                 continue;
 
-            var modeCost = modeLambda * UVModeCosts[mode];
+            var modeCost = _segment.ChromaLambda * _modeBitWeight * UVModeCosts[mode];
             if (Vp8EncoderKernels.IsSupported && modeCost >= bestCost)
                 continue;
 
             Vp8Reconstruction.PredictBlock(_reconstruction.U, uvStride, uvOffset, 8, mbX, mbY, mode);
             Vp8Reconstruction.PredictBlock(_reconstruction.V, uvStride, uvOffset, 8, mbX, mbY, mode);
             var cost = Vp8EncoderKernels.IsSupported
-                ? EncodeChromaVector(uvOffset, uvLevels, aboveNonZero, leftNonZero, modeCost, bestCost)
-                : EncodeChroma(uvOffset, uvLevels, aboveNonZero, leftNonZero) + modeCost;
+                ? EncodeChromaVector(uvOffset, uvLevels, aboveNonZero, leftNonZero, modeCost, bestCost, trellis: false)
+                : EncodeChroma(uvOffset, uvLevels, aboveNonZero, leftNonZero, trellis: false) + modeCost;
             if (cost < bestCost)
             {
                 bestCost = cost;
                 bestUvMode = mode;
+                uvLevels.CopyTo(bestUv);
+                CopyBlock(_reconstruction.U, uvStride, uvOffset, bestU, 8);
+                CopyBlock(_reconstruction.V, uvStride, uvOffset, bestV, 8);
+            }
+        }
+
+        if (_trellis)
+        {
+            Vp8Reconstruction.PredictBlock(_reconstruction.U, uvStride, uvOffset, 8, mbX, mbY, bestUvMode);
+            Vp8Reconstruction.PredictBlock(_reconstruction.V, uvStride, uvOffset, 8, mbX, mbY, bestUvMode);
+            var modeCost = _segment.ChromaLambda * _modeBitWeight * UVModeCosts[bestUvMode];
+            var cost = Vp8EncoderKernels.IsSupported
+                ? EncodeChromaVector(uvOffset, uvLevels, aboveNonZero, leftNonZero, modeCost, bestCost, trellis: true)
+                : EncodeChroma(uvOffset, uvLevels, aboveNonZero, leftNonZero, trellis: true) + modeCost;
+            if (cost < bestCost)
+            {
                 uvLevels.CopyTo(bestUv);
                 CopyBlock(_reconstruction.U, uvStride, uvOffset, bestU, 8);
                 CopyBlock(_reconstruction.V, uvStride, uvOffset, bestV, 8);
@@ -668,8 +771,8 @@ internal sealed class Vp8Encoder : IDisposable
         bestUv.CopyTo(levels.Slice(16 * 16, 8 * 16));
 
         // Contexts for the rate estimates of the following macroblocks (exact: the same rules as the decoder)
-        UpdateContexts(levels, info.YMode != Vp8Tables.BPred, aboveNonZero, leftNonZero, out var hasCoefficients);
-        info.HasCoefficients = hasCoefficients;
+        info.HasCoefficients = levels.ContainsAnyExcept((short)0);
+        CountMacroblockTokens(levels, info, aboveNonZero, leftNonZero, ref sink);
         _macroblocks[index] = info;
 
         _modeBitsUsed += lumaModeBits + UVModeCosts[bestUvMode];
@@ -683,7 +786,7 @@ internal sealed class Vp8Encoder : IDisposable
 
     /// <summary>Quantizes and reconstructs a 16x16 luma prediction already written at <paramref name="offset"/>.</summary>
     /// <returns>The rate-distortion cost of the residuals.</returns>
-    private double EncodeLuma16(int offset, Span<short> levels, ReadOnlySpan<byte> aboveNonZero, ReadOnlySpan<byte> leftNonZero)
+    private double EncodeLuma16(int offset, Span<short> levels, ReadOnlySpan<byte> aboveNonZero, ReadOnlySpan<byte> leftNonZero, bool trellis)
     {
         var recon = _reconstruction.Y;
         var source = _source.Y;
@@ -703,9 +806,17 @@ internal sealed class Vp8Encoder : IDisposable
         Span<int> y2 = stackalloc int[16];
         Vp8ForwardTransforms.ForwardWalshHadamard(dc, y2);
         var y2Levels = levels.Slice(16 * 16, 16);
-        Quantize(y2, y2Levels, _q.Y2Dc, _q.Y2Ac, first: 0);
+        if (trellis)
+        {
+            QuantizeTrellis(LevelCosts, y2, y2Levels, _segment.Quantizer.Y2Dc, _segment.Quantizer.Y2Ac, 0, 1, aboveNonZero[8] + leftNonZero[8], _segment.Y2TrellisLambda);
+        }
+        else
+        {
+            Quantize(y2, y2Levels, _segment.Quantizer.Y2Dc, _segment.Quantizer.Y2Ac, first: 0);
+        }
+
         Span<short> dequantizedY2 = stackalloc short[16];
-        Dequantize(y2Levels, dequantizedY2, _q.Y2Dc, _q.Y2Ac);
+        Dequantize(y2Levels, dequantizedY2, _segment.Quantizer.Y2Dc, _segment.Quantizer.Y2Ac);
         Span<short> blocks = stackalloc short[16 * 16];
         blocks.Clear();
         Vp8Transforms.InverseWalshHadamard(dequantizedY2, blocks);
@@ -718,8 +829,13 @@ internal sealed class Vp8Encoder : IDisposable
         for (var block = 0; block < 16; block++)
         {
             var blockLevels = levels.Slice(block * 16, 16);
-            Quantize(coefficients.Slice(block * 16, 16), blockLevels, _q.YDc, _q.YAc, first: 1);
+            Quantize(coefficients.Slice(block * 16, 16), blockLevels, _segment.Quantizer.YDc, _segment.Quantizer.YAc, first: 1);
             var context = above[block & 3] + left[block >> 2];
+            if (trellis && HasLevels(blockLevels, 1))
+            {
+                QuantizeTrellis(LevelCosts, coefficients.Slice(block * 16, 16), blockLevels, _segment.Quantizer.YDc, _segment.Quantizer.YAc, 1, 0, context, _segment.LumaTrellisLambda);
+            }
+
             bits += TokenBits(blockLevels, 1, 0, context);
             var nonZero = HasLevels(blockLevels, 1) ? (byte)1 : (byte)0;
             above[block & 3] = left[block >> 2] = nonZero;
@@ -727,19 +843,19 @@ internal sealed class Vp8Encoder : IDisposable
             var dequantized = blocks.Slice(block * 16, 16);
             for (var i = 1; i < 16; i++)
             {
-                dequantized[i] = (short)(blockLevels[i] * _q.YAc);
+                dequantized[i] = (short)(blockLevels[i] * _segment.Quantizer.YAc);
             }
 
             var blockOffset = offset + ((block >> 2) * 4 * stride) + ((block & 3) * 4);
             Vp8Transforms.InverseDctAdd(dequantized, recon[blockOffset..], stride);
         }
 
-        return Distortion(source, recon, stride, offset, 16) + (_lambda * bits);
+        return Distortion(source, recon, stride, offset, 16) + (_segment.Lambda * bits);
     }
 
     /// <summary>Chooses, quantizes and reconstructs the 16 sub-blocks of a B_PRED macroblock in raster order.</summary>
     /// <returns>The rate-distortion cost of the sub-blocks; <paramref name="modeBits"/> receives the bits of their modes.</returns>
-    private double EncodeSubBlocks(int mbX, int mbY, int offset, Span<byte> subModes, Span<short> levels, Span<byte> aboveModes, Span<byte> leftModes, ReadOnlySpan<byte> aboveNonZero, ReadOnlySpan<byte> leftNonZero, out double modeBits)
+    private double EncodeSubBlocks(int mbX, int mbY, int offset, Span<byte> subModes, Span<short> levels, Span<byte> aboveModes, Span<byte> leftModes, ReadOnlySpan<byte> aboveNonZero, ReadOnlySpan<byte> leftNonZero, double modeCost, double limit, out double modeBits)
     {
         modeBits = 0;
         var modeWeight = _modeBitWeight;
@@ -766,6 +882,10 @@ internal sealed class Vp8Encoder : IDisposable
         Span<byte> sourcePixels = stackalloc byte[16];
         Span<byte> pixels = stackalloc byte[16];
         var modeCount = _effort >= 4 ? 10 : 6;
+        var candidateCount = Math.Min(modeCount, _candidateCount);
+        Span<float> scores = stackalloc float[12];
+        scores.Fill(float.PositiveInfinity);
+        var lambda = _segment.Lambda;
         var total = 0.0;
         for (var block = 0; block < 16; block++)
         {
@@ -776,6 +896,8 @@ internal sealed class Vp8Encoder : IDisposable
             var py = (mbY * 16) + (by * 4);
             var context = nzAbove[bx] + nzLeft[by];
             var modeCosts = BModeCosts.AsSpan(((modesAbove[bx] * 10) + modesLeft[by]) * 10, 10);
+            var firstNode = _probabilities[(3 * 8 * 3 * Vp8Tables.TokenNodes) + (context * Vp8Tables.TokenNodes)];
+            var firstBit = Math.Min(IntegerBitCosts[firstNode], IntegerBitCosts[256 - firstNode]) * (1 / 256.0);
             var bestCost = double.MaxValue;
             var bestMode = 0;
 
@@ -786,24 +908,29 @@ internal sealed class Vp8Encoder : IDisposable
             for (var mode = 0; mode < modeCount; mode++)
             {
                 Vp8Reconstruction.PredictSubBlock(edge, mode, pixels);
-                // Column-major residuals (ForwardDctColumns)
-                for (var i = 0; i < 16; i++)
-                {
-                    residual[((i & 3) * 4) + (i >> 2)] = sourcePixels[i] - pixels[i];
-                }
+                scores[mode] = (float)(Distortion(sourcePixels, pixels, 4, 0, 4) + (lambda * modeWeight * modeCosts[mode]));
+            }
 
-                Vp8ForwardTransforms.ForwardDctColumns(residual, coefficients);
-                Quantize(coefficients, trial, _q.YDc, _q.YAc, first: 0);
-                Dequantize(trial, dequantized, _q.YDc, _q.YAc);
-                Vp8Transforms.InverseDctAdd(dequantized, pixels, 4);
-                var distortion = Distortion(sourcePixels, pixels, 4, 0, 4);
-
-                // The token bits are not negative and the operations are monotonic: when the cost without them is not below
-                // the best cost, the full cost is not either, and the mode cannot be chosen
-                if (distortion + (_lambda * (modeWeight * modeCosts[mode])) >= bestCost)
+            for (var candidate = 0; candidate < candidateCount; candidate++)
+            {
+                var mode = scores.IndexOf(Min(scores));
+                scores[mode] = float.PositiveInfinity;
+                var bits = lambda * (firstBit + (modeWeight * modeCosts[mode]));
+                if (bits >= bestCost || total + bits + modeCost >= limit)
                     continue;
 
-                var cost = distortion + (_lambda * (TokenBits(trial, 0, 3, context) + (modeWeight * modeCosts[mode])));
+                Vp8Reconstruction.PredictSubBlock(edge, mode, pixels);
+                GetColumnResidual(sourcePixels, pixels, residual);
+                Vp8ForwardTransforms.ForwardDctColumns(residual, coefficients);
+                Quantize(coefficients, trial, _segment.Quantizer.YDc, _segment.Quantizer.YAc, first: 0);
+                Dequantize(trial, dequantized, _segment.Quantizer.YDc, _segment.Quantizer.YAc);
+                Vp8Transforms.InverseDctAdd(dequantized, pixels, 4);
+                var distortion = Distortion(sourcePixels, pixels, 4, 0, 4);
+                var bound = distortion + bits;
+                if (bound >= bestCost || total + bound + modeCost >= limit)
+                    continue;
+
+                var cost = distortion + (lambda * (TokenBits(trial, 0, 3, context) + (modeWeight * modeCosts[mode])));
                 if (cost < bestCost)
                 {
                     bestCost = cost;
@@ -813,6 +940,21 @@ internal sealed class Vp8Encoder : IDisposable
                 }
             }
 
+            // Every mode makes the macroblock cost at least the limit
+            if (bestCost == double.MaxValue)
+                return double.PositiveInfinity;
+
+            if (_trellis && HasLevels(best, 0))
+            {
+                Vp8Reconstruction.PredictSubBlock(edge, bestMode, bestPixels);
+                GetColumnResidual(sourcePixels, bestPixels, residual);
+                Vp8ForwardTransforms.ForwardDctColumns(residual, coefficients);
+                QuantizeTrellis(LevelCosts, coefficients, best, _segment.Quantizer.YDc, _segment.Quantizer.YAc, 0, 3, context, _segment.LumaTrellisLambda);
+                Dequantize(best, dequantized, _segment.Quantizer.YDc, _segment.Quantizer.YAc);
+                Vp8Transforms.InverseDctAdd(dequantized, bestPixels, 4);
+                bestCost = Distortion(sourcePixels, bestPixels, 4, 0, 4) + (lambda * (TokenBits(best, 0, 3, context) + (modeWeight * modeCosts[bestMode])));
+            }
+
             RestoreBlock(recon, stride, blockOffset, bestPixels, 4);
             best.CopyTo(levels.Slice(block * 16, 16));
             subModes[block] = (byte)bestMode;
@@ -820,11 +962,33 @@ internal sealed class Vp8Encoder : IDisposable
             modesAbove[bx] = modesLeft[by] = (byte)bestMode;
             nzAbove[bx] = nzLeft[by] = HasLevels(best, 0) ? (byte)1 : (byte)0;
             total += bestCost;
+            if (total + modeCost >= limit)
+                return double.PositiveInfinity;
         }
 
         modesAbove.CopyTo(aboveModes);
         modesLeft.CopyTo(leftModes);
-        return total;
+        return total + modeCost;
+
+        static float Min(ReadOnlySpan<float> values)
+        {
+            var minimum = values[0];
+            foreach (var value in values)
+            {
+                minimum = Math.Min(minimum, value);
+            }
+
+            return minimum;
+        }
+
+        // Column-major residuals (ForwardDctColumns)
+        static void GetColumnResidual(ReadOnlySpan<byte> source, ReadOnlySpan<byte> prediction, Span<int> residual)
+        {
+            for (var i = 0; i < 16; i++)
+            {
+                residual[((i & 3) * 4) + (i >> 2)] = source[i] - prediction[i];
+            }
+        }
     }
 
     /// <summary>
@@ -843,7 +1007,7 @@ internal sealed class Vp8Encoder : IDisposable
     {
         modeBits = 0;
         var modeWeight = _modeBitWeight;
-        var lambda = _lambda;
+        var lambda = _segment.Lambda;
         var recon = _reconstruction.Y;
         var source = _source.Y;
         var stride = _reconstruction.YStride;
@@ -861,6 +1025,9 @@ internal sealed class Vp8Encoder : IDisposable
         Span<byte> edge = stackalloc byte[Vp8Reconstruction.SubBlockEdgeLength];
         var modeCount = _effort >= 4 ? 10 : 6;
         var allModeCosts = BModeCosts;
+        var candidateCount = Math.Min(modeCount, _candidateCount);
+        Span<float> scores = stackalloc float[12];
+        scores.Fill(float.PositiveInfinity);
         var total = 0.0;
         for (var block = 0; block < 16; block++)
         {
@@ -870,7 +1037,7 @@ internal sealed class Vp8Encoder : IDisposable
             var context = nzAbove[bx] + nzLeft[by];
             var modeCosts = allModeCosts.AsSpan(((modesAbove[bx] * 10) + modesLeft[by]) * 10, 10);
             var firstNode = _probabilities[(3 * 8 * 3 * Vp8Tables.TokenNodes) + (context * Vp8Tables.TokenNodes)];
-            var firstBit = Math.Min(BitCosts[firstNode], BitCosts[256 - firstNode]);
+            var firstBit = Math.Min(IntegerBitCosts[firstNode], IntegerBitCosts[256 - firstNode]) * (1 / 256.0);
             var bestCost = double.MaxValue;
             var bestMode = 0;
             var bestLow = Vector128<short>.Zero;
@@ -879,8 +1046,20 @@ internal sealed class Vp8Encoder : IDisposable
             Vp8Reconstruction.GetSubBlockEdge(recon, stride, blockOffset, (mbX * 16) + (bx * 4), (mbY * 16) + (by * 4), bx == 3 ? aboveRight : default, edge);
             var predictor = new Vp8EncoderKernels.SubBlockPredictor(edge);
             var sourcePixels = Vp8EncoderKernels.LoadColumns(source, blockOffset, stride);
+
+
+            // The modes in the order of the error of their prediction and their bits: the best ones first make the bounds tight, and
+            // the last ones are not tried below the effort of the exhaustive search
             for (var mode = 0; mode < modeCount; mode++)
             {
+                scores[mode] = (float)(Vp8EncoderKernels.SquaredError(sourcePixels, predictor.Predict(mode)) + (lambda * modeWeight * modeCosts[mode]));
+            }
+
+            for (var candidate = 0; candidate < candidateCount; candidate++)
+            {
+                var mode = Vp8EncoderKernels.IndexOfMinimum(scores);
+                scores[mode] = float.PositiveInfinity;
+
                 // Lower bounds of the cost: the mode bits and the first boolean of the tokens (enough for flat blocks, whose best
                 // cost is small), then the distortion too
                 var bits = lambda * (firstBit + (modeWeight * modeCosts[mode]));
@@ -888,9 +1067,9 @@ internal sealed class Vp8Encoder : IDisposable
                     continue;
 
                 var prediction = predictor.Predict(mode);
-                if (!Vp8EncoderKernels.TryEncodeBlock(sourcePixels, prediction, _lumaQuantizer, out var low, out var high, out var pixels))
+                if (!Vp8EncoderKernels.TryEncodeBlock(sourcePixels, prediction, _segment.LumaQuantizer, out var low, out var high, out var pixels))
                 {
-                    Vp8EncoderKernels.EncodeBlockReference(sourcePixels, prediction, _q.YDc, _q.YAc, out low, out high, out pixels);
+                    Vp8EncoderKernels.EncodeBlockReference(sourcePixels, prediction, _segment.Quantizer.YDc, _segment.Quantizer.YAc, out low, out high, out pixels);
                 }
 
                 double distortion = Vp8EncoderKernels.SquaredError(sourcePixels, pixels);
@@ -916,10 +1095,23 @@ internal sealed class Vp8Encoder : IDisposable
             if (bestCost == double.MaxValue)
                 return double.PositiveInfinity;
 
-            Vp8EncoderKernels.StoreColumns(recon, blockOffset, stride, bestPixels);
             var blockLevels = levels.Slice(block * 16, 16);
-            bestLow.CopyTo(blockLevels);
-            bestHigh.CopyTo(blockLevels[8..]);
+            if (_trellis && (bestLow | bestHigh) != Vector128<short>.Zero)
+            {
+                var prediction = predictor.Predict(bestMode);
+                QuantizeTrellis(sourcePixels, prediction, blockLevels, _segment.Quantizer.YDc, _segment.Quantizer.YAc, 0, 3, context, _segment.LumaTrellisLambda);
+                bestLow = Vector128.Create((ReadOnlySpan<short>)blockLevels[..8]);
+                bestHigh = Vector128.Create((ReadOnlySpan<short>)blockLevels[8..]);
+                bestPixels = Vp8EncoderKernels.Reconstruct(prediction, bestLow, bestHigh, _segment.LumaQuantizer);
+                bestCost = Vp8EncoderKernels.SquaredError(sourcePixels, bestPixels) + (lambda * (TokenBits(blockLevels, 0, 3, context) + (modeWeight * modeCosts[bestMode])));
+            }
+            else
+            {
+                bestLow.CopyTo(blockLevels);
+                bestHigh.CopyTo(blockLevels[8..]);
+            }
+
+            Vp8EncoderKernels.StoreColumns(recon, blockOffset, stride, bestPixels);
             subModes[block] = (byte)bestMode;
             modeBits += modeCosts[bestMode];
             modesAbove[bx] = modesLeft[by] = (byte)bestMode;
@@ -934,7 +1126,7 @@ internal sealed class Vp8Encoder : IDisposable
         return total + modeCost;
     }
 
-    private double EncodeChroma(int offset, Span<short> levels, ReadOnlySpan<byte> aboveNonZero, ReadOnlySpan<byte> leftNonZero)
+    private double EncodeChroma(int offset, Span<short> levels, ReadOnlySpan<byte> aboveNonZero, ReadOnlySpan<byte> leftNonZero, bool trellis)
     {
         var stride = _reconstruction.UVStride;
         Span<int> residual = stackalloc int[16];
@@ -957,17 +1149,22 @@ internal sealed class Vp8Encoder : IDisposable
                 var blockLevels = levels.Slice(((plane * 4) + block) * 16, 16);
                 GetResidual(source, recon, stride, blockOffset, residual);
                 Vp8ForwardTransforms.ForwardDctColumns(residual, coefficients);
-                Quantize(coefficients, blockLevels, _q.UVDc, _q.UVAc, first: 0);
+                Quantize(coefficients, blockLevels, _segment.Quantizer.UVDc, _segment.Quantizer.UVAc, first: 0);
+                if (trellis && HasLevels(blockLevels, 0))
+                {
+                    QuantizeTrellis(LevelCosts, coefficients, blockLevels, _segment.Quantizer.UVDc, _segment.Quantizer.UVAc, 0, 2, above[block & 1] + left[block >> 1], _segment.ChromaTrellisLambda);
+                }
+
                 bits += TokenBits(blockLevels, 0, 2, above[block & 1] + left[block >> 1]);
                 above[block & 1] = left[block >> 1] = HasLevels(blockLevels, 0) ? (byte)1 : (byte)0;
-                Dequantize(blockLevels, dequantized, _q.UVDc, _q.UVAc);
+                Dequantize(blockLevels, dequantized, _segment.Quantizer.UVDc, _segment.Quantizer.UVAc);
                 Vp8Transforms.InverseDctAdd(dequantized, recon[blockOffset..], stride);
             }
 
             distortion += Distortion(source, recon, stride, offset, 8);
         }
 
-        return distortion + (_lambda * bits);
+        return distortion + (_segment.ChromaLambda * bits);
     }
 
     /// <summary>
@@ -975,7 +1172,7 @@ internal sealed class Vp8Encoder : IDisposable
     /// same order). The search stops as soon as the distortion and <paramref name="modeCost"/> are not below <paramref name="limit"/>.
     /// </summary>
     /// <returns>The rate-distortion cost of the mode, or infinity when it is not below <paramref name="limit"/>.</returns>
-    private double EncodeLuma16Vector(int offset, Span<short> levels, ReadOnlySpan<byte> aboveNonZero, ReadOnlySpan<byte> leftNonZero, double modeCost, double limit)
+    private double EncodeLuma16Vector(int offset, Span<short> levels, ReadOnlySpan<byte> aboveNonZero, ReadOnlySpan<byte> leftNonZero, double modeCost, double limit, bool trellis)
     {
         var recon = _reconstruction.Y;
         var source = _source.Y;
@@ -1002,12 +1199,20 @@ internal sealed class Vp8Encoder : IDisposable
         w2.CopyTo(y2[8..]);
         w3.CopyTo(y2[12..]);
         var y2Levels = levels.Slice(16 * 16, 16);
-        Quantize(y2, y2Levels, _q.Y2Dc, _q.Y2Ac, first: 0);
+        if (trellis)
+        {
+            QuantizeTrellis(LevelCosts, y2, y2Levels, _segment.Quantizer.Y2Dc, _segment.Quantizer.Y2Ac, 0, 1, aboveNonZero[8] + leftNonZero[8], _segment.Y2TrellisLambda);
+        }
+        else
+        {
+            Quantize(y2, y2Levels, _segment.Quantizer.Y2Dc, _segment.Quantizer.Y2Ac, first: 0);
+        }
+
         var y2Low = Vector128.WidenLower(Vector128.Create((ReadOnlySpan<short>)y2Levels[..8]));
         var y2High = Vector128.WidenUpper(Vector128.Create((ReadOnlySpan<short>)y2Levels[..8]));
-        var y2Steps = Vector128.Create((int)_q.Y2Ac);
+        var y2Steps = Vector128.Create((int)_segment.Quantizer.Y2Ac);
         Vp8EncoderKernels.InverseWalshHadamard(
-            Vp8EncoderKernels.Dequantize(y2Low, Vector128.Create(_q.Y2Dc, _q.Y2Ac, _q.Y2Ac, _q.Y2Ac)),
+            Vp8EncoderKernels.Dequantize(y2Low, Vector128.Create(_segment.Quantizer.Y2Dc, _segment.Quantizer.Y2Ac, _segment.Quantizer.Y2Ac, _segment.Quantizer.Y2Ac)),
             Vp8EncoderKernels.Dequantize(y2High, y2Steps),
             Vp8EncoderKernels.Dequantize(Vector128.WidenLower(Vector128.Create((ReadOnlySpan<short>)y2Levels[8..])), y2Steps),
             Vp8EncoderKernels.Dequantize(Vector128.WidenUpper(Vector128.Create((ReadOnlySpan<short>)y2Levels[8..])), y2Steps),
@@ -1025,15 +1230,16 @@ internal sealed class Vp8Encoder : IDisposable
         Span<byte> left = stackalloc byte[4];
         aboveNonZero[..4].CopyTo(above);
         leftNonZero[..4].CopyTo(left);
-        var step = _lumaQuantizer.Step;
+        var step = _segment.LumaQuantizer.Step;
         long distortion = 0;
         for (var block = 0; block < 16; block++)
         {
             var blockLevels = levels.Slice(block * 16, 16);
             var blockCoefficients = coefficients.Slice(block * 16, 16);
-            if (!Vp8EncoderKernels.TryQuantize(_lumaQuantizer, Vector128.Create((ReadOnlySpan<int>)blockCoefficients[..4]), Vector128.Create((ReadOnlySpan<int>)blockCoefficients[4..8]), Vector128.Create((ReadOnlySpan<int>)blockCoefficients[8..12]), Vector128.Create((ReadOnlySpan<int>)blockCoefficients[12..]), out var l0, out var l1, out var l2, out var l3))
+            var context = above[block & 3] + left[block >> 2];
+            if (!Vp8EncoderKernels.TryQuantize(_segment.LumaQuantizer, Vector128.Create((ReadOnlySpan<int>)blockCoefficients[..4]), Vector128.Create((ReadOnlySpan<int>)blockCoefficients[4..8]), Vector128.Create((ReadOnlySpan<int>)blockCoefficients[8..12]), Vector128.Create((ReadOnlySpan<int>)blockCoefficients[12..]), out var l0, out var l1, out var l2, out var l3))
             {
-                QuantizeScalar(blockCoefficients, blockLevels, _q.YDc, _q.YAc, first: 1);
+                QuantizeScalar(blockCoefficients, blockLevels, _segment.Quantizer.YDc, _segment.Quantizer.YAc, first: 1);
                 var low = Vector128.Create((ReadOnlySpan<short>)blockLevels[..8]);
                 var high = Vector128.Create((ReadOnlySpan<short>)blockLevels[8..]);
                 l0 = Vector128.WidenLower(low);
@@ -1043,11 +1249,21 @@ internal sealed class Vp8Encoder : IDisposable
             }
 
             l0 = l0.WithElement(0, 0);
+            if (trellis && (l0 | l1 | l2 | l3) != Vector128<int>.Zero)
+            {
+                QuantizeTrellis(LevelCosts, blockCoefficients, blockLevels, _segment.Quantizer.YDc, _segment.Quantizer.YAc, 1, 0, context, _segment.LumaTrellisLambda);
+                var low = Vector128.Create((ReadOnlySpan<short>)blockLevels[..8]);
+                var high = Vector128.Create((ReadOnlySpan<short>)blockLevels[8..]);
+                l0 = Vector128.WidenLower(low);
+                l1 = Vector128.WidenUpper(low);
+                l2 = Vector128.WidenLower(high);
+                l3 = Vector128.WidenUpper(high);
+            }
+
             var levelsLow = Vector128.Narrow(l0, l1);
             var levelsHigh = Vector128.Narrow(l2, l3);
             levelsLow.CopyTo(blockLevels);
             levelsHigh.CopyTo(blockLevels[8..]);
-            var context = above[block & 3] + left[block >> 2];
             bits += TokenBits(blockLevels, 1, 0, context);
             above[block & 3] = left[block >> 2] = (levelsLow | levelsHigh) != Vector128<short>.Zero ? (byte)1 : (byte)0;
 
@@ -1064,7 +1280,7 @@ internal sealed class Vp8Encoder : IDisposable
                 return double.PositiveInfinity;
         }
 
-        return distortion + (_lambda * bits) + modeCost;
+        return distortion + (_segment.Lambda * bits) + modeCost;
     }
 
     /// <summary>
@@ -1072,7 +1288,7 @@ internal sealed class Vp8Encoder : IDisposable
     /// same order). The search stops as soon as the distortion and <paramref name="modeCost"/> are not below <paramref name="limit"/>.
     /// </summary>
     /// <returns>The rate-distortion cost of the mode, or infinity when it is not below <paramref name="limit"/>.</returns>
-    private double EncodeChromaVector(int offset, Span<short> levels, ReadOnlySpan<byte> aboveNonZero, ReadOnlySpan<byte> leftNonZero, double modeCost, double limit)
+    private double EncodeChromaVector(int offset, Span<short> levels, ReadOnlySpan<byte> aboveNonZero, ReadOnlySpan<byte> leftNonZero, double modeCost, double limit, bool trellis)
     {
         var stride = _reconstruction.UVStride;
         var bits = 0.0;
@@ -1093,13 +1309,21 @@ internal sealed class Vp8Encoder : IDisposable
                 var blockLevels = levels.Slice(((plane * 4) + block) * 16, 16);
                 var sourcePixels = Vp8EncoderKernels.LoadColumns(source, blockOffset, stride);
                 var prediction = Vp8EncoderKernels.LoadColumns(recon, blockOffset, stride);
-                if (!Vp8EncoderKernels.TryEncodeBlock(sourcePixels, prediction, _chromaQuantizer, out var low, out var high, out var pixels))
+                if (!Vp8EncoderKernels.TryEncodeBlock(sourcePixels, prediction, _segment.ChromaQuantizer, out var low, out var high, out var pixels))
                 {
-                    Vp8EncoderKernels.EncodeBlockReference(sourcePixels, prediction, _q.UVDc, _q.UVAc, out low, out high, out pixels);
+                    Vp8EncoderKernels.EncodeBlockReference(sourcePixels, prediction, _segment.Quantizer.UVDc, _segment.Quantizer.UVAc, out low, out high, out pixels);
                 }
 
                 low.CopyTo(blockLevels);
                 high.CopyTo(blockLevels[8..]);
+                if (trellis && (low | high) != Vector128<short>.Zero)
+                {
+                    QuantizeTrellis(sourcePixels, prediction, blockLevels, _segment.Quantizer.UVDc, _segment.Quantizer.UVAc, 0, 2, above[block & 1] + left[block >> 1], _segment.ChromaTrellisLambda);
+                    low = Vector128.Create((ReadOnlySpan<short>)blockLevels[..8]);
+                    high = Vector128.Create((ReadOnlySpan<short>)blockLevels[8..]);
+                    pixels = Vp8EncoderKernels.Reconstruct(prediction, low, high, _segment.ChromaQuantizer);
+                }
+
                 bits += TokenBits(blockLevels, 0, 2, above[block & 1] + left[block >> 1]);
                 above[block & 1] = left[block >> 1] = (low | high) != Vector128<short>.Zero ? (byte)1 : (byte)0;
                 Vp8EncoderKernels.StoreColumns(recon, blockOffset, stride, pixels);
@@ -1111,7 +1335,7 @@ internal sealed class Vp8Encoder : IDisposable
                 return double.PositiveInfinity;
         }
 
-        return distortion + (_lambda * bits) + modeCost;
+        return distortion + (_segment.ChromaLambda * bits) + modeCost;
     }
 
     private static void GetResidual(ReadOnlySpan<byte> source, ReadOnlySpan<byte> prediction, int stride, int offset, Span<int> residual)
@@ -1337,75 +1561,290 @@ internal sealed class Vp8Encoder : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static double BoolBits(int probability, bool value) => BitCosts[value ? 256 - probability : probability];
 
-    /// <summary>Estimates the bits of the tokens of one block (raster-order levels) with the current probabilities.</summary>
-    /// <remarks>
-    /// The walk of <see cref="WalkTokens"/> with the bit costs added, in the same order, to a local sum (a cost sink adds them
-    /// through a reference); probabilities and costs are addressed by reference
-    /// (the type, band and context offsets stay inside the probability table, the costs are indexed by p or 256 - p).
-    /// </remarks>
-    private double TokenBits(ReadOnlySpan<short> levels, int first, int type, int context)
+    /// <summary>The first level of the last token category: its levels share one entry of the cost table.</summary>
+    private const int MaxVariableLevel = 67;
+
+    /// <summary>The entries of the cost table for a type, a position and a context: levels 0 to 67, then the end of block and its complement.</summary>
+    private const int LevelCostStride = 72;
+    private const int EndOfBlockCost = 68;
+    private const int MoreTokensCost = 69;
+
+    /// <summary>The entries of the cost table: 4 types, 16 positions and the one after the last (zero costs), 3 contexts.</summary>
+    internal const int LevelCostCount = 4 * 17 * 3 * LevelCostStride;
+
+    /// <summary>The costs, in 1/256 bit, of the booleans of fixed probability of each level (sign and extra bits).</summary>
+    private static readonly ushort[] FixedLevelCosts = CreateFixedLevelCosts();
+
+    /// <summary>The cost in 1/256 bit of a boolean false with probability p / 256.</summary>
+    private static readonly ushort[] IntegerBitCosts = CreateIntegerBitCosts();
+
+    /// <summary>The costs of the tokens under the default probabilities.</summary>
+    private static readonly ushort[] DefaultLevelCosts = CreateDefaultLevelCosts();
+
+    private static ushort[] CreateDefaultLevelCosts()
     {
-        // The offsets of the type, the bands (below 8) and the contexts (below 3) stay inside the table of the 4 types, and
-        // a probability (0 to 255) inside the 257 costs
-        Debug.Assert(type is >= 0 and < 4);
-        Debug.Assert(first is 0 or 1);
-        Debug.Assert(context is >= 0 and < 3);
-        Debug.Assert(_probabilities.Length >= 4 * 8 * 3 * Vp8Tables.TokenNodes);
-        Debug.Assert(BitCosts.Length == 257);
-        levels = levels[..16];
-        ref var probabilities = ref unsafe(Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_probabilities), type * 8 * 3 * Vp8Tables.TokenNodes));
-        ref var costs = ref unsafe(MemoryMarshal.GetArrayDataReference(BitCosts));
-        var bands = Vp8Tables.Bands;
-        var zigzag = Vp8Tables.Zigzag;
-        var last = GetLastLevel(levels, first);
-        var bits = 0.0;
-        var previousWasZero = false;
-        for (var i = first; i < 16; i++)
+        var costs = new ushort[LevelCostCount];
+        ComputeLevelCosts(Vp8Tables.DefaultTokenProbabilities, costs);
+        return costs;
+    }
+
+    private static ushort[] CreateIntegerBitCosts()
+    {
+        var costs = new ushort[257];
+        for (var p = 0; p < costs.Length; p++)
         {
-            ref var p = ref unsafe(Unsafe.Add(ref probabilities, ((bands[i] * 3) + context) * Vp8Tables.TokenNodes));
-            if (!previousWasZero)
-            {
-                if (i > last)
-                    return bits + Cost(ref costs, p, false); // end of block
-
-                bits += Cost(ref costs, p, true);
-            }
-
-            // The magnitude without a branch on the sign (a level is a short)
-            var level = (int)levels[zigzag[i]];
-            var sign = level >> 31;
-            var value = (level ^ sign) - sign;
-            if (value == 0)
-            {
-                bits += Cost(ref costs, unsafe(Unsafe.Add(ref p, 1)), false);
-                previousWasZero = true;
-                context = 0;
-                continue;
-            }
-
-            bits += Cost(ref costs, unsafe(Unsafe.Add(ref p, 1)), true);
-            previousWasZero = false;
-            if (value == 1)
-            {
-                bits += Cost(ref costs, unsafe(Unsafe.Add(ref p, 2)), false);
-                context = 1;
-            }
-            else
-            {
-                bits += Cost(ref costs, unsafe(Unsafe.Add(ref p, 2)), true);
-                var sink = new CostSink(bits);
-                WriteLargeValue(unsafe(MemoryMarshal.CreateReadOnlySpan(ref p, Vp8Tables.TokenNodes)), -1, value, ref sink);
-                bits = sink.Bits;
-                context = 2;
-            }
-
-            bits += Cost(ref costs, 128, level < 0);
+            costs[p] = (ushort)Math.Round(BitCosts[p] * 256, MidpointRounding.AwayFromZero);
         }
 
-        return bits;
+        return costs;
+    }
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        static double Cost(ref double costs, int probability, bool value) => unsafe(Unsafe.Add(ref costs, value ? 256 - probability : probability));
+    private static ushort[] CreateFixedLevelCosts()
+    {
+        var costs = new ushort[MaxLevel + 1];
+        Span<byte> probabilities = stackalloc byte[Vp8Tables.TokenNodes];
+        for (var level = 1; level < costs.Length; level++)
+        {
+            var sink = new LevelCostSink(BitCosts, fixedProbabilities: true);
+            sink.Write(-1, 128, value: false);
+            if (level > 1)
+            {
+                WriteLargeValue(probabilities, 0, level, ref sink);
+            }
+
+            costs[level] = (ushort)Math.Round(sink.Bits * 256, MidpointRounding.AwayFromZero);
+        }
+
+        return costs;
+    }
+
+    /// <summary>Tabulates the costs of the tokens under the current probabilities.</summary>
+    private void UpdateLevelCosts() => ComputeLevelCosts(_probabilities, LevelCosts);
+
+    /// <summary>Tabulates the costs of the tokens under <paramref name="probabilities"/> into <paramref name="levelCosts"/> (<see cref="LevelCostCount"/> entries).</summary>
+    internal static void ComputeLevelCosts(ReadOnlySpan<byte> probabilities, Span<ushort> levelCosts)
+    {
+        var bands = Vp8Tables.Bands;
+        ReadOnlySpan<byte> categories = [2, 3, 4, 5, 7, 11, 19, 35, MaxVariableLevel];
+        Span<ushort> costs = stackalloc ushort[LevelCostStride];
+        costs.Clear();
+        for (var type = 0; type < 4; type++)
+        {
+            for (var band = 0; band < 8; band++)
+            {
+                for (var context = 0; context < 3; context++)
+                {
+                    var p = probabilities.Slice(((((type * 8) + band) * 3) + context) * Vp8Tables.TokenNodes, Vp8Tables.TokenNodes);
+                            var endOfBlock = IntegerBitCosts[p[0]];
+                    var more = IntegerBitCosts[256 - p[0]];
+
+                    // No end of block is coded after a zero: the first position adds it for the context 0
+                    var start = context == 0 ? 0 : (int)more;
+                    costs[0] = (ushort)(start + IntegerBitCosts[p[1]]);
+                    start += IntegerBitCosts[256 - p[1]];
+                    costs[1] = (ushort)(start + IntegerBitCosts[p[2]]);
+                    start += IntegerBitCosts[256 - p[2]];
+
+                    // The levels of a token category differ by their extra bits, whose probabilities are fixed
+                    for (var i = 0; i < categories.Length; i++)
+                    {
+                        var end = i + 1 < categories.Length ? categories[i + 1] : MaxVariableLevel + 1;
+                        var sink = new LevelCostSink(BitCosts, fixedProbabilities: false);
+                        WriteLargeValue(p, 0, categories[i], ref sink);
+                        costs[categories[i]..end].Fill((ushort)(start + (int)Math.Round(sink.Bits * 256, MidpointRounding.AwayFromZero)));
+                    }
+
+                    costs[EndOfBlockCost] = endOfBlock;
+                    costs[MoreTokensCost] = more;
+                    for (var position = 0; position < 16; position++)
+                    {
+                        if (bands[position] == band)
+                        {
+                            costs.CopyTo(levelCosts.Slice(((((type * 17) + position) * 3) + context) * LevelCostStride, LevelCostStride));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Estimates the bits of the tokens of one block (raster-order levels) with the current probabilities.</summary>
+    private double TokenBits(ReadOnlySpan<short> levels, int first, int type, int context) => GetTokenCost(LevelCosts, levels, first, type, context) * (1 / 256.0);
+
+    /// <summary>Computes the cost in 1/256 bit of the tokens of one block (raster-order levels) with the costs of <see cref="ComputeLevelCosts"/>.</summary>
+    internal static int GetTokenCost(ReadOnlySpan<ushort> levelCosts, ReadOnlySpan<short> levels, int first, int type, int context)
+    {
+        levels = levels[..16];
+        var costs = levelCosts.Slice(type * 17 * 3 * LevelCostStride, 17 * 3 * LevelCostStride);
+        var last = GetLastLevel(levels, first);
+        var offset = ((first * 3) + context) * LevelCostStride;
+        if (last < 0)
+            return costs[offset + EndOfBlockCost];
+
+        var bits = context == 0 ? (int)costs[offset + MoreTokensCost] : 0;
+        var fixedCosts = FixedLevelCosts;
+        if (Vp8EncoderKernels.IsSupported)
+        {
+            // The magnitudes in zigzag order, and the ones limited to a byte (larger levels are rare)
+            var low = Vector128.Abs(Vector128.Create(levels));
+            var high = Vector128.Abs(Vector128.Create(levels[8..]));
+            if (!Vector128.GreaterThanAny(low | high, Vector128.Create((short)255)))
+            {
+                var magnitudes = Vector128.Shuffle(Vector128.Narrow(low.AsUInt16(), high.AsUInt16()), Vector128.Create((byte)0, 1, 4, 8, 5, 2, 3, 6, 9, 12, 13, 10, 7, 11, 14, 15));
+                var position = (first * 3) + 3;
+                for (var i = first; i <= last; i++)
+                {
+                    int value = Vp8EncoderKernels.GetByte(magnitudes, i);
+                    bits += costs[offset + Math.Min(value, MaxVariableLevel)] + fixedCosts[value];
+                    offset = (position + Math.Min(value, 2)) * LevelCostStride;
+                    position += 3;
+                }
+
+                return bits + costs[offset + EndOfBlockCost];
+            }
+        }
+
+        var zigzag = Vp8Tables.Zigzag;
+        for (var i = first; i <= last; i++)
+        {
+            var value = Math.Abs((int)levels[zigzag[i]]);
+            bits += costs[offset + Math.Min(value, MaxVariableLevel)] + fixedCosts[value];
+            offset = (((i + 1) * 3) + Math.Min(value, 2)) * LevelCostStride;
+        }
+
+        // The entries after the last position are zero
+        return bits + costs[offset + EndOfBlockCost];
+    }
+
+    /// <summary>Transforms the residual of two column-major blocks and quantizes it with the trellis.</summary>
+    private void QuantizeTrellis(Vector128<byte> source, Vector128<byte> prediction, Span<short> levels, int dcStep, int acStep, int first, int type, int context, double lambda)
+    {
+        Vp8EncoderKernels.ForwardDct(source, prediction, out var c0, out var c1, out var c2, out var c3);
+        Span<int> coefficients = stackalloc int[16];
+        c0.CopyTo(coefficients);
+        c1.CopyTo(coefficients[4..]);
+        c2.CopyTo(coefficients[8..]);
+        c3.CopyTo(coefficients[12..]);
+        QuantizeTrellis(LevelCosts, coefficients, levels, dcStep, acStep, first, type, context, lambda);
+    }
+
+    /// <summary>
+    /// Quantizes raster-order coefficients into the levels of least rate-distortion cost: a shortest path over the positions,
+    /// whose states are the contexts of the next token (the last level is 0, 1 or more).
+    /// </summary>
+    /// <remarks>
+    /// Each coefficient takes the two levels around its quotient, or zero. The distortion is the squared error of the
+    /// coefficients; <paramref name="lambda"/> is in the same unit per 1/256 bit.
+    /// </remarks>
+    internal static void QuantizeTrellis(ReadOnlySpan<ushort> levelCosts, ReadOnlySpan<int> coefficients, Span<short> levels, int dcStep, int acStep, int first, int type, int context, double lambda)
+    {
+        coefficients = coefficients[..16];
+        levels = levels[..16];
+        var costs = levelCosts.Slice(type * 17 * 3 * LevelCostStride, 17 * 3 * LevelCostStride);
+        var zigzag = Vp8Tables.Zigzag;
+        var fixedCosts = FixedLevelCosts;
+        var rate = (float)lambda;
+
+        // After the last coefficient that can be something else than zero, every level is zero
+        var last = 15;
+        while (last >= first && 2 * Math.Abs(coefficients[zigzag[last]]) < (last == 0 ? dcStep : acStep))
+        {
+            last--;
+        }
+
+        levels.Clear();
+        if (last < first)
+            return;
+
+        // The states of a position: the cost of the best path to each context, relative to coding nothing
+        Span<float> scores = stackalloc float[3];
+        Span<float> next = stackalloc float[3];
+        scores.Fill(float.PositiveInfinity);
+        Span<int> paths = stackalloc int[16 * 3]; // (level << 2) | previous context
+        var start = ((first * 3) + context) * LevelCostStride;
+        scores[context] = context == 0 ? rate * costs[start + MoreTokensCost] : 0;
+        var bestScore = rate * costs[start + EndOfBlockCost];
+        var bestPosition = -1;
+        var bestContext = 0;
+        for (var i = first; i <= last; i++)
+        {
+            var magnitude = Math.Abs(coefficients[zigzag[i]]);
+            var step = i == 0 ? dcStep : acStep;
+            var low = Math.Min(magnitude / step, MaxLevel - 1);
+            next.Fill(float.PositiveInfinity);
+            for (var candidate = low == 0 ? 0 : -1; candidate < 2; candidate++)
+            {
+                var level = candidate < 0 ? 0 : low + candidate;
+                if (candidate < 0 && low > 2)
+                    continue;
+
+                // The distortion relative to a zero level: (c - l s)^2 - c^2
+                var value = level * step;
+                var distortion = (float)((long)value * (value - (2L * magnitude)));
+                var state = Math.Min(level, 2);
+                var variable = Math.Min(level, MaxVariableLevel);
+                var extra = distortion + (rate * fixedCosts[level]);
+                var offset = (i * 3 * LevelCostStride) + variable;
+                var best = scores[0] + (rate * costs[offset]);
+                var previous = 0;
+                var score = scores[1] + (rate * costs[offset + LevelCostStride]);
+                if (score < best)
+                {
+                    best = score;
+                    previous = 1;
+                }
+
+                score = scores[2] + (rate * costs[offset + (2 * LevelCostStride)]);
+                if (score < best)
+                {
+                    best = score;
+                    previous = 2;
+                }
+
+                best += extra;
+                if (best < next[state])
+                {
+                    next[state] = best;
+                    paths[(i * 3) + state] = (level << 2) | previous;
+                    if (level > 0)
+                    {
+                        var final = best + (rate * costs[(((i + 1) * 3) + state) * LevelCostStride + EndOfBlockCost]);
+                        if (final < bestScore)
+                        {
+                            bestScore = final;
+                            bestPosition = i;
+                            bestContext = state;
+                        }
+                    }
+                }
+            }
+
+            next.CopyTo(scores);
+        }
+
+        for (var i = bestPosition; i >= first; i--)
+        {
+            var path = paths[(i * 3) + bestContext];
+            var raster = zigzag[i];
+            var level = path >> 2;
+            levels[raster] = (short)(coefficients[raster] < 0 ? -level : level);
+            bestContext = path & 3;
+        }
+    }
+
+    /// <summary>Sums the costs of the booleans whose probabilities are fixed, or of the others.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct LevelCostSink(double[] costs, bool fixedProbabilities) : IBoolSink
+    {
+        public double Bits { get; private set; }
+
+        public void Write(int node, int probability, bool value)
+        {
+            if (node < 0 == fixedProbabilities)
+            {
+                Bits += costs[value ? 256 - probability : probability];
+            }
+        }
     }
 
     /// <summary>
@@ -1584,66 +2023,33 @@ internal sealed class Vp8Encoder : IDisposable
         }
     }
 
-    /// <summary>Updates the non-zero contexts after a macroblock, exactly as the decoder does.</summary>
-    private static void UpdateContexts(ReadOnlySpan<short> levels, bool hasY2, Span<byte> above, Span<byte> left, out bool hasCoefficients)
-    {
-        hasCoefficients = false;
-        if (hasY2)
-        {
-            var y2 = HasLevels(levels.Slice(24 * 16, 16), 0);
-            above[8] = left[8] = y2 ? (byte)1 : (byte)0;
-            hasCoefficients |= y2;
-        }
-
-        var first = hasY2 ? 1 : 0;
-        for (var block = 0; block < 16; block++)
-        {
-            var nonZero = HasLevels(levels.Slice(block * 16, 16), first);
-            above[block & 3] = left[block >> 2] = nonZero ? (byte)1 : (byte)0;
-            hasCoefficients |= nonZero;
-        }
-
-        for (var block = 0; block < 8; block++)
-        {
-            var nonZero = HasLevels(levels.Slice((16 + block) * 16, 16), 0);
-            var context = 4 + ((block >> 2) * 2);
-            above[context + (block & 1)] = left[context + ((block & 3) >> 1)] = nonZero ? (byte)1 : (byte)0;
-            hasCoefficients |= nonZero;
-        }
-    }
-
     /// <summary>Chooses the loop-filter level: from the quantizer, or by the distortion of candidate levels.</summary>
     private void ChooseFilterLevel()
     {
-        var baseLevel = Math.Clamp((int)Math.Round(_q.YAc * 0.35, MidpointRounding.AwayFromZero), 0, 63);
-        if (_effort < 4 || baseLevel == 0)
-        {
-            _filterLevel = baseLevel;
+        // The level of each segment is a multiple of its base level, in halves
+        _filterScale = 2;
+        if (_effort < 4 || _segments.All(segment => segment.BaseFilterLevel == 0))
             return;
-        }
 
         // Level 0 is the reconstruction itself; each other level filters a copy of it
-        var bestLevel = 0;
+        var bestScale = 0;
         var bestDistortion = Distortion(_reconstruction);
         using var copy = Vp8Planes.Create(_scope, _width, _height);
-        foreach (var candidate in new[] { baseLevel / 2, baseLevel, Math.Min(63, (baseLevel * 3) / 2) })
+        for (var scale = 1; scale <= 3; scale++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
-            if (candidate == 0)
-                continue;
-
-            var distortion = FilteredDistortion(candidate, copy);
+            var distortion = FilteredDistortion(scale, copy);
             if (distortion < bestDistortion)
             {
                 bestDistortion = distortion;
-                bestLevel = candidate;
+                bestScale = scale;
             }
         }
 
-        _filterLevel = bestLevel;
+        _filterScale = bestScale;
     }
 
-    private long FilteredDistortion(int level, Vp8Planes copy)
+    private long FilteredDistortion(int scale, Vp8Planes copy)
     {
         _reconstruction.Y.CopyTo(copy.Y);
         _reconstruction.U.CopyTo(copy.U);
@@ -1653,7 +2059,7 @@ internal sealed class Vp8Encoder : IDisposable
         {
             var mb = _macroblocks[i];
             var inner = mb.YMode == Vp8Tables.BPred || mb.HasCoefficients;
-            info[i] = (byte)(level | (inner ? 0x80 : 0));
+            info[i] = (byte)(_segments[mb.Segment].GetFilterLevel(scale) | (inner ? 0x80 : 0));
         }
 
         Vp8LoopFilter.Apply(copy, info, _mbWidth, _mbHeight, simple: false, sharpness: 0);
@@ -1673,13 +2079,16 @@ internal sealed class Vp8Encoder : IDisposable
     /// <summary>Counts the token statistics with the decoder's contexts and updates the probabilities that save bits.</summary>
     private void UpdateProbabilities()
     {
+        EstimateProbabilities();
+    }
+
+    private void EstimateProbabilities()
+    {
         Vp8Tables.DefaultTokenProbabilities.CopyTo(_probabilities);
         if (_effort < 1)
             return;
 
-        var counts = new int[_probabilities.Length * 2];
-        var sink = new CountSink(counts);
-        WalkFrameTokens(ref sink);
+        var counts = _counts;
         var update = Vp8Tables.TokenUpdateProbabilities;
         for (var i = 0; i < _probabilities.Length; i++)
         {
@@ -1703,38 +2112,24 @@ internal sealed class Vp8Encoder : IDisposable
         }
     }
 
-    /// <summary>Walks the tokens of every macroblock with the decoder's contexts.</summary>
-    private void WalkFrameTokens<TSink>(ref TSink sink)
-        where TSink : struct, IBoolSink
+    /// <summary>Counts the tokens of a macroblock with the decoder's contexts, and updates the contexts.</summary>
+    private void CountMacroblockTokens(ReadOnlySpan<short> levels, Macroblock mb, Span<byte> above, Span<byte> left, ref CountSink sink)
     {
-        var aboveNonZero = new byte[_mbWidth * 9];
-        var leftNonZero = new byte[9];
-        for (var mbY = 0; mbY < _mbHeight; mbY++)
+        var hasY2 = mb.YMode != Vp8Tables.BPred;
+        if (!mb.HasCoefficients && _skipFlag)
         {
-            Array.Clear(leftNonZero);
-            for (var mbX = 0; mbX < _mbWidth; mbX++)
+            // Skipped: the decoder clears the contexts (the Y2 contexts only for 16x16 macroblocks)
+            above[..8].Clear();
+            left[..8].Clear();
+            if (hasY2)
             {
-                var index = (mbY * _mbWidth) + mbX;
-                var mb = _macroblocks[index];
-                var levels = Levels.Slice(index * 25 * 16, 25 * 16);
-                var above = aboveNonZero.AsSpan(mbX * 9, 9);
-                var hasY2 = mb.YMode != Vp8Tables.BPred;
-                if (!mb.HasCoefficients && _skipFlag)
-                {
-                    // Skipped: the decoder clears the contexts (the Y2 contexts only for 16x16 macroblocks)
-                    above[..8].Clear();
-                    leftNonZero.AsSpan(0, 8).Clear();
-                    if (hasY2)
-                    {
-                        above[8] = leftNonZero[8] = 0;
-                    }
-
-                    continue;
-                }
-
-                WalkMacroblockTokens(levels, hasY2, above, leftNonZero, ref sink);
+                above[8] = left[8] = 0;
             }
+
+            return;
         }
+
+        WalkMacroblockTokens(levels, hasY2, above, left, ref sink);
     }
 
     /// <summary>Walks the tokens of every coded block of a macroblock in bitstream order, with its context, and updates the contexts.</summary>
@@ -1802,6 +2197,12 @@ internal sealed class Vp8Encoder : IDisposable
                 var hasY2 = mb.YMode != Vp8Tables.BPred;
 
                 // Modes (first partition)
+                if (_segments.Length > 1)
+                {
+                    header.WriteBool(_segmentProbabilities[0], mb.Segment >= 2);
+                    header.WriteBool(_segmentProbabilities[1 + (mb.Segment >> 1)], (mb.Segment & 1) != 0);
+                }
+
                 if (_skipFlag)
                 {
                     header.WriteBool(_skipProbability, !mb.HasCoefficients);
@@ -1894,17 +2295,23 @@ internal sealed class Vp8Encoder : IDisposable
     {
         d.WriteBit(false); // color space: BT.601
         d.WriteBit(false); // clamping required
-        d.WriteBit(false); // no segmentation
+        d.WriteBit(_segments.Length > 1);
+        if (_segments.Length > 1)
+        {
+            WriteSegmentHeader(d);
+        }
+
         d.WriteBit(false); // normal loop filter
-        d.WriteLiteral(_filterLevel, 6);
+        d.WriteLiteral(_segments[0].GetFilterLevel(_filterScale), 6);
         d.WriteLiteral(0, 3); // sharpness
         d.WriteBit(false); // no loop-filter adjustments
         d.WriteLiteral(0, 2); // one token partition
         d.WriteLiteral(_quantizerIndex, 7);
-        for (var i = 0; i < 5; i++)
-        {
-            d.WriteBit(false); // no quantizer delta
-        }
+        d.WriteBit(false); // no quantizer delta for the DC of the luma, the DC and the AC of Y2
+        d.WriteBit(false);
+        d.WriteBit(false);
+        WriteOptionalSigned(d, ChromaQuantizerDelta, 4);
+        WriteOptionalSigned(d, ChromaQuantizerDelta, 4);
 
         d.WriteBit(false); // refresh_entropy_probs
         var defaults = Vp8Tables.DefaultTokenProbabilities;
@@ -1941,22 +2348,239 @@ internal sealed class Vp8Encoder : IDisposable
         d.WriteLiteral(_skipProbability, 8);
     }
 
+    private readonly byte[] _segmentProbabilities = new byte[3];
+
+    /// <summary>Gets the bits of the segments of the macroblocks and of their header.</summary>
+    private double GetSegmentBits()
+    {
+        if (_segments.Length == 1)
+            return 0;
+
+        var bits = 128.0;
+        foreach (var mb in _macroblocks)
+        {
+            bits += BoolBits(_segmentProbabilities[0], mb.Segment >= 2) + BoolBits(_segmentProbabilities[1 + (mb.Segment >> 1)], (mb.Segment & 1) != 0);
+        }
+
+        return bits;
+    }
+
+    /// <summary>Uses the quantizer of the frame for every macroblock.</summary>
+    private void ClearSegments()
+    {
+        _segments = [new Segment(_quantizerIndex)];
+        Array.Clear(_macroblocks);
+    }
+
+    /// <summary>
+    /// Splits the macroblocks in segments by how much their content hides quantization errors, and gives a finer quantizer to
+    /// the smooth ones and a coarser one to the textured ones.
+    /// </summary>
+    /// <remarks>
+    /// The measure is the one of libwebp: the spread of the histogram of the transform coefficients of the macroblock
+    /// (smooth content has one high peak at zero, texture many values), clustered by k-means.
+    /// </remarks>
+    private void ChooseSegments()
+    {
+        if (_effort < 1 || _macroblocks.Length < 4)
+            return;
+
+        Span<int> histogram = stackalloc int[256];
+        histogram.Clear();
+        using var activityBuffer = _scope.Rent(_macroblocks.Length, AllocationKind.Temporary);
+        var activities = activityBuffer.Span;
+        for (var mbY = 0; mbY < _mbHeight; mbY++)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            for (var mbX = 0; mbX < _mbWidth; mbX++)
+            {
+                var smoothness = GetSmoothness((mbY * 16 * _source.YStride) + (mbX * 16));
+                activities[(mbY * _mbWidth) + mbX] = smoothness;
+                histogram[smoothness]++;
+            }
+        }
+
+        var lowest = histogram.IndexOfAnyExcept(0);
+        var highest = histogram.LastIndexOfAnyExcept(0);
+        if (lowest == highest)
+            return;
+
+        // k-means from evenly spaced centers
+        Span<int> centers = stackalloc int[SegmentCount];
+        for (var i = 0; i < SegmentCount; i++)
+        {
+            centers[i] = lowest + ((((2 * i) + 1) * (highest - lowest)) / (2 * SegmentCount));
+        }
+
+        Span<byte> map = stackalloc byte[256];
+        map.Clear();
+        Span<long> sums = stackalloc long[SegmentCount];
+        Span<long> weights = stackalloc long[SegmentCount];
+        for (var iteration = 0; iteration < 6; iteration++)
+        {
+            sums.Clear();
+            weights.Clear();
+            var nearest = 0;
+            for (var value = lowest; value <= highest; value++)
+            {
+                while (nearest + 1 < SegmentCount && Math.Abs(value - centers[nearest + 1]) < Math.Abs(value - centers[nearest]))
+                {
+                    nearest++;
+                }
+
+                map[value] = (byte)nearest;
+                sums[nearest] += (long)value * histogram[value];
+                weights[nearest] += histogram[value];
+            }
+
+            var displaced = 0;
+            for (var i = 0; i < SegmentCount; i++)
+            {
+                if (weights[i] > 0)
+                {
+                    var center = (int)((sums[i] + (weights[i] / 2)) / weights[i]);
+                    displaced += Math.Abs(center - centers[i]);
+                    centers[i] = center;
+                }
+            }
+
+            if (displaced < 5)
+                break;
+        }
+
+        long total = 0, weighted = 0;
+        for (var i = 0; i < SegmentCount; i++)
+        {
+            total += weights[i];
+            weighted += weights[i] * centers[i];
+        }
+
+        var middle = (double)weighted / total;
+        var range = Math.Max(1, centers[SegmentCount - 1] - centers[0]);
+        var segments = new Segment[SegmentCount];
+        var compression = 1 - (_quantizerIndex / 127.0);
+        for (var i = 0; i < SegmentCount; i++)
+        {
+            var susceptibility = Math.Clamp(255 * (centers[i] - middle) / range, -127, 127) / 128;
+            var index = 127 * (1 - Math.Pow(compression, 1 - (SegmentStrength * susceptibility)));
+            segments[i] = new Segment(Math.Clamp((int)Math.Round(index, MidpointRounding.AwayFromZero), 0, 127));
+        }
+
+        if (segments.All(segment => segment.QuantizerIndex == segments[0].QuantizerIndex))
+            return;
+
+        _segments = segments;
+        Span<int> counts = stackalloc int[SegmentCount];
+        counts.Clear();
+        for (var i = 0; i < _macroblocks.Length; i++)
+        {
+            var segment = map[activities[i]];
+            _macroblocks[i].Segment = segment;
+            counts[segment]++;
+        }
+
+        _segmentProbabilities[0] = GetProbability(counts[0] + counts[1], counts[2] + counts[3]);
+        _segmentProbabilities[1] = GetProbability(counts[0], counts[1]);
+        _segmentProbabilities[2] = GetProbability(counts[2], counts[3]);
+
+        static byte GetProbability(int zeros, int ones) => zeros + ones == 0 ? (byte)255 : (byte)Math.Clamp((int)Math.Round(256.0 * zeros / (zeros + ones), MidpointRounding.AwayFromZero), 1, 255);
+    }
+
+    /// <summary>Measures a macroblock of the source: 255 when its transform coefficients have one value, less when they spread.</summary>
+    private byte GetSmoothness(int offset)
+    {
+        Span<int> coefficients = stackalloc int[16];
+        Span<int> residual = stackalloc int[16];
+        Span<int> bins = stackalloc int[32];
+        bins.Clear();
+        var source = _source.Y;
+        var stride = _source.YStride;
+
+        // The residual of the prediction by the mean of the macroblock
+        var sum = 0;
+        for (var y = 0; y < 16; y++)
+        {
+            sum += Vp8EncoderKernels.Sum(source.Slice(offset + (y * stride), 16));
+        }
+
+        var mean = (sum + 128) >> 8;
+        for (var block = 0; block < 16; block++)
+        {
+            var blockOffset = offset + ((block >> 2) * 4 * stride) + ((block & 3) * 4);
+            if (Vp8EncoderKernels.IsSupported)
+            {
+                Vp8EncoderKernels.CountCoefficients(Vp8EncoderKernels.LoadColumns(source, blockOffset, stride), Vector128.Create((byte)mean), bins);
+                continue;
+            }
+
+            for (var i = 0; i < 16; i++)
+            {
+                residual[i] = source[blockOffset + ((i & 3) * stride) + (i >> 2)] - mean;
+            }
+
+            Vp8ForwardTransforms.ForwardDctColumns(residual, coefficients);
+            foreach (var coefficient in coefficients)
+            {
+                bins[Math.Min(Math.Abs(coefficient) >> 3, 31)]++;
+            }
+        }
+
+        var peak = 0;
+        var last = 0;
+        for (var i = 0; i < bins.Length; i++)
+        {
+            if (bins[i] > 0)
+            {
+                peak = Math.Max(peak, bins[i]);
+                last = i;
+            }
+        }
+
+        return (byte)(255 - Math.Min(255, peak > 1 ? 510 * last / peak : 0));
+    }
+
+    private void WriteSegmentHeader(Vp8BoolEncoder d)
+    {
+        d.WriteBit(true); // the segments of the macroblocks are coded
+        d.WriteBit(true); // and the values of the segments
+        d.WriteBit(true); // absolute values
+        foreach (var segment in _segments)
+        {
+            WriteOptionalSigned(d, segment.QuantizerIndex, 7);
+        }
+
+        foreach (var segment in _segments)
+        {
+            WriteOptionalSigned(d, segment.GetFilterLevel(_filterScale), 6);
+        }
+
+        foreach (var probability in _segmentProbabilities)
+        {
+            d.WriteBit(probability != 255);
+            if (probability != 255)
+            {
+                d.WriteLiteral(probability, 8);
+            }
+        }
+    }
+
+    /// <summary>Writes whether a value is not zero, then its magnitude and its sign.</summary>
+    private static void WriteOptionalSigned(Vp8BoolEncoder d, int value, int bits)
+    {
+        d.WriteBit(value != 0);
+        if (value != 0)
+        {
+            d.WriteLiteral(Math.Abs(value), bits);
+            d.WriteBit(value < 0);
+        }
+    }
+
     private static byte ClampByte(int value) => (byte)Math.Clamp(value, 0, 255);
 
     /// <summary>Receives the booleans of a token walk: the index of their probability in the token table (-1 for a fixed probability), the probability and the value.</summary>
     private interface IBoolSink
     {
         void Write(int node, int probability, bool value);
-    }
-
-    /// <summary>Sums the estimated cost in bits of the booleans.</summary>
-    [StructLayout(LayoutKind.Auto)]
-    private struct CostSink(double bits) : IBoolSink
-    {
-        public double Bits { get; private set; } = bits;
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Write(int node, int probability, bool value) => Bits += BoolBits(probability, value);
     }
 
     /// <summary>Writes the booleans to a boolean encoder.</summary>
@@ -1988,6 +2612,8 @@ internal sealed class Vp8Encoder : IDisposable
 
         public byte UVMode { get; set; }
 
+        public byte Segment { get; set; }
+
         public bool HasCoefficients { get; set; }
 
         public readonly byte GetSubMode(int index) => (byte)((_subModes >> (index * 4)) & 0xF);
@@ -2005,12 +2631,64 @@ internal sealed class Vp8Encoder : IDisposable
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Quantizer(short YDc, short YAc, short Y2Dc, short Y2Ac, short UVDc, short UVAc)
     {
-        public static Quantizer Create(int q) => new(
-            YDc: Vp8Tables.DcQuantizer[q],
-            YAc: Vp8Tables.AcQuantizer[q],
-            Y2Dc: (short)(Vp8Tables.DcQuantizer[q] * 2),
-            Y2Ac: (short)Math.Max(8, Vp8Tables.AcQuantizer[q] * 155 / 100),
-            UVDc: (short)Math.Min(132, (int)Vp8Tables.DcQuantizer[q]),
-            UVAc: Vp8Tables.AcQuantizer[q]);
+        public static Quantizer Create(int q)
+        {
+            var uvDc = Math.Clamp(q + ChromaQuantizerDelta, 0, 127);
+            var uvAc = Math.Clamp(q + ChromaQuantizerDelta, 0, 127);
+            return new(
+                YDc: Vp8Tables.DcQuantizer[q],
+                YAc: Vp8Tables.AcQuantizer[q],
+                Y2Dc: (short)(Vp8Tables.DcQuantizer[q] * 2),
+                Y2Ac: (short)Math.Max(8, Vp8Tables.AcQuantizer[q] * 155 / 100),
+                UVDc: (short)Math.Min(132, (int)Vp8Tables.DcQuantizer[uvDc]),
+                UVAc: Vp8Tables.AcQuantizer[uvAc]);
+        }
+    }
+
+    /// <summary>The quantizers of a segment and the weights of its rate-distortion costs.</summary>
+    private sealed class Segment
+    {
+        public Segment(int quantizerIndex)
+        {
+            QuantizerIndex = quantizerIndex;
+            Quantizer = Quantizer.Create(quantizerIndex);
+            LumaQuantizer = new(Quantizer.YDc, Quantizer.YAc);
+            ChromaQuantizer = new(Quantizer.UVDc, Quantizer.UVAc);
+            var step = (double)Quantizer.YAc * Quantizer.YAc;
+            Lambda = LambdaScale * step;
+            ChromaLambda = LambdaScale * ChromaRateWeight * step;
+            LumaTrellisLambda = LumaTrellisScale * step * 4 / 256;
+            ChromaTrellisLambda = ChromaTrellisScale * step * 4 / 256;
+            Y2TrellisLambda = Y2TrellisScale * step * 16 / 256;
+            BaseFilterLevel = Math.Clamp((int)Math.Round(Quantizer.YAc * 0.35, MidpointRounding.AwayFromZero), 0, 63);
+        }
+
+        public int QuantizerIndex { get; }
+
+        public Quantizer Quantizer { get; }
+
+        public Vp8EncoderKernels.BlockQuantizer LumaQuantizer { get; }
+
+        public Vp8EncoderKernels.BlockQuantizer ChromaQuantizer { get; }
+
+        /// <summary>Gets the cost of a bit, in squared errors of luma samples.</summary>
+        public double Lambda { get; }
+
+        /// <summary>Gets the cost of a bit, in squared errors of chroma samples.</summary>
+        public double ChromaLambda { get; }
+
+        /// <summary>Gets the cost of 1/256 bit in squared errors of luma coefficients.</summary>
+        public double LumaTrellisLambda { get; }
+
+        /// <summary>Gets the cost of 1/256 bit in squared errors of chroma coefficients.</summary>
+        public double ChromaTrellisLambda { get; }
+
+        /// <summary>Gets the cost of 1/256 bit in squared errors of Y2 coefficients.</summary>
+        public double Y2TrellisLambda { get; }
+
+        public int BaseFilterLevel { get; }
+
+        /// <summary>Gets the loop-filter level for a scale in halves of the base level.</summary>
+        public int GetFilterLevel(int scale) => Math.Min(63, BaseFilterLevel * scale / 2);
     }
 }

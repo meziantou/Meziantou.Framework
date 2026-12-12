@@ -49,7 +49,7 @@ internal static class SvgFilterBuilder
             return new FilterGraph([new FloodPrimitive(DisplayColor.Transparent) { Inputs = [], Subregion = result }], result);
         }
 
-        return new FilterGraph([.. context.Primitives], space.ToPainting(region));
+        return new FilterGraph([.. context.Primitives], space.ToPainting(region)) { IsTainted = context.Tainted[^1] };
     }
 
     private sealed class BuildContext(SvgResourceSpace space, PhysicalRect region, bool primitiveUnitsBox)

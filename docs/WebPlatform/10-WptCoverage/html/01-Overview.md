@@ -11,11 +11,11 @@ description: "The pass rate of the web-platform-tests of html, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 153,458 | 153,934 | 34 | 99.6% |
+| [Stable](#stable-tests) | 153,462 | 153,934 | 34 | 99.6% |
 | [Tentative](#tentative-tests) | 2,919 | 5,461 | 172 | 53% |
 | [Reftests](#reftests) | 1,448 | 1,504 | 69 | 96% |
 | [Crash tests](#crash-tests) | 218 | 218 | 2 | 100% |
-| **All** | **158,043** | **161,117** | **277** | **98%** |
+| **All** | **158,047** | **161,117** | **277** | **98%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 2 (1 passed by two browsers or more)
 - **TEST BUG**: 148 (29 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 624 (93 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 620 (89 passed by two browsers or more)
 - **REQUIRES**: 153 (36 passed by two browsers or more)
   - `media`: 9
   - `user-input`: 144
@@ -35,7 +35,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Directory | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [`browsers`](browsers.md) | 3,194 | 3,275 | 0 | 98% |
-| [`canvas`](canvas.md) | 5,525 | 5,642 | 0 | 98% |
+| [`canvas`](canvas.md) | 5,529 | 5,642 | 0 | 98% |
 | [`cross-origin-embedder-policy`](cross-origin-embedder-policy.md) | 571 | 585 | 0 | 98% |
 | [`cross-origin-opener-policy`](cross-origin-opener-policy.md) | 652 | 652 | 0 | 100% |
 | [`dom`](dom.md) | 70,634 | 70,658 | 0 | 99.9% |
@@ -51,7 +51,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-xhtml-syntax`](the-xhtml-syntax.md) | 25,607 | 25,607 | 0 | 100% |
 | [`user-activation`](user-activation.md) | 101 | 110 | 0 | 92% |
 | [`webappapis`](webappapis.md) | 3,652 | 3,654 | 1 | 99.9% |
-| **Total (17 directories)** | **153,458** | **153,934** | **34** | **99.6%** |
+| **Total (17 directories)** | **153,462** | **153,934** | **34** | **99.6%** |
 
 ## Tentative tests
 

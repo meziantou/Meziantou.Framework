@@ -766,6 +766,28 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal([0, 0, 0, 0], GetPixel(context, 45, 30));
     }
 
+    [Theory]
+    [InlineData("currentcolor", true)]
+    [InlineData("color-mix(in srgb, currentcolor 99%, transparent)", true)]
+    [InlineData("red", false)]
+    public void Filter_CurrentColorTaintsTheCanvas(string color, bool tainted)
+    {
+        // The color may be the one of a visited link: the pixels of the canvas must not reveal it
+        var (_, canvas, context) = Create();
+        canvas.OwnerDocument!.Body!.InsertAdjacentHtml("beforeend", $"<svg><filter id=f><feFlood flood-color='{color}'/></filter></svg>");
+        context.Filter = "url(#f)";
+        Assert.NotEmpty(canvas.ToDataUrl());
+        context.FillRect(0, 0, 10, 10);
+        if (tainted)
+        {
+            Assert.Equal("SecurityError", Assert.Throws<DomException>(() => canvas.ToDataUrl()).Name);
+        }
+        else
+        {
+            Assert.NotEmpty(canvas.ToDataUrl());
+        }
+    }
+
     [Fact]
     public void DrawImage_TaintsTheCanvasWithCrossOriginImages()
     {

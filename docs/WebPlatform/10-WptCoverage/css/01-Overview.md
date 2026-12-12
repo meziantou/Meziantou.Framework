@@ -12,10 +12,10 @@ description: "The pass rate of the web-platform-tests of css, per section."
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 192,885 | 193,832 | 0 | 99.5% |
-| [Tentative](#tentative-tests) | 5,163 | 5,564 | 0 | 93% |
+| [Tentative](#tentative-tests) | 5,164 | 5,564 | 0 | 93% |
 | [Reftests](#reftests) | 26,449 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,759** | **227,591** | **1** | **99%** |
+| **All** | **225,760** | **227,591** | **1** | **99%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 28 (14 passed by two browsers or more)
 - **TEST BUG**: 503 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 183 (10 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 182 (9 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -147,7 +147,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-properties-values-api`](css-properties-values-api.md#tentative-tests) | 92 | 101 | 0 | 91% |
 | [`css-pseudo`](css-pseudo.md#tentative-tests) | 98 | 101 | 0 | 97% |
 | [`css-ruby`](css-ruby.md#tentative-tests) | 0 | 5 | 0 | 0% |
-| [`css-scroll-anchoring`](css-scroll-anchoring.md#tentative-tests) | 6 | 7 | 0 | 86% |
+| [`css-scroll-anchoring`](css-scroll-anchoring.md#tentative-tests) | 7 | 7 | 0 | 100% |
 | [`css-scroll-snap`](css-scroll-snap.md#tentative-tests) | 85 | 88 | 0 | 97% |
 | [`css-shadow`](css-shadow.md#tentative-tests) | 0 | 4 | 0 | 0% |
 | [`css-sizing`](css-sizing.md#tentative-tests) | 289 | 289 | 0 | 100% |
@@ -166,7 +166,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`fill-stroke`](fill-stroke.md#tentative-tests) | 0 | 14 | 0 | 0% |
 | [`mediaqueries`](mediaqueries.md#tentative-tests) | 37 | 109 | 0 | 34% |
 | [`selectors`](selectors.md#tentative-tests) | 100 | 118 | 0 | 85% |
-| **Total (45 directories)** | **5,163** | **5,564** | **0** | **93%** |
+| **Total (45 directories)** | **5,164** | **5,564** | **0** | **93%** |
 
 ## Reftests
 

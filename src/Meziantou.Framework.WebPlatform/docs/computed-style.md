@@ -1351,8 +1351,8 @@ contents of a replaced element or a form control, and it is not a never-rendered
   by characters (the grapheme clusters of the rendered text; `left`/`right` are visual in bidi text), words (UAX #29 word
   boundaries: to the end of the word forward, to its start backward), sentences, lines and paragraphs (keeping the inline
   coordinate of the caret), and to the line, sentence, paragraph and document boundaries, in the editing host of the caret.
-  The arrow keys, Home and End move the caret of the editable content and of the text controls the same way (in a text
-  control, the value is scrolled to reveal the caret, which fires `scroll` at the control), and focusing an
+  The arrow keys, Home and End move the caret of the editable content and of the text controls the same way, and scroll its
+  scrolling boxes to reveal it (in a text control, the value is scrolled, which fires `scroll` at the control), and focusing an
   editing host places the caret at its start. `Selection.toString()` returns the rendered text of the range (see `innerText`).
 - `CSS.highlights.highlightsFromPoint()` returns the custom highlights whose ranges have a client rectangle
   (`Range.getClientRects()`) that contains the point, by descending priority.

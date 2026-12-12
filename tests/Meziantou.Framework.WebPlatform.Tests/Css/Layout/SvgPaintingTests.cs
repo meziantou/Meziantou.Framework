@@ -125,6 +125,21 @@ public sealed class SvgPaintingTests : IDisposable
         Assert.Contains("draw-path M0 50L100 50 stroke #000000 width=2", dump, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Text_NonScalingStroke()
+    {
+        var document = Parse("""
+            <svg width=200 height=200 style='display: block'>
+              <text y=10 font-family=Ahem font-size=10 fill=none stroke='rgb(0, 0, 0)' stroke-width=4 stroke-dasharray='8 2' vector-effect=non-scaling-stroke transform='scale(2)'>a</text>
+            </svg>
+            """);
+
+        // The lengths of the stroke are in the host coordinate space: they are half as long in the user space of the text
+        var stroke = Items(document).OfType<DrawGlyphsItem>().Single(item => item.Paint.Style == PaintStyle.Stroke).Paint.Stroke!;
+        Assert.Equal(2, stroke.Width);
+        Assert.Equal([4d, 1d], stroke.Dashes!);
+    }
+
     [Theory]
     [InlineData("will-change: opacity", true)]
     [InlineData("isolation: isolate", true)]

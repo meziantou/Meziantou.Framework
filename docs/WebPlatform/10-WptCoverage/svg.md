@@ -11,9 +11,9 @@ description: "The results of the web-platform-tests of svg, and why the tests th
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 15,779 | 15,804 | 0 | 99.8% |
 | [Tentative](#tentative-tests) | 114 | 119 | 0 | 96% |
-| [Reftests](#reftests) | 683 | 725 | 0 | 94% |
+| [Reftests](#reftests) | 684 | 725 | 0 | 94% |
 | [Crash tests](#crash-tests) | 57 | 57 | 0 | 100% |
-| **All** | **16,633** | **16,705** | **0** | **99.5%** |
+| **All** | **16,634** | **16,705** | **0** | **99.5%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 4 (0 passed by two browsers or more)
 - **TEST BUG**: 22 (2 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 22 (2 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 21 (1 passed by two browsers or more)
 - **TEST RUNNER**: 5 (4 passed by two browsers or more)
 
 ## Stable tests
@@ -1147,7 +1147,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`painting/reftests/non-scaling-stroke-outer-svg-transform.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-outer-svg-transform.html) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/reftests/non-scaling-stroke-paint-server-transform.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-paint-server-transform.html) | Pass | 1 / 1 | C |  |  |
 | [`painting/reftests/non-scaling-stroke-precision-loss.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-precision-loss.html) | Pass | 1 / 1 | CF |  |  |
-| [`painting/reftests/non-scaling-stroke-text-css-transform.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-text-css-transform.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | `vector-effect: non-scaling-stroke` on SVG text: the glyphs are stroked with the width in the user space of the text (`Painter.SvgText.cs` ignores the `NonScaling` flag of the stroke style, which only the shapes apply), so the `scale(2)` of the group doubles the stroke of `Hello` (16 px on the screen instead of 8 px) |
+| [`painting/reftests/non-scaling-stroke-text-css-transform.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-text-css-transform.html) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/reftests/non-scaling-stroke-with-none-preserve-aspect-ratio.html`](https://wpt.fyi/results/svg/painting/reftests/non-scaling-stroke-with-none-preserve-aspect-ratio.html) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/reftests/paint-context-001.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-001.svg) | Pass | 1 / 1 | CF |  |  |
 | [`painting/reftests/paint-context-002.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-002.svg) | Pass | 1 / 1 | C |  |  |

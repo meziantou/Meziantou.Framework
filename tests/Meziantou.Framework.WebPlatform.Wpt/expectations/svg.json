@@ -2594,7 +2594,7 @@
     "reftest": "PASS"
   },
   "svg/painting/reftests/non-scaling-stroke-text-css-transform.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/painting/reftests/non-scaling-stroke-with-none-preserve-aspect-ratio.html": {
     "reftest": "PASS"

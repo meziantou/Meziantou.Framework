@@ -5747,7 +5747,7 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   `stroke-miterlimit`, the dashes (lengths, percentages and math functions) scaled by the `path-length` property, whose
   presentation attribute is `pathLength` (`SvgStrokeStyle.GetPathLength`), `vector-effect: non-scaling-stroke` stroked in the
   coordinates of the group with the width multiplied by the zoom, and in an SVG image by the zoom of the element that draws
-  the image, `SvgImage.Zoom`) and the markers in the order of `paint-order` (its computed value keeps the
+  the image, `SvgImage.Zoom`; the glyphs of a text are stroked in its user space, with the width and the dashes divided by its scale) and the markers in the order of `paint-order` (its computed value keeps the
   specified order, serialized in its shortest form); `shape-rendering: crispEdges`/`optimizeSpeed` turns off the antialiasing.
 - **Markers** (`PaintSvgMarkers`): the vertices of the path from its commands (`GetMarkerVertices`: one per segment, the
   arcs kept; a closepath of zero length after a segment closes the subpath without a vertex, after a moveto it is an implicit

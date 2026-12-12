@@ -1351,7 +1351,9 @@ internal sealed partial class GridLayoutAlgorithm
             var areas = new Dictionary<ContainerBox, GridLanesItemArea>(_items.Count);
             foreach (var item in _items)
             {
-                areas[item.Box] = new GridLanesItemArea(item.GetStart(_laneAxis), item.GetEnd(_laneAxis), item.LanesBoxStart, item.LanesBoxEnd);
+                var size = _writingDirection.ToLogical(item.Fragment!.Size);
+                var (stackStart, stackSize) = _stackAxis == GridAxis.Columns ? (item.Offset.Inline, size.Inline) : (item.Offset.Block, size.Block);
+                areas[item.Box] = new GridLanesItemArea(item.GetStart(_laneAxis), item.GetEnd(_laneAxis), stackStart, stackStart + stackSize);
             }
 
             state.LanesItemAreas = areas;

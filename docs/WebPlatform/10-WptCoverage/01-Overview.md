@@ -51,16 +51,16 @@ The features of `REQUIRES`:
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,280,507 | 2,295,594 | 78 | 99% |
-| [Tentative](#tentative-tests) | 33,509 | 40,252 | 173 | 83% |
+| [Tentative](#tentative-tests) | 33,511 | 40,252 | 173 | 83% |
 | [Reftests](#reftests) | 29,539 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,745** | **2,368,336** | **323** | **99%** |
+| **All** | **2,345,747** | **2,368,336** | **323** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 57 (18 passed by two browsers or more)
+- **BUG**: 55 (18 passed by two browsers or more)
 - **TEST BUG**: 1,167 (236 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2,515 (329 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
@@ -398,7 +398,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`secure-contexts`](secure-contexts.md#tentative-tests) | 8 | 8 | 0 | 100% |
 | [`selection`](selection.md#tentative-tests) | 384 | 428 | 0 | 90% |
 | [`service-workers`](service-workers.md#tentative-tests) | 29 | 33 | 0 | 88% |
-| [`shadow-dom`](shadow-dom.md#tentative-tests) | 6,219 | 6,404 | 0 | 97% |
+| [`shadow-dom`](shadow-dom.md#tentative-tests) | 6,221 | 6,404 | 0 | 97% |
 | [`signed-exchange`](signed-exchange.md#tentative-tests) | 5 | 94 | 0 | 5% |
 | [`soft-navigation-heuristics`](soft-navigation-heuristics.md#tentative-tests) | 121 | 126 | 0 | 96% |
 | [`speculation-rules`](speculation-rules.md#tentative-tests) | 55 | 99 | 0 | 56% |
@@ -435,7 +435,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 5 | 10 | 0 | 50% |
 | [`xhr`](xhr.md#tentative-tests) | 6 | 6 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 179 | 179 | 0 | 100% |
-| **Total (109 directories)** | **33,509** | **40,252** | **173** | **83%** |
+| **Total (109 directories)** | **33,511** | **40,252** | **173** | **83%** |
 
 ## Reftests
 

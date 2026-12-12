@@ -2736,7 +2736,9 @@ the children that the container does not lay out (the absolutely positioned boxe
 `flex-visual` follows the flex lines and the items of each line in the writing mode of the container (the items of a line
 are reversed by `row-reverse` and `column-reverse`, the lines by `wrap-reverse`; the lines come from the layout);
 `grid-rows` and `grid-columns` follow the first row then the first column of the grid areas of the items, or the first
-column then the first row (from the layout of the grid). Each item owns the scope of its descendants (ordered by their
+column then the first row (from the layout of the grid). For a grid lanes container, `grid-lanes-flow` reads the rows formed
+by the first unread item of each track, from the border boxes of the items (an item with a negative margin is read where it
+is painted). Each item owns the scope of its descendants (ordered by their
 tabindex values). A child with `display: contents` owns a scope with the same reading flow for its own children, at the
 position of its first item; a slot without box in such a scope is transparent (its assigned nodes are items of the scope
 of its parent).
